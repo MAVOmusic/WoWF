@@ -9,6 +9,31 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-02 — v0.7.4 — WarRoom 0.4.4: resizable panel, sane tab box, buttons the labels fit in
+
+Sixth report: the tab-name box was a fixed 120 px block, the auction War Room tab still looked wrong,
+button labels sat below their button art, the panel was still narrower than the auction window, and
+long pages had no obvious scrolling.
+
+- `[new]` **the panel is resizable**: drag the bottom-right corner (chat-frame grabber) or `/wr size
+  <width> <height>`; the size is saved in `WarRoomDB.size`, `/wr size reset` clears it. `Layout()`
+  re-flows the list, rows, scroll bar, action bar and status line on every resize or build.
+- `[new]` **the panel matches the auction window's width** the first time the AH is opened
+  (`MatchAuctionWidth`), unless the player has already dragged a size. Default is now **740×700**.
+- `[fix]` **button labels inside their buttons**: `UI-Panel-Button-Up` is a 256×64 sheet — stretched
+  without texcoords its face is drawn above the centre, so every label looked like it had fallen out.
+  Buttons now crop with `SetTexCoord(0, 0.625, 0, 0.6875)` and centre the label at `0, -1`.
+- `[fix]` **the auction War Room tab**: copies the neighbour's textures *and* measures its own label
+  (`GetStringWidth`) so the tab is `label + 26` wide (at least the neighbour's width), with the label
+  re-centred and clipped inside. Our fallback art gets the same texcoord crop.
+- `[fix]` **the tab-name box hugs its text** — width = text width + 18 instead of a fixed 120.
+- `[fix]` **the enabled tabs stack from the top** — with only Auction on it sits directly under the
+  header (it used to be placed by its index, six slots down).
+- `[ui]` text up again: header 20 px, row title 16 px, row detail 14 px, buttons 15 px, status/hint
+  13 px, tab-name box 15 px.
+- `[tooling]` harness 167 -> **179 checks** (resize + re-flow, size reset, AH width match, button
+  texcoords and label centring, tab box sizing, top-of-strip placement).
+
 ## 2026-12-02 — v0.7.3 — WarRoom 0.4.3: a wide panel, tabs outside the border, real auction tab
 
 Fifth live report: the War Room tab in the auction window was too small with text spilling out, the

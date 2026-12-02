@@ -35,6 +35,7 @@ next open milestone, plus `Next`, `Reset` and `Help`. Progress is saved per char
 | `/wr scan` | scan the whole auction house into the price book |
 | `/wr ah` | auction tab · `ah list` · `ah import` · `ah probe` · `ah plan/post/postall/postbag` · `ah price` · `ah duration` |
 | `/wr tabs` | list the tabs · `tabs <name> on\|off` · `tabs all` · `tabs reset` |
+| `/wr size` | print the size · `size <width> <height>` · `size reset` (or drag the corner) |
 | `/wr button` | show / hide the minimap button |
 | `/wr angle <deg>` | put the minimap button on the ring at that angle |
 | `/wr buttonpos` | return the minimap button to the ring (drop a free drag) |

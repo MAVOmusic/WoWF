@@ -38,7 +38,7 @@ def main() -> int:
     lua = lupa.LuaRuntime(unpack_returned_tuples=True)
     lua.execute(STUB.read_text(encoding="utf-8"))
     harness = lua.globals().Harness
-    harness.addonVersion = "0.4.3"
+    harness.addonVersion = "0.4.4"
     # Real clients pass ("<AddonName>", privateTable) as varargs to every addon file.
     loader = lua.eval("function(source, name, ns) local chunk = assert(load(source, '@' .. name))"
                       " return chunk(ns, nil) end")
@@ -151,7 +151,7 @@ def main() -> int:
     check("the scroll bar follows the wheel",
           lua.eval("WarRoomScrollBar:GetValue()") > 0,
           str(lua.eval("WarRoomScrollBar:GetValue()")))
-    lua.execute("WarRoom:scrollTo(0)")
+    lua.execute("WarRoom:ScrollTo(0)")
 
     check("panel is movable", lua.eval("WarRoomFrame:GetScript('OnDragStart')") is not None)
     lua.execute("WarRoomFrame:SetPoint('TOPLEFT', UIParent, 'TOPLEFT', 120, -90)"
@@ -223,7 +223,7 @@ def main() -> int:
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("diag")')
     text = harness.GetChatText(harness)
-    check("/wr diag reports the version", "0.4.3" in text, text[:80])
+    check("/wr diag reports the version", "0.4.4" in text, text[:80])
     check("/wr diag reports the panel state", "panel" in text.lower())
 
     harness.ResetChat(harness)
@@ -236,6 +236,10 @@ def main() -> int:
     shown = [index for index in range(1, 7)
              if lua.globals()[f"WarRoomTab{index}"].IsShown(lua.globals()[f"WarRoomTab{index}"])]
     check("only the auction tab is on by default", shown == [6], str(shown))
+    auction_tab = lua.globals().WarRoomTab6
+    check("the only tab sits at the top, under the header",
+          auction_tab.y == -48 and auction_tab.point == "TOPLEFT",
+          f"{auction_tab.point} {auction_tab.y}")
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("tabs")')
     text = harness.GetChatText(harness)
@@ -585,7 +589,13 @@ def main() -> int:
     check("AH tab wears the auction tabs' texture",
           ahb.normalTexture == lua.globals().AuctionHouseFrameTab2.normalTexture,
           str(ahb.normalTexture))
-    check("AH tab is wide enough for its label", ahb.GetWidth(ahb) >= 96, str(ahb.GetWidth(ahb)))
+    ah_label = lua.globals().WarRoomAHButtonLabel
+    check("AH tab is sized around its label",
+          ahb.GetWidth(ahb) >= ah_label.GetStringWidth(ah_label) + 20,
+          f"{ahb.GetWidth(ahb)} for {ah_label.GetStringWidth(ah_label)}")
+    check("AH tab label is centred inside the tab",
+          abs((ah_label.x or 0)) <= 1 and abs((ah_label.y or 0)) <= 2,
+          f"{ah_label.x},{ah_label.y}")
     check("AH tab uses the auction tabs' font",
           lua.globals().WarRoomAHButtonLabel.fontSize == 13,
           str(lua.globals().WarRoomAHButtonLabel.fontSize))
@@ -711,6 +721,48 @@ def main() -> int:
     lua.execute('SlashCmdList["WARROOM"]("diag")')
     text = harness.GetChatText(harness)
     check("diag reports the build stage", "build stage" in text.lower(), text[:100])
+
+    print("\nResize")
+    lua.execute("WarRoomDB.size = nil; WarRoom:ApplySize()")
+    frame = lua.globals().WarRoomFrame
+    check("the panel starts at the default size",
+          (frame.GetWidth(frame), frame.GetHeight(frame)) == (740, 700),
+          f"{frame.GetWidth(frame)}x{frame.GetHeight(frame)}")
+    lua.execute('SlashCmdList["WARROOM"]("size 900 800")')
+    check("/wr size resizes the panel and remembers it",
+          (frame.GetWidth(frame), frame.GetHeight(frame)) == (900, 800) and
+          lua.eval("WarRoomDB.size.w") == 900,
+          f"{frame.GetWidth(frame)}x{frame.GetHeight(frame)}")
+    check("the list re-flows to the new width",
+          lua.globals().WarRoomScroll.GetWidth(lua.globals().WarRoomScroll) == 900 - 92,
+          str(lua.globals().WarRoomScroll.GetWidth(lua.globals().WarRoomScroll)))
+    check("rows widen with the panel",
+          lua.globals().WarRoomRow1.GetWidth(lua.globals().WarRoomRow1) == 900 - 92)
+    lua.execute('SlashCmdList["WARROOM"]("size reset")')
+    check("/wr size reset returns to the default",
+          lua.eval("WarRoomDB.size") is None and frame.GetWidth(frame) == 740,
+          f"{frame.GetWidth(frame)}")
+    # opening the auction house matches its width, once
+    lua.execute("Harness:FireEvent('AUCTION_HOUSE_SHOW')")
+    check("the panel takes the auction window's width",
+          frame.GetWidth(frame) >= 650, str(frame.GetWidth(frame)))
+
+    print("\nButtons")
+    bar_button = lua.globals().WarRoomBar1
+    coords = bar_button.normalCoords
+    check("panel buttons crop the button face so the label sits inside",
+          coords is not None and abs(coords[2] - 0.625) < 0.001 and abs(coords[4] - 0.6875) < 0.001,
+          str(coords))
+    bar_label = lua.globals().WarRoomBar1Label
+    check("button labels are centred in the button",
+          abs(bar_label.x or 0) < 1 and abs((bar_label.y or 0) + 1) < 1,
+          f"{bar_label.x},{bar_label.y}")
+    check("button labels are bigger", (bar_label.fontSize or 0) >= 15, str(bar_label.fontSize))
+    label_frame = lua.globals().WarRoomTabLabel
+    text = lua.globals().WarRoomTabLabelText
+    check("the tab name box hugs its text",
+          label_frame.width <= text.GetStringWidth(text) + 20,
+          f"{label_frame.width} for {text.GetStringWidth(text)}")
 
     print("\nClose/refresh")
     lua.execute("WarRoom:Show()")

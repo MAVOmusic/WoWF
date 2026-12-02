@@ -10,18 +10,14 @@ _G.WarRoom = WR
 
 local Data = _G.WarRoomData
 
--- Wide like the auction house window it lives next to, and big enough for text a
--- player can actually read across a 1024-wide UI.
-local WIDTH, HEIGHT = 680, 640
-local ROWS = 16
-local ROW_HEIGHT = 36
+-- Defaults only: the panel resizes (see Layout) and the width defaults to the
+-- auction house window's own width once that window has been seen.
+local ROW_HEIGHT = 40
 -- Side tab strip: icon buttons OUTSIDE the left border, the tab's name in a black
 -- box beside the icon (the character-pane pattern).
 local TAB_SIZE = 40
 local TAB_STEP = 46
 local TAB_X = -22
-local TAB_TOP = -76
-local LIST_WIDTH = WIDTH - 60
 
 local GOLD = "|cffffd200"
 local WHITE = "|cffffffff"
@@ -43,7 +39,7 @@ local TABS = {
 }
 
 local frame, rows, tabs, statusText, headerText, hintText, tabLabel, selected
-local scrollFrame, scrollBar
+local scrollFrame, scrollBar, resizeGrip
 
 -- A FontString created without a template has NO font on the Midnight client and
 -- SetText() then raises "Font not set". Always give the template, then force a
@@ -301,7 +297,8 @@ function WR:Refresh()
 
 		self:StyleTabs(tabKey)
 
-		for index = 1, ROWS do
+		self.rowCount = #list
+		for index = 1, #rows do
 			local row = rows[index]
 			local entry = list[index]
 			if entry then
@@ -329,6 +326,8 @@ function WR:Refresh()
 				button:SetText((ah and WHITE or "") .. label .. "|r")
 			end
 		end
+
+		self:UpdateScrollRange()
 
 		local done, total = self:Progress()
 		if statusText then
@@ -447,18 +446,40 @@ end
 
 -- ------------------------------------------------------------------ build
 
+-- The panel is resizable: widen it and rows get more room for text, heighten it
+-- and more rows fit before scrolling. Size lives in WarRoomDB.size.
+local DEFAULT_WIDTH, DEFAULT_HEIGHT = 740, 700
+local MIN_WIDTH, MIN_HEIGHT = 520, 380
+local MAX_WIDTH, MAX_HEIGHT = 1100, 950
+local MAX_ROWS = 40
+local TAB_TOP = -48
+
 local function MakeButton(name, parent, width, height, label, size)
-	size = size or 12
+	size = size or 13
 	local button = CreateFrame("Button", name, parent)
 	button:SetSize(width, height)
 	button.label = FontString(button, tostring(name) .. "Label", "GameFontNormalSmall", size)
-	button.label:SetPoint("CENTER", button, "CENTER", 0, 0)
+	button.label:SetPoint("CENTER", button, "CENTER", 0, -1)
 	if button.label.SetWidth then button.label:SetWidth(width - 4) end
 	if button.label.SetWordWrap then button.label:SetWordWrap(false) end
 	button.label:SetText(label or "")
 	button.SetText = function(self, text) self.label:SetText(text) end
 	button:SetNormalTexture("Interface\\Buttons\\UI-Panel-Button-Up")
+	button:SetPushedTexture("Interface\\Buttons\\UI-Panel-Button-Down")
 	button:SetHighlightTexture("Interface\\Buttons\\UI-Panel-Button-Highlight")
+	-- UI-Panel-Button-Up is a 256x64 sheet with the button face in the top part;
+	-- stretched without texcoords the face lands above the label — that is why the
+	-- text looked like it had fallen out of the button.
+	local function FixCoords(getter)
+		if not button[getter] then return end
+		local ok, texture = pcall(function() return button[getter](button) end)
+		if ok and texture and texture.SetTexCoord then
+			pcall(function() texture:SetTexCoord(0, 0.625, 0, 0.6875) end)
+		end
+	end
+	FixCoords("GetNormalTexture")
+	FixCoords("GetPushedTexture")
+	FixCoords("GetHighlightTexture")
 	if button.label.SetTextHeight then button.label:SetTextHeight(size) end
 	return button
 end
@@ -472,9 +493,15 @@ local function ShowTabName(tab)
 			tabLabel:Hide()
 			return
 		end
-		if tabLabel.text then
-			tabLabel.text:SetText(GOLD .. tostring(tab.label or "") .. "|r")
+		local label = GOLD .. tostring(tab.label or "") .. "|r"
+		if tabLabel.text then tabLabel.text:SetText(label) end
+		-- the box hugs the text: no 120 px block for a 50 px word
+		local textWidth = 60
+		if tabLabel.text and tabLabel.text.GetStringWidth then
+			local ok, measured = pcall(function() return tabLabel.text:GetStringWidth() end)
+			if ok and type(measured) == "number" and measured > 0 then textWidth = measured end
 		end
+		tabLabel:SetSize(textWidth + 18, 26)
 		tabLabel:ClearAllPoints()
 		tabLabel:SetPoint("RIGHT", tab.button, "LEFT", -8, 0)
 		tabLabel:Show()
@@ -484,11 +511,23 @@ end
 -- Selected icon is full brightness with a gold edge, the rest are dimmed.
 function WR:StyleTabs(key)
 	key = key or self:ActiveTab()
-	local chosen
+	local chosen, slot = nil, 0
 	for _, tab in ipairs(tabs or {}) do
 		if tab.button then
 			local enabled = self:TabEnabled(tab.key)
-			if enabled then tab.button:Show() else tab.button:Hide() end
+			if enabled then
+				-- stack the ENABLED tabs from the top, not the tab's fixed index:
+				-- with only Auction on, it belongs directly under the header.
+				slot = slot + 1
+				pcall(function()
+					tab.button:ClearAllPoints()
+					tab.button:SetPoint("TOPLEFT", frame, "TOPLEFT", TAB_X,
+						TAB_TOP - ((slot - 1) * TAB_STEP))
+				end)
+				tab.button:Show()
+			else
+				tab.button:Hide()
+			end
 			local active = enabled and tab.key == key
 			if active then chosen = tab end
 			local icon = tab.button.icon
@@ -520,6 +559,177 @@ function WR:ApplyPanelPosition()
 	end)
 end
 
+-- ------------------------------------------------------------------ size
+
+local function Clamp(value, low, high)
+	value = tonumber(value) or low
+	if value < low then return low end
+	if value > high then return high end
+	return value
+end
+
+function WR:CurrentSize()
+	local saved = self:DB().size
+	local width, height = DEFAULT_WIDTH, DEFAULT_HEIGHT
+	if type(saved) == "table" then
+		if type(saved.w) == "number" then width = saved.w end
+		if type(saved.h) == "number" then height = saved.h end
+	end
+	return Clamp(width, MIN_WIDTH, MAX_WIDTH), Clamp(height, MIN_HEIGHT, MAX_HEIGHT)
+end
+
+function WR:SavePanelSize()
+	if not frame then return end
+	local ok, width, height = pcall(function() return frame:GetWidth(), frame:GetHeight() end)
+	if not ok or type(width) ~= "number" or type(height) ~= "number" then return end
+	self:DB().size = { w = math.floor(width + 0.5), h = math.floor(height + 0.5) }
+end
+
+function WR:ResetPanelSize()
+	self:DB().size = nil
+	self:ApplySize()
+	self:Print("panel size back to default")
+end
+
+function WR:ApplySize()
+	if not frame then return end
+	local width, height = self:CurrentSize()
+	pcall(function()
+		frame:SetSize(width, height)
+		if frame.SetMinResize then frame:SetMinResize(MIN_WIDTH, MIN_HEIGHT) end
+		if frame.SetMaxResize then frame:SetMaxResize(MAX_WIDTH, MAX_HEIGHT) end
+	end)
+	self:Layout()
+end
+
+-- Make the panel exactly as wide as the auction house window, once, unless the
+-- player has already chosen a size by dragging the corner.
+function WR:MatchAuctionWidth()
+	if not frame or self:DB().size then return false end
+	local ah = _G.AuctionHouseFrame
+	if not (ah and ah.GetWidth) then return false end
+	local ok, width = pcall(function() return ah:GetWidth() end)
+	if not ok or type(width) ~= "number" or width < MIN_WIDTH then return false end
+	pcall(function() frame:SetWidth(Clamp(width, MIN_WIDTH, MAX_WIDTH)) end)
+	self:Layout()
+	return true
+end
+
+-- Everything below the header is placed from the frame's current size, so a
+-- resize (or a wider panel) re-flows the list and the action bar.
+function WR:Layout()
+	if not frame then return end
+	local okW, width = pcall(function() return frame:GetWidth() end)
+	local okH, height = pcall(function() return frame:GetHeight() end)
+	width = okW and tonumber(width) or DEFAULT_WIDTH
+	height = okH and tonumber(height) or DEFAULT_HEIGHT
+
+	local listWidth = math.max(240, width - 92)
+	local viewHeight = math.max(120, height - 156)
+	WR.listWidth, WR.viewHeight = listWidth, viewHeight
+
+	if scrollFrame then
+		pcall(function()
+			scrollFrame:ClearAllPoints()
+			scrollFrame:SetPoint("TOPLEFT", frame, "TOPLEFT", 24, -62)
+			scrollFrame:SetSize(listWidth, viewHeight)
+		end)
+	end
+	if WR.content then
+		pcall(function() WR.content:SetWidth(listWidth) end)
+	end
+	if scrollBar then
+		pcall(function()
+			scrollBar:ClearAllPoints()
+			scrollBar:SetPoint("TOPLEFT", scrollFrame, "TOPRIGHT", 12, -16)
+			scrollBar:SetPoint("BOTTOMLEFT", scrollFrame, "BOTTOMRIGHT", 12, 16)
+		end)
+	end
+	for _, row in ipairs(rows or {}) do
+		pcall(function()
+			row:SetSize(listWidth, ROW_HEIGHT)
+			if row.title then row.title:SetWidth(listWidth - 8) end
+			if row.detail then row.detail:SetWidth(listWidth - 26) end
+		end)
+	end
+
+	local gap = 8
+	local buttonWidth = math.floor((width - 48 - (gap * 4)) / 5)
+	if buttonWidth < 88 then buttonWidth = 88 end
+	if buttonWidth > 190 then buttonWidth = 190 end
+	for index = 1, 5 do
+		local button = _G["WarRoomBar" .. index]
+		if button then
+			pcall(function()
+				button:ClearAllPoints()
+				button:SetSize(buttonWidth, 30)
+				button:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT",
+					24 + ((index - 1) * (buttonWidth + gap)), 42)
+				if button.label and button.label.SetWidth then
+					button.label:SetWidth(buttonWidth - 6)
+				end
+			end)
+		end
+	end
+	if hintText then
+		pcall(function()
+			hintText:ClearAllPoints()
+			hintText:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 24, 20)
+		end)
+	end
+	if statusText then
+		pcall(function()
+			statusText:ClearAllPoints()
+			statusText:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -26, 20)
+		end)
+	end
+	if resizeGrip then
+		pcall(function()
+			resizeGrip:ClearAllPoints()
+			resizeGrip:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 4, -4)
+		end)
+	end
+	WR:UpdateScrollRange()
+end
+
+function WR:UpdateScrollRange()
+	if not scrollFrame then return end
+	local count = math.max(self.rowCount or 0, 1)
+	local contentHeight = count * ROW_HEIGHT
+	if WR.content then pcall(function() WR.content:SetHeight(contentHeight) end) end
+	local view = self.viewHeight or 200
+	local maxScroll = contentHeight - view
+	if maxScroll < 0 then maxScroll = 0 end
+	if scrollBar then
+		pcall(function()
+			scrollBar:SetMinMaxValues(0, maxScroll)
+			if scrollBar.SetValueStep then scrollBar:SetValueStep(1) end
+			local current = scrollFrame:GetVerticalScroll() or 0
+			if current > maxScroll then current = maxScroll end
+			scrollBar:SetValue(current)
+		end)
+	end
+	self:ScrollTo(scrollFrame:GetVerticalScroll() or 0)
+end
+
+function WR:ScrollTo(value)
+	value = tonumber(value) or 0
+	if value < 0 then value = 0 end
+	local view = self.viewHeight or 200
+	local maxScroll = (math.max(self.rowCount or 0, 1) * ROW_HEIGHT) - view
+	if maxScroll < 0 then maxScroll = 0 end
+	if value > maxScroll then value = maxScroll end
+	if scrollFrame then
+		pcall(function() scrollFrame:SetVerticalScroll(value) end)
+	end
+	if scrollBar then
+		pcall(function() scrollBar:SetValue(value) end)
+	end
+	return value
+end
+
+-- ------------------------------------------------------------------ build
+
 function WR:Build(force)
 	-- ONE panel, always. Re-creating the frame on every open is what stacked a new
 	-- copy on screen each time the auction button was clicked, none of them closable.
@@ -529,6 +739,7 @@ function WR:Build(force)
 		self.buildError = nil
 		if force then
 			self:ApplyPanelPosition()
+			self:ApplySize()
 			self:Refresh()
 		end
 		return frame
@@ -551,18 +762,23 @@ function WR:Build(force)
 	local function shell()
 		local template = BackdropTemplateMixin and "BackdropTemplate" or nil
 		frame = CreateFrame("Frame", "WarRoomFrame", UIParent, template)
-		frame:SetSize(WIDTH, HEIGHT)
+		local width, height = WR:CurrentSize()
+		frame:SetSize(width, height)
 		frame:SetPoint("CENTER")
 		frame:SetFrameStrata("FULLSCREEN_DIALOG")
 		frame:EnableMouse(true)
 		frame:SetMovable(true)
+		pcall(function() frame:SetResizable(true) end)
 		frame:SetClampedToScreen(true)
+		if frame.SetMinResize then frame:SetMinResize(MIN_WIDTH, MIN_HEIGHT) end
+		if frame.SetMaxResize then frame:SetMaxResize(MAX_WIDTH, MAX_HEIGHT) end
 		frame:RegisterForDrag("LeftButton")
 		frame:SetScript("OnDragStart", function(self) self:StartMoving() end)
 		frame:SetScript("OnDragStop", function(self)
 			self:StopMovingOrSizing()
 			WR:SavePanelPosition()
 		end)
+		frame:SetScript("OnSizeChanged", function() pcall(function() WR:Layout() end) end)
 		-- restore where the player left it
 		WR:ApplyPanelPosition()
 		if frame.SetBackdrop then
@@ -580,19 +796,19 @@ function WR:Build(force)
 	end
 
 	local function header()
-		headerText = FontString(frame, "WarRoomHeader", "GameFontNormal", 18)
-		headerText:SetPoint("TOPLEFT", frame, "TOPLEFT", 24, -14)
+		headerText = FontString(frame, "WarRoomHeader", "GameFontNormal", 20)
+		headerText:SetPoint("TOPLEFT", frame, "TOPLEFT", 24, -12)
 		local name = Data and Data.character and Data.character.name or "?"
 		local level = Data and Data.character and Data.character.level or "?"
 		local spec = Data and Data.character and Data.character.spec or "?"
 		headerText:SetText(GOLD .. "WAR ROOM|r  " .. GREY .. tostring(name) .. " · " ..
 			tostring(level) .. " " .. tostring(spec) .. "|r")
-		if headerText.SetTextHeight then headerText:SetTextHeight(18) end
+		if headerText.SetTextHeight then headerText:SetTextHeight(20) end
 
 		-- the black box the tab names live in, always outside the panel border
 		local template = BackdropTemplateMixin and "BackdropTemplate" or nil
 		tabLabel = CreateFrame("Frame", "WarRoomTabLabel", frame, template)
-		tabLabel:SetSize(120, 26)
+		tabLabel:SetSize(70, 26)
 		if tabLabel.SetBackdrop then
 			tabLabel:SetBackdrop({
 				bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
@@ -603,7 +819,7 @@ function WR:Build(force)
 			tabLabel:SetBackdropColor(0, 0, 0, 0.95)
 			tabLabel:SetBackdropBorderColor(0.55, 0.45, 0.15, 1)
 		end
-		tabLabel.text = FontString(tabLabel, "WarRoomTabLabelText", "GameFontNormal", 14)
+		tabLabel.text = FontString(tabLabel, "WarRoomTabLabelText", "GameFontNormal", 15)
 		tabLabel.text:SetPoint("CENTER", tabLabel, "CENTER", 0, 0)
 		tabLabel:Hide()
 
@@ -611,7 +827,7 @@ function WR:Build(force)
 		close:SetSize(24, 24)
 		close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -10, -10)
 		close:SetScript("OnClick", function() if frame then frame:Hide() end end)
-		local label = FontString(close, "WarRoomCloseLabel", "GameFontHighlightLarge", 18)
+		local label = FontString(close, "WarRoomCloseLabel", "GameFontHighlightLarge", 20)
 		label:SetPoint("CENTER", close, "CENTER", 0, 0)
 		label:SetText(RED .. "x|r")
 		close.label = label
@@ -622,7 +838,7 @@ function WR:Build(force)
 		for index, tab in ipairs(TABS) do
 			local button = CreateFrame("Button", "WarRoomTab" .. index, frame)
 			button:SetSize(TAB_SIZE, TAB_SIZE)
-			-- outside the left border, like the character pane's tabs
+			-- outside the left border, starting right under the header line
 			button:SetPoint("TOPLEFT", frame, "TOPLEFT", TAB_X, TAB_TOP - ((index - 1) * TAB_STEP))
 			button:SetFrameLevel((frame:GetFrameLevel() or 1) + 4)
 			local icon = button:CreateTexture("WarRoomTab" .. index .. "Icon", "ARTWORK")
@@ -659,33 +875,18 @@ function WR:Build(force)
 	end
 
 	local function scrollRegion()
-		local VIEW_HEIGHT = HEIGHT - 158
 		local scroll = CreateFrame("ScrollFrame", "WarRoomScroll", frame)
-		scroll:SetSize(LIST_WIDTH, VIEW_HEIGHT)
-		scroll:SetPoint("TOPLEFT", frame, "TOPLEFT", 24, -66)
+		scroll:SetSize(300, 200)
+		scroll:SetPoint("TOPLEFT", frame, "TOPLEFT", 24, -62)
 		scrollFrame = scroll
 		local content = CreateFrame("Frame", "WarRoomContent", scroll)
-		content:SetSize(LIST_WIDTH, ROWS * ROW_HEIGHT)
+		content:SetSize(300, MAX_ROWS * ROW_HEIGHT)
 		scroll:SetScrollChild(content)
-
-		local function MaxScroll()
-			local range = (ROWS * ROW_HEIGHT) - VIEW_HEIGHT
-			if range < 0 then range = 0 end
-			return range
-		end
-		local function ScrollTo(value)
-			value = tonumber(value) or 0
-			if value < 0 then value = 0 end
-			if value > MaxScroll() then value = MaxScroll() end
-			scroll:SetVerticalScroll(value)
-			if scrollBar then pcall(function() scrollBar:SetValue(value) end) end
-			return value
-		end
-		WR.scrollTo = ScrollTo
+		WR.content = content
 
 		scroll:EnableMouseWheel(true)
 		scroll:SetScript("OnMouseWheel", function(_, delta)
-			ScrollTo((scroll:GetVerticalScroll() or 0) - (delta * ROW_HEIGHT))
+			WR:ScrollTo((scroll:GetVerticalScroll() or 0) - (delta * ROW_HEIGHT))
 		end)
 
 		-- a real scroll bar next to the list (UIPanelScrollBarTemplate has arrows)
@@ -694,10 +895,8 @@ function WR:Build(force)
 		end)
 		if okBar and scrollBar and scrollBar.SetMinMaxValues then
 			pcall(function()
-				scrollBar:SetPoint("TOPLEFT", scroll, "TOPRIGHT", 10, -18)
-				scrollBar:SetPoint("BOTTOMLEFT", scroll, "BOTTOMRIGHT", 10, 18)
 				scrollBar:SetWidth(16)
-				scrollBar:SetMinMaxValues(0, MaxScroll())
+				scrollBar:SetMinMaxValues(0, 1)
 				scrollBar:SetValueStep(1)
 				scrollBar:SetValue(0)
 				scrollBar:SetScript("OnValueChanged", function(_, value)
@@ -712,11 +911,10 @@ function WR:Build(force)
 		end
 
 		rows = {}
-		for index = 1, ROWS do
+		for index = 1, MAX_ROWS do
 			local row = CreateFrame("Button", "WarRoomRow" .. index, content)
-			row:SetSize(LIST_WIDTH, ROW_HEIGHT)
+			row:SetSize(300, ROW_HEIGHT)
 			row:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -((index - 1) * ROW_HEIGHT))
-			-- alternating dark bands: text on bare world was unreadable
 			local bg = row:CreateTexture("WarRoomRow" .. index .. "Bg", "BACKGROUND")
 			bg:SetTexture("Interface\\Tooltips\\UI-Tooltip-Background")
 			if bg.SetVertexColor then
@@ -724,18 +922,18 @@ function WR:Build(force)
 			end
 			bg:SetAllPoints(row)
 			row.bg = bg
-			row.title = FontString(row, "WarRoomRow" .. index .. "Title", "GameFontHighlightSmall", 14)
+			row.title = FontString(row, "WarRoomRow" .. index .. "Title", "GameFontHighlightSmall", 16)
 			row.title:SetPoint("TOPLEFT", row, "TOPLEFT", 4, -1)
-			row.title:SetWidth(LIST_WIDTH - 8)
+			row.title:SetWidth(280)
 			row.title:SetJustifyH("LEFT")
 			if row.title.SetWordWrap then row.title:SetWordWrap(false) end
-			if row.title.SetTextHeight then row.title:SetTextHeight(14) end
-			row.detail = FontString(row, "WarRoomRow" .. index .. "Detail", "GameFontHighlightSmall", 13, "OUTLINE")
-			row.detail:SetPoint("TOPLEFT", row, "TOPLEFT", 18, -18)
-			row.detail:SetWidth(LIST_WIDTH - 26)
+			if row.title.SetTextHeight then row.title:SetTextHeight(16) end
+			row.detail = FontString(row, "WarRoomRow" .. index .. "Detail", "GameFontHighlightSmall", 14)
+			row.detail:SetPoint("TOPLEFT", row, "TOPLEFT", 20, -20)
+			row.detail:SetWidth(260)
 			row.detail:SetJustifyH("LEFT")
 			if row.detail.SetWordWrap then row.detail:SetWordWrap(false) end
-			if row.detail.SetTextHeight then row.detail:SetTextHeight(13) end
+			if row.detail.SetTextHeight then row.detail:SetTextHeight(14) end
 			row:SetScript("OnClick", function(self, button) WR:RowClicked(self, button) end)
 			rows[index] = row
 		end
@@ -744,20 +942,42 @@ function WR:Build(force)
 	local function actionBar()
 		local LABELS = { "Done", "Skip", "Next", "Reset", "Help" }
 		for index = 1, 5 do
-			local button = MakeButton("WarRoomBar" .. index, frame, 118, 30, LABELS[index], 14)
-			button:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 24 + ((index - 1) * 124), 40)
+			local button = MakeButton("WarRoomBar" .. index, frame, 120, 30, LABELS[index], 15)
 			button:SetScript("OnClick", function() WR:BarAction(index) end)
 		end
-		hintText = FontString(frame, "WarRoomHint", "GameFontHighlightSmall", 12)
-		hintText:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 24, 18)
-		statusText = FontString(frame, "WarRoomStatus", "GameFontHighlightSmall", 12)
-		statusText:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -24, 18)
+		hintText = FontString(frame, "WarRoomHint", "GameFontHighlightSmall", 13)
+		statusText = FontString(frame, "WarRoomStatus", "GameFontHighlightSmall", 13)
+
+		-- drag the bottom-right corner to resize (like the chat frame)
+		resizeGrip = CreateFrame("Button", "WarRoomResize", frame)
+		resizeGrip:SetSize(22, 22)
+		resizeGrip:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 4, -4)
+		pcall(function()
+			resizeGrip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+			resizeGrip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+			resizeGrip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+		end)
+		resizeGrip:SetScript("OnMouseDown", function()
+			if frame then
+				pcall(function() frame:StartSizing("BOTTOMRIGHT") end)
+			end
+		end)
+		resizeGrip:SetScript("OnMouseUp", function()
+			if frame then
+				pcall(function() frame:StopMovingOrSizing() end)
+				pcall(function() WR:Layout() end)
+				WR:SavePanelSize()
+				WR:Print(string.format("panel %dx%d — drag the corner to resize",
+					math.floor(frame:GetWidth() or 0), math.floor(frame:GetHeight() or 0)))
+			end
+		end)
 	end
 
 	local function finish()
 		if type(UISpecialFrames) == "table" then
 			UISpecialFrames[#UISpecialFrames + 1] = "WarRoomFrame"
 		end
+		WR:ApplySize()
 	end
 
 	local stages = {

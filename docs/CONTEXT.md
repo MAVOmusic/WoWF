@@ -278,6 +278,28 @@ Rule from now on: **panel construction is staged, and a stage failure must destr
 Corollary: every optional client feature (minimap button, textures, tooltips) is `pcall`-wrapped and
 degrades to "not created", never to "addon broken".
 
+## D30 — Size the panel to the window it serves, and let the player drag it (2026-12-02)
+
+The sixth report, in the player's words: *"Box should be the size the text inside… GUI is still not
+the same width as the auction… make the gui resizable"*.
+
+- **Match the host's geometry.** The panel's width defaults to `AuctionHouseFrame:GetWidth()` the first
+  time the AH window is seen (`MatchAuctionWidth`) — 740 px until then. If the player drags the
+  corner, that wins (`WarRoomDB.size`) and we stop matching.
+- **Everything below the header is laid out from the frame's size.** `Layout()` runs on build, on
+  `/wr size`, on `OnSizeChanged` and after a corner drag: list width, row width, scroll bar placement,
+  action-bar button widths and the status line all derive from the current width/height. Nothing is
+  positioned from a constant again.
+- **Crop the Blizzard button art.** `UI-Panel-Button-Up` is a 256×64 sheet; stretched into a 120×30
+  button without `SetTexCoord(0, 0.625, 0, 0.6875)` the drawn face sits in the upper half and the
+  label looks like it fell out. Same for the auction tab when we fall back to our own art.
+- **A box is as big as its text.** The tab-name box measures the string (`GetStringWidth`) and adds
+  18 px; a fixed 120 px slab next to a 50 px word is just clutter.
+- **Stack the tabs that are ON.** Placement follows the enabled order, so a single enabled tab sits
+  directly under the header instead of at its original index.
+- **Rows are cheap**: 40 created once, only `#list` shown, content height = `#list × row height`, so
+  scroll ranges are always exact after any resize.
+
 ## D29 — One tab at a time, outside the border, in the host's own skin (2026-12-02)
 
 The next report after the 0.4.2 drop: *"war room tab background in auction is too small, text falling

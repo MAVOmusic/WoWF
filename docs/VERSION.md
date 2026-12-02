@@ -5,9 +5,38 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.4 — 2026-12-02 — "WarRoom 0.4.4: drag it bigger, everything re-flows"
+
+**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.4.4**
+**Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.4.4.zip`
+
+### New
+- **Resizable panel**: grabber in the bottom-right corner, or `/wr size 900 760`; `/wr size reset`
+  goes back to the default. `WarRoomDB.size` remembers it. Every resize re-flows the list width,
+  the visible rows, the scroll bar range, the action bar buttons and the status line.
+- **Width matches the auction window** the first time the AH opens (`MatchAuctionWidth`), unless a
+  size was already chosen by hand. Default size 740×700.
+- Text up again: 20 px header, 16 px row titles, 14 px row detail, 15 px buttons, 13 px status.
+
+### Fixed
+- **Labels sit inside their buttons**: the panel-button texture is cropped
+  (`SetTexCoord(0, 0.625, 0, 0.6875)`) and labels are centred at `0, -1` — the "text fell out of the
+  box" look was the uncropped 256×64 sheet drawing its face above the middle.
+- **Auction War Room tab** is sized from its own measured label (`+26 px`, at least the neighbour's
+  width), with the label re-centred, clipped and word-wrap off; our fallback art gets the same crop.
+- **Tab-name box** is as wide as its text (+18) instead of a fixed 120 px block.
+- **Enabled tabs stack from the top**: with only Auction on, its icon is directly under the header.
+- Rows are created once (40) and only as many as the list needs are shown, so a taller panel simply
+  shows more of them.
+
+### Tooling
+- Harness 167 → **179 checks**.
+
+---
+
 ## v0.7.3 — 2026-12-02 — "WarRoom 0.4.3: wide panel, tabs outside, a real auction tab"
 
-**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.4.3**
+**Status:** superseded · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.4.3**
 **Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.4.3.zip`
 
 ### Changed

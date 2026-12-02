@@ -269,6 +269,7 @@ end
 local function OnAuctionEvent(event)
 	if event == "AUCTION_HOUSE_SHOW" then
 		if WR.AttachAuctionHouseButton then WR:AttachAuctionHouseButton() end
+		if WR.MatchAuctionWidth then WR:MatchAuctionWidth() end
 		return
 	end
 	if event == "AUCTION_HOUSE_CLOSED" then
@@ -364,32 +365,42 @@ function WR:AttachAuctionHouseButton()
 		local placedOnTab = false
 		if tab then
 			placedOnTab = pcall(function()
-				-- Same style as the auction window's own tabs: same size, same
-				-- textures, same font. Our own panel-button skin looked like a
-				-- shrunken foreign object next to Buy / Sell / Auctions.
-				local width, height = 96, 24
-				local okW, tabWidth = pcall(function() return tab:GetWidth() end)
-				if okW and type(tabWidth) == "number" and tabWidth >= 60 then
-					width = math.max(tabWidth, 96)
-				end
+				-- Same style as the auction window's own tabs: same textures, same
+				-- font, same height — and wide enough that the label actually fits.
+				local height = 26
 				local okH, tabHeight = pcall(function() return tab:GetHeight() end)
 				if okH and type(tabHeight) == "number" and tabHeight >= 18 then height = tabHeight end
-				button:SetSize(width, height)
-				button:SetPoint("LEFT", tab, "RIGHT", 2, 0)
 
+				local copiedNormal = false
 				local function CopyTexture(getter, setter)
-					if not (tab[getter] and button[setter]) then return end
+					if not (tab[getter] and button[setter]) then return false end
 					local okTexture, texture = pcall(function() return tab[getter](tab) end)
-					if not okTexture or not texture then return end
+					if not okTexture or not texture then return false end
 					local okFile, file = pcall(function() return texture:GetTexture() end)
-					if okFile and file then
-						pcall(function() button[setter](button, file) end)
-					end
+					if not okFile or not file then return false end
+					pcall(function() button[setter](button, file) end)
+					return true
 				end
-				CopyTexture("GetNormalTexture", "SetNormalTexture")
+				copiedNormal = CopyTexture("GetNormalTexture", "SetNormalTexture")
 				CopyTexture("GetPushedTexture", "SetPushedTexture")
 				CopyTexture("GetHighlightTexture", "SetHighlightTexture")
 
+				-- our own fallback art is a 256x64 sheet: without the texcoords the
+				-- drawn face sits above the label ("text falling out of the tab").
+				if not copiedNormal then
+					local function FixCoords(getter)
+						if not button[getter] then return end
+						local okTexture, texture = pcall(function() return button[getter](button) end)
+						if okTexture and texture and texture.SetTexCoord then
+							pcall(function() texture:SetTexCoord(0, 0.625, 0, 0.6875) end)
+						end
+					end
+					FixCoords("GetNormalTexture")
+					FixCoords("GetPushedTexture")
+					FixCoords("GetHighlightTexture")
+				end
+
+				-- the neighbour's label font, then measure OUR label in it
 				if tab.GetFontString then
 					local okFontString, fontString = pcall(function() return tab:GetFontString() end)
 					if okFontString and fontString and fontString.GetFont then
@@ -401,6 +412,27 @@ function WR:AttachAuctionHouseButton()
 							end
 						end
 					end
+				end
+
+				local labelWidth = 76
+				if label.GetStringWidth then
+					local okMeasure, measured = pcall(function() return label:GetStringWidth() end)
+					if okMeasure and type(measured) == "number" and measured > 0 then
+						labelWidth = measured
+					end
+				end
+				local width = labelWidth + 26
+				local okW, tabWidth = pcall(function() return tab:GetWidth() end)
+				if okW and type(tabWidth) == "number" and tabWidth > width then width = tabWidth end
+
+				button:SetSize(width, height)
+				button:SetPoint("LEFT", tab, "RIGHT", 2, 0)
+				if label.SetPoint then
+					label:ClearAllPoints()
+					label:SetPoint("CENTER", button, "CENTER", 0, -1)
+					if label.SetWidth then label:SetWidth(width - 8) end
+					if label.SetJustifyH then label:SetJustifyH("CENTER") end
+					if label.SetWordWrap then label:SetWordWrap(false) end
 				end
 			end)
 			if placedOnTab then

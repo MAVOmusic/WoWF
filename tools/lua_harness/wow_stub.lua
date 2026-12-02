@@ -108,6 +108,17 @@ function Rect(region)
 	return left, bottom, left + width, bottom + height
 end
 
+-- A texture handle remembers texcoords, like a real texture object.
+local function TextureHandle(owner, field, coordsField)
+	return {
+		GetTexture = function() return owner[field] end,
+		SetTexCoord = function(_, left, right, top, bottom)
+			owner[coordsField] = { left, right, top, bottom }
+		end,
+		GetTexCoord = function() return owner[coordsField] end,
+	}
+end
+
 local function NewRegion(kind, template)
 	-- A FontString without a template has no font on this client, and SetText on it
 	-- raises "Font not set". Modelled here so the harness catches that bug.
@@ -120,6 +131,10 @@ local function NewRegion(kind, template)
 		self.text = value
 	end
 	function region:GetText() return self.text end
+	function region:GetStringWidth()
+		local plain = tostring(self.text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+		return #plain * 7.5
+	end
 	function region:GetFont() return self.fontFile, self.fontSize, self.fontFlags end
 	function region:SetPoint(point, relTo, relPoint, x, y)
 		self.point = point or "CENTER"
@@ -158,7 +173,10 @@ local function NewRegion(kind, template)
 	function region:SetAllPoints() end
 	function region:SetJustifyH() end
 	function region:SetTextColor() end
-	function region:SetHighlightTexture(value) self.highlightTexture = value end
+	function region:SetHighlightTexture(value)
+		self.highlightTexture = value
+		self.highlightRegion = TextureHandle(self, "highlightTexture", "highlightCoords")
+	end
 	function region:SetTexture(value) self.texture = value end
 	function region:SetTextHeight() end
 	function region:SetFontObject(object) if object ~= nil then self.font = true end end
@@ -192,7 +210,17 @@ local function NewFrame(frameType, name, parent)
 	function frame:SetSize(width, height) self.width, self.height = width, height end
 	function frame:SetFrameStrata() end
 	function frame:EnableMouse() end
-	function frame:SetMovable() end
+	function frame:SetMovable()
+		self.movable = true
+	end
+	function frame:SetResizable()
+		self.resizable = true
+	end
+	function frame:StartSizing() end
+	function frame:SetMinResize(width, height) self.minResize = { width, height } end
+	function frame:SetMaxResize(width, height) self.maxResize = { width, height } end
+	function frame:SetWidth(value) self.width = value end
+	function frame:SetHeight(value) self.height = value end
 	function frame:SetClampedToScreen() end
 	function frame:RegisterForDrag() end
 	function frame:SetScript(key, fn) self.scripts[key] = fn end
@@ -220,23 +248,17 @@ local function NewFrame(frameType, name, parent)
 	function frame:RegisterEvent(event) self.events[event] = true end
 	function frame:SetFrameLevel(level) self.frameLevel = level end
 	function frame:GetFrameLevel() return self.frameLevel or 1 end
-	function frame:SetNormalTexture(value) self.normalTexture = value end
-	function frame:SetPushedTexture(value) self.pushedTexture = value end
-	function frame:GetNormalTexture()
-		if self.normalTexture == nil then return nil end
-		local file = self.normalTexture
-		return { GetTexture = function() return file end }
+	function frame:SetNormalTexture(value)
+		self.normalTexture = value
+		self.normalRegion = TextureHandle(self, "normalTexture", "normalCoords")
 	end
-	function frame:GetPushedTexture()
-		if self.pushedTexture == nil then return nil end
-		local file = self.pushedTexture
-		return { GetTexture = function() return file end }
+	function frame:SetPushedTexture(value)
+		self.pushedTexture = value
+		self.pushedRegion = TextureHandle(self, "pushedTexture", "pushedCoords")
 	end
-	function frame:GetHighlightTexture()
-		if self.highlightTexture == nil then return nil end
-		local file = self.highlightTexture
-		return { GetTexture = function() return file end }
-	end
+	function frame:GetNormalTexture() return self.normalTexture and self.normalRegion end
+	function frame:GetPushedTexture() return self.pushedTexture and self.pushedRegion end
+	function frame:GetHighlightTexture() return self.highlightTexture and self.highlightRegion end
 	function frame:GetFontString() return self.fontString end
 	function frame:SetFontText(font, size, flags) self.font, self.fontSize = font, size end
 	function frame:CreateFontString(name, layer, template)
