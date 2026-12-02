@@ -5,9 +5,39 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.6.1 — 2026-12-01 — "WarRoom 0.3.1: the panel builds, and lives on the minimap"
+
+**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.3.1**
+**Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.3.1.zip`
+
+### Fixed
+- `/wr` opened an **empty panel** and printed `render failed: ... ipairs (table expected, got nil)`.
+  Cause chain: `Build` could fail part-way (a client API difference) leaving `frame` set but `tabs`
+  nil, and every later `Refresh` then crashed on `ipairs(tabs)`.
+  Now `Build` runs as six named stages (`shell`, `header`, `tabs`, `rows`, `actionbar`, `finish`),
+  each in its own `pcall`; a failure prints the stage, stores it for `/wr diag`, and tears the frame
+  down instead of leaving a husk. `Refresh` rebuilds when the panel is incomplete.
+
+### New
+- **Minimap button** (`Minimap.lua`): left click toggles the panel, right click opens the Auction
+  tab, drag moves it around the ring (angle saved), tooltip, `/wr button`, `/wr angle <degrees>`.
+- `/wr diag` reports the last build stage, any build error, and the minimap state.
+
+### Data
+- In-game probe confirms the full modern AH surface on Forever (`PostItem`, `PostCommodity`,
+  `SendSearchQuery`, `SendBrowseQuery`, `PlaceBid`, `StartCommoditiesPurchase`,
+  `GetAvailablePostCount`, `ItemLocation`, both sell frames). `AUCTIONATOR_PRICE_DATABASE` is nil
+  because the addon is not installed in the game client.
+
+### Tooling
+- Harness 77 -> **90 checks**: minimap behaviour, forced rebuild, build-stage reporting, and the
+  frame re-read after a rebuild (the old harness held a stale frame reference).
+
+---
+
 ## v0.6.0 — 2026-11-30 — "WarRoom 0.3.0: it actually posts now"
 
-**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.3.0**
+**Status:** superseded · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.3.0**
 **Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.3.0.zip`
 
 ### Input

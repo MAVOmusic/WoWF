@@ -9,6 +9,20 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-01 — v0.6.1 — WarRoom 0.3.1: panel crash fix, minimap button
+
+- `[fix]` **the blank panel + `ipairs` error**: `Build` is now split into named stages, each in its
+  own `pcall`. A client API difference can no longer leave a half-built frame (which is what made
+  `Refresh` see `tabs == nil`); the failing stage is printed and stored, and the frame is torn down.
+  `Refresh` rebuilds instead of throwing when the panel is incomplete.
+- `[new]` **minimap button**: left click toggles the panel, right click opens the Auction tab, drag
+  moves it around the ring (`WarRoomDB.minimapAngle`), `/wr button` shows/hides, `/wr angle <deg>`.
+- `[new]` `/wr diag` prints the last build stage, any build error and the minimap state.
+- `[data]` probe result recorded in `docs/AUCTION.md`: every AH API the scan loop needs exists on
+  Forever; `AUCTIONATOR_PRICE_DATABASE` is nil because the addon is not installed in the client.
+- `[tooling]` harness 77 -> **90 checks** (minimap show/hide/right-click/angle, forced rebuild,
+  build-stage reporting, frame re-read after rebuild).
+
 ## 2026-11-30 — v0.6.0 — WarRoom 0.3.0: real posting + Auctionator's real price DB
 
 - `[data]` `_Forever_Addons/Auctionator.zip` (v357, All Rights Reserved) read for reference only:

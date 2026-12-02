@@ -18,7 +18,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 ADDON = ROOT / "addon" / "WarRoom"
 STUB = HERE / "wow_stub.lua"
-FILES = ["Data.lua", "Core.lua", "Auction.lua", "UI.lua"]
+FILES = ["Data.lua", "Core.lua", "Auction.lua", "UI.lua", "Minimap.lua"]
 
 failures: list[str] = []
 count = 0
@@ -38,7 +38,7 @@ def main() -> int:
     lua = lupa.LuaRuntime(unpack_returned_tuples=True)
     lua.execute(STUB.read_text(encoding="utf-8"))
     harness = lua.globals().Harness
-    harness.addonVersion = "0.2.0"
+    harness.addonVersion = "0.3.1"
     # Real clients pass ("<AddonName>", privateTable) as varargs to every addon file.
     loader = lua.eval("function(source, name, ns) local chunk = assert(load(source, '@' .. name))"
                       " return chunk(ns, nil) end")
@@ -143,7 +143,7 @@ def main() -> int:
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("diag")')
     text = harness.GetChatText(harness)
-    check("/wr diag reports the version", "0.3.0" in text, text[:80])
+    check("/wr diag reports the version", "0.3.1" in text, text[:80])
     check("/wr diag reports the panel state", "panel" in text.lower())
 
     harness.ResetChat(harness)
@@ -311,11 +311,53 @@ def main() -> int:
     check("/wr ah price sets a manual price", wr.MarketValue(wr, 24680) == 120000,
           str(wr.MarketValue(wr, 24680)))
 
+    print("\nMinimap button")
+    check("button exists after login", lua.globals().WarRoomMinimapButton is not None)
+    mmb = lua.globals().WarRoomMinimapButton
+    check("button starts shown", mmb.IsShown(mmb) is True)
+    harness.ResetChat(harness)
+    lua.execute('SlashCmdList["WARROOM"]("button")')
+    check("/wr button hides it", mmb.IsShown(mmb) is False and
+          lua.eval("WarRoomDB.minimap") is False,
+          harness.GetChatText(harness)[-50:])
+    lua.execute('SlashCmdList["WARROOM"]("button")')
+    check("/wr button shows it again", mmb.IsShown(mmb) is True)
+    lua.execute('WarRoom:SetTab("level")')
+    harness.FireScript(harness, "WarRoomMinimapButton", "OnClick", "RightButton")
+    check("right click opens the auction tab", lua.eval("WarRoomDB.tab") == "ah")
+    lua.execute('WarRoom:SetTab("level")')
+    was_shown = lua.globals().WarRoomFrame.IsShown(lua.globals().WarRoomFrame)
+    harness.FireScript(harness, "WarRoomMinimapButton", "OnClick", "LeftButton")
+    now_shown = lua.globals().WarRoomFrame.IsShown(lua.globals().WarRoomFrame)
+    check("left click toggles the panel", was_shown != now_shown,
+          f"{was_shown} -> {now_shown}")
+    lua.execute('SlashCmdList["WARROOM"]("angle 45")')
+    check("angle command moves it", lua.eval("WarRoomDB.minimapAngle") == 45)
+
+    print("\nBuild robustness")
+    harness.ResetChat(harness)
+    got = harness.FireScript(harness, "WarRoomRow1", "OnClick", "LeftButton")
+    check("rows still respond after a rebuild", got is True)
+    lua.execute("WarRoom.buildStage = nil; WarRoom:Build(true)")
+    check("forced rebuild succeeds and records its stage",
+          lua.eval("WarRoom.buildStage") == "finish", str(lua.eval("WarRoom.buildStage")))
+    check("no queued build error", lua.eval("WarRoom.buildError") is None,
+          str(lua.eval("WarRoom.buildError")))
+    harness.ResetChat(harness)
+    lua.execute('SlashCmdList["WARROOM"]("diag")')
+    text = harness.GetChatText(harness)
+    check("diag reports the build stage", "build stage" in text.lower(), text[:100])
+
     print("\nClose/refresh")
-    lua.execute("WarRoom:Toggle()")
-    check("toggle hides the panel", frame.IsShown(frame) is False)
     lua.execute("WarRoom:Show()")
-    check("show re-opens it", frame.IsShown(frame) is True)
+    current = lua.globals().WarRoomFrame
+    check("panel shown before the toggle check", current.IsShown(current) is True)
+    lua.execute("WarRoom:Toggle()")
+    current = lua.globals().WarRoomFrame
+    check("toggle hides the panel", current.IsShown(current) is False)
+    lua.execute("WarRoom:Show()")
+    current = lua.globals().WarRoomFrame
+    check("show re-opens it", current.IsShown(current) is True)
 
     print(f"\n{count - len(failures)}/{count} checks passed")
     return 1 if failures else 0

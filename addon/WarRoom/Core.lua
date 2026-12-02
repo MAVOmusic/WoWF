@@ -8,7 +8,7 @@ if type(WR) ~= "table" then
 end
 _G.WarRoom = WR
 
-WR.version = "0.3.0"
+WR.version = "0.3.1"
 WR.displayName = "|cffffd200War|r|cffffffffRoom|r"
 
 local Data = _G.WarRoomData
@@ -25,7 +25,8 @@ end
 
 -- ------------------------------------------------------------------ saved state
 
-local DEFAULTS = { done = {}, skipped = {}, tab = "level" }
+local DEFAULTS = { done = {}, skipped = {}, tab = "level", minimap = true,
+	minimapAngle = 200, durationHours = 48 }
 
 function WR:InitDB()
 	if type(WarRoomDB) ~= "table" then
@@ -342,6 +343,10 @@ function WR:Diag()
 	self:Config("live unit level: " .. tostring(self:Level()))
 	self:Config("tab: " .. tostring(self:DB().tab) .. " · panel " ..
 		(_G.WarRoomFrame and (_G.WarRoomFrame:IsShown() and "shown" or "hidden") or "not built"))
+	self:Config("build stage: " .. tostring(self.buildStage or "?") ..
+		(self.buildError and (" · |cffff4040" .. tostring(self.buildError) .. "|r") or " · no error"))
+	self:Config("minimap button: " .. tostring(self:DB().minimap ~= false) ..
+		" · angle " .. tostring(self:DB().minimapAngle))
 end
 
 function WR:Help()
@@ -352,13 +357,21 @@ function WR:Help()
 	self:Config("/wr done <n|key> · skip <n|key> · reset")
 	self:Config("/wr ah — auction tab · ah list · ah import · ah probe · ah post <itemID>")
 	self:Config("/wr ah postall <itemID> · ah postbag · ah duration 12|24|48")
-	self:Config("/wr status · diag · help")
+	self:Config("/wr status · diag · help · button · angle <degrees>")
 end
 
 -- ------------------------------------------------------------------ slash
 
 local COMMANDS = {
 	[""] = function(self) if self.Toggle then self:Toggle() end end,
+	button = function(self)
+		local shown = self:MinimapButton()
+		self:Print("minimap button " .. (shown and "shown" or "hidden"))
+	end,
+	minimap = function(self)
+		local shown = self:MinimapButton()
+		self:Print("minimap button " .. (shown and "shown" or "hidden"))
+	end,
 	next = function(self) self:ChatNext() end,
 	level = function(self) self:ChatLevel() end,
 	gear = function(self) self:ChatGear() end,
@@ -377,6 +390,11 @@ local function OnCommand(input)
 		local cmd, rest = string.match(tostring(input or ""), "^(%S*)%s*(.-)$")
 		cmd = string.lower(cmd or "")
 		rest = tostring(rest or ""):gsub("%s+$", "")
+
+		if cmd == "angle" then
+			WarRoom:MinimapAngle(rest)
+			return
+		end
 
 		if cmd == "ah" or cmd == "auction" then
 			WarRoom:AhCommand(rest)
@@ -432,6 +450,9 @@ events:SetScript("OnEvent", function(_, event, arg1)
 			WarRoom:InitDB()
 			if WarRoom.Build then
 				WarRoom:Build()
+			end
+			if WarRoom.MinimapButton then
+				WarRoom:MinimapButton(WarRoom:DB().minimap ~= false)
 			end
 			WarRoom:Print("ready — /wr opens the panel, /wr help lists commands")
 		end

@@ -33,6 +33,8 @@ next open milestone, plus `Next`, `Reset` and `Help`. Progress is saved per char
 | `/wr done <n\|key>` · `skip <n\|key>` | tick something off without the panel |
 | `/wr reset` | clear done/skipped |
 | `/wr ah` | auction tab · `ah list` · `ah import` · `ah probe` · `ah plan/post/postall/postbag` · `ah price` · `ah duration` |
+| `/wr button` | show / hide the minimap button |
+| `/wr angle <deg>` | move the minimap button around the ring |
 | `/wr status` | character, data build, progress |
 | `/wr diag` | versions, data counts, panel state — paste this when reporting a bug |
 
@@ -43,6 +45,7 @@ next open milestone, plus `Next`, `Reset` and `Help`. Progress is saved per char
 - `UI.lua` — the panel: tab strip, 16-row list, action bar
 - `Auction.lua` — bag sync, price book, Auctionator harvester, sell sheet
 - `Data.lua` — **generated** by `scripts/build_warroom.py`, never edited by hand
+- `Minimap.lua` — the minimap button (left = panel, right = auction tab, drag to move)
 - `Bindings.xml` — key bindings (toggle, auction tab, next move)
 
 Prices live in `WarRoomDB.prices` (per character), filled by `/wr ah import`, `/wr ah price` and,

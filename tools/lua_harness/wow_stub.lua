@@ -30,6 +30,9 @@ GameTooltip = {
 Minimap = {
 	GetFrameLevel = function() return 1 end,
 	GetWidth = function() return 140 end,
+	GetHeight = function() return 140 end,
+	GetCenter = function() return 100, 100 end,
+	GetEffectiveScale = function() return 1 end,
 }
 SlashCmdList = {}
 UIPanelCloseButton = true
@@ -57,6 +60,7 @@ local function NewRegion(kind)
 	function region:SetJustifyH() end
 	function region:SetTextColor() end
 	function region:SetHighlightTexture() end
+	function region:SetTexture() end
 	function region:SetTextHeight() end
 	function region:SetFont() end
 	function region:SetAlpha() end
@@ -275,4 +279,6 @@ function GetItemInfo(itemID)
 		"Trade Goods", "Reagent", meta.maxStack or 20, "", 134939, meta.sellPrice or 0
 end
 function GetInventoryItemLink(_, slot) return Harness.links[slot] end
+function GetCursorPosition() return Harness.cursorX or 100, Harness.cursorY or 180 end
+
 function GetBuildInfo() return "1.60.1", "16001", "Sep 1 2026", 16001 end
