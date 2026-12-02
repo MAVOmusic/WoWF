@@ -61,31 +61,50 @@ DEFAULT_CHAT_FRAME = {
 function Rect(region)
 	local width = region:GetWidth()
 	local height = region:GetHeight()
-	local pw, ph = 1024, 768
 	local relTo = region.relTo
-	if relTo and relTo ~= region then
+	local rx, ry, rw, rh = 0, 0, 1024, 768
+
+	if relTo and relTo ~= region and relTo.GetWidth then
 		local okW, value = pcall(function() return relTo:GetWidth() end)
-		if okW and type(value) == "number" then pw = value end
+		if okW and type(value) == "number" then rw = value end
 		local okH, value2 = pcall(function() return relTo:GetHeight() end)
-		if okH and type(value2) == "number" then ph = value2 end
+		if okH and type(value2) == "number" then rh = value2 end
+		if relTo.GetLeft then
+			local okL, left = pcall(function() return relTo:GetLeft() end)
+			if okL and type(left) == "number" then rx = left end
+			local okB, bottom = pcall(function() return relTo:GetBottom() end)
+			if okB and type(bottom) == "number" then ry = bottom end
+		end
 	end
+
 	local point = region.point or "CENTER"
 	local x, y = region.x or 0, region.y or 0
 	local left, bottom
-	if point:find("LEFT") then
-		left = x
+
+	if point == "LEFT" then
+		left = rx + rw + x
+	elseif point == "RIGHT" then
+		left = rx + x - width
+	elseif point:find("LEFT") then
+		left = rx + x
 	elseif point:find("RIGHT") then
-		left = pw + x - width
+		left = rx + rw + x - width
 	else
-		left = (pw / 2) + x - (width / 2)
+		left = rx + (rw / 2) + x - (width / 2)
 	end
-	if point:find("BOTTOM") then
-		bottom = y
+
+	if point == "TOP" then
+		bottom = ry + rh + y - height
+	elseif point == "BOTTOM" then
+		bottom = ry + y
+	elseif point:find("BOTTOM") then
+		bottom = ry + y
 	elseif point:find("TOP") then
-		bottom = ph + y - height
+		bottom = ry + rh + y - height
 	else
-		bottom = (ph / 2) + y - (height / 2)
+		bottom = ry + (rh / 2) + y - (height / 2)
 	end
+
 	return left, bottom, left + width, bottom + height
 end
 
@@ -139,7 +158,7 @@ local function NewRegion(kind, template)
 	function region:SetJustifyH() end
 	function region:SetTextColor() end
 	function region:SetHighlightTexture() end
-	function region:SetTexture() end
+	function region:SetTexture(value) self.texture = value end
 	function region:SetTextHeight() end
 	function region:SetFontObject(object) if object ~= nil then self.font = true end end
 	function region:SetFont() self.font = true end
@@ -159,6 +178,10 @@ local function NewFrame(frameType, name, parent)
 	local frame = NewRegion(frameType)
 	frame.name = name
 	frame.parent = parent
+	frame.children = {}
+	if parent and parent.children then
+		parent.children[#parent.children + 1] = frame
+	end
 	frame.scripts = {}
 	frame.events = {}
 
@@ -177,6 +200,8 @@ local function NewFrame(frameType, name, parent)
 	function frame:SetBackdropBorderColor() end
 	function frame:SetParent(parent) self.parent = parent end
 	function frame:GetParent() return self.parent end
+	function frame:GetChildren() return self.children end
+	function frame:GetName() return self.name end
 	function frame:RegisterForClicks() end
 	function frame:EnableMouseWheel() end
 	function frame:SetScrollChild(child) self.scrollChild = child end
@@ -213,6 +238,14 @@ end
 
 function Harness:GetChatText()
 	return table.concat(chat, "\n")
+end
+
+function Harness.countNamed(name)
+	local total = 0
+	for _, frame in ipairs(frames) do
+		if frame.name == name then total = total + 1 end
+	end
+	return total
 end
 
 function Harness:FireEvent(event, arg1)
@@ -285,7 +318,17 @@ local function MakeLink(itemID, name)
 	return "|cff1eff00|Hitem:" .. tostring(itemID) .. ":0:0:0|h[" .. tostring(name) .. "]|h|r"
 end
 
-C_Container = {
+-- Container shapes. The retail client wraps everything in C_Container and calls the
+-- link `hyperlink`; the classic client only has the global functions and returns the
+-- link from GetContainerItemLink. Both are modelled so a shim that only reads one of
+-- them fails the harness instead of failing in game.
+Harness.containerApi = "modern"
+
+local function BagEntry(bag, slot)
+	return Harness.bags[bag] and Harness.bags[bag][slot] or nil
+end
+
+local ModernContainer = {
 	GetContainerNumSlots = function(bag)
 		local slots = Harness.bags[bag]
 		if not slots then return 0 end
@@ -294,24 +337,58 @@ C_Container = {
 		return count
 	end,
 	GetContainerItemInfo = function(bag, slot)
-		local entry = Harness.bags[bag] and Harness.bags[bag][slot]
+		local entry = BagEntry(bag, slot)
 		if not entry then return nil end
 		local meta = Harness.items[entry.itemID] or {}
 		return {
-			iconTexture = 134939,
+			iconFileID = 134939,
 			stackCount = entry.count,
+			isLocked = false,
 			quality = entry.quality or meta.quality or 1,
-			itemLink = MakeLink(entry.itemID, meta.name or "item"),
+			isReadable = false,
+			hasLoot = false,
+			hyperlink = MakeLink(entry.itemID, meta.name or "item"),
+			isFiltered = false,
+			hasNoValue = false,
 			itemID = entry.itemID,
 			isBound = entry.bound or false,
 		}
 	end,
 	GetContainerItemLink = function(bag, slot)
-		local entry = Harness.bags[bag] and Harness.bags[bag][slot]
+		local entry = BagEntry(bag, slot)
 		if not entry then return nil end
 		return MakeLink(entry.itemID, (Harness.items[entry.itemID] or {}).name or "item")
 	end,
 }
+
+C_Container = ModernContainer
+
+function GetContainerNumSlots(bag)
+	if Harness.containerApi == "modern" then return 0 end
+	return ModernContainer.GetContainerNumSlots(bag)
+end
+
+function GetContainerItemLink(bag, slot)
+	return ModernContainer.GetContainerItemLink(bag, slot)
+end
+
+-- 1.12 shape: icon, count, locked, quality, readable, lootable (no link, no itemID).
+function GetContainerItemInfo(bag, slot)
+	if Harness.containerApi == "modern" then return nil end
+	local entry = BagEntry(bag, slot)
+	if not entry then return nil end
+	local meta = Harness.items[entry.itemID] or {}
+	return 134939, entry.count, false, entry.quality or meta.quality or 1, false, false
+end
+
+function Harness.setContainerApi(mode)
+	Harness.containerApi = mode
+	if mode == "modern" then
+		_G.C_Container = ModernContainer
+	else
+		_G.C_Container = nil
+	end
+end
 
 -- Modern auction house surface, shaped like the retail client.
 ItemLocation = {
@@ -367,6 +444,14 @@ AuctionHouseFrame = NewFrame("Frame", "AuctionHouseFrame", UIParent)
 AuctionHouseFrame:SetSize(700, 480)
 AuctionHouseFrame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
 AuctionHouseFrame.ItemSellFrame = { CachePendingPost = function() end }
+-- The client's own tab strip: our War Room tab must sit to the right of the last one.
+local ahTab1 = CreateFrame("Button", "AuctionHouseFrameTab1", AuctionHouseFrame)
+ahTab1:SetSize(90, 26)
+ahTab1:SetPoint("BOTTOMLEFT", AuctionHouseFrame, "BOTTOMLEFT", 8, 0)
+local ahTab2 = CreateFrame("Button", "AuctionHouseFrameTab2", AuctionHouseFrame)
+ahTab2:SetSize(60, 26)
+ahTab2:SetPoint("LEFT", ahTab1, "RIGHT", 2, 0)
+AuctionHouseFrame.Tab1, AuctionHouseFrame.Tab2 = ahTab1, ahTab2
 AuctionHouseFrame.CommoditiesSellFrame = { CachePendingPost = function() end }
 
 function GetItemInfo(itemID)

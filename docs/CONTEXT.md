@@ -278,6 +278,28 @@ Rule from now on: **panel construction is staged, and a stage failure must destr
 Corollary: every optional client feature (minimap button, textures, tooltips) is `pcall`-wrapped and
 degrades to "not created", never to "addon broken".
 
+## D28 — Read the bag API the client actually has; one panel, ever (2026-12-02)
+
+The 0.4.1 panel opened, and then four new reports arrived together: labels spilling out of buttons,
+text too small/faint, the auction "War Room" tab overlapping the auction tabs, a new unclosable panel
+per click, and "no items found in bags" on a character with full bags.
+
+- **`C_Container.GetContainerItemInfo` returns `hyperlink`, not `itemLink`.** Reading one field name is
+  how a full character reads as empty. `ContainerItem` accepts `hyperlink` → `itemLink` →
+  `GetContainerItemLink`, fills stack/quality from `GetContainerItemInfo`, falls back to
+  `GetContainerItemID`, and accepts an itemID with no link. The harness now models both container
+  shapes (`Harness.setContainerApi("modern"|"legacy")`) so a one-shape shim fails a test.
+- **A cache that can be empty must not be trusted.** `BagItems` rescans (≈120 slots) and `BAG_UPDATE`
+  clears the cache; the empty state prints what was actually read.
+- **A panel is a singleton.** `Build` never creates a second frame — that is what put a new unclosable
+  window on screen per click — and `ShowTab` toggles when the tab is already showing.
+- **Tabs belong in the host window's tab strip.** Scan the auction frame's children for buttons whose
+  name contains "Tab", take the rightmost, anchor to its RIGHT, match its height. Never float a button
+  over Blizzard's tabs at a guessed coordinate.
+- **Icons beat a text strip** for a merged window: side icon buttons, dimmed unless active, with the
+  name floating beside the icon (the character pane's pattern). Text is `OUTLINE`, 16/13/12/11 px, on
+  a solid background with alternating row bands — 0.92 alpha over the world was unreadable.
+
 ## D27 — Fontstrings need a font, and both windows must move (2026-12-02)
 
 The player reported *"not opening, error out"* with `WarRoomHeader:SetText(): Font not set`, plus the

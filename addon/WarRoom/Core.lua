@@ -8,7 +8,7 @@ if type(WR) ~= "table" then
 end
 _G.WarRoom = WR
 
-WR.version = "0.4.1"
+WR.version = "0.4.2"
 WR.displayName = "|cffffd200War|r|cffffffffRoom|r"
 
 local Data = _G.WarRoomData
@@ -97,13 +97,21 @@ function WR:GetTab()
 	return self:DB().tab or "level"
 end
 
+-- Show a tab. If that tab is already on screen the panel closes instead of
+-- opening another copy: the auction button is a toggle.
 function WR:ShowTab(key)
+	local panel = self.Panel and self:Panel()
+	if panel and panel.IsShown and panel:IsShown() and (self:DB().tab == key) then
+		panel:Hide()
+		return false
+	end
 	self:DB().tab = key
 	if self.Show then
 		self:Show()
 	elseif self.Refresh then
 		self:Refresh()
 	end
+	return true
 end
 
 function WR:Milestones()
@@ -353,6 +361,15 @@ function WR:Diag()
 		(self.buildError and (" · |cffff4040" .. tostring(self.buildError) .. "|r") or " · no error"))
 	self:Config("scan: " .. tostring(self:ScanStatus()))
 	self:Config("panel position: " .. (self:DB().position and "saved" or "default centre"))
+	local bagScan = self.lastBagScan
+	if bagScan then
+		self:Config(string.format("bags: %d containers · %d slots · %d items · %d kinds",
+			tonumber(bagScan.bags) or 0, tonumber(bagScan.bagSlots) or 0,
+			tonumber(bagScan.itemsSeen) or 0, #(bagScan.items or {})))
+	else
+		self:Config("bags: not scanned yet")
+	end
+	self:Config("auction tab: " .. tostring(self.ahAnchor or "not attached"))
 	self:Config("minimap button: " .. tostring(self:DB().minimap ~= false) ..
 		" · angle " .. tostring(self:DB().minimapAngle))
 end
@@ -454,11 +471,15 @@ SlashCmdList["WARROOM"] = OnCommand
 local events = CreateFrame("Frame", "WarRoomEvents")
 events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("PLAYER_LOGIN")
+events:RegisterEvent("BAG_UPDATE")
 
 events:SetScript("OnEvent", function(_, event, arg1)
 	pcall(function()
 		if event == "ADDON_LOADED" and arg1 == ADDON then
 			WarRoom:InitDB()
+		elseif event == "BAG_UPDATE" then
+			-- something was looted or sold: the bag sheet must not stay stale
+			WarRoom.lastBagScan = nil
 		elseif event == "PLAYER_LOGIN" then
 			WarRoom:InitDB()
 			if WarRoom.Build then

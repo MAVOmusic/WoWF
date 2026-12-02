@@ -36,37 +36,94 @@ end
 -- ------------------------------------------------------------------ client shims
 
 local function ContainerSlots(bag)
-	local ok, slots = pcall(function()
-		local api = _G.C_Container
-		if api and api.GetContainerNumSlots then
-			return api.GetContainerNumSlots(bag)
-		end
-		if _G.GetContainerNumSlots then
-			return _G.GetContainerNumSlots(bag)
-		end
-	end)
-	return ok and Num(slots) or 0
+	local slots = 0
+	local api = _G.C_Container
+	if api and api.GetContainerNumSlots then
+		local ok, value = pcall(function() return api.GetContainerNumSlots(bag) end)
+		if ok then slots = Num(value) or 0 end
+	end
+	if slots <= 0 and _G.GetContainerNumSlots then
+		local ok, value = pcall(function() return _G.GetContainerNumSlots(bag) end)
+		if ok then slots = math.max(slots, Num(value) or 0) end
+	end
+	return slots
+end
+
+-- Container APIs disagree on everything. Retail hides the item inside C_Container
+-- and calls the link `hyperlink` (NOT `itemLink`); classic returns the link only
+-- from GetContainerItemLink and never an itemID. Reading just one shape is what
+-- made the panel say "0 items found in bags" on a character with full bags.
+local function LegacyContainerInfo(bag, slot)
+	if not _G.GetContainerItemInfo then return nil end
+	local ok, icon, count, locked, quality, readable, lootable, link, filtered,
+		noValue, itemID, isBound = pcall(_G.GetContainerItemInfo, bag, slot)
+	if not ok then return nil end
+	if type(count) ~= "number" and not link and not itemID then return nil end
+	return {
+		iconTexture = icon, stackCount = count, quality = quality, itemLink = link,
+		itemID = itemID, isBound = isBound, isLocked = locked, hasNoValue = noValue,
+	}
+end
+
+local function LinkFromSlot(bag, slot)
+	if not _G.GetContainerItemLink then return nil end
+	local ok, value = pcall(_G.GetContainerItemLink, bag, slot)
+	if ok and type(value) == "string" and value ~= "" then return value end
+	return nil
 end
 
 local function ContainerItem(bag, slot)
-	local ok, info = pcall(function()
-		local api = _G.C_Container
-		if api and api.GetContainerItemInfo then
-			return api.GetContainerItemInfo(bag, slot)
+	local info, link, legacy
+
+	local api = _G.C_Container
+	if api and api.GetContainerItemInfo then
+		local ok, value = pcall(api.GetContainerItemInfo, bag, slot)
+		if ok and type(value) == "table" then
+			info = value
+			link = value.hyperlink or value.itemLink
 		end
-		if _G.GetContainerItemInfo then
-			local icon, count, locked, quality, readable, lootable, link, filtered,
-				noValue, itemID, isBound = _G.GetContainerItemInfo(bag, slot)
-			if not link then return nil end
-			return {
-				iconTexture = icon, stackCount = count, quality = quality,
-				itemLink = link, itemID = itemID, isBound = isBound,
-				isLocked = locked, hasNoValue = noValue,
-			}
+	end
+	if type(link) ~= "string" or link == "" then link = nil end
+	if not link then link = LinkFromSlot(bag, slot) end
+
+	if not info then
+		legacy = LegacyContainerInfo(bag, slot)
+		info = legacy or {}
+		link = link or info.itemLink
+	else
+		-- C_Container answered but without a stack count: fill the gaps from the
+		-- classic functions instead of dropping the slot.
+		if info.stackCount == nil and info.count == nil then
+			legacy = LegacyContainerInfo(bag, slot)
+			if legacy then
+				info.stackCount = legacy.stackCount
+				if info.quality == nil then info.quality = legacy.quality end
+			end
 		end
-	end)
-	if not ok or type(info) ~= "table" then return nil end
-	return info
+		link = link or (legacy and legacy.itemLink)
+	end
+
+	if not link and not info.itemID and not info.iconTexture then return nil end
+
+	local itemID = Num(info.itemID)
+	if not itemID and type(link) == "string" then
+		itemID = tonumber(string.match(link, "item:(%d+)"))
+	end
+	if not itemID and _G.GetContainerItemID then
+		local okID, value = pcall(_G.GetContainerItemID, bag, slot)
+		if okID then itemID = tonumber(value) end
+	end
+	if not itemID then return nil end
+
+	return {
+		itemLink = link,
+		itemID = itemID,
+		stackCount = Num(info.stackCount) or Num(info.count) or 1,
+		quality = Num(info.quality),
+		isBound = info.isBound,
+		isLocked = info.isLocked,
+		hasNoValue = info.hasNoValue,
+	}
 end
 
 local function ItemInfo(itemID)
@@ -126,18 +183,17 @@ end
 function WR:ScanBags()
 	local items, order = {}, {}
 	local maxBag = Num(_G.NUM_BAG_SLOTS) or 4
-	local bagSlots = 0
+	local bagSlots, bagCount, seen = 0, 0, 0
 
 	for bag = 0, maxBag + 1 do
 		local slots = ContainerSlots(bag)
 		bagSlots = bagSlots + slots
+		if slots > 0 then bagCount = bagCount + 1 end
 		for slot = 1, slots do
 			local info = ContainerItem(bag, slot)
-			if info and info.itemLink then
+			if info then
+				seen = seen + 1
 				local itemID = Num(info.itemID)
-				if not itemID and info.itemLink then
-					itemID = tonumber(string.match(info.itemLink, "item:(%d+)"))
-				end
 				if itemID then
 					local entry = items[itemID]
 					if not entry then
@@ -145,7 +201,7 @@ function WR:ScanBags()
 						entry = {
 							itemID = itemID,
 							name = meta.name or ("item:" .. tostring(itemID)),
-							link = info.itemLink,
+							link = info.itemLink or meta.link,
 							quality = Num(info.quality) or meta.quality or 1,
 							count = 0,
 							stacks = {},
@@ -184,15 +240,17 @@ function WR:ScanBags()
 		return tostring(a.name) < tostring(b.name)
 	end)
 
-	self.lastBagScan = { at = (time and time() or 0), items = list, bagSlots = bagSlots }
+	self.lastBagScan = {
+		at = (time and time() or 0), items = list, bagSlots = bagSlots,
+		bags = bagCount, itemsSeen = seen,
+	}
 	return list
 end
 
 function WR:BagItems()
-	if not self.lastBagScan then
-		self:ScanBags()
-	end
-	local items = self.lastBagScan and self.lastBagScan.items or {}
+	-- Always rescan: ~120 slots is nothing, and a cached scan is what let "no items
+	-- found in bags" survive for a whole session on a character with full bags.
+	local items = self:ScanBags()
 	-- Prices change under the cached scan (an import, a manual price), so the
 	-- money side is always derived fresh from the price book.
 	for _, entry in ipairs(items) do
@@ -665,11 +723,13 @@ function WR:AuctionRows()
 		detail = GREY .. "bar: Scan pages the whole auction house into the price book|r",
 		kind = "info",
 	}
+	local bagScan = self.lastBagScan or {}
 	rows[#rows + 1] = {
 		title = GOLD .. "Bag sync|r " .. GREY .. tostring(#items) .. " kinds · " ..
 			tostring(priced) .. " priced · " .. tostring(unpriced) .. " unpriced|r",
-		detail = WHITE .. tostring(self:PriceText(total)) .. "|r " ..
-			GREY .. "market value if it all sold at undercut|r",
+		detail = WHITE .. tostring(self:PriceText(total)) .. "|r " .. GREY ..
+			string.format("at undercut · %d bags, %d slots read|r",
+				tonumber(bagScan.bags) or 0, tonumber(bagScan.bagSlots) or 0),
 		kind = "info",
 	}
 	rows[#rows + 1] = {
@@ -679,8 +739,14 @@ function WR:AuctionRows()
 	}
 
 	if #items == 0 then
-		rows[#rows + 1] = { title = RED .. "No items found in bags|r",
-			detail = GREY .. "open your bags once, then /wr ah|r", kind = "info" }
+		local scan = self.lastBagScan or {}
+		rows[#rows + 1] = {
+			title = RED .. "No items found in bags|r",
+			detail = GREY .. string.format("scanned %d bags · %d slots · %d items|r",
+				tonumber(scan.bags) or 0, tonumber(scan.bagSlots) or 0,
+				tonumber(scan.itemsSeen) or 0),
+			kind = "info",
+		}
 		return rows
 	end
 

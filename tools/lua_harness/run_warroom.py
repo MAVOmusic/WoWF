@@ -38,7 +38,7 @@ def main() -> int:
     lua = lupa.LuaRuntime(unpack_returned_tuples=True)
     lua.execute(STUB.read_text(encoding="utf-8"))
     harness = lua.globals().Harness
-    harness.addonVersion = "0.4.1"
+    harness.addonVersion = "0.4.2"
     # Real clients pass ("<AddonName>", privateTable) as varargs to every addon file.
     loader = lua.eval("function(source, name, ns) local chunk = assert(load(source, '@' .. name))"
                       " return chunk(ns, nil) end")
@@ -193,7 +193,7 @@ def main() -> int:
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("diag")')
     text = harness.GetChatText(harness)
-    check("/wr diag reports the version", "0.4.1" in text, text[:80])
+    check("/wr diag reports the version", "0.4.2" in text, text[:80])
     check("/wr diag reports the panel state", "panel" in text.lower())
 
     harness.ResetChat(harness)
@@ -205,6 +205,26 @@ def main() -> int:
     check("tab click script fires", fired is True, str(fired))
     check("gear tab persists the selection", lua.eval("WarRoomDB.tab") == "gear")
     gear_title = lua.globals().WarRoomRow1Title
+    # Side tabs: icon buttons with the tab name floating next to the active one.
+    icons, points = [], set()
+    for index in range(1, 7):
+        tab = lua.globals()[f"WarRoomTab{index}"]
+        icon = lua.globals()[f"WarRoomTab{index}Icon"]
+        icons.append(bool(icon and icon.texture))
+        points.add(tab.point)
+    check("every tab is an icon", all(icons), str(icons))
+    check("tabs run down the side of the panel", points == {"TOPRIGHT"}, str(points))
+    check("the active tab shows its floating name",
+          "Gear" in (lua.globals().WarRoomTabName.GetText(lua.globals().WarRoomTabName) or ""),
+          str(lua.globals().WarRoomTabName.GetText(lua.globals().WarRoomTabName)))
+    harness.FireScript(harness, "WarRoomTab5", "OnEnter")
+    check("hovering a tab floats its name",
+          "Money" in (lua.globals().WarRoomTabName.GetText(lua.globals().WarRoomTabName) or ""),
+          str(lua.globals().WarRoomTabName.GetText(lua.globals().WarRoomTabName)))
+    harness.FireScript(harness, "WarRoomTab5", "OnLeave")
+    check("leaving a tab restores the active name",
+          "Gear" in (lua.globals().WarRoomTabName.GetText(lua.globals().WarRoomTabName) or ""))
+
     check("gear tab renders", "wearing" in (gear_title.GetText(gear_title) or "").lower(),
           str(gear_title.GetText(gear_title))[:60])
     harness.FireScript(harness, "WarRoomTab5", "OnClick")
@@ -257,6 +277,41 @@ def main() -> int:
     plan = wr.StackPlan(wr, trunk)
     plan_values = [plan[k] for k in range(1, len(plan) + 1)]
     check("stack plan splits at max stack", plan_values == [20, 5], str(plan_values))
+
+    # The client that reported "0 items found in bags" has the classic container
+    # shape: no C_Container, link from GetContainerItemLink, no itemID.
+    lua.execute("Harness.setContainerApi('legacy')")
+    legacy_items = wr.ScanBags(wr)
+    check("bag scan works on the classic container API", len(legacy_items) == 4,
+          f"{len(legacy_items)} kinds")
+    lua.execute("Harness.setContainerApi('modern')")
+
+    # A stale empty scan must never be served again.
+    lua.execute("Harness.bags = {}; Harness.ResetBags = true")
+    check("an emptied bag rescans instead of caching", len(wr.BagItems(wr)) == 0)
+    lua.execute("""
+        Harness.bags = {
+          [0] = { [1] = { itemID = 24680, count = 4 } },
+        }
+    """)
+    check("newly looted items show up without a reload", len(wr.BagItems(wr)) == 1)
+    check("bag scan records what it looked at",
+          lua.eval("WarRoom.lastBagScan.bags") >= 1 and
+          lua.eval("WarRoom.lastBagScan.itemsSeen") == 1,
+          str(lua.eval("WarRoom.lastBagScan.itemsSeen")))
+    # restore the fixture the posting checks below rely on
+    lua.execute("""
+        Harness.bags = {
+          [0] = {
+            [1] = { itemID = 12345, count = 12 },
+            [2] = { itemID = 12345, count = 13 },
+            [3] = { itemID = 24680, count = 3 },
+            [4] = { itemID = 99999, count = 1, bound = true },
+            [5] = { itemID = 11111, count = 1 },
+          },
+          [1] = { [1] = { itemID = 24680, count = 7 } },
+        }
+    """)
 
     print("\nAuction: prices")
     # the real Auctionator v357 shape: realm -> itemID -> {m=..., l/h/a per day}
@@ -436,9 +491,22 @@ def main() -> int:
     lua.execute('WarRoom:SetTab("level")')
     harness.FireScript(harness, "WarRoomAHButton", "OnClick", "LeftButton")
     check("AH button opens the auction tab", lua.eval("WarRoomDB.tab") == "ah")
-    check("AH button sits below the auction frame",
-          ahb.point == "TOPLEFT" and ahb.relPoint == "BOTTOMLEFT", f"{ahb.point}/{ahb.relPoint}")
-    check("AH button is on screen", ahb.GetBottom(ahb) >= 0)
+    last_tab = lua.globals().AuctionHouseFrameTab2
+    check("AH button becomes a tab next to the auction tabs",
+          lua.eval("WarRoomAHButton.relTo == AuctionHouseFrameTab2") is True,
+          str(lua.eval("WarRoomAHButton.relTo and WarRoomAHButton.relTo:GetName()")))
+    check("AH tab sits to the right of the last auction tab",
+          ahb.GetLeft(ahb) >= last_tab.GetRight(last_tab), f"{ahb.GetLeft(ahb)}")
+    check("AH tab matches the tab height", abs(ahb.GetHeight(ahb) - 26) < 1, str(ahb.GetHeight(ahb)))
+
+    # No tab strip (a differently skinned client): fall back below the window.
+    lua.execute("AuctionHouseFrame.children = {}"
+                " AuctionHouseFrameTab1, AuctionHouseFrameTab2 = nil, nil"
+                " WarRoomAHButton = nil WarRoom:AttachAuctionHouseButton()")
+    below = lua.globals().WarRoomAHButton
+    check("AH button falls back below the window without a tab strip",
+          below is not None and below.point == "TOPLEFT" and below.relPoint == "BOTTOMLEFT",
+          f"{below and below.point}/{below and below.relPoint}")
     # A frame pinned to the bottom of the screen must not push the button off it.
     lua.execute("AuctionHouseFrame:SetPoint('BOTTOMLEFT', UIParent, 'BOTTOMLEFT', 0, 0)"
                 " WarRoomAHButton = nil WarRoom:AttachAuctionHouseButton()")
@@ -447,6 +515,28 @@ def main() -> int:
           low is not None and low.point == "BOTTOMLEFT" and low.GetBottom(low) >= 0,
           f"{low and low.point} {low and low.GetBottom(low)}")
     lua.execute("AuctionHouseFrame:SetPoint('CENTER', UIParent, 'CENTER', 0, 0)")
+
+    # The reported bug: every click stacked another unclosable panel.
+    def panel_shown():
+        f = lua.globals().WarRoomFrame
+        return f.IsShown(f) is True
+
+    lua.execute('WarRoom:SetTab("level") WarRoom:Show()')
+    harness.FireScript(harness, "WarRoomAHButton", "OnClick", "LeftButton")
+    check("the AH tab switches an open panel to the auction tab",
+          panel_shown() and lua.eval("WarRoomDB.tab") == "ah")
+    harness.FireScript(harness, "WarRoomAHButton", "OnClick", "LeftButton")
+    check("clicking the AH tab again closes the panel", panel_shown() is False)
+    for _ in range(3):
+        harness.FireScript(harness, "WarRoomAHButton", "OnClick", "LeftButton")
+    check("repeated AH-tab clicks never stack panels",
+          harness.countNamed("WarRoomFrame") == 1, str(harness.countNamed("WarRoomFrame")))
+    check("repeated clicks end with exactly one panel on screen",
+          panel_shown() and lua.eval("WarRoomDB.tab") == "ah")
+    lua.execute('WarRoom:SetTab("gear") WarRoom:Show()')
+    harness.FireScript(harness, "WarRoomAHButton", "OnClick", "LeftButton")
+    check("another tab switches to the auction tab instead of closing",
+          panel_shown() and lua.eval("WarRoomDB.tab") == "ah")
 
     print("\nMinimap button")
     check("button exists after login", lua.globals().WarRoomMinimapButton is not None)
@@ -519,8 +609,11 @@ def main() -> int:
     got = harness.FireScript(harness, "WarRoomRow1", "OnClick", "LeftButton")
     check("rows still respond after a rebuild", got is True)
     lua.execute("WarRoom.buildStage = nil; WarRoom:Build(true)")
-    check("forced rebuild succeeds and records its stage",
-          lua.eval("WarRoom.buildStage") == "finish", str(lua.eval("WarRoom.buildStage")))
+    check("a forced build reuses the one panel",
+          lua.eval("WarRoom.buildStage") == "reuse", str(lua.eval("WarRoom.buildStage")))
+    lua.execute("WarRoom:Show() WarRoom:Show() WarRoom:Toggle() WarRoom:Show()")
+    check("only ever one panel exists", harness.countNamed("WarRoomFrame") == 1,
+          str(harness.countNamed("WarRoomFrame")))
     check("no queued build error", lua.eval("WarRoom.buildError") is None,
           str(lua.eval("WarRoom.buildError")))
     harness.ResetChat(harness)
