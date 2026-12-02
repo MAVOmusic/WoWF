@@ -126,6 +126,16 @@ local function ContainerItem(bag, slot)
 	}
 end
 
+-- The item link already carries the name ("|Hitem:12345:0:0:0|h[Name]|h|r"), so a
+-- character whose client has not cached GetItemInfo yet still reads as names
+-- instead of "Item:12345".
+local function NameFromLink(link)
+	if type(link) ~= "string" then return nil end
+	local name = string.match(link, "%[(.-)%]")
+	if type(name) == "string" and name ~= "" then return name end
+	return nil
+end
+
 local function ItemInfo(itemID)
 	local ok, name, link, quality, iLevel, reqLevel, class, subclass, maxStack,
 		equipLoc, texture, sellPrice = pcall(GetItemInfo, itemID)
@@ -200,7 +210,8 @@ function WR:ScanBags()
 						local meta = ItemInfo(itemID) or {}
 						entry = {
 							itemID = itemID,
-							name = meta.name or ("item:" .. tostring(itemID)),
+							name = meta.name or NameFromLink(info.itemLink) or
+								("item:" .. tostring(itemID)),
 							link = info.itemLink or meta.link,
 							quality = Num(info.quality) or meta.quality or 1,
 							count = 0,
@@ -751,6 +762,12 @@ function WR:AuctionRows()
 	end
 
 	for _, item in ipairs(items) do
+		if type(item.name) == "string" and string.sub(item.name, 1, 5) == "item:" then
+			local meta = ItemInfo(item.itemID)
+			local fresh = (meta and meta.name) or NameFromLink(item.link)
+			if fresh then item.name = fresh end
+			if not item.link and meta then item.link = meta.link end
+		end
 		local color = QUALITY[item.quality or 1] or WHITE
 		local title = color .. tostring(item.name) .. "|r " .. GREY .. "x" ..
 			tostring(item.count) .. "|r"

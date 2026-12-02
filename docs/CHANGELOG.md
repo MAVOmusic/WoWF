@@ -9,6 +9,30 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-02 — v0.7.3 — WarRoom 0.4.3: a wide panel, tabs outside the border, real auction tab
+
+Fifth live report: the War Room tab in the auction window was too small with text spilling out, the
+icon tabs sat inside the panel, the panel was narrow with small text, and long pages could not be
+scrolled.
+
+- `[fix]` **auction War Room tab now matches the auction tabs** — it copies the neighbouring tab's
+  normal/pushed/highlight textures, its height, and its label font (`GetFontString():GetFont()`), at
+  `max(tab width, 96)`. Our panel-button skin was the thing that looked bolted on.
+- `[ui]` **tabs moved outside the panel border** (left edge, `TOPLEFT` `-22`), character-pane style,
+  with the tab's name in a **black box** beside the icon; the inside icon strip and the stray floating
+  label are gone (one presentation, not two).
+- `[new]` **tabs can be switched on and off**: `WarRoomDB.tabs`, `/wr tabs` (list), `/wr tabs <name>
+  on|off`, `/wr tabs all`, `/wr tabs reset`. Default is **auction only** while the addon is built one
+  tab at a time; the others are one command away and `/wr diag` lists what is on.
+- `[ui]` **panel 680×640** (was 470×610) with 18 px header, 14/13 px rows, 14 px buttons, 12 px
+  status — and row text starts at the same left edge on every line.
+- `[new]` **scroll bar** (`UIPanelScrollBarTemplate`) beside the list, wired to the mouse wheel, with
+  the range set from the row count; long pages are reachable without guessing.
+- `[fix]` **"Item:8827" rows** — bag items whose `GetItemInfo` is not cached yet take their name from
+  the item link (`|Hitem:...|h[Name]|h`), so the sell sheet reads like the item names.
+- `[tooling]` harness 148 -> **167 checks** (tab style copy, tab toggles, black-box label, panel size,
+  font sizes, wheel + scroll bar, link-derived names).
+
 ## 2026-12-02 — v0.7.2 — WarRoom 0.4.2: readable panel, side icon tabs, bag sync fixed
 
 Reported from the live client (four screenshots): button labels falling out of their buttons,
