@@ -206,6 +206,16 @@ def build(db_path: Path = DEFAULT_DB, quiet: bool = False) -> dict:
              route.get("verification", "todo"), route.get("notes")),
         )
 
+    for loot in fishing_doc.get("trunk_loot", []):
+        con.execute(
+            """INSERT INTO trunk_loot (item, slots, kind, source_trunk, vendor_copper,
+                   auction_copper, observed_at, verification, notes)
+               VALUES (?,?,?,?,?,?,?,?,?)""",
+            (loot["item"], loot.get("slots"), loot.get("kind"), loot.get("source_trunk"),
+             loot.get("vendor_copper"), loot.get("auction_copper"), loot.get("observed_at"),
+             loot.get("verification", "observed"), loot.get("notes")),
+        )
+
     # ---- profession plan ------------------------------------------------
     for p in prof_doc["professions"]:
         con.execute(
@@ -254,6 +264,7 @@ def build(db_path: Path = DEFAULT_DB, quiet: bool = False) -> dict:
         "fish_zones": con.execute("SELECT COUNT(*) FROM fish_zone").fetchone()[0],
         "fish_catches": con.execute("SELECT COUNT(*) FROM fish_catch").fetchone()[0],
         "trunk_routes": con.execute("SELECT COUNT(*) FROM trunk_route").fetchone()[0],
+        "trunk_loot": con.execute("SELECT COUNT(*) FROM trunk_loot").fetchone()[0],
         "talents": con.execute("SELECT COUNT(*) FROM character_talent").fetchone()[0],
         "professions": con.execute("SELECT COUNT(*) FROM character_profession").fetchone()[0],
         "snapshots": con.execute("SELECT COUNT(*) FROM snapshot").fetchone()[0],

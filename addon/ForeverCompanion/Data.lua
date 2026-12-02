@@ -217,10 +217,13 @@ ForeverCompanionData = {
   { zone = "Alterac Mountains", skill = 130, water = "lake", pools = "School of Fish (inland - no wreckage)", hub = "Southshore, Hillsbrad", travel = "Menethil -> Southshore, then north along the Lordamere shore", mobs = "30-40", danger = 4, verification = "todo", notes = "Inland water: no Floating Wreckage, but the band is still 130 so trunks should still roll." },
   { zone = "Tanaris", skill = 205, water = "coast", pools = "Floating Wreckage, Oily Blackmouth School", hub = "Gadgetzan (neutral)", travel = "Booty Bay -> Ratchet boat -> Barrens -> Thousand Needles -> Tanaris; or mage portal later", mobs = "40-45", danger = 4, verification = "todo", notes = "Band 205 = the next trunk tier. Level 40+, i.e. after the mount goal." },
 },
-  poolRule = {
-  { summary = "Pools roll the zone's loot band, so pools in band-130+ water can drop trunks. This corrects an earlier repo claim that pools never drop boxes.", verification = "observed", observedAt = "2026-11-30", evidence = "Oily Blackmouth School in Stranglethorn Vale gave an Iron Bound Trunk (user report). Same session also produced trunks from Floating Wreckage." },
+  trunkLoot = {
+  { item = "Journeyman's Backpack", slots = 14, kind = "bag", vendor = 6250, auction = 35500, from = "Mithril Bound Trunk" },
+},  poolRule = {
+  { summary = "Pools roll the zone's loot band, so pools in band-130+ water can drop trunks. This corrects an earlier repo claim that pools never drop boxes.", verification = "observed", observedAt = "2026-11-30", evidence = "Oily Blackmouth School in Stranglethorn Vale gave an Iron Bound Trunk; a Stonescale Eel school gave 3 Stonescale Eel plus a Mithril Bound Trunk. Floating Wreckage gave trunks too. All in Stranglethorn, band 130 (user reports)." },
 },  poolLoot = {
   { item = "Oily Blackmouth", category = "fish" },
   { item = "Firefin Snapper", category = "fish" },
   { item = "Stranglekelp", category = "herb" },
+  { item = "Stonescale Eel", category = "fish" },
 },}

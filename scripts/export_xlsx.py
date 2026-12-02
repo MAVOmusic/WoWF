@@ -375,6 +375,22 @@ def build(db_path: Path = DEFAULT_DB, out_path: Path = DEFAULT_OUT) -> Path:
             "trunks (observed in STV, Oily Blackmouth School). Band 1-55 pools cannot.")
     ws.cell(row=note + 1, column=1, value="Danger: 1 = quiet fished water, 5 = hostile at level 27.")
 
+    # ------------------------------------------------------------------ TrunkLoot
+    ws = wb.create_sheet("TrunkLoot")
+    ws.sheet_properties.tabColor = "9C6500"
+    loot = q("SELECT * FROM trunk_loot ORDER BY COALESCE(auction_copper, 0) DESC")
+    write_table(ws, ["Item", "Bag slots", "Kind", "From", "Vendor (c)", "Auction (c)",
+                     "Auction x vendor", "Status", "Notes"],
+                [[l["item"], l["slots"], l["kind"], l["source_trunk"], l["vendor_copper"],
+                  l["auction_copper"],
+                  round(l["auction_copper"] / l["vendor_copper"], 1)
+                  if l["vendor_copper"] and l["auction_copper"] else None,
+                  l["verification"], l["notes"]] for l in loot],
+                editable=False, widths=[28, 10, 10, 20, 11, 12, 16, 10, 80])
+    ws.cell(row=len(loot) + 3, column=1,
+            value="Trunk contents are the profit, not the trunk: post bags and gear on the "
+                  "auction house, vendor only the junk. Values observed in-game 2026-11-30.")
+
     # ------------------------------------------------------------------ History
     ws = wb.create_sheet("History")
     ws.sheet_properties.tabColor = "7F7F7F"

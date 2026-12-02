@@ -20,6 +20,12 @@
       "category": "herb",
       "certainty": "classic",
       "notes": "Picked up as a pool catch."
+    },
+    {
+      "item": "Stonescale Eel",
+      "category": "fish",
+      "certainty": "observed",
+      "notes": "3 in one pool catch (Stonescale Eel school, STV, 2026-11-30). Stonescale Oil reagent, used by Alchemy 250."
     }
   ],
   "zones": [
@@ -827,13 +833,15 @@
     "summary": "Pools roll the zone's loot band, so pools in band-130+ water can drop trunks. This corrects an earlier repo claim that pools never drop boxes.",
     "verification": "observed",
     "observed_at": "2026-11-30",
-    "evidence": "Oily Blackmouth School in Stranglethorn Vale gave an Iron Bound Trunk (user report). Same session also produced trunks from Floating Wreckage.",
+    "evidence": "Oily Blackmouth School in Stranglethorn Vale gave an Iron Bound Trunk; a Stonescale Eel school gave 3 Stonescale Eel plus a Mithril Bound Trunk. Floating Wreckage gave trunks too. All in Stranglethorn, band 130 (user reports).",
     "pool_types": [
       "Floating Wreckage",
       "Oily Blackmouth School",
-      "Firefin Snapper School"
+      "Firefin Snapper School",
+      "Stonescale Eel School"
     ],
-    "implication": "Trunk hunting = get into band 130+ water and fish pools, not just open water. Band 1-55 pools still only roll starter-reagent tables."
+    "implication": "Trunk hunting = get into band 130+ water and fish pools, not just open water. Band 1-55 pools still only roll starter-reagent tables.",
+    "fish_families": "Every pool is a fish family: wreckage, blackmouth, firefin, stonescale eel. Any of them rolls the zone band on top of its own fish."
   },
   "trunk_routes": [
     {
@@ -931,6 +939,19 @@
       "priority": 6,
       "verification": "todo",
       "notes": "Band 205 = the next trunk tier. Level 40+, i.e. after the mount goal."
+    }
+  ],
+  "trunk_loot": [
+    {
+      "item": "Journeyman's Backpack",
+      "slots": 14,
+      "kind": "bag",
+      "source_trunk": "Mithril Bound Trunk",
+      "vendor_copper": 6250,
+      "auction_copper": 35500,
+      "observed_at": "2026-11-30",
+      "verification": "observed",
+      "notes": "Pulled from a Mithril Bound Trunk in Stranglethorn. Vendor 62s 50c vs auction 3g 55s - 5.7x for posting it instead of vendoring."
     }
   ]
 }

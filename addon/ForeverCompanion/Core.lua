@@ -12,7 +12,7 @@ local PREFIX = "|cff33ff99Forever|r|cffffd200Companion|r: "
 ForeverCompanion = ForeverCompanion or {}
 local FC = ForeverCompanion
 
-FC.version = "0.2.1"
+FC.version = "0.2.2"
 FC.frame = nil
 FC.tab = "next"
 FC.lastError = nil
@@ -265,6 +265,20 @@ function FC:ChatGear()
 	end
 end
 
+function FC:Money(copper)
+	copper = tonumber(copper) or 0
+	local gold = math.floor(copper / 10000)
+	local silver = math.floor((copper % 10000) / 100)
+	local cop = copper % 100
+	if gold > 0 then
+		return string.format("%dg %ds", gold, silver)
+	end
+	if silver > 0 then
+		return string.format("%ds %dc", silver, cop)
+	end
+	return string.format("%dc", cop)
+end
+
 function FC:ChatFish()
 	if not Data or not Data.fishing then
 		Print("no fishing data in this build")
@@ -282,6 +296,15 @@ function FC:ChatFish()
 		table.insert(pools, tostring(item.item))
 	end
 	Config("pools carry: " .. table.concat(pools, ", ") .. " — plus trunks in band 130+ water")
+	for _, loot in ipairs(Data.trunkLoot or {}) do
+		local gain = ""
+		if loot.vendor and loot.auction and loot.vendor > 0 then
+			gain = string.format(" — vendor %s, auction %s (%.1fx)",
+				self:Money(loot.vendor), self:Money(loot.auction), loot.auction / loot.vendor)
+		end
+		Config(string.format("in %s: %s%s", tostring(loot.from or "trunks"),
+			tostring(loot.item), gain))
+	end
 end
 
 function FC:ChatFarm()

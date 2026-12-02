@@ -34,7 +34,7 @@ needs a full client restart.
 | `/fw next [1-3]` | chat view of the plan at that priority or better |
 | `/fw gear` | equipment from the snapshot |
 | `/fw farm` | zones and what drops there, for your level |
-| `/fw fish` | trunk routes (zone, band, mobs, boxes/hr), measured tables, pool loot |
+| `/fw fish` | trunk routes (zone, band, mobs, boxes/hr), pool loot, trunk contents priced |
 | `/fw prof` | profession next steps |
 | `/fw done <#>` / `/fw undo <#>` / `/fw reset` | tick steps off (saved across sessions) |
 | `/fw status` | data build date, open/done counts, snapshot age |

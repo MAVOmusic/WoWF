@@ -248,6 +248,13 @@ def build() -> str:
         "  professionPlan = " + table(prof_plan) + ",",
         "  fishing = " + table(fishing) + ",",
         "  trunkRoutes = " + table(routes) + ",",
+        "  trunkLoot = " + table([
+            {"item": l["item"], "slots": l.get("slots"), "kind": l.get("kind"),
+             "vendor": l.get("vendor_copper"), "auction": l.get("auction_copper"),
+             "from": l.get("source_trunk")}
+            for l in sorted(fishing_doc.get("trunk_loot", []),
+                            key=lambda x: -(x.get("auction_copper") or 0))
+        ]) + ","
         "  poolRule = " + table([
             {"summary": pool_rule.get("summary"), "verification": pool_rule.get("verification"),
              "observedAt": pool_rule.get("observed_at"), "evidence": pool_rule.get("evidence")}
