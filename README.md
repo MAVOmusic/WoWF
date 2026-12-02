@@ -15,7 +15,7 @@ on the go), an **in-game addon** (the same plan inside the client), and canonica
 
 ## Download the addon
 
-**[ForeverCompanion-0.1.1.zip](https://github.com/MAVOmusic/WoWF/raw/main/release/ForeverCompanion-0.1.1.zip)** — one file, contains the `ForeverCompanion/` folder.
+**[ForeverCompanion-0.1.2.zip](https://github.com/MAVOmusic/WoWF/raw/main/release/ForeverCompanion-0.1.2.zip)** — one file, contains the `ForeverCompanion/` folder.
 
 Windows, from a copy of this repo (uses the newest zip and extracts it into the client):
 
@@ -96,6 +96,7 @@ xcopy /E /I /Y addon\ForeverCompanion "C:\Program Files (x86)\World of Warcraft\
 
 Details, commands and design constraints: [`addon/ForeverCompanion/README.md`](addon/ForeverCompanion/README.md).
 Which of your 28 existing addon folders to keep: [`docs/ADDONS.md`](docs/ADDONS.md).
+Where to fish without a crowd: [`docs/FISHING.md`](docs/FISHING.md).
 
 The addon's `Data.lua` is **generated** by `scripts/build_addon_data.py`, so it can never
 drift from the database. It is smoke-tested headlessly (27 assertions) because there is no

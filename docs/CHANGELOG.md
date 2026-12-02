@@ -9,6 +9,44 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-02 — v0.3.0 — Level 27 + fishing map
+
+### Requested
+- "What other zones can I find Floating Wreckage? Stopped fishing around Stranglethorn Vale
+  coasts, too many people. Level 27, even a hunter my level runs faster on water. Need a
+  lesser surrounded place."
+
+### Data refresh (capture changed, hash-tracked)
+- Level 23 → 27; Fury 14 → 18; all five professions advanced and both Gathering/Secondary
+  caps trained to 225 except Blacksmithing.
+- Head/chest/legs/shoulder replaced; **main hand is now the Strong Fishing Pole**, off hand
+  empty.
+- `snapshot` history: 2 rows (2026-11-27, 2026-12-02).
+
+### Added
+- `[data]` 12 `wreck-*` coastal pool rows in `farm_source`, each naming the zone, the
+  subzone, the traffic level and the catch (Oily Blackmouth / Firefin Snapper / Stranglekelp).
+- `[data]` items: Firefin Snapper, Stranglekelp, Strong Fishing Pole.
+- `[data]` zones: Darkshore, Desolace, Dustwallow Marsh, Tanaris, Azshara, The Barrens.
+- `[docs]` `docs/FISHING.md` — ranked zone table, Darkshore route, why pool catches ignore
+  skill, and the "stop racing the hunter" note.
+- `[data]` `data/snapshots.json` — append-only log; `parse_armory.py` appends on a changed
+  capture, `build_db.py` loads it, so history survives rebuilds.
+
+### Rewritten
+- `[data]` `upgrade_plan.json` for level 27: real-weapon main hand and off-hand fill are now
+  priorities 1-2; the Intellect bracer is priority 2; head/chest marked done.
+- `[data]` `profession_plan.json` with the new levels; Blacksmithing flagged as the blocker
+  (132/150, capped, Expert training unlearned).
+
+### Fixed
+- `[tooling]` `parse_armory.py` wrote new catalog items without `item_key` — six rows had to
+  be repaired and the next `build_db.py` run would have failed on a NULL primary key.
+- `[tooling]` snapshot history used to reset to a single row on every rebuild.
+- `[addon]` version 0.1.2 so the zip name tracks the data build.
+
+---
+
 ## 2026-11-27 — v0.2.2 — One-file install
 
 ### Requested

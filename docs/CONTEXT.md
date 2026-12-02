@@ -4,7 +4,7 @@
 > It is not a summary of the code — it is the memory of *why* the repo exists.
 > Never delete entries. Append, then correct.
 
-Last updated: **2026-11-27** · Repo version: **v0.2.2**
+Last updated: **2026-12-02** · Repo version: **v0.3.0**
 
 ---
 
@@ -38,10 +38,11 @@ merged back into JSON with `scripts/import_xlsx.py`, never written to the DB dir
 | Region | **US** — WoW Forever is US **or** EU only, no sub-realms |
 | Mode | Normal (`forever`) |
 | Faction / Race / Class | Alliance / Human / **Warrior** |
-| Build | **Fury** (14 points) — Cruelty 5/5, Unbridled Wrath 5/5, Furious Precision 3/3, Blood Craze 1/3 |
-| Level | **23** |
+| Build | **Fury** (18 points) — Cruelty 5/5, Unbridled Wrath 5/5, Furious Precision 3/3, Blood Craze 2/3, Dual Wield Specialization 2/5, Improved Execute 1/2 |
+| Level | **27** (2026-12-02 capture) |
 | Guild | `<Mustard Network>` |
-| Professions | Mining 112/150 · Blacksmithing 104/150 · Cooking 150/150 · Fishing 150/150 · First Aid 130/150 |
+| Professions | Mining 156/225 · Blacksmithing 132/150 (capped) · Cooking 225/225 · Fishing 225/225 · First Aid 140/150 |
+| Weapons | **Strong Fishing Pole** in main hand, off hand empty (see D18) |
 | Armory | https://wowarmory.gg/?region=us&forever=mavo-music |
 
 Because Forever uses `First Surname`, the armory slug is unique **per region** — there is
@@ -69,6 +70,8 @@ no realm field and no numeric character id. **Identity = `region + slug`.**
 | D14 | 2026-11-27 | The panel auto-opens once (`autoOpened`), plus a minimap button | "Enabled but nothing happened" was the actual first-run experience |
 | D15 | 2026-11-27 | The addon ships as a reproducible zip (`release/`) + GitHub release asset | Downloading 5 files by hand from the repo is not an install path |
 | D16 | 2026-11-27 | `fetched_at` only advances when the capture hash changes | A rebuild must never claim a fresher armory snapshot than we actually took |
+| D17 | 2026-12-02 | Snapshot history lives in `data/snapshots.json`, appended by `parse_armory.py` | The `snapshot` table is rebuilt every run, so history stored only there is lost |
+| D18 | 2026-12-02 | Fishing advice is data (`wreck-*` rows + `docs/FISHING.md`), not chat only | The question will come back at 35, 40 and 60; the pool map should persist |
 
 ---
 
@@ -100,8 +103,10 @@ One command for steps 3–5: `bash scripts/refresh.sh`.
 ## 6. Next actions
 
 - [ ] Fold the small QoL addons into the companion (see `docs/ADDONS.md` backlog).
-- [ ] Load v0.1.1 in the real client; expect the load banner + one auto-open.
-      If still silent, `/fw diag` output is the next input we need.
+- [ ] Load v0.1.2 in the real client; expect the load banner + one auto-open.
+- [ ] Re-equip a real weapon after fishing (D18 / plan `mainhand-real-weapon`).
+- [ ] Train Expert Blacksmithing — it blocks the shoulder and bracer upgrades.
+- [ ] Confirm Darkshore pool density on Forever and flip those rows to `confirmed`.
 - [ ] Fill `item_id` for equipped items as they're confirmed in game.
 - [ ] Verify the `classic`-tagged candidates in `data/catalog/upgrade_plan.json` (level 24–32 push).
 - [ ] Add Blackfathom Deeps / Gnomeregan loot tables once item names are confirmed.

@@ -5,6 +5,39 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.3.0 — 2026-12-02 — "Level 27 + fishing map"
+
+**Status:** current · **Addon version:** 0.1.2 · **Package:** `release/ForeverCompanion-0.1.2.zip`
+
+### Data (new armory capture, 2026-12-02)
+- Level **23 → 27**; Fury points **14 → 18** (Blood Craze 2, Dual Wield Spec 2, Improved Execute 1).
+- Professions: Mining 156/225, Blacksmithing 132/150, Cooking 225/225, Fishing 225/225,
+  First Aid 140/150.
+- Gear changes: Banded Helm of the Beast (head gap closed), Shining Silver Breastplate,
+  Malleable Chain Leggings, Sterling Silver Shoulders — and the **Strong Fishing Pole**
+  equipped in the main hand with the off hand empty.
+- Upgrade plan rewritten for 27: pole/off-hand and the Intellect bracer are now priorities 1-2.
+
+### Added
+- **Fishing data**: 12 `wreck-*` pool rows (one per coastal stretch, each with a traffic note),
+  items for Firefin Snapper, Stranglekelp and the Strong Fishing Pole, and 6 new zones
+  (Darkshore, Desolace, Dustwallow Marsh, Tanaris, Azshara, The Barrens).
+- **`docs/FISHING.md`** — the ranked answer to "where do I fish that isn't Stranglethorn".
+- **`data/snapshots.json`** — append-only capture log, so history survives a DB rebuild
+  (the snapshot table previously reset to one row every time).
+
+### Fixed
+- `parse_armory.py` appended new catalog items **without their `item_key`**, which would
+  have crashed `build_db.py` on the next run. Repaired the six affected rows.
+- Parser now understands `+N Fishing Skill` and `Fishing Lure +N`.
+- Snapshot history is loaded from JSON instead of being scraped from the DB being deleted.
+
+### Verified
+- 33/33 harness assertions (secret-value fallback now compares against the live snapshot
+  level instead of a hardcoded 23).
+
+---
+
 ## v0.2.2 — 2026-11-27 — "One-file install"
 
 **Status:** current · **Addon version:** 0.1.1 · **Package:** `release/ForeverCompanion-0.1.1.zip`

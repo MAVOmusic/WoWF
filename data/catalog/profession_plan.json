@@ -1,66 +1,66 @@
 {
   "schema_version": 1,
-  "_note": "Next actionable step per profession at the snapshot. Values must match data/characters/us/mavo-music.json professions.",
+  "_note": "Updated for the 2026-12-02 snapshot. Values must match data/characters/us/mavo-music.json professions.",
   "professions": [
     {
       "profession": "Mining",
-      "current": 112,
-      "cap": 150,
-      "band": "Tin/Silver (65-125) → Iron (125-175)",
-      "next_action": "Finish 112 → 125 on Tin/Silver in Loch Modan or Westfall, then train and switch to Iron in Wetlands.",
-      "materials": "Tin Ore, Silver Ore, then Iron Ore",
-      "zone": "Loch Modan / Westfall → Wetlands",
+      "current": 156,
+      "cap": 225,
+      "band": "Iron (125-175) → Mithril (175-245)",
+      "next_action": "Finish Iron to 175 in Wetlands or Arathi Highlands, then switch to Mithril in Stranglethorn Vale / Badlands.",
+      "materials": "Iron Ore, then Mithril Ore",
+      "zone": "Wetlands / Arathi Highlands → Stranglethorn Vale",
       "priority": 1,
       "verification": "classic",
-      "notes": "Iron Ore feeds every Blacksmithing upgrade in the plan."
+      "notes": "Iron feeds the Blacksmithing 150-225 band, including your missing shoulder and bracer."
     },
     {
       "profession": "Blacksmithing",
-      "current": 104,
+      "current": 132,
       "cap": 150,
-      "band": "Bronze (65-125) → Iron/Steel (125-165)",
-      "next_action": "Spam bronze crafts to 125, then iron items — the same crafts produce your Green Iron upgrades.",
-      "materials": "Bronze Bar (Copper + Tin), then Iron Ore / Heavy Stone",
-      "zone": "Any forge (Stormwind / Ironforge)",
+      "band": "Capped at 150 with 18 points unused",
+      "next_action": "Train Expert Blacksmithing (cap 225) — it costs gold and unlocks every iron/steel upgrade in the plan.",
+      "materials": "Gold for training",
+      "zone": "Any Blacksmithing trainer (Stormwind / Ironforge)",
       "priority": 1,
       "verification": "classic",
-      "notes": "Level and gear come from the same ore — best efficiency lever you have."
+      "notes": "This is the blocker for Green Iron shoulders and bracers. 132/150 means points are being wasted on every craft."
     },
     {
       "profession": "Cooking",
-      "current": 150,
-      "cap": 150,
-      "band": "Journeyman cap reached",
-      "next_action": "Train Expert Cooking (225 cap) when available, then cook Sagefish / Bristle Whisker Catfish.",
-      "materials": "Raw Sagefish, Bristle Whisker Catfish",
-      "zone": "Any cooking fire",
+      "current": 225,
+      "cap": 225,
+      "band": "Expert cap reached",
+      "next_action": "Train Artisan Cooking (300) at level 35.",
+      "materials": "—",
+      "zone": "Any cooking trainer",
       "priority": 3,
       "verification": "classic",
-      "notes": "Capped — no more skill possible until the Expert tier is trained."
+      "notes": "Capped. Nothing to gain until 35."
     },
     {
       "profession": "Fishing",
-      "current": 150,
-      "cap": 150,
-      "band": "Journeyman cap reached",
-      "next_action": "Train Expert Fishing (225) and keep farming Oily Blackmouth / Sagefish schools for gold.",
-      "materials": "Oily Blackmouth, Raw Sagefish",
-      "zone": "Westfall coast / Loch Modan",
+      "current": 225,
+      "cap": 225,
+      "band": "Expert cap reached",
+      "next_action": "Train Artisan Fishing (300) at level 35; until then keep farming pools — pool catches do not check your skill.",
+      "materials": "Oily Blackmouth, Firefin Snapper, Stranglekelp",
+      "zone": "Darkshore / Wetlands coast (see docs/FISHING.md)",
       "priority": 2,
       "verification": "classic",
-      "notes": "Highest gold-per-minute activity available at level 23."
+      "notes": "Pool fishing works at any skill level, so the cap does not block gold-making."
     },
     {
       "profession": "First Aid",
-      "current": 130,
+      "current": 140,
       "cap": 150,
-      "band": "Wool (80-150)",
-      "next_action": "Wool Bandages to 150, then Silk Bandages (150-180) once silk starts dropping.",
+      "band": "Wool → Silk",
+      "next_action": "Train Expert First Aid (225) and switch to Silk Bandages once silk starts dropping.",
       "materials": "Wool Cloth, then Silk Cloth",
-      "zone": "Redridge Mountains / Duskwood",
+      "zone": "Duskwood / Redridge Mountains",
       "priority": 3,
       "verification": "classic",
-      "notes": "Bandages are free self-healing for a warrior with no self-heal."
+      "notes": "Free self-healing for a warrior with no heal."
     }
   ]
 }

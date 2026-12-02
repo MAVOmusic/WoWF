@@ -24,6 +24,7 @@ SOURCES_JSON = ROOT / "data" / "catalog" / "sources.json"
 ZONES_JSON = ROOT / "data" / "catalog" / "zones.json"
 PLAN_JSON = ROOT / "data" / "catalog" / "upgrade_plan.json"
 PROF_JSON = ROOT / "data" / "catalog" / "profession_plan.json"
+SNAPSHOTS_JSON = ROOT / "data" / "snapshots.json"
 DEFAULT_DB = ROOT / "data" / "wowf.db"
 
 
@@ -184,6 +185,17 @@ def build(db_path: Path = DEFAULT_DB, quiet: bool = False) -> dict:
 
     # ---- snapshot history -------------------------------------------------
     equipped = sum(1 for e in char_doc.get("equipment", []) if e.get("item_key"))
+    # Snapshot history lives in data/snapshots.json (append-only, survives rebuilds).
+    history = []
+    if SNAPSHOTS_JSON.exists():
+        history = load(SNAPSHOTS_JSON).get("snapshots", [])
+    for entry in history:
+        con.execute(
+            "INSERT INTO snapshot (character_key, fetched_at, level, item_level,"
+            " equipped_count, source, notes) VALUES (?,?,?,?,?,?,?)",
+            (entry.get("character_key"), entry.get("fetched_at"), entry.get("level"),
+             entry.get("item_level"), entry.get("equipped_count"), entry.get("source"),
+             entry.get("notes")))
     con.execute("DELETE FROM snapshot WHERE character_key = ? AND fetched_at = ?",
                 (char["key"], char["fetched_at"]))
     con.execute(

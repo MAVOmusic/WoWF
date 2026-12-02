@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "_note": "Append-only armory snapshot log. Written by scripts/parse_armory.py when the capture hash changes; loaded into the snapshot table by scripts/build_db.py.",
+  "snapshots": [
+    {
+      "character_key": "us/mavo-music",
+      "fetched_at": "2026-11-27T00:00:00Z",
+      "level": 23,
+      "item_level": 0,
+      "equipped_count": 12,
+      "source": "https://wowarmory.gg/?region=us&forever=mavo-music",
+      "notes": "first capture; reconstructed from the v0.1.0 character JSON"
+    },
+    {
+      "character_key": "us/mavo-music",
+      "fetched_at": "2026-12-02T00:00:00Z",
+      "level": 27,
+      "item_level": 0,
+      "equipped_count": 12,
+      "source": "https://wowarmory.gg/?region=us&forever=mavo-music",
+      "notes": "level 27; head/chest/legs replaced, fishing pole equipped"
+    }
+  ]
+}
