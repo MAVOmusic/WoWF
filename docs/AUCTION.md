@@ -114,6 +114,30 @@ Key bindings: toggle panel · open auction tab · print next move.
 Order I would build them: **scan + live undercut** (needs the browse event plumbing), then shopping
 list, then tooltip lines, then graphs.
 
+## Probe result on Forever (2026-12-01, in game)
+
+`/wr ah probe` inside the auction house returned:
+
+```
+C_AuctionHouse            table
+  PostItem                function     SendBrowseQuery          function
+  PostCommodity           function     GetItemCommodityStatus   function
+  SendSearchQuery         function     GetItemKeyFromItem       function
+  PlaceBid                function     StartCommoditiesPurchase  function
+  GetAvailablePostCount   function
+ItemLocation              table
+AuctionHouseFrame         table
+  ItemSellFrame           table        CommoditiesSellFrame     table
+  CachePendingPost        function
+Auctionator price DB      nil
+prices in our book: 0
+```
+
+So every call the scan loop needs exists on this client, and the only missing piece is data:
+Auctionator's saved variables were not loaded (folder not installed in the game client, only in
+the repo). Next build: the scan loop — `SendSearchQuery` + browse-result events, cached per item,
+feeding both the undercut and the price book.
+
 ## Where the API knowledge came from
 
 `_Forever_Addons/Auctionator.zip` (v357, **All Rights Reserved**) was read for two things only: the

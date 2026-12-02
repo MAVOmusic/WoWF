@@ -226,10 +226,15 @@ end
 -- ------------------------------------------------------------------ rendering
 
 function WR:Refresh()
-	if not frame then return end
+	-- A half-built panel (one stage failed) must never throw here: rebuild instead.
+	if not frame or not tabs or not rows then
+		self:Build(true)
+		if not frame or not tabs then return end
+	end
 	local ok, err = pcall(function()
 		local tabKey = self:DB().tab or "level"
 		local list = RowsForTab(tabKey)
+		if type(list) ~= "table" then list = {} end
 
 		for index, tab in ipairs(tabs) do
 			local active = tab.key == tabKey
@@ -386,118 +391,164 @@ local function MakeButton(name, parent, width, height, label)
 	return button
 end
 
-function WR:Build()
-	if frame then return frame end
-
-	local template = BackdropTemplateMixin and "BackdropTemplate" or nil
-	frame = CreateFrame("Frame", "WarRoomFrame", UIParent, template)
-	frame:SetSize(WIDTH, HEIGHT)
-	frame:SetPoint("CENTER")
-	frame:SetFrameStrata("FULLSCREEN_DIALOG")
-	frame:EnableMouse(true)
-	frame:SetMovable(true)
-	frame:SetClampedToScreen(true)
-	frame:RegisterForDrag("LeftButton")
-	frame:SetScript("OnDragStart", function(self) self:StartMoving() end)
-	frame:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
-	if frame.SetBackdrop then
-		frame:SetBackdrop({
-			bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
-			edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
-			tile = true, tileSize = 32, edgeSize = 32,
-			insets = { left = 11, right = 12, top = 12, bottom = 11 },
-		})
-	end
-	if frame.SetBackdropColor then frame:SetBackdropColor(0, 0, 0, 0.92) end
-	frame:Hide()
-
-	headerText = frame:CreateFontString("WarRoomHeader", "OVERLAY")
-	headerText:SetPoint("TOPLEFT", frame, "TOPLEFT", 20, -16)
-	headerText:SetText(GOLD .. "WAR ROOM|r  " .. GREY ..
-		tostring(Data and Data.character.name or "?") .. " · " ..
-		tostring(Data and Data.character.level or "?") .. " " ..
-		tostring(Data and Data.character.spec or "?") .. "|r")
-	if headerText.SetTextHeight then headerText:SetTextHeight(14) end
-
-	local close = CreateFrame("Button", "WarRoomClose", frame)
-	close:SetSize(22, 22)
-	close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -10, -10)
-	close:SetScript("OnClick", function() frame:Hide() end)
-	close.label = close:CreateFontString()
-	close.label:SetPoint("CENTER", close, "CENTER", 0, 0)
-	close.label:SetText(RED .. "x|r")
-
-	-- tab strip
-	tabs = {}
-	local tabX = 20
-	for index, tab in ipairs(TABS) do
-		local button = MakeButton("WarRoomTab" .. index, frame, 70, 20, tab.label)
-		button:SetPoint("TOPLEFT", frame, "TOPLEFT", tabX, -40)
-		button:SetScript("OnClick", function() WR:SetTab(tab.key) end)
-		tab.button = button
-		tabs[index] = tab
-		tabX = tabX + 72
+function WR:Build(force)
+	if frame and not force then return frame end
+	if force then
+		frame, rows, tabs, statusText, headerText, hintText = nil, nil, nil, nil, nil, nil
 	end
 
-	-- scroll region
-	local scroll = CreateFrame("ScrollFrame", "WarRoomScroll", frame)
-	scroll:SetSize(WIDTH - 40, HEIGHT - 150)
-	scroll:SetPoint("TOPLEFT", frame, "TOPLEFT", 20, -70)
-	local content = CreateFrame("Frame", "WarRoomContent", scroll)
-	content:SetSize(WIDTH - 56, ROWS * ROW_HEIGHT)
-	scroll:SetScrollChild(content)
-	scroll:EnableMouseWheel(true)
-	scroll:SetScript("OnMouseWheel", function(self, delta)
-		local current = self:GetVerticalScroll() or 0
-		local nextValue = current - (delta * ROW_HEIGHT * 2)
-		if nextValue < 0 then nextValue = 0 end
-		local maxScroll = (ROWS * ROW_HEIGHT) - (HEIGHT - 150)
-		if maxScroll < 0 then maxScroll = 0 end
-		if nextValue > maxScroll then nextValue = maxScroll end
-		self:SetVerticalScroll(nextValue)
-	end)
-
-	rows = {}
-	for index = 1, ROWS do
-		local row = CreateFrame("Button", "WarRoomRow" .. index, content)
-		row:SetSize(WIDTH - 56, ROW_HEIGHT)
-		row:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -((index - 1) * ROW_HEIGHT))
-		row.title = row:CreateFontString("WarRoomRow" .. index .. "Title", "OVERLAY")
-		row.title:SetPoint("TOPLEFT", row, "TOPLEFT", 2, 0)
-		row.title:SetWidth(WIDTH - 80)
-		row.title:SetJustifyH("LEFT")
-		if row.title.SetTextHeight then row.title:SetTextHeight(11) end
-		row.detail = row:CreateFontString("WarRoomRow" .. index .. "Detail", "OVERLAY")
-		row.detail:SetPoint("TOPLEFT", row, "TOPLEFT", 14, -13)
-		row.detail:SetWidth(WIDTH - 96)
-		row.detail:SetJustifyH("LEFT")
-		if row.detail.SetTextHeight then row.detail:SetTextHeight(10) end
-		row:SetScript("OnClick", function(self, button) WR:RowClicked(self, button) end)
-		rows[index] = row
+	-- Each stage runs on its own: if the client rejects one call, the error names the
+	-- stage and the panel is torn down instead of being left half-alive.
+	local function stage(name, fn)
+		local ok, err = pcall(fn)
+		if not ok then
+			WR.buildError = name .. ": " .. tostring(err)
+			WR.buildStage = name
+			return false
+		end
+		WR.buildStage = name
+		WR.buildError = nil
+		return true
 	end
 
-	-- action bar: five slots, the meaning depends on the tab
-	local LABELS = { "Done", "Skip", "Next", "Reset", "Help" }
-	for index = 1, 5 do
-		local button = MakeButton("WarRoomBar" .. index, frame, 70, 22, LABELS[index])
-		button:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 20 + ((index - 1) * 76), 34)
-		button:SetScript("OnClick", function() WR:BarAction(index) end)
+	local function shell()
+		local template = BackdropTemplateMixin and "BackdropTemplate" or nil
+		frame = CreateFrame("Frame", "WarRoomFrame", UIParent, template)
+		frame:SetSize(WIDTH, HEIGHT)
+		frame:SetPoint("CENTER")
+		frame:SetFrameStrata("FULLSCREEN_DIALOG")
+		frame:EnableMouse(true)
+		frame:SetMovable(true)
+		frame:SetClampedToScreen(true)
+		frame:RegisterForDrag("LeftButton")
+		frame:SetScript("OnDragStart", function(self) self:StartMoving() end)
+		frame:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
+		if frame.SetBackdrop then
+			frame:SetBackdrop({
+				bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
+				edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
+				tile = true, tileSize = 32, edgeSize = 32,
+				insets = { left = 11, right = 12, top = 12, bottom = 11 },
+			})
+		end
+		if frame.SetBackdropColor then frame:SetBackdropColor(0, 0, 0, 0.92) end
+		frame:Hide()
 	end
 
-	hintText = frame:CreateFontString("WarRoomHint", "OVERLAY")
-	hintText:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 20, 20)
-	statusText = frame:CreateFontString("WarRoomStatus", "OVERLAY")
-	statusText:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -20, 20)
+	local function header()
+		headerText = frame:CreateFontString("WarRoomHeader", "OVERLAY")
+		headerText:SetPoint("TOPLEFT", frame, "TOPLEFT", 20, -16)
+		local name = Data and Data.character and Data.character.name or "?"
+		local level = Data and Data.character and Data.character.level or "?"
+		local spec = Data and Data.character and Data.character.spec or "?"
+		headerText:SetText(GOLD .. "WAR ROOM|r  " .. GREY .. tostring(name) .. " · " ..
+			tostring(level) .. " " .. tostring(spec) .. "|r")
+		if headerText.SetTextHeight then headerText:SetTextHeight(14) end
 
-	UISpecialFrames[#UISpecialFrames + 1] = "WarRoomFrame"
+		local close = CreateFrame("Button", "WarRoomClose", frame)
+		close:SetSize(22, 22)
+		close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -10, -10)
+		close:SetScript("OnClick", function() if frame then frame:Hide() end end)
+		local label = close:CreateFontString(nil, "OVERLAY")
+		label:SetPoint("CENTER", close, "CENTER", 0, 0)
+		label:SetText(RED .. "x|r")
+		close.label = label
+	end
+
+	local function tabStrip()
+		tabs = {}
+		local tabX = 20
+		for index, tab in ipairs(TABS) do
+			local button = MakeButton("WarRoomTab" .. index, frame, 70, 20, tab.label)
+			button:SetPoint("TOPLEFT", frame, "TOPLEFT", tabX, -40)
+			button:SetScript("OnClick", function() WR:SetTab(tab.key) end)
+			tab.button = button
+			tabs[index] = tab
+			tabX = tabX + 72
+		end
+	end
+
+	local function scrollRegion()
+		local scroll = CreateFrame("ScrollFrame", "WarRoomScroll", frame)
+		scroll:SetSize(WIDTH - 40, HEIGHT - 150)
+		scroll:SetPoint("TOPLEFT", frame, "TOPLEFT", 20, -70)
+		local content = CreateFrame("Frame", "WarRoomContent", scroll)
+		content:SetSize(WIDTH - 56, ROWS * ROW_HEIGHT)
+		scroll:SetScrollChild(content)
+		scroll:EnableMouseWheel(true)
+		scroll:SetScript("OnMouseWheel", function(self, delta)
+			local current = self:GetVerticalScroll() or 0
+			local nextValue = current - (delta * ROW_HEIGHT * 2)
+			if nextValue < 0 then nextValue = 0 end
+			local maxScroll = (ROWS * ROW_HEIGHT) - (HEIGHT - 150)
+			if maxScroll < 0 then maxScroll = 0 end
+			if nextValue > maxScroll then nextValue = maxScroll end
+			self:SetVerticalScroll(nextValue)
+		end)
+
+		rows = {}
+		for index = 1, ROWS do
+			local row = CreateFrame("Button", "WarRoomRow" .. index, content)
+			row:SetSize(WIDTH - 56, ROW_HEIGHT)
+			row:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -((index - 1) * ROW_HEIGHT))
+			row.title = row:CreateFontString("WarRoomRow" .. index .. "Title", "OVERLAY")
+			row.title:SetPoint("TOPLEFT", row, "TOPLEFT", 2, 0)
+			row.title:SetWidth(WIDTH - 80)
+			row.title:SetJustifyH("LEFT")
+			if row.title.SetTextHeight then row.title:SetTextHeight(11) end
+			row.detail = row:CreateFontString("WarRoomRow" .. index .. "Detail", "OVERLAY")
+			row.detail:SetPoint("TOPLEFT", row, "TOPLEFT", 14, -13)
+			row.detail:SetWidth(WIDTH - 96)
+			row.detail:SetJustifyH("LEFT")
+			if row.detail.SetTextHeight then row.detail:SetTextHeight(10) end
+			row:SetScript("OnClick", function(self, button) WR:RowClicked(self, button) end)
+			rows[index] = row
+		end
+	end
+
+	local function actionBar()
+		local LABELS = { "Done", "Skip", "Next", "Reset", "Help" }
+		for index = 1, 5 do
+			local button = MakeButton("WarRoomBar" .. index, frame, 70, 22, LABELS[index])
+			button:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 20 + ((index - 1) * 76), 34)
+			button:SetScript("OnClick", function() WR:BarAction(index) end)
+		end
+		hintText = frame:CreateFontString("WarRoomHint", "OVERLAY")
+		hintText:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 20, 20)
+		statusText = frame:CreateFontString("WarRoomStatus", "OVERLAY")
+		statusText:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -20, 20)
+	end
+
+	local function finish()
+		if type(UISpecialFrames) == "table" then
+			UISpecialFrames[#UISpecialFrames + 1] = "WarRoomFrame"
+		end
+	end
+
+	local stages = {
+		{ "shell", shell }, { "header", header }, { "tabs", tabStrip },
+		{ "rows", scrollRegion }, { "actionbar", actionBar }, { "finish", finish },
+	}
+	for _, entry in ipairs(stages) do
+		if not stage(entry[1], entry[2]) then
+			local message = WR.buildError
+			if frame then frame:Hide() end
+			frame, rows, tabs = nil, nil, nil
+			WR:Print("|cffff4040panel could not be built|r — " .. tostring(message))
+			WR:Config("this is a client API difference, not your data: paste /wr diag")
+			return nil
+		end
+	end
+
 	WR:Refresh()
 	return frame
 end
 
 function WR:Toggle()
-	if not frame then
-		self:Build()
+	if not frame or not tabs then
+		self:Build(true)
 	end
+	if not frame then return end
 	if frame:IsShown() then
 		frame:Hide()
 	else
@@ -507,7 +558,8 @@ function WR:Toggle()
 end
 
 function WR:Show()
-	self:Build()
+	self:Build(true)
+	if not frame then return end
 	self:Refresh()
 	frame:Show()
 end

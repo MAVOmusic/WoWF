@@ -264,6 +264,20 @@ Consequence for future work: when an addon's *behaviour* is the target (as here)
 "same API, own implementation", and the parity gap is written down (`docs/AUCTION.md`) instead of
 being implied away.
 
+## D25 — A half-built frame is worse than no frame (2026-12-01)
+
+The 0.3.0 panel could fail part-way through construction: `frame` was set, `tabs` never was, and
+every later `Refresh` died on `ipairs(nil)`. The user saw an empty box plus a Lua error.
+
+Rule from now on: **panel construction is staged, and a stage failure must destroy the panel.**
+- `Build` = `shell`, `header`, `tabs`, `rows`, `actionbar`, `finish`, each inside its own `pcall`.
+- On failure: store `buildStage` + `buildError`, print them once, hide and drop the frame.
+- `Refresh` treats an incomplete panel as "rebuild", never as a crash site.
+- `/wr diag` always prints the last stage and error, so a client difference is one paste away.
+
+Corollary: every optional client feature (minimap button, textures, tooltips) is `pcall`-wrapped and
+degrades to "not created", never to "addon broken".
+
 ## 8. Glossary
 
 | Term | Meaning here |
