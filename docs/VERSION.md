@@ -5,9 +5,28 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.5 — 2026-12-02 — "WarRoom 0.4.5: reload without leaving the game"
+
+**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.4.5**
+**Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.4.5.zip`
+
+### New
+- **`/wr reload`** / **`/wr reloadui`** — `ReloadUI()`, the same as `/reload`, from the panel or chat.
+- **Reload** and **Rebuild** buttons in the panel header (next to the close button).
+  - *Reload* re-reads every addon from disk — the one you want after installing a new zip.
+  - *Rebuild* recreates only the War Room window, in place, with no UI reload.
+- **`/wr rebuild`** (alias `/wr refresh`): the panel's children are parked on a hidden frame and a
+  fresh set is built on the same top-level frame, so position and size survive and there is never a
+  second `WarRoomFrame`.
+
+### Tooling
+- Harness 179 → **189 checks**.
+
+---
+
 ## v0.7.4 — 2026-12-02 — "WarRoom 0.4.4: drag it bigger, everything re-flows"
 
-**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.4.4**
+**Status:** superseded · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.4.4**
 **Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.4.4.zip`
 
 ### New

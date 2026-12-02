@@ -8,7 +8,7 @@ if type(WR) ~= "table" then
 end
 _G.WarRoom = WR
 
-WR.version = "0.4.4"
+WR.version = "0.4.5"
 WR.displayName = "|cffffd200War|r|cffffffffRoom|r"
 
 local Data = _G.WarRoomData
@@ -522,6 +522,7 @@ function WR:Help()
 	self:Config("/wr status · diag · help")
 	self:Config("/wr button · buttonpos · angle <degrees> · resetpos (panel)")
 	self:Config("/wr size · size reset · size <width> <height>")
+	self:Config("/wr reload (whole UI, like /reload) · rebuild (this panel only)")
 end
 
 -- ------------------------------------------------------------------ slash
@@ -545,6 +546,10 @@ local COMMANDS = {
 	fish = function(self) self:ChatMoney() end,
 	status = function(self) self:ChatStatus() end,
 	size = function(self, rest) self:SizeCommand(rest) end,
+	reload = function(self) self:ReloadUI() end,
+	reloadui = function(self) self:ReloadUI() end,
+	rebuild = function(self) self:Rebuild() end,
+	refresh = function(self) self:Rebuild() end,
 	tabs = function(self, rest) self:TabsCommand(rest) end,
 	tab = function(self, rest) self:TabsCommand(rest) end,
 	resetpos = function(self) self:ResetPanelPosition() end,
