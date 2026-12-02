@@ -1,6 +1,6 @@
 # AUCTION — the WarRoom auction tab
 
-**Status: 0.4.1.** Bag sync, Auctionator price import (their real schema), real posting through
+**Status: 0.4.2.** Bag sync, Auctionator price import (their real schema), real posting through
 `C_AuctionHouse`, batch posting, durations, shortcuts and key bindings.
 
 **Scanning is ours now.** No other addon is needed: the tab pages the whole auction house into the
@@ -72,17 +72,43 @@ A **War Room** button is attached to `AuctionHouseFrame` (created on `AUCTION_HO
 event registered at load). Clicking it opens the Auction tab; the sell sheet, scan button and posting
 are then one click from the window you are already in.
 
-**Placement (0.4.1).** `AuctionHouseFrame` is resized on this client, so a fixed offset is not safe —
-the 0.4.0 anchor `620, 8` could put the button outside the frame, which looked exactly like "the
-Auction window has no War Room tab". The button now tries, in order, and keeps the first placement that
-measures on screen (`GetLeft`/`GetBottom` against `UIParent`):
+**Placement (0.4.2).** Our tab belongs **in the auction window's own tab strip**, not floating over
+it. `AttachAuctionHouseButton` walks `AuctionHouseFrame:GetChildren()` (plus `AuctionFrameTab1..3`,
+`AuctionHouseFrameTab1..2`, `AuctionsTab`, `BidsTab`), keeps the buttons whose name contains `Tab`,
+takes the **rightmost** (by `GetRight`), anchors to its `RIGHT` (`LEFT` → tab `RIGHT` `+2, 0`) and
+copies its height. In the client that reported the overlap, that puts *War Room* immediately right of
+*Bids*.
+
+Fallbacks, in order, only when no tab strip is found (resized/skinned frames):
 
 | # | Anchor | When it wins |
 |---|--------|--------------|
-| 1 | `TOPLEFT` → frame `BOTTOMLEFT` `+8, -6` | the normal case — a tab hanging under the window |
-| 2 | `BOTTOMLEFT` → frame `BOTTOMLEFT` `+8, +6` | the frame already touches the bottom of the screen |
+| 1 | `TOPLEFT` → frame `BOTTOMLEFT` `+8, -6` | no tabs, room below the window |
+| 2 | `BOTTOMLEFT` → frame `BOTTOMLEFT` `+8, +6` | the frame touches the bottom of the screen |
 | 3 | `BOTTOMLEFT` → frame `BOTTOMLEFT` `+8, +34` | something occupies the bottom strip (sell bar) |
 | 4 | `TOPLEFT` → frame `TOPLEFT` `+8, -30` | the frame's bottom edge is unusable |
+
+Each placement is measured against `UIParent` before it is accepted; `/wr diag` prints where the tab
+ended up (`next to AuctionHouseFrameTab2` / `under the auction window`).
+
+**One panel, always.** `ShowTab` is a toggle: clicking the auction tab while it is showing closes the
+panel, clicking it from another tab switches to it, and `Build` never creates a second frame.
+
+## Reading the bags
+
+The panel's sell sheet comes from `ScanBags`, which accepts every container shape in the wild:
+
+```
+C_Container.GetContainerItemInfo(bag, slot) -> { hyperlink = "|Hitem:12345...", itemID = 12345, stackCount = 12 }
+GetContainerItemLink(bag, slot)             -> "|cff1eff00|Hitem:12345:0:0:0|h[...]|h|r"
+GetContainerItemInfo(bag, slot)             -> icon, count, locked, quality, readable, lootable
+GetContainerItemID(bag, slot)               -> itemID
+```
+
+`hyperlink` is the field retail uses; `itemLink` is the one Auctionator-era addons remember. Reading
+only `itemLink` is what made a full character report *"No items found in bags"*. The scan is re-run
+every render (≈120 slots) and `BAG_UPDATE` clears the cache, so loot appears immediately; the empty
+state prints what was read (`scanned 6 bags · 84 slots · 0 items`).
 
 ## Prices — Auctionator's real database (optional)
 
@@ -154,7 +180,7 @@ Key bindings: toggle panel · open auction tab · print next move.
 
 ## Parity with Auctionator
 
-| Auctionator does | WarRoom 0.4.1 | Next |
+| Auctionator does | WarRoom 0.4.2 | Next |
 |---|---|---|
 | Sell tab with per-item price box | yes — sell sheet + post plan | — |
 | Full auction scan into a price database | **yes — ours, `/wr scan`** | auto-scan X minutes after opening the AH |

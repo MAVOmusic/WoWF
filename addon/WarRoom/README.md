@@ -45,7 +45,8 @@ next open milestone, plus `Next`, `Reset` and `Help`. Progress is saved per char
 
 - `WarRoom.toc` — load order: Data → Core → UI, `## Interface: 16001`
 - `Core.lua` — saved state, plan logic, slash commands, events (every handler in `pcall`)
-- `UI.lua` — the panel: tab strip, 16-row list, action bar; drag it anywhere (`/wr resetpos`)
+- `UI.lua` — the panel: side icon tabs with floating names, 16-row list, action bar; drag it
+  anywhere (`/wr resetpos`)
 - `Auction.lua` — bag sync, price book, sell sheet, posting
 - `Scan.lua` — the auction house scanner + the War Room button on the AH frame
 - `Data.lua` — **generated** by `scripts/build_warroom.py`, never edited by hand

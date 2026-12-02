@@ -5,9 +5,38 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.2 — 2026-12-02 — "WarRoom 0.4.2: readable, side tabs, and the bags are read"
+
+**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.4.2**
+**Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.4.2.zip`
+
+### Fixed
+- **Bag sync read nothing**: `C_Container.GetContainerItemInfo` returns the link as `hyperlink`, not
+  `itemLink`, and the classic API only returns it from `GetContainerItemLink`. Both shapes (and a slot
+  with no link at all) are read now; `ContainerSlots` falls back to the global function.
+- **Stale bag sheet**: `BagItems` rescans every render and `BAG_UPDATE` drops the cache, so loot shows
+  up immediately instead of "No items found in bags" until a `/reload`.
+- **Stacked panels**: `Build` is a singleton and `ShowTab` toggles. Clicking the auction tab twice
+  closes the panel; clicking it from another tab switches instead of creating a second frame.
+- **Auction tab placement**: our tab sits to the right of the auction window's own last tab, at the
+  same height, discovered by scanning the frame's children; below/inside the window as a fallback.
+
+### New / changed
+- **Side icon tabs** down the right edge with a floating name (character-pane pattern) instead of the
+  top text strip; the active icon is bright with a gold edge, the rest are dimmed.
+- **Readability pass**: solid background, alternating row bands, `OUTLINE` text at 16/13/12/11 px,
+  brighter grey, 82×24 action buttons with labels that can no longer overflow.
+- Bag sync row reports what was read (`N kinds · P priced · U unpriced`, `X bags, Y slots read`).
+
+### Tooling
+- Harness 131 → **148 checks**: modern vs classic container shapes, rescan after loot, one-panel
+  singleton, tab toggle, icon tabs and floating names, AH tab next to the auction tab strip.
+
+---
+
 ## v0.7.1 — 2026-12-02 — "WarRoom 0.4.1: it opens, and it goes where you put it"
 
-**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.4.1**
+**Status:** superseded · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.4.1**
 **Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.4.1.zip`
 
 ### Fixed

@@ -295,9 +295,45 @@ end)
 
 -- ------------------------------------------------------------------ AH button
 
--- A "War Room" button on the auction house frame, so the panel is one click away
+-- Find the auction house's own tab strip (Auctions / Bids / …) so our button can
+-- sit NEXT to those tabs instead of on top of them.
+local function AhTabAnchor(ah)
+	local candidates = {}
+	local function consider(child)
+		if type(child) ~= "table" or child == ah then return end
+		local name
+		local okName, value = pcall(function() return child:GetName() end)
+		if okName then name = value end
+		if type(name) ~= "string" or not string.find(name, "Tab") then return end
+		if child.IsShown then
+			local okShown, shown = pcall(function() return child:IsShown() end)
+			if okShown and shown == false then return end
+		end
+		local right = 0
+		local okRight, value2 = pcall(function() return child:GetRight() end)
+		if okRight and type(value2) == "number" then right = value2 end
+		candidates[#candidates + 1] = { frame = child, right = right }
+	end
+
+	local okChildren, children = pcall(function() return { ah:GetChildren() } end)
+	if okChildren and type(children) == "table" then
+		for _, child in ipairs(children) do consider(child) end
+	end
+	for _, name in ipairs({
+		"AuctionFrameTab1", "AuctionFrameTab2", "AuctionFrameTab3",
+		"AuctionHouseFrameTab1", "AuctionHouseFrameTab2", "AuctionsTab", "BidsTab",
+	}) do
+		consider(_G[name])
+	end
+
+	table.sort(candidates, function(a, b) return a.right > b.right end)
+	return candidates[1] and candidates[1].frame or nil
+end
+
+-- A "War Room" tab on the auction house window, so the panel is one click away
 -- from the window you are already looking at.
 function WR:AttachAuctionHouseButton()
+	WR.ahAnchor = WR.ahAnchor or "not placed"
 	if _G.WarRoomAHButton then
 		_G.WarRoomAHButton:Show()
 		return _G.WarRoomAHButton
@@ -322,23 +358,23 @@ function WR:AttachAuctionHouseButton()
 		button.label = label
 		button:SetNormalTexture("Interface\\Buttons\\UI-Panel-Button-Up")
 		button:SetHighlightTexture("Interface\\Buttons\\UI-Panel-Button-Highlight")
-		-- The auction frame is resized on this client, so never trust a fixed
-		-- coordinate: sit just BELOW the window when there is room, otherwise fall
-		-- back to inside its bottom edge, then its top edge.
-		local anchors = {}
-		local ahBottom
-		if ah.GetBottom then
-			local okBottom, value = pcall(function() return ah:GetBottom() end)
-			if okBottom and type(value) == "number" then ahBottom = value end
-		end
-		if not ahBottom or ahBottom > 48 then
-			anchors[#anchors + 1] = function()
-				button:SetPoint("TOPLEFT", ah, "BOTTOMLEFT", 8, -6)
+		-- First choice: a real tab in the auction window's own tab strip, to the
+		-- right of the last one (the player circled our button overlapping it).
+		local tab = AhTabAnchor(ah)
+		local placedOnTab = false
+		if tab then
+			local height = 24
+			local okHeight, value = pcall(function() return tab:GetHeight() end)
+			if okHeight and type(value) == "number" and value >= 16 then height = value end
+			placedOnTab = pcall(function()
+				button:SetSize(86, height)
+				button:SetPoint("LEFT", tab, "RIGHT", 2, 0)
+			end)
+			if placedOnTab then
+				local okName, tabName = pcall(function() return tab:GetName() end)
+				WR.ahAnchor = "next to " .. tostring(okName and tabName or "the auction tabs")
 			end
 		end
-		anchors[#anchors + 1] = function() button:SetPoint("BOTTOMLEFT", ah, "BOTTOMLEFT", 8, 6) end
-		anchors[#anchors + 1] = function() button:SetPoint("BOTTOMLEFT", ah, "BOTTOMLEFT", 8, 34) end
-		anchors[#anchors + 1] = function() button:SetPoint("TOPLEFT", ah, "TOPLEFT", 8, -30) end
 
 		local function OnScreen()
 			if not (button.GetLeft and button.GetBottom) then return true end
@@ -354,9 +390,30 @@ function WR:AttachAuctionHouseButton()
 			return left >= 0 and bottom >= 0 and left <= width and bottom <= height
 		end
 
-		for _, anchor in ipairs(anchors) do
-			local okAnchor = pcall(anchor)
-			if okAnchor and OnScreen() then break end
+		-- No tab strip found: the auction frame is resized on this client, so never
+		-- trust a fixed coordinate: sit just BELOW the window when there is room,
+		-- otherwise fall back to inside its bottom edge, then its top edge.
+		if not placedOnTab then
+			local anchors = {}
+			local ahBottom
+			if ah.GetBottom then
+				local okBottom, value = pcall(function() return ah:GetBottom() end)
+				if okBottom and type(value) == "number" then ahBottom = value end
+			end
+			if not ahBottom or ahBottom > 48 then
+				anchors[#anchors + 1] = function()
+					button:SetPoint("TOPLEFT", ah, "BOTTOMLEFT", 8, -6)
+				end
+			end
+			anchors[#anchors + 1] = function() button:SetPoint("BOTTOMLEFT", ah, "BOTTOMLEFT", 8, 6) end
+			anchors[#anchors + 1] = function() button:SetPoint("BOTTOMLEFT", ah, "BOTTOMLEFT", 8, 34) end
+			anchors[#anchors + 1] = function() button:SetPoint("TOPLEFT", ah, "TOPLEFT", 8, -30) end
+
+			WR.ahAnchor = "under the auction window (no tab strip found)"
+			for _, anchor in ipairs(anchors) do
+				local okAnchor = pcall(anchor)
+				if okAnchor and OnScreen() then break end
+			end
 		end
 		button:SetScript("OnClick", function() WR:ShowTab("ah") end)
 		button:SetScript("OnEnter", function()

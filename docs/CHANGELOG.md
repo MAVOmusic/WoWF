@@ -9,6 +9,34 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-02 — v0.7.2 — WarRoom 0.4.2: readable panel, side icon tabs, bag sync fixed
+
+Reported from the live client (four screenshots): button labels falling out of their buttons,
+text too small/dim to read, the auction "WarRoom" tab overlapping the auction tabs, every click
+opening another unclosable panel, and "no items found in bags" on a character with full bags.
+
+- `[fix]` **bag sync found nothing** — the shim only read `C_Container`'s `itemLink`, but the client
+  (like retail) calls it **`hyperlink`**; and on the classic shape the link only comes from
+  `GetContainerItemLink`. `ContainerItem` now reads `hyperlink` → `itemLink` → `GetContainerItemLink`,
+  fills stack/quality from `GetContainerItemInfo`, falls back to `GetContainerItemID`, and still
+  accepts a slot with no link at all. `ContainerSlots` falls back to the global API.
+- `[fix]` **stale empty bag scan** — `BagItems` served a cached scan forever, so one empty read meant
+  "No items found in bags" for the session. It rescans every time (≈120 slots) and `BAG_UPDATE`
+  clears the cache. The empty state now says what was read: *scanned 6 bags · 84 slots · 0 items*.
+- `[fix]` **stacked, unclosable panels** — `Show()` rebuilt the frame on every call and the old one
+  stayed on screen. The panel is now a singleton (`Build` reuses it, `buildStage = "reuse"`), and
+  `ShowTab` toggles: the same tab closes the panel, another tab switches to it.
+- `[fix]` **auction WarRoom tab** — no longer a floating button over the tab strip: it scans the
+  auction frame's own tabs and sits **to the right of the last one**, matching its height, and falls
+  back to below/inside the window if no tab strip is found.
+- `[new]` **side icon tabs** — the top text row is gone. Six icon buttons run down the right edge
+  (character-pane style), dimmed except the active one, with the tab's name floating next to it on
+  hover.
+- `[ui]` **readability** — solid panel background (alpha 1), alternating dark row bands, `OUTLINE`
+  fonts at 16/13/12/11 px, brighter grey, buttons widened to 82×24 with clipped, non-wrapping labels.
+- `[tooling]` harness 131 -> **148 checks** (classic + modern container shapes, rescan after loot,
+  singleton panel, tab toggle, icon tabs, floating names, AH tab next to the auction tabs).
+
 ## 2026-12-02 — v0.7.1 — WarRoom 0.4.1: font crash, movable panel, minimap icon off the map
 
 - `[fix]` **`WarRoomHeader:SetText(): Font not set`** — the real cause of "nothing opens". Every
