@@ -52,6 +52,16 @@ Prioritised slot plan: `priority` 1–5, `current_item`, `target_item`, `target_
 ### `profession_plan`
 Next actionable step per profession: current/cap, band, action, materials, zone.
 
+### `fish_zone`
+One row per zone in the in-game Fishing Book: `zone_name`, `skill_needed` (the Book's
+"Needs about" = **loot band**, not the map level), `water` (coast/lake/river/pond/city),
+`continent`, `catch_rate`, `value_per_hour`, `catches_per_hour`, `observed_at`,
+`verification`, `notes`.
+
+### `fish_catch`
+Per-zone drop rows: `zone_name`, `catch_item`, `percent`, `category`
+(`fish | box | herb | leather | rum | other`). This is the table `v_box_zones` is built from.
+
 ### `snapshot`
 History of armory captures (level, reported item level, equipped count, source, timestamp).
 Rebuilding with the same `fetched_at` replaces that row instead of duplicating it.
@@ -68,12 +78,17 @@ Build metadata: `built_at`, `character_key`, `schema_version`, `json_authoritati
 | `v_slot_gaps` | All 18 slots in canonical order, with item and `EMPTY`/`filled` state |
 | `v_equipped_stat_totals` | Sum of each stat across equipped gear |
 | `v_upgrades` | Upgrade plan joined to what is currently equipped, ordered by priority |
+| `v_box_zones` | Zones that ever dropped a trunk/box, with percent and value/hour — the money farm, ranked |
 
 ---
 
 ## Example queries
 
 ```sql
+-- where the money boxes come from, best first
+SELECT zone_name, skill_needed, catch_item, percent, value_per_hour
+FROM v_box_zones ORDER BY value_per_hour DESC;
+
 -- what is empty right now
 SELECT slot FROM v_slot_gaps WHERE state = 'EMPTY';
 

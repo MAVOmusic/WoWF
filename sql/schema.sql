@@ -154,6 +154,27 @@ CREATE TABLE profession_plan (
   notes         TEXT
 );
 
+CREATE TABLE fish_zone (
+  zone_name        TEXT PRIMARY KEY,
+  skill_needed     INTEGER,        -- the Book's "needs about" value = the loot band
+  water            TEXT,           -- coast | bay | lake | river | pond | city | lava | mixed
+  continent        TEXT,
+  catch_rate       REAL,           -- observed, %
+  value_per_hour   TEXT,           -- as displayed by the Book
+  catches_per_hour INTEGER,
+  observed_at      TEXT,
+  verification     TEXT NOT NULL DEFAULT 'todo',   -- observed | classic | todo
+  notes            TEXT
+);
+
+CREATE TABLE fish_catch (
+  zone_name TEXT NOT NULL REFERENCES fish_zone(zone_name) ON DELETE CASCADE,
+  catch_item TEXT NOT NULL,
+  percent   REAL,
+  category  TEXT,                  -- fish | herb | box | rum | leather
+  PRIMARY KEY (zone_name, catch_item)
+);
+
 CREATE TABLE upgrade_plan (
   plan_key      TEXT PRIMARY KEY,
   priority      INTEGER NOT NULL,          -- 1 = now, 5 = later
@@ -219,6 +240,15 @@ FROM (
 LEFT JOIN character_equipment e ON e.slot = s.slot
 LEFT JOIN item i ON i.item_key = e.item_key
 ORDER BY s.sort_order;
+
+-- Zones that have ever produced a box (trunk), best value first.
+CREATE VIEW v_box_zones AS
+SELECT z.zone_name, z.skill_needed, c.catch_item, c.percent,
+       z.value_per_hour, z.catches_per_hour, z.catch_rate, z.verification
+FROM fish_zone z
+JOIN fish_catch c ON c.zone_name = z.zone_name
+WHERE c.category = 'box'
+ORDER BY z.skill_needed, c.percent DESC;
 
 -- Stat totals of equipped gear (sum of item_stat), for comparing loadouts.
 CREATE VIEW v_equipped_stat_totals AS

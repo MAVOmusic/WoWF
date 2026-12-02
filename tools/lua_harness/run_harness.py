@@ -86,7 +86,7 @@ def main() -> int:
     panel = lua.globals()._G["ForeverCompanionFrame"]
     check("empty command builds the panel", panel is not None)
 
-    for tab in ("next", "gear", "farm", "profs"):
+    for tab in ("next", "gear", "farm", "fish", "profs"):
         lua.globals().ForeverCompanion.tab = tab
         try:
             panel.Refresh(panel)
@@ -116,6 +116,19 @@ def main() -> int:
             continue
         out = harness.GetChatText(harness)
         check(f"/fw {command}", needle in out.lower(), out[:80].replace("\n", " / "))
+
+    harness.ResetChat(harness)
+    slash("fish")
+    out = harness.GetChatText(harness)
+    check("/fw fish lists box zones",
+          "boxes" in out.lower() and "trunk" in out.lower(), out[:110].replace("\n", " / "))
+
+    lua.globals().ForeverCompanion.tab = "fish"
+    panel.Refresh(panel)
+    fish_titles = " ".join((panel.rows[i].title.text or "")
+                           for i in range(1, len(panel.rows) + 1))
+    check("Fish tab renders the box zones", "Where the boxes are" in fish_titles)
+    check("Fish tab names a pool source", "Pools" in fish_titles)
 
     harness.ResetChat(harness)
     slash("diag")

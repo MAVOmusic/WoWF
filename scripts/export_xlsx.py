@@ -328,6 +328,37 @@ def build(db_path: Path = DEFAULT_DB, out_path: Path = DEFAULT_OUT) -> Path:
     write_table(ws, [h for _, h in cols], rows, editable=True,
                 widths=[16, 8, 8, 32, 70, 40, 34, 8, 10, 50])
 
+    # ------------------------------------------------------------------ Fishing
+    ws = wb.create_sheet("Fishing")
+    ws.sheet_properties.tabColor = "2E75B6"
+    cols = EDITABLE["Fishing"]
+    rows = [[x[f] for f, _ in cols] for x in q(
+        "SELECT * FROM fish_zone ORDER BY skill_needed, zone_name")]
+    write_table(ws, [h for _, h in cols], rows, editable=True,
+                widths=[26, 8, 10, 18, 9, 13, 14, 12, 11, 70])
+    dv3 = DataValidation(type="list", formula1='"' + ",".join(VERIFICATION_VALUES) + '"',
+                         allow_blank=True)
+    ws.add_data_validation(dv3)
+    dv3.add(f"I2:I{len(rows) + 1}")
+
+    # ------------------------------------------------------------------ FishDrops
+    ws = wb.create_sheet("FishDrops")
+    ws.sheet_properties.tabColor = "7F7F7F"
+    drops = q("""SELECT z.zone_name, z.skill_needed, c.catch_item, c.percent, c.category,
+                        z.catch_rate
+                 FROM fish_catch c JOIN fish_zone z ON z.zone_name = c.zone_name
+                 ORDER BY z.skill_needed, z.zone_name, c.percent DESC""")
+    write_table(ws, ["Zone", "Needs", "Item", "Drop %", "Type", "Zone catch %"],
+                [[d["zone_name"], d["skill_needed"], d["catch_item"], d["percent"],
+                  d["category"], d["catch_rate"]] for d in drops],
+                editable=False, widths=[26, 8, 30, 9, 10, 13])
+    started = len(drops) + 3
+    boxes = q("SELECT * FROM v_box_zones")
+    write_table(ws, ["Box source", "Needs", "Box", "Drop %", "Value/hour", "Catches/hour"],
+                [[b["zone_name"], b["skill_needed"], b["catch_item"], b["percent"],
+                  b["value_per_hour"], b["catches_per_hour"]] for b in boxes],
+                editable=False, start_row=started, widths=[26, 8, 30, 9, 13, 14])
+
     # ------------------------------------------------------------------ History
     ws = wb.create_sheet("History")
     ws.sheet_properties.tabColor = "7F7F7F"

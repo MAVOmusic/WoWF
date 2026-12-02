@@ -12,7 +12,7 @@ local PREFIX = "|cff33ff99Forever|r|cffffd200Companion|r: "
 ForeverCompanion = ForeverCompanion or {}
 local FC = ForeverCompanion
 
-FC.version = "0.1.2"
+FC.version = "0.2.0"
 FC.frame = nil
 FC.tab = "next"
 FC.lastError = nil
@@ -265,6 +265,38 @@ function FC:ChatGear()
 	end
 end
 
+function FC:ChatFish()
+	if not Data or not Data.fishing then
+		Print("no fishing data in this build")
+		return
+	end
+	Print("|cffffd200where the fishing boxes are|r")
+	local bestBand, untested = nil, {}
+	for _, zone in ipairs(Data.fishing) do
+		if zone.boxes then
+			if not bestBand then bestBand = zone.skill end
+			Config(string.format("  %s (needs %s, %s%%): %s — %s/hr",
+				tostring(zone.zone), tostring(zone.skill), tostring(zone.rate),
+				tostring(zone.boxes), tostring(zone.value or "?")))
+		end
+	end
+	for _, zone in ipairs(Data.fishing) do
+		if bestBand and not zone.boxes and zone.skill == bestBand and zone.verification == "todo" then
+			table.insert(untested, tostring(zone.zone))
+		end
+	end
+	if #untested > 0 then
+		Config("same band, untested (check the Book): " .. table.concat(untested, ", "))
+	end
+	local pools = {}
+	for _, item in ipairs(Data.poolLoot or {}) do
+		table.insert(pools, tostring(item.item))
+	end
+	Config("pools on any coast: " .. table.concat(pools, ", "))
+	Config("pools never drop boxes — boxes come from open water, band " ..
+		tostring(bestBand or 130) .. "+")
+end
+
 function FC:ChatFarm()
 	if not Data then
 		Print("no data loaded (Data.lua missing)")
@@ -350,6 +382,7 @@ local function Help()
 	Config("/fw next <1|2|3> — chat view of the plan at that priority or better")
 	Config("/fw gear — equipment from the snapshot")
 	Config("/fw farm — zones and sources for your level")
+	Config("/fw fish — fishing zones, boxes and pool loot")
 	Config("/fw prof — profession next steps")
 	Config("/fw done <#> — tick an item off   /fw undo <#>   /fw reset")
 	Config("/fw status — data build, plan counts, snapshot age")
@@ -377,6 +410,8 @@ function FC:HandleCommand(message)
 		self:ChatGear()
 	elseif command == "farm" then
 		self:ChatFarm()
+	elseif command == "fish" or command == "fishing" then
+		self:ChatFish()
 	elseif command == "prof" or command == "profs" then
 		self:ChatProfs()
 	elseif command == "status" then

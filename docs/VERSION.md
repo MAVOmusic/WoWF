@@ -5,6 +5,44 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.3.1 — 2026-12-02 — "The Fishing Book, as data"
+
+**Status:** current · **Addon version:** 0.2.0 · **Package:** `release/ForeverCompanion-0.2.0.zip`
+
+### Data
+- **`data/catalog/fishing.json` (new):** 58 zones transcribed from the in-game Fishing Book
+  (user screenshots, `observed 2026-12-02`). Each zone carries `skill_needed` (the Book's
+  "Needs about" — the **loot band**), `water`, `continent`, `catch_rate`, `value_per_hour`,
+  `catches_per_hour`, `catches[]` with per-item percentages, `verification`, `notes`.
+- Bands recorded: **1** (19 zones), **55** (9), **130** (7), **205** (13), plus the Book's
+  aggregate row "Eastern Kingdoms (all zones)" at 212, and the Outland 280–380 band.
+- Only 4 zones have real tables so far (Stranglethorn Vale, Swamp of Sorrows, Wetlands,
+  Eastern Kingdoms aggregate); the other 54 are `todo` with the band's expected behaviour.
+- `pool_loot` (Oily Blackmouth, Firefin Snapper, Stranglekelp) and `bands_note` (loot follows
+  the skill band, not the map) live in the same file.
+
+### Model
+- New tables `fish_zone`, `fish_catch`; new view **`v_box_zones`** = zones that ever dropped a
+  trunk, with value/hour, ordered by money.
+- `build_db.py` loads `fishing.json` and reports `fish_zones` / `fish_catches`.
+
+### Workbook
+- New **`Fishing`** sheet — 58 editable rows, dropdown validation on the verification column,
+  numeric fields for skill/catch-rate/catches-per-hour.
+- New **`FishDrops`** sheet — every per-zone drop row, followed by the box-zone block.
+
+### Addon 0.2.0
+- `Data.fishing` and `Data.poolLoot` emitted by the generator.
+- New **Fish** tab (5th) — box zones ranked by value/hour, the pool loot list, and the
+  "band 130, untested" to-do list.
+- `/fw fish` (alias `/fw fishing`) prints the same thing to chat.
+
+### Docs
+- `docs/FISHING.md` rewritten around **boxes** instead of quiet pools; the quiet-pool ranking
+  is kept as Part 4. Explains why Darkshore and Stranglethorn are different tables.
+
+---
+
 ## v0.3.0 — 2026-12-02 — "Level 27 + fishing map"
 
 **Status:** current · **Addon version:** 0.1.2 · **Package:** `release/ForeverCompanion-0.1.2.zip`
