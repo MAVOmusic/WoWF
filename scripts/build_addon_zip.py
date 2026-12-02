@@ -8,7 +8,7 @@ Deterministic on purpose: sorted entries and a fixed timestamp, so rebuilding th
 same version produces a byte-identical file (no pointless git churn).
 
 Usage:
-    python3 scripts/build_addon_zip.py [--outdir release]
+    python3 scripts/build_addon_zip.py [--outdir release] [--addon WarRoom]
 """
 from __future__ import annotations
 
@@ -20,6 +20,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+# Any folder under addon/ with a matching .toc is packaged; the name is the folder.
 ADDON_DIR = ROOT / "addon" / "ForeverCompanion"
 ADDON_NAME = "ForeverCompanion"
 # Fixed timestamp keeps the archive reproducible.
@@ -35,25 +36,26 @@ def addon_version(toc: Path) -> str:
     return match.group(1)
 
 
-def build(outdir: Path = ROOT / "release") -> Path:
-    toc = ADDON_DIR / f"{ADDON_NAME}.toc"
+def build(outdir: Path = ROOT / "release", addon: str = ADDON_NAME) -> Path:
+    addon_dir = ROOT / "addon" / addon
+    toc = addon_dir / f"{addon}.toc"
     if not toc.exists():
         sys.exit(f"missing {toc}")
 
     version = addon_version(toc)
     outdir.mkdir(parents=True, exist_ok=True)
-    out = outdir / f"{ADDON_NAME}-{version}.zip"
+    out = outdir / f"{addon}-{version}.zip"
 
     files = sorted(
-        path for path in ADDON_DIR.rglob("*")
+        path for path in addon_dir.rglob("*")
         if path.is_file() and path.suffix.lower() in ALLOWED_SUFFIXES
     )
     if not files:
-        sys.exit(f"no addon files found in {ADDON_DIR}")
+        sys.exit(f"no addon files found in {addon_dir}")
 
     with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         for path in files:
-            arcname = f"{ADDON_NAME}/{path.relative_to(ADDON_DIR).as_posix()}"
+            arcname = f"{addon}/{path.relative_to(addon_dir).as_posix()}"
             info = zipfile.ZipInfo(arcname, date_time=FIXED_TIME)
             info.compress_type = zipfile.ZIP_DEFLATED
             info.external_attr = 0o644 << 16
@@ -78,8 +80,10 @@ def build(outdir: Path = ROOT / "release") -> Path:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--outdir", type=Path, default=ROOT / "release")
+    parser.add_argument("--addon", default=ADDON_NAME,
+                        help="folder name under addon/ (default: ForeverCompanion)")
     args = parser.parse_args()
-    build(args.outdir)
+    build(args.outdir, args.addon)
 
 
 if __name__ == "__main__":

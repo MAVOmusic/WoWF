@@ -9,6 +9,16 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-11-30 — v0.4.0 — War Room, a second addon for the warrior
+
+- `[new]` `addon/WarRoom/` (0.1.0): tabs Level / Next / Gear / Profs / Money, clickable rows,
+  action bar, saved state, `/wr` commands, diagnostics.
+- `[data]` `data/catalog/warrior_plan.json`: 12 milestones 27 → 40 + 6 tips, each tagged
+  `armory` / `observed` / `classic`.
+- `[tooling]` `scripts/build_warroom.py`; `build_addon_zip.py --addon`; refresh.sh 6 steps,
+  runs both harnesses; `run_warroom.py` 45 checks.
+- `[docs]` `docs/WARROOM.md` (roadmap + third-party addon policy), WarRoom README, VERSION 0.4.0.
+
 ## 2026-11-30 — v0.3.3 — Trunk contents, bags and the 5.7x auction gap
 
 - `[data]` Stonescale Eel school: 3 eels in one catch + Mithril Bound Trunk (4th trunk pool family).

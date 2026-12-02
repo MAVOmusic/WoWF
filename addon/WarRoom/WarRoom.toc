@@ -1,0 +1,11 @@
+## Interface: 16001
+## Title: War Room
+## Notes: Warrior war room - what to do next, gear, professions, money. Levels 27-40.
+## Author: Mavo Music
+## Version: 0.1.0
+## SavedVariables: WarRoomDB
+## X-Category: Combat
+
+Data.lua
+Core.lua
+UI.lua

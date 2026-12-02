@@ -204,6 +204,27 @@ Consequences:
 - Rule for future entries: any drop out of a trunk gets `vendor_copper` + `auction_copper`, never a
   single "value" field. Vendor price is not market price.
 
+## D22 — Two addons: ForeverCompanion stays, WarRoom is the warrior product (2026-11-30)
+
+The player asked for a completely new, class-specific addon with a GUI, tabs, action buttons,
+built one piece at a time with in-game feedback. That is `addon/WarRoom/` (v0.1.0): tabs
+Level / Next / Gear / Profs / Money, clickable rows, action bar, `/wr` commands.
+
+Decisions encoded:
+- **Two addons, one pipeline.** `ForeverCompanion` is not deleted - it keeps the wide reference
+  panel. WarRoom is narrower and action-oriented. Both read the same `data/catalog/*.json`; neither
+  imports the other. `scripts/build_addon_zip.py --addon <Name>` packages both.
+- **Third-party addons are reference, not source.** CurseForge zips may be unpacked and read, and
+  the player's own observations from them are usable, but their Lua, textures and databases never go
+  inside our zip - most are All Rights Reserved, and a merged addon cannot be maintained. Anything
+  we transcribe is credited in the JSON `notes` and here.
+- **No invented levels.** Every milestone carries `verification`: `armory` (read off the capture),
+  `observed` (player's own report), `classic` (vanilla knowledge, unverified on Forever). The addon
+  shows the tag, so a wrong level is visible rather than silent.
+- **Build order is negotiated, not assumed:** step 1-4 (shell, levelling plane, gear, professions +
+  money) are done; waypoints and the talent planner need data that does not exist yet, so they wait
+  for the player's input instead of being guessed.
+
 ## 8. Glossary
 
 | Term | Meaning here |

@@ -1,0 +1,345 @@
+-- WarRoom / Core.lua — state, plan logic, slash commands, events.
+-- Rules: every event handler and every slash command runs inside pcall, so a
+-- surprise from the client (secret values, missing API) can never break login.
+
+local ADDON, WR = ...
+if type(WR) ~= "table" then
+	WR = {}
+end
+_G.WarRoom = WR
+
+WR.version = "0.1.0"
+WR.displayName = "|cffffd200War|r|cffffffffRoom|r"
+
+local Data = _G.WarRoomData
+
+-- ------------------------------------------------------------------ output
+
+function WR:Print(message)
+	DEFAULT_CHAT_FRAME:AddMessage(self.displayName .. ": " .. tostring(message))
+end
+
+function WR:Config(message)
+	DEFAULT_CHAT_FRAME:AddMessage("  " .. tostring(message))
+end
+
+-- ------------------------------------------------------------------ saved state
+
+local DEFAULTS = { done = {}, skipped = {}, tab = "level" }
+
+function WR:InitDB()
+	if type(WarRoomDB) ~= "table" then
+		WarRoomDB = {}
+	end
+	for key, value in pairs(DEFAULTS) do
+		if type(WarRoomDB[key]) ~= type(value) then
+			WarRoomDB[key] = value
+		end
+	end
+	return WarRoomDB
+end
+
+function WR:DB()
+	if type(WarRoomDB) ~= "table" then
+		return self:InitDB()
+	end
+	return WarRoomDB
+end
+
+-- ------------------------------------------------------------------ helpers
+
+function WR:Money(copper)
+	copper = tonumber(copper) or 0
+	local gold = math.floor(copper / 10000)
+	local silver = math.floor((copper % 10000) / 100)
+	local cop = copper % 100
+	if gold > 0 then
+		return string.format("%dg %ds", gold, silver)
+	end
+	if silver > 0 then
+		return string.format("%ds %dc", silver, cop)
+	end
+	return string.format("%dc", cop)
+end
+
+-- UnitLevel can be a "secret" value on the Midnight client: never compare it raw.
+function WR:Level()
+	local ok, level = pcall(UnitLevel)
+	if not ok or type(level) ~= "number" then
+		return Data and Data.character and Data.character.level or nil
+	end
+	if issecretvalue and issecretvalue(level) then
+		return Data and Data.character and Data.character.level or nil
+	end
+	return level
+end
+
+function WR:Data()
+	return Data
+end
+
+function WR:IsDone(key)
+	if not key then return false end
+	return self:DB().done[key] == true
+end
+
+function WR:IsSkipped(key)
+	if not key then return false end
+	return self:DB().skipped[key] == true
+end
+
+function WR:IsOpen(key)
+	return not self:IsDone(key) and not self:IsSkipped(key)
+end
+
+function WR:Milestones()
+	if not Data or not Data.milestones then return {} end
+	return Data.milestones
+end
+
+-- The single next thing to do: first open milestone by priority.
+function WR:NextMilestone()
+	for _, milestone in ipairs(self:Milestones()) do
+		if self:IsOpen(milestone.key) then
+			return milestone
+		end
+	end
+	return nil
+end
+
+function WR:Progress()
+	local done, total = 0, 0
+	for _, milestone in ipairs(self:Milestones()) do
+		total = total + 1
+		if self:IsDone(milestone.key) then
+			done = done + 1
+		end
+	end
+	return done, total
+end
+
+function WR:MarkDone(key)
+	if not key then return false end
+	local db = self:DB()
+	db.done[key] = not db.done[key] or nil
+	if db.skipped[key] then db.skipped[key] = nil end
+	return db.done[key] == true
+end
+
+function WR:MarkSkipped(key)
+	if not key then return false end
+	local db = self:DB()
+	db.skipped[key] = not db.skipped[key] or nil
+	if db.skipped[key] and db.done[key] then db.done[key] = nil end
+	return db.skipped[key] == true
+end
+
+function WR:Reset()
+	local db = self:DB()
+	db.done = {}
+	db.skipped = {}
+end
+
+function WR:FindMilestone(keyOrIndex)
+	local index = tonumber(keyOrIndex)
+	if index then
+		return self:Milestones()[index]
+	end
+	for _, milestone in ipairs(self:Milestones()) do
+		if milestone.key == keyOrIndex then
+			return milestone
+		end
+	end
+	return nil
+end
+
+-- ------------------------------------------------------------------ chat views
+
+function WR:ChatStatus()
+	local done, total = self:Progress()
+	self:Print(string.format("%s level %s %s · %d/%d milestones done · data %s",
+		tostring(Data and Data.character.name or "?"),
+		tostring(self:Level() or "?"),
+		tostring(Data and Data.character.spec or "?"),
+		total, done, tostring(Data and Data.generatedAt or "?")))
+	local next = self:NextMilestone()
+	if next then
+		self:Config(string.format("next: [%d] %s — %s", next.level, next.title, next.where))
+	else
+		self:Config("nothing open — everything is done or skipped")
+	end
+end
+
+function WR:ChatNext()
+	local next = self:NextMilestone()
+	if not next then
+		self:Print("nothing open. /wr reset to start over.")
+		return
+	end
+	self:Print("|cffffd200next move|r")
+	self:Config(string.format("[%d] %s  (%s)", next.level, next.title, next.where))
+	self:Config(next.action)
+	self:Config("why: " .. tostring(next.why))
+end
+
+function WR:ChatLevel()
+	local level = self:Level() or 0
+	self:Print("|cffffd200leveling plan to 40|r")
+	for _, milestone in ipairs(self:Milestones()) do
+		if (milestone.level or 0) >= level - 1 and (milestone.level or 0) <= 40 then
+			local mark = self:IsDone(milestone.key) and "|cff20ff20x|r" or " "
+			self:Config(string.format("[%s] L%d %s — %s", mark, milestone.level, milestone.title,
+				tostring(milestone.where)))
+		end
+	end
+	if Data and Data.tips then
+		for index, tip in ipairs(Data.tips) do
+			if index > 3 then break end
+			self:Config("tip: " .. tostring(tip))
+		end
+	end
+end
+
+function WR:ChatGear()
+	self:Print("|cffffd200gear from the armory snapshot|r")
+	if not Data or not Data.equipment then
+		self:Config("no equipment in this build")
+		return
+	end
+	local empty = {}
+	for _, slot in ipairs(Data.equipment) do
+		if slot.empty then
+			table.insert(empty, slot.label)
+		else
+			self:Config(string.format("%s: %s", slot.label, tostring(slot.item)))
+		end
+	end
+	self:Config("empty: " .. (next(empty) and table.concat(empty, ", ") or "none"))
+end
+
+function WR:ChatProfs()
+	self:Print("|cffffd200professions|r")
+	if not Data or not Data.professions then
+		self:Config("no professions in this build")
+		return
+	end
+	for _, p in ipairs(Data.professions) do
+		local flag = p.capped and " |cffff4040capped|r" or ""
+		self:Config(string.format("%s %s/%s%s — %s", tostring(p.name), tostring(p.current),
+			tostring(p.cap), flag, tostring(p.next or "")))
+	end
+end
+
+function WR:ChatMoney()
+	self:Print("|cffffd200where the money is|r")
+	for _, route in ipairs(Data and Data.moneyRoutes or {}) do
+		self:Config(string.format("%s (needs %s): %s%s", tostring(route.zone), tostring(route.skill),
+			tostring(route.boxes or "untested"),
+			route.value and (" · " .. tostring(route.value) .. "/hr") or ""))
+	end
+	for _, loot in ipairs(Data and Data.trunkLoot or {}) do
+		self:Config(string.format("in trunks: %s — vendor %s, auction %s", tostring(loot.item),
+			self:Money(loot.vendor), self:Money(loot.auction)))
+	end
+end
+
+function WR:Diag()
+	local done, total = self:Progress()
+	self:Print("|cffffd200diagnostics|r")
+	self:Config("addon " .. tostring(WR.version) .. " · client " ..
+		tostring(select(2, GetBuildInfo())))
+	self:Config("data build " .. tostring(Data and Data.generatedAt) ..
+		" · character " .. tostring(Data and Data.character.name))
+	self:Config(string.format("milestones %d · done %d · zones %d · routes %d", total, done,
+		Data and #Data.zones or 0, Data and #Data.moneyRoutes or 0))
+	self:Config("live unit level: " .. tostring(self:Level()))
+	self:Config("tab: " .. tostring(self:DB().tab) .. " · panel " ..
+		(_G.WarRoomFrame and (_G.WarRoomFrame:IsShown() and "shown" or "hidden") or "not built"))
+end
+
+function WR:Help()
+	self:Print("|cffffd200commands|r")
+	self:Config("/wr — open or close the panel")
+	self:Config("/wr next — the single next move")
+	self:Config("/wr level · gear · profs · money — chat views")
+	self:Config("/wr done <n|key> · skip <n|key> · reset")
+	self:Config("/wr status · diag · help")
+end
+
+-- ------------------------------------------------------------------ slash
+
+local COMMANDS = {
+	[""] = function(self) if self.Toggle then self:Toggle() end end,
+	next = function(self) self:ChatNext() end,
+	level = function(self) self:ChatLevel() end,
+	gear = function(self) self:ChatGear() end,
+	profs = function(self) self:ChatProfs() end,
+	prof = function(self) self:ChatProfs() end,
+	money = function(self) self:ChatMoney() end,
+	fish = function(self) self:ChatMoney() end,
+	status = function(self) self:ChatStatus() end,
+	diag = function(self) self:Diag() end,
+	help = function(self) self:Help() end,
+	reset = function(self) self:Reset(); self:Print("milestones reset") end,
+}
+
+local function OnCommand(input)
+	local ok, err = pcall(function()
+		local cmd, rest = string.match(tostring(input or ""), "^(%S*)%s*(.-)$")
+		cmd = string.lower(cmd or "")
+		rest = tostring(rest or ""):gsub("%s+$", "")
+
+		if cmd == "done" or cmd == "skip" then
+			local milestone = WarRoom:FindMilestone(rest)
+			if not milestone then
+				WarRoom:Print("no milestone matches '" .. rest .. "'")
+				return
+			end
+			if cmd == "done" then
+				WarRoom:MarkDone(milestone.key)
+			else
+				WarRoom:MarkSkipped(milestone.key)
+			end
+			WarRoom:Print(string.format("%s: %s", cmd, milestone.title))
+			if WarRoom.Refresh and _G.WarRoomFrame and _G.WarRoomFrame:IsShown() then
+				WarRoom:Refresh()
+			end
+			return
+		end
+
+		local handler = COMMANDS[cmd]
+		if handler then
+			handler(WarRoom)
+		else
+			WarRoom:Print("unknown command '" .. cmd .. "'")
+			WarRoom:Help()
+		end
+	end)
+	if not ok then
+		WarRoom:Print("|cffff4040command failed:|r " .. tostring(err))
+	end
+end
+
+SLASH_WARROOM1 = "/wr"
+SLASH_WARROOM2 = "/warroom"
+SlashCmdList["WARROOM"] = OnCommand
+
+-- ------------------------------------------------------------------ events
+
+local events = CreateFrame("Frame", "WarRoomEvents")
+events:RegisterEvent("ADDON_LOADED")
+events:RegisterEvent("PLAYER_LOGIN")
+
+events:SetScript("OnEvent", function(_, event, arg1)
+	pcall(function()
+		if event == "ADDON_LOADED" and arg1 == ADDON then
+			WarRoom:InitDB()
+		elseif event == "PLAYER_LOGIN" then
+			WarRoom:InitDB()
+			if WarRoom.Build then
+				WarRoom:Build()
+			end
+			WarRoom:Print("ready — /wr opens the panel, /wr help lists commands")
+		end
+	end)
+end)

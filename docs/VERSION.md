@@ -5,9 +5,38 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.4.0 — 2026-11-30 — "War Room: a second, class-specific addon"
+
+**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.1.0**
+**Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.1.0.zip`
+
+### New product
+- `addon/WarRoom/` — a separate addon for the warrior, built around actions instead of tables.
+  Tabs **Level · Next · Gear · Profs · Money**; left-click = done, right-click = skip; action bar
+  Done / Skip / Next / Reset / Help; saved state per character in `WarRoomDB`.
+- `data/catalog/warrior_plan.json` — 12 milestones for 27 → 40 (weapon discipline, capped
+  professions, Fray Island Berserker Stance and Whirlwind Weapon at 30, SM runs, Whirlwind at 36,
+  mount money, Plate Mail and the mount at 40) + 6 leveling tips. Every entry carries
+  `verification` (`armory` / `observed` / `classic`).
+- `scripts/build_warroom.py` — compiles character + plan + professions + zones + fishing money data
+  into `WarRoomData` (`addon/WarRoom/Data.lua`).
+
+### Tooling
+- `scripts/build_addon_zip.py --addon <Name>` — packages any folder under `addon/`.
+- `scripts/refresh.sh` now 6 steps and ends by running **both** harnesses.
+- `tools/lua_harness/run_warroom.py` — new headless suite, 45 checks (load, events, panel render,
+  row clicks, all slash commands, tab switching, secret `UnitLevel`, show/hide).
+
+### Policy recorded
+- `docs/WARROOM.md` — the build roadmap (step 1-4 done, waypoints/talents next) and the rule for
+  third-party addons: read them as reference and use the player's own observations, never ship their
+  code or databases inside our zip.
+
+---
+
 ## v0.3.3 — 2026-11-30 — "What comes out of the trunk"
 
-**Status:** current · **Addon version:** 0.2.2 · **Package:** `release/ForeverCompanion-0.2.2.zip`
+**Status:** superseded · **Addon version:** 0.2.2 · **Package:** `release/ForeverCompanion-0.2.2.zip`
 
 ### Observed (player)
 - **Stonescale Eel school** in Stranglethorn: **3 Stonescale Eel in one catch** + a **Mithril Bound

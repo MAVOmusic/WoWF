@@ -55,6 +55,14 @@ local function NewRegion(kind)
 	function region:SetJustifyH() end
 	function region:SetTextColor() end
 	function region:SetHighlightTexture() end
+	function region:SetTextHeight() end
+	function region:SetFont() end
+	function region:SetAlpha() end
+	function region:SetScale() end
+	function region:SetTexCoord() end
+	function region:SetVertexColor() end
+	function region:SetJustifyV() end
+	function region:SetShadowOffset() end
 	function region:Show() self.shown = true end
 	function region:Hide() self.shown = false end
 	function region:IsShown() return self.shown end
@@ -79,6 +87,11 @@ local function NewFrame(frameType, name, parent)
 	function frame:StartMoving() end
 	function frame:StopMovingOrSizing() end
 	function frame:SetBackdrop() end
+	function frame:SetBackdropColor() end
+	function frame:SetBackdropBorderColor() end
+	function frame:SetParent(parent) self.parent = parent end
+	function frame:GetParent() return self.parent end
+	function frame:RegisterForClicks() end
 	function frame:EnableMouseWheel() end
 	function frame:SetScrollChild(child) self.scrollChild = child end
 	function frame:GetVerticalScroll() return self.vscroll or 0 end
@@ -89,8 +102,16 @@ local function NewFrame(frameType, name, parent)
 	function frame:GetFrameLevel() return self.frameLevel or 1 end
 	function frame:SetNormalTexture(value) self.normalTexture = value end
 	function frame:SetPushedTexture(value) self.pushedTexture = value end
-	function frame:CreateFontString() return NewRegion("FontString") end
-	function frame:CreateTexture() return NewRegion("Texture") end
+	function frame:CreateFontString(name)
+		local region = NewRegion("FontString")
+		if name then _G[name] = region end
+		return region
+	end
+	function frame:CreateTexture(name)
+		local region = NewRegion("Texture")
+		if name then _G[name] = region end
+		return region
+	end
 	function frame:CreateFrame(ftype) return NewFrame(ftype) end
 
 	frames[#frames + 1] = frame
@@ -163,7 +184,7 @@ function UnitLevel()
 	return Harness.unitLevel
 end
 function GetAddOnMetadata(_, field)
-	if field == "Version" then return "0.1.1" end
+	if field == "Version" then return Harness.addonVersion or "0.1.1" end
 	return nil
 end
 function UnitName() return "Mavo Music" end
