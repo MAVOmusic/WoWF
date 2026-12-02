@@ -28,6 +28,7 @@ import jsonio  # noqa: E402
 ROOT = Path(__file__).resolve().parent.parent
 RAW = ROOT / "data" / "raw" / "us" / "mavo-music.md"
 OUT = ROOT / "data" / "characters" / "us" / "mavo-music.json"
+SNAPSHOTS = ROOT / "data" / "snapshots.json"
 ITEMS = ROOT / "data" / "catalog" / "items.json"
 
 SLOTS = {
@@ -43,6 +44,8 @@ STAT_NAMES = {
     "intellect": "intellect", "spirit": "spirit", "armor": "armor",
     "attack power": "attack_power", "spell power": "spell_power",
     "attack power vs humanoids": "ap_vs_humanoids",
+    "fishing skill": "fishing",
+    "spell power": "spell_power",
 }
 
 TZ_OFFSETS = {"EST": "-05:00", "EDT": "-04:00", "CST": "-06:00", "CDT": "-05:00",
@@ -117,6 +120,8 @@ def parse_items_section(text: str) -> list[dict]:
                 item["weapon_speed"] = float(m.group(1))
             elif m := re.match(r"^\(([\d.]+) damage per second\)", ln):
                 item["weapon_dps"] = float(m.group(1))
+            elif m := re.match(r"^Fishing Lure \+(\d+)$", ln):
+                stats["fishing_lure"] = int(m.group(1))
             elif m := re.match(r"^\+(\d+)\s+(.+)$", ln):
                 stat_key = STAT_NAMES.get(m.group(2).strip().lower())
                 if stat_key:
@@ -263,8 +268,8 @@ def merge_items(parsed: list[dict]) -> tuple[dict, int, int]:
             continue
         key = p["item_key"]
         fields = {k: v for k, v in p.items()
-                  if k in ("name", "slot", "item_type", "subclass", "req_level", "armor",
-                           "bind_type", "sell_copper", "weapon_min", "weapon_max",
+                  if k in ("item_key", "name", "slot", "item_type", "subclass", "req_level",
+                           "armor", "bind_type", "sell_copper", "weapon_min", "weapon_max",
                            "weapon_speed", "weapon_dps", "stats")}
         if key not in index:
             fields["verification"] = "armory"
@@ -280,6 +285,33 @@ def merge_items(parsed: list[dict]) -> tuple[dict, int, int]:
                 index[key]["verification"] = "armory"
                 updated += 1
     return doc, added, updated
+
+
+def append_snapshot(doc: dict, previous: dict) -> None:
+    """Record every distinct armory capture in data/snapshots.json (append-only)."""
+    char = doc["character"]
+    stamp = char.get("fetched_at")
+    if not stamp:
+        return
+    try:
+        log = json.loads(SNAPSHOTS.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        log = {"schema_version": 1, "snapshots": []}
+    entries = log.setdefault("snapshots", [])
+    if any(e.get("fetched_at") == stamp for e in entries):
+        return
+    equipped = sum(1 for e in doc.get("equipment", []) if e.get("item_key"))
+    entries.append({
+        "character_key": char.get("key"),
+        "fetched_at": stamp,
+        "level": char.get("level"),
+        "item_level": char.get("item_level"),
+        "equipped_count": equipped,
+        "source": char.get("source_url"),
+        "notes": "capture added by parse_armory.py",
+    })
+    entries.sort(key=lambda e: e.get("fetched_at") or "")
+    SNAPSHOTS.write_text(jsonio.dump(log), encoding="utf-8")
 
 
 def main() -> None:
@@ -351,6 +383,8 @@ def main() -> None:
     if args.dry_run:
         print("  --dry-run: nothing written")
         return
+
+    append_snapshot(doc, old)
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(jsonio.dump(doc), encoding="utf-8")

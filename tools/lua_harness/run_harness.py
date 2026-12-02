@@ -166,9 +166,10 @@ def main() -> int:
         out = harness.GetChatText(harness)
         check("login survives a secret UnitLevel", "loaded" in out.lower(),
               out[:90].replace("\n", " / "))
+    snapshot_level = int(lua.eval("ForeverCompanionData.character.level"))
     check("falls back to the snapshot level",
-          int(lua.eval("ForeverCompanion:PlayerLevel()") or 0) == 23,
-          str(lua.eval("ForeverCompanion:PlayerLevel()")))
+          int(lua.eval("ForeverCompanion:PlayerLevel()") or 0) == snapshot_level,
+          f"{lua.eval('ForeverCompanion:PlayerLevel()')} vs snapshot {snapshot_level}")
     lua.execute("Harness.returnSecret = false")
 
     print("\nMissing-slot handling")

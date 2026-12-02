@@ -12,7 +12,7 @@ local PREFIX = "|cff33ff99Forever|r|cffffd200Companion|r: "
 ForeverCompanion = ForeverCompanion or {}
 local FC = ForeverCompanion
 
-FC.version = "0.1.1"
+FC.version = "0.1.2"
 FC.frame = nil
 FC.tab = "next"
 FC.lastError = nil
