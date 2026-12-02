@@ -120,15 +120,22 @@ def main() -> int:
     harness.ResetChat(harness)
     slash("fish")
     out = harness.GetChatText(harness)
-    check("/fw fish lists box zones",
-          "boxes" in out.lower() and "trunk" in out.lower(), out[:110].replace("\n", " / "))
+    check("/fw fish lists trunk routes",
+          "trunk" in out.lower() and "stranglethorn" in out.lower(),
+          out[:110].replace("\n", " / "))
+    check("/fw fish does NOT repeat the old 'pools never drop trunks' claim",
+          "never drop" not in out.lower(), out[:110].replace("\n", " / "))
+    check("/fw fish names the pool rule", "p pools" in out or "pools roll" in out.lower())
 
     lua.globals().ForeverCompanion.tab = "fish"
     panel.Refresh(panel)
     fish_titles = " ".join((panel.rows[i].title.text or "")
                            for i in range(1, len(panel.rows) + 1))
-    check("Fish tab renders the box zones", "Where the boxes are" in fish_titles)
+    check("Fish tab renders trunk routes", "Trunk routes" in fish_titles, fish_titles[:90])
+    check("Fish tab lists Stranglethorn first", "Stranglethorn" in fish_titles)
     check("Fish tab names a pool source", "Pools" in fish_titles)
+    check("Fish tab no longer claims pools never drop boxes",
+          "not pools" not in fish_titles.lower(), fish_titles[:90])
 
     harness.ResetChat(harness)
     slash("diag")

@@ -12,7 +12,7 @@ local PREFIX = "|cff33ff99Forever|r|cffffd200Companion|r: "
 ForeverCompanion = ForeverCompanion or {}
 local FC = ForeverCompanion
 
-FC.version = "0.2.0"
+FC.version = "0.2.1"
 FC.frame = nil
 FC.tab = "next"
 FC.lastError = nil
@@ -270,31 +270,18 @@ function FC:ChatFish()
 		Print("no fishing data in this build")
 		return
 	end
-	Print("|cffffd200where the fishing boxes are|r")
-	local bestBand, untested = nil, {}
-	for _, zone in ipairs(Data.fishing) do
-		if zone.boxes then
-			if not bestBand then bestBand = zone.skill end
-			Config(string.format("  %s (needs %s, %s%%): %s — %s/hr",
-				tostring(zone.zone), tostring(zone.skill), tostring(zone.rate),
-				tostring(zone.boxes), tostring(zone.value or "?")))
-		end
+	Print("|cffffd200where to fish for trunks|r")
+	for _, route in ipairs(Data.trunkRoutes or {}) do
+		Config(string.format("  %s (needs %s, %s, mobs %s): %s",
+			tostring(route.zone), tostring(route.skill), tostring(route.water),
+			tostring(route.mobs), tostring(route.boxes or "untested")))
 	end
-	for _, zone in ipairs(Data.fishing) do
-		if bestBand and not zone.boxes and zone.skill == bestBand and zone.verification == "todo" then
-			table.insert(untested, tostring(zone.zone))
-		end
-	end
-	if #untested > 0 then
-		Config("same band, untested (check the Book): " .. table.concat(untested, ", "))
-	end
+	Config("pools roll the zone band: band 130+ pools drop trunks (seen in STV)")
 	local pools = {}
 	for _, item in ipairs(Data.poolLoot or {}) do
 		table.insert(pools, tostring(item.item))
 	end
-	Config("pools on any coast: " .. table.concat(pools, ", "))
-	Config("pools never drop boxes — boxes come from open water, band " ..
-		tostring(bestBand or 130) .. "+")
+	Config("pools carry: " .. table.concat(pools, ", ") .. " — plus trunks in band 130+ water")
 end
 
 function FC:ChatFarm()

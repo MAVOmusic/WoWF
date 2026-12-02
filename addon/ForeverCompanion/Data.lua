@@ -209,7 +209,17 @@ ForeverCompanionData = {
   { zone = "Netherstorm", skill = 380, water = "lake", verification = "todo" },
   { zone = "Shadowmoon Valley", skill = 380, water = "lake", verification = "todo" },
 },
-  poolLoot = {
+  trunkRoutes = {
+  { zone = "Stranglethorn Vale", skill = 130, water = "coast", pools = "Floating Wreckage, Oily Blackmouth School, Firefin Snapper School", hub = "Rebel Camp (north gate) / Booty Bay (south)", travel = "Stormwind -> Duskwood -> STV north gate; Rebel Camp to the water in ~3 min", mobs = "30-37", danger = 3, boxes = "13-16 boxes/hr open water", value = "6g 3s 12c", verification = "observed", notes = "The only measured trunk zone. Pools add blackmouth/firefin on top of the trunk rolls." },
+  { zone = "Arathi Highlands", skill = 130, water = "coast", pools = "Floating Wreckage, Oily Blackmouth School", hub = "Refuge Pointe", travel = "Menethil Harbor -> Thandol Span -> Refuge Pointe, then west to Faldir's Cove", mobs = "30-37", danger = 3, verification = "todo", notes = "Faldir's Cove is a shipwreck hub - the water there is exactly the kind that holds wreckage. Unmeasured." },
+  { zone = "Dustwallow Marsh", skill = 130, water = "coast", pools = "Floating Wreckage, Oily Blackmouth School", hub = "Theramore (boat from Menethil Harbor)", travel = "Menethil Harbor -> boat -> Theramore, then walk the west beach", mobs = "35-40", danger = 4, verification = "todo", notes = "Closest band-130 coast to an Alliance hub, but the mobs outlevel you at 27. Beach edge only." },
+  { zone = "Desolace", skill = 130, water = "coast", pools = "Floating Wreckage, Oily Blackmouth School", hub = "Nijel's Point", travel = "Theramore -> Barrens -> Thousand Needles -> Desolace (long trek through Horde country)", mobs = "30-36", danger = 4, verification = "todo", notes = "Emptiest band-130 coast in the game; the trek and the Horde traffic are the cost." },
+  { zone = "Alterac Mountains", skill = 130, water = "lake", pools = "School of Fish (inland - no wreckage)", hub = "Southshore, Hillsbrad", travel = "Menethil -> Southshore, then north along the Lordamere shore", mobs = "30-40", danger = 4, verification = "todo", notes = "Inland water: no Floating Wreckage, but the band is still 130 so trunks should still roll." },
+  { zone = "Tanaris", skill = 205, water = "coast", pools = "Floating Wreckage, Oily Blackmouth School", hub = "Gadgetzan (neutral)", travel = "Booty Bay -> Ratchet boat -> Barrens -> Thousand Needles -> Tanaris; or mage portal later", mobs = "40-45", danger = 4, verification = "todo", notes = "Band 205 = the next trunk tier. Level 40+, i.e. after the mount goal." },
+},
+  poolRule = {
+  { summary = "Pools roll the zone's loot band, so pools in band-130+ water can drop trunks. This corrects an earlier repo claim that pools never drop boxes.", verification = "observed", observedAt = "2026-11-30", evidence = "Oily Blackmouth School in Stranglethorn Vale gave an Iron Bound Trunk (user report). Same session also produced trunks from Floating Wreckage." },
+},  poolLoot = {
   { item = "Oily Blackmouth", category = "fish" },
   { item = "Firefin Snapper", category = "fish" },
   { item = "Stranglekelp", category = "herb" },

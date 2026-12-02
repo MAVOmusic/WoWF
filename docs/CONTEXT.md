@@ -164,6 +164,27 @@ Consequences encoded in the repo:
 - Money = boxes. Rank zones by box value/hour, never by catch rate; the Book's own aggregate row
   (Eastern Kingdoms, 94% catch, 0g 8s 47c/hr) shows a high catch rate can be worthless.
 - Floating Wreckage pools drop reagents only and **never** trunks, and pool catches ignore skill.
+  ~~This bullet is wrong — see **D20**.~~ Pools do drop trunks; they roll their zone's band.
+
+## D20 — Pools roll the zone's band, so pools drop trunks in 130+ water (2026-11-30)
+
+**Correction of D19's last bullet.** The player reported an **Iron Bound Trunk from an Oily
+Blackmouth School in Stranglethorn Vale**, plus trunks from Floating Wreckage, and 6 gold from
+selling the contents (potions, reagents, gear). Vanilla recollection said pools are reagent-only;
+the player's own catches outrank it — same rule as D19: **observed beats classic**.
+
+The rule that fits every observation so far: **a pool rolls its zone's loot band and then adds the
+pool's own fish.** Trunks therefore exist in band-130+ water whether you fish a pool or open
+water; band 1-55 pools (Darkshore, Wetlands, Ashenvale) still cannot produce one.
+
+Consequences encoded in the repo:
+- `fishing.json` gains `pool_rule` (summary, evidence, what counts as a trunk pool) and
+  `trunk_routes` (six ranked routes with hub, travel, mob level, danger, boxes/hour, status).
+- New table `trunk_route`, new workbook sheet **`TrunkRoutes`**, `Data.trunkRoutes` +
+  `Data.poolRule` in the addon; the Fish tab and `/fw fish` lead with the routes.
+- **`docs/WRECKAGE.md`** is the route guide (travel, danger at 27, gold math for the mount).
+- Open question to record rather than guess: whether pools have a *higher* trunk chance than open
+  water. Unknown until someone counts an hour on purpose.
 
 ## 8. Glossary
 

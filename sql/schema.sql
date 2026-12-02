@@ -175,6 +175,23 @@ CREATE TABLE fish_catch (
   PRIMARY KEY (zone_name, catch_item)
 );
 
+CREATE TABLE trunk_route (
+  route_key       TEXT PRIMARY KEY,
+  zone_name       TEXT NOT NULL,
+  skill_needed    INTEGER,        -- band of the water you fish (130 = trunks, 205 = next tier)
+  water           TEXT,           -- coast | lake
+  pool_types      TEXT,           -- which pools carry the trunk rolls
+  alliance_hub    TEXT,
+  travel          TEXT,
+  mob_level       TEXT,
+  danger          INTEGER,        -- 1 quiet .. 5 hostile at level 27
+  trunks_per_hour TEXT,
+  value_per_hour  TEXT,
+  priority        INTEGER,
+  verification    TEXT NOT NULL DEFAULT 'todo',
+  notes           TEXT
+);
+
 CREATE TABLE upgrade_plan (
   plan_key      TEXT PRIMARY KEY,
   priority      INTEGER NOT NULL,          -- 1 = now, 5 = later
