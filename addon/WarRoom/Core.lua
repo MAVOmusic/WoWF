@@ -8,7 +8,7 @@ if type(WR) ~= "table" then
 end
 _G.WarRoom = WR
 
-WR.version = "0.4.0"
+WR.version = "0.4.1"
 WR.displayName = "|cffffd200War|r|cffffffffRoom|r"
 
 local Data = _G.WarRoomData
@@ -352,6 +352,7 @@ function WR:Diag()
 	self:Config("build stage: " .. tostring(self.buildStage or "?") ..
 		(self.buildError and (" · |cffff4040" .. tostring(self.buildError) .. "|r") or " · no error"))
 	self:Config("scan: " .. tostring(self:ScanStatus()))
+	self:Config("panel position: " .. (self:DB().position and "saved" or "default centre"))
 	self:Config("minimap button: " .. tostring(self:DB().minimap ~= false) ..
 		" · angle " .. tostring(self:DB().minimapAngle))
 end
@@ -364,7 +365,8 @@ function WR:Help()
 	self:Config("/wr done <n|key> · skip <n|key> · reset")
 	self:Config("/wr ah — auction tab · ah list · ah import · ah probe · ah post <itemID>")
 	self:Config("/wr ah postall <itemID> · ah postbag · ah duration 12|24|48")
-	self:Config("/wr status · diag · help · button · angle <degrees>")
+	self:Config("/wr status · diag · help")
+	self:Config("/wr button · buttonpos · angle <degrees> · resetpos (panel)")
 end
 
 -- ------------------------------------------------------------------ slash
@@ -387,6 +389,8 @@ local COMMANDS = {
 	money = function(self) self:ChatMoney() end,
 	fish = function(self) self:ChatMoney() end,
 	status = function(self) self:ChatStatus() end,
+	resetpos = function(self) self:ResetPanelPosition() end,
+	buttonpos = function(self) self:MinimapReset() end,
 	scan = function(self) self:StartScan() end,
 	stopscan = function(self) self:FinishScan("stopped by command") end,
 	diag = function(self) self:Diag() end,

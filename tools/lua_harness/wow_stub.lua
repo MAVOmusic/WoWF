@@ -37,7 +37,18 @@ Minimap = {
 SlashCmdList = {}
 UIPanelCloseButton = true
 BackdropTemplateMixin = true
-UIParent = {}
+UIParent = {
+	width = 1024, height = 768,
+	GetWidth = function() return 1024 end,
+	GetHeight = function() return 768 end,
+	GetEffectiveScale = function() return 1 end,
+}
+STANDARD_TEXT_FONT = "Fonts\\FRIZQT__.TTF"
+GameFontHighlightSmall = {}
+GameFontNormalSmall = {}
+GameFontDisableSmall = {}
+GameFontHighlightLarge = {}
+GameFontNormal = {}
 
 DEFAULT_CHAT_FRAME = {
 	AddMessage = function(_, message)
@@ -45,24 +56,93 @@ DEFAULT_CHAT_FRAME = {
 	end,
 }
 
-local function NewRegion(kind)
-	local region = { kind = kind, shown = true, text = nil }
-	function region:SetText(value) self.text = value end
+-- Screen rectangle of a region: parent assumed to start at 0,0 (good enough for
+-- "does this button land inside the window" checks).
+function Rect(region)
+	local width = region:GetWidth()
+	local height = region:GetHeight()
+	local pw, ph = 1024, 768
+	local relTo = region.relTo
+	if relTo and relTo ~= region then
+		local okW, value = pcall(function() return relTo:GetWidth() end)
+		if okW and type(value) == "number" then pw = value end
+		local okH, value2 = pcall(function() return relTo:GetHeight() end)
+		if okH and type(value2) == "number" then ph = value2 end
+	end
+	local point = region.point or "CENTER"
+	local x, y = region.x or 0, region.y or 0
+	local left, bottom
+	if point:find("LEFT") then
+		left = x
+	elseif point:find("RIGHT") then
+		left = pw + x - width
+	else
+		left = (pw / 2) + x - (width / 2)
+	end
+	if point:find("BOTTOM") then
+		bottom = y
+	elseif point:find("TOP") then
+		bottom = ph + y - height
+	else
+		bottom = (ph / 2) + y - (height / 2)
+	end
+	return left, bottom, left + width, bottom + height
+end
+
+local function NewRegion(kind, template)
+	-- A FontString without a template has no font on this client, and SetText on it
+	-- raises "Font not set". Modelled here so the harness catches that bug.
+	local region = { kind = kind, shown = true, text = nil,
+		font = (kind ~= "FontString") or (template ~= nil) }
+	function region:SetText(value)
+		if self.kind == "FontString" and not self.font then
+			error("attempt to set a font on a FontString with no font (Font not set)", 2)
+		end
+		self.text = value
+	end
 	function region:GetText() return self.text end
-	function region:SetPoint() end
-	function region:ClearAllPoints() end
-	function region:GetPoint() return "CENTER", nil, "CENTER", 0, 0 end
+	function region:SetPoint(point, relTo, relPoint, x, y)
+		self.point = point or "CENTER"
+		self.relTo = relTo
+		self.relPoint = relPoint or "CENTER"
+		self.x, self.y = x or 0, y or 0
+	end
+	function region:ClearAllPoints()
+		self.point, self.relTo, self.relPoint, self.x, self.y = nil, nil, nil, 0, 0
+	end
+	function region:GetPoint()
+		return self.point or "CENTER", self.relTo or _G.UIParent, self.relPoint or "CENTER",
+			self.x or 0, self.y or 0
+	end
+	-- Screen-space rectangle, approximated from the anchor and the parent's size.
+	function region:GetLeft()
+		local left = Rect(self)
+		return left
+	end
+	function region:GetBottom()
+		local _, bottom = Rect(self)
+		return bottom
+	end
+	function region:GetRight()
+		local _, _, right = Rect(self)
+		return right
+	end
+	function region:GetTop()
+		local _, _, _, top = Rect(self)
+		return top
+	end
 	function region:SetWidth() end
 	function region:SetHeight() end
-	function region:GetWidth() return 100 end
-	function region:GetHeight() return 20 end
+	function region:GetWidth() return self.width or 100 end
+	function region:GetHeight() return self.height or 20 end
 	function region:SetAllPoints() end
 	function region:SetJustifyH() end
 	function region:SetTextColor() end
 	function region:SetHighlightTexture() end
 	function region:SetTexture() end
 	function region:SetTextHeight() end
-	function region:SetFont() end
+	function region:SetFontObject(object) if object ~= nil then self.font = true end end
+	function region:SetFont() self.font = true end
 	function region:SetAlpha() end
 	function region:SetScale() end
 	function region:SetTexCoord() end
@@ -108,8 +188,8 @@ local function NewFrame(frameType, name, parent)
 	function frame:GetFrameLevel() return self.frameLevel or 1 end
 	function frame:SetNormalTexture(value) self.normalTexture = value end
 	function frame:SetPushedTexture(value) self.pushedTexture = value end
-	function frame:CreateFontString(name)
-		local region = NewRegion("FontString")
+	function frame:CreateFontString(name, layer, template)
+		local region = NewRegion("FontString", template)
 		if name then _G[name] = region end
 		return region
 	end
@@ -283,10 +363,11 @@ Enum = {
 	AuctionHouseCommodityStatus = { Item = 1, Commodity = 2 },
 }
 
-AuctionHouseFrame = {
-	ItemSellFrame = { CachePendingPost = function() end },
-	CommoditiesSellFrame = { CachePendingPost = function() end },
-}
+AuctionHouseFrame = NewFrame("Frame", "AuctionHouseFrame", UIParent)
+AuctionHouseFrame:SetSize(700, 480)
+AuctionHouseFrame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+AuctionHouseFrame.ItemSellFrame = { CachePendingPost = function() end }
+AuctionHouseFrame.CommoditiesSellFrame = { CachePendingPost = function() end }
 
 function GetItemInfo(itemID)
 	local meta = Harness.items[itemID]
@@ -295,6 +376,7 @@ function GetItemInfo(itemID)
 		"Trade Goods", "Reagent", meta.maxStack or 20, "", 134939, meta.sellPrice or 0
 end
 function GetInventoryItemLink(_, slot) return Harness.links[slot] end
+function GetTime() return Harness.time or 0 end
 function GetCursorPosition() return Harness.cursorX or 100, Harness.cursorY or 180 end
 
 function GetBuildInfo() return "1.60.1", "16001", "Sep 1 2026", 16001 end

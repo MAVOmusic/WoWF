@@ -310,7 +310,11 @@ function WR:AttachAuctionHouseButton()
 		button = CreateFrame("Button", "WarRoomAHButton", ah)
 		button:SetSize(96, 22)
 		button:SetFrameStrata("HIGH")
-		local label = button:CreateFontString("WarRoomAHButtonLabel", "OVERLAY")
+		local label = button:CreateFontString("WarRoomAHButtonLabel", "OVERLAY",
+			"GameFontHighlightSmall")
+		if label and label.SetFontObject and _G.GameFontHighlightSmall then
+			pcall(function() label:SetFontObject(_G.GameFontHighlightSmall) end)
+		end
 		label:SetAllPoints(button)
 		label:SetJustifyH("CENTER")
 		label:SetText(GOLD .. "War Room|r")
@@ -318,9 +322,42 @@ function WR:AttachAuctionHouseButton()
 		button.label = label
 		button:SetNormalTexture("Interface\\Buttons\\UI-Panel-Button-Up")
 		button:SetHighlightTexture("Interface\\Buttons\\UI-Panel-Button-Highlight")
-		pcall(function()
-			button:SetPoint("BOTTOMLEFT", ah, "BOTTOMLEFT", 620, 8)
-		end)
+		-- The auction frame is resized on this client, so never trust a fixed
+		-- coordinate: sit just BELOW the window when there is room, otherwise fall
+		-- back to inside its bottom edge, then its top edge.
+		local anchors = {}
+		local ahBottom
+		if ah.GetBottom then
+			local okBottom, value = pcall(function() return ah:GetBottom() end)
+			if okBottom and type(value) == "number" then ahBottom = value end
+		end
+		if not ahBottom or ahBottom > 48 then
+			anchors[#anchors + 1] = function()
+				button:SetPoint("TOPLEFT", ah, "BOTTOMLEFT", 8, -6)
+			end
+		end
+		anchors[#anchors + 1] = function() button:SetPoint("BOTTOMLEFT", ah, "BOTTOMLEFT", 8, 6) end
+		anchors[#anchors + 1] = function() button:SetPoint("BOTTOMLEFT", ah, "BOTTOMLEFT", 8, 34) end
+		anchors[#anchors + 1] = function() button:SetPoint("TOPLEFT", ah, "TOPLEFT", 8, -30) end
+
+		local function OnScreen()
+			if not (button.GetLeft and button.GetBottom) then return true end
+			local okPos, left, bottom = pcall(function() return button:GetLeft(), button:GetBottom() end)
+			if not okPos or type(left) ~= "number" or type(bottom) ~= "number" then return true end
+			local scene = _G.UIParent
+			if not (scene and scene.GetWidth and scene.GetHeight) then return true end
+			local okW, width = pcall(function() return scene:GetWidth() end)
+			local okH, height = pcall(function() return scene:GetHeight() end)
+			if not (okW and okH and type(width) == "number" and type(height) == "number") then
+				return true
+			end
+			return left >= 0 and bottom >= 0 and left <= width and bottom <= height
+		end
+
+		for _, anchor in ipairs(anchors) do
+			local okAnchor = pcall(anchor)
+			if okAnchor and OnScreen() then break end
+		end
 		button:SetScript("OnClick", function() WR:ShowTab("ah") end)
 		button:SetScript("OnEnter", function()
 			if _G.GameTooltip and GameTooltip.SetOwner then

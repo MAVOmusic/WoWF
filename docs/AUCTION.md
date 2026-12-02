@@ -1,6 +1,6 @@
 # AUCTION — the WarRoom auction tab
 
-**Status: 0.4.0.** Bag sync, Auctionator price import (their real schema), real posting through
+**Status: 0.4.1.** Bag sync, Auctionator price import (their real schema), real posting through
 `C_AuctionHouse`, batch posting, durations, shortcuts and key bindings.
 
 **Scanning is ours now.** No other addon is needed: the tab pages the whole auction house into the
@@ -72,6 +72,18 @@ A **War Room** button is attached to `AuctionHouseFrame` (created on `AUCTION_HO
 event registered at load). Clicking it opens the Auction tab; the sell sheet, scan button and posting
 are then one click from the window you are already in.
 
+**Placement (0.4.1).** `AuctionHouseFrame` is resized on this client, so a fixed offset is not safe —
+the 0.4.0 anchor `620, 8` could put the button outside the frame, which looked exactly like "the
+Auction window has no War Room tab". The button now tries, in order, and keeps the first placement that
+measures on screen (`GetLeft`/`GetBottom` against `UIParent`):
+
+| # | Anchor | When it wins |
+|---|--------|--------------|
+| 1 | `TOPLEFT` → frame `BOTTOMLEFT` `+8, -6` | the normal case — a tab hanging under the window |
+| 2 | `BOTTOMLEFT` → frame `BOTTOMLEFT` `+8, +6` | the frame already touches the bottom of the screen |
+| 3 | `BOTTOMLEFT` → frame `BOTTOMLEFT` `+8, +34` | something occupies the bottom strip (sell bar) |
+| 4 | `TOPLEFT` → frame `TOPLEFT` `+8, -30` | the frame's bottom edge is unusable |
+
 ## Prices — Auctionator's real database (optional)
 
 Auctionator v357 (the build that ships for Forever) keeps prices in
@@ -142,7 +154,7 @@ Key bindings: toggle panel · open auction tab · print next move.
 
 ## Parity with Auctionator
 
-| Auctionator does | WarRoom 0.4.0 | Next |
+| Auctionator does | WarRoom 0.4.1 | Next |
 |---|---|---|
 | Sell tab with per-item price box | yes — sell sheet + post plan | — |
 | Full auction scan into a price database | **yes — ours, `/wr scan`** | auto-scan X minutes after opening the AH |

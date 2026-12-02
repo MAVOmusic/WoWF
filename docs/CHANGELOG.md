@@ -9,6 +9,31 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-02 — v0.7.1 — WarRoom 0.4.1: font crash, movable panel, minimap icon off the map
+
+- `[fix]` **`WarRoomHeader:SetText(): Font not set`** — the real cause of "nothing opens". Every
+  fontstring was created as `CreateFontString(name, "OVERLAY")` with **no template**, and this client
+  leaves such a string font-less, so the `header` build stage died. New `FontString()` helper in
+  `UI.lua` creates with a template, then falls back to template-less + `SetFontObject` + `SetFont`.
+  All seven panel fontstrings and the AH-button label go through it. The stub now models the failure
+  (a fontstring with no font raises on `SetText`), so it cannot come back quietly.
+- `[new]` **panel is draggable anywhere**: `OnDragStop` saves `WarRoomDB.position {point, relPoint, x, y}`,
+  `Build` restores it, `/wr resetpos` returns it to the middle of the screen.
+- `[fix]` **minimap icon no longer sits on the map**: the ring radius is `Minimap:GetWidth()/2 + 16`,
+  i.e. outside the border, instead of a fixed 80.
+- `[new]` **minimap icon drags freely anywhere on screen** (`WarRoomDB.minimapFree {x, y}` in UIParent
+  coordinates); `/wr buttonpos` (or `/wr angle <deg>`) drops the free position and re-places it on the
+  ring. `/wr angle` with no argument prints the angle and whether a free position is set.
+- `[fix]` **AH button anchoring**: the old hardcoded `620,8` could land outside a resized
+  `AuctionHouseFrame` — that is the missing "WarRoom tab". It now anchors **below** the frame when
+  there is room, else inside its bottom-left/top-left edge, and checks it landed on screen.
+- `[fix]` **a drag no longer counts as a click** — releasing the minimap button after placing it no longer
+  opens/closes the panel underneath.
+- `[docs]` `/wr diag` prints the panel position state alongside the minimap state.
+- `[tooling]` harness 109 -> **131 checks** (every fontstring has a font, font-less fontstring raises,
+  panel save/restore/reset, ring radius outside the map, free drag persists, `/wr buttonpos`,
+  AH-button placement above/below the frame, drag-does-not-click).
+
 ## 2026-12-01 — v0.7.0 — WarRoom 0.4.0: our own auction scanner
 
 - `[new]` **`Scan.lua`** — WarRoom scans the auction house itself. No other addon needed:

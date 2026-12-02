@@ -31,6 +31,34 @@ local TABS = {
 
 local frame, rows, tabs, statusText, headerText, hintText, selected
 
+-- A FontString created without a template has NO font on the Midnight client and
+-- SetText() then raises "Font not set". Always give the template, then force a
+-- font object as a second attempt, then SetFont as a third. All guarded.
+local FONT_TEMPLATE = "GameFontNormalSmall"
+
+local function FontString(parent, name, template, size)
+	template = template or FONT_TEMPLATE
+	local created
+	local ok = pcall(function()
+		created = parent:CreateFontString(name, "OVERLAY", template)
+	end)
+	if not ok or not created then
+		created = parent:CreateFontString(name, "OVERLAY")
+	end
+	pcall(function()
+		local fontObject = _G[template]
+		if created.SetFontObject and type(fontObject) == "table" then
+			created:SetFontObject(fontObject)
+		end
+	end)
+	pcall(function()
+		if created.SetFont and _G.STANDARD_TEXT_FONT then
+			created:SetFont(_G.STANDARD_TEXT_FONT, size or 12, "")
+		end
+	end)
+	return created
+end
+
 local function Cut(text, limit)
 	text = tostring(text or "")
 	if #text <= limit then
@@ -225,6 +253,27 @@ end
 
 -- ------------------------------------------------------------------ rendering
 
+function WR:SavePanelPosition()
+	if not frame or not frame.GetPoint then return end
+	local ok, point, _, relPoint, x, y = pcall(function()
+		return frame:GetPoint(1)
+	end)
+	if ok and point and x and y then
+		self:DB().position = { point = point, relPoint = relPoint or point, x = x, y = y }
+	end
+end
+
+function WR:ResetPanelPosition()
+	self:DB().position = nil
+	if frame then
+		pcall(function()
+			frame:ClearAllPoints()
+			frame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+		end)
+	end
+	self:Print("panel position reset")
+end
+
 function WR:Refresh()
 	-- A half-built panel (one stage failed) must never throw here: rebuild instead.
 	if not frame or not tabs or not rows then
@@ -385,7 +434,7 @@ end
 local function MakeButton(name, parent, width, height, label)
 	local button = CreateFrame("Button", name, parent)
 	button:SetSize(width, height)
-	button.label = button:CreateFontString(tostring(name) .. "Label", "OVERLAY")
+	button.label = FontString(button, tostring(name) .. "Label", "GameFontHighlightSmall", 11)
 	button.label:SetPoint("CENTER", button, "CENTER", 0, 0)
 	button.label:SetText(label or "")
 	button.SetText = function(self, text) self.label:SetText(text) end
@@ -426,7 +475,19 @@ function WR:Build(force)
 		frame:SetClampedToScreen(true)
 		frame:RegisterForDrag("LeftButton")
 		frame:SetScript("OnDragStart", function(self) self:StartMoving() end)
-		frame:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
+		frame:SetScript("OnDragStop", function(self)
+			self:StopMovingOrSizing()
+			WR:SavePanelPosition()
+		end)
+		-- restore where the player left it
+		local saved = WR:DB().position
+		if type(saved) == "table" and saved.x and saved.y then
+			pcall(function()
+				frame:ClearAllPoints()
+				frame:SetPoint(saved.point or "TOPLEFT", UIParent, saved.relPoint or saved.point or "TOPLEFT",
+					saved.x, saved.y)
+			end)
+		end
 		if frame.SetBackdrop then
 			frame:SetBackdrop({
 				bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
@@ -440,7 +501,7 @@ function WR:Build(force)
 	end
 
 	local function header()
-		headerText = frame:CreateFontString("WarRoomHeader", "OVERLAY")
+		headerText = FontString(frame, "WarRoomHeader", "GameFontNormal", 14)
 		headerText:SetPoint("TOPLEFT", frame, "TOPLEFT", 20, -16)
 		local name = Data and Data.character and Data.character.name or "?"
 		local level = Data and Data.character and Data.character.level or "?"
@@ -453,7 +514,7 @@ function WR:Build(force)
 		close:SetSize(22, 22)
 		close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -10, -10)
 		close:SetScript("OnClick", function() if frame then frame:Hide() end end)
-		local label = close:CreateFontString(nil, "OVERLAY")
+		local label = FontString(close, "WarRoomCloseLabel", "GameFontHighlightLarge", 14)
 		label:SetPoint("CENTER", close, "CENTER", 0, 0)
 		label:SetText(RED .. "x|r")
 		close.label = label
@@ -495,12 +556,12 @@ function WR:Build(force)
 			local row = CreateFrame("Button", "WarRoomRow" .. index, content)
 			row:SetSize(WIDTH - 56, ROW_HEIGHT)
 			row:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -((index - 1) * ROW_HEIGHT))
-			row.title = row:CreateFontString("WarRoomRow" .. index .. "Title", "OVERLAY")
+			row.title = FontString(row, "WarRoomRow" .. index .. "Title", "GameFontHighlightSmall", 11)
 			row.title:SetPoint("TOPLEFT", row, "TOPLEFT", 2, 0)
 			row.title:SetWidth(WIDTH - 80)
 			row.title:SetJustifyH("LEFT")
 			if row.title.SetTextHeight then row.title:SetTextHeight(11) end
-			row.detail = row:CreateFontString("WarRoomRow" .. index .. "Detail", "OVERLAY")
+			row.detail = FontString(row, "WarRoomRow" .. index .. "Detail", "GameFontHighlightSmall", 10)
 			row.detail:SetPoint("TOPLEFT", row, "TOPLEFT", 14, -13)
 			row.detail:SetWidth(WIDTH - 96)
 			row.detail:SetJustifyH("LEFT")
@@ -517,9 +578,9 @@ function WR:Build(force)
 			button:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 20 + ((index - 1) * 76), 34)
 			button:SetScript("OnClick", function() WR:BarAction(index) end)
 		end
-		hintText = frame:CreateFontString("WarRoomHint", "OVERLAY")
+		hintText = FontString(frame, "WarRoomHint", "GameFontDisableSmall", 10)
 		hintText:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 20, 20)
-		statusText = frame:CreateFontString("WarRoomStatus", "OVERLAY")
+		statusText = FontString(frame, "WarRoomStatus", "GameFontHighlightSmall", 10)
 		statusText:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -20, 20)
 	end
 
