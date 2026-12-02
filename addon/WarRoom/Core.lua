@@ -8,7 +8,7 @@ if type(WR) ~= "table" then
 end
 _G.WarRoom = WR
 
-WR.version = "0.1.0"
+WR.version = "0.2.0"
 WR.displayName = "|cffffd200War|r|cffffffffRoom|r"
 
 local Data = _G.WarRoomData
@@ -90,6 +90,19 @@ end
 
 function WR:IsOpen(key)
 	return not self:IsDone(key) and not self:IsSkipped(key)
+end
+
+function WR:GetTab()
+	return self:DB().tab or "level"
+end
+
+function WR:ShowTab(key)
+	self:DB().tab = key
+	if self.Show then
+		self:Show()
+	elseif self.Refresh then
+		self:Refresh()
+	end
 end
 
 function WR:Milestones()
@@ -243,6 +256,55 @@ function WR:ChatMoney()
 	end
 end
 
+function WR:ChatAuctionImport()
+	return self:ImportPrices()
+end
+
+function WR:AhCommand(rest)
+	local sub, arg = string.match(tostring(rest or ""), "^(%S*)%s*(.-)$")
+	sub = string.lower(sub or "")
+	arg = tostring(arg or "")
+
+	if sub == "" or sub == "open" then
+		self:ShowTab("ah")
+		return
+	elseif sub == "list" then
+		self:ChatAuction()
+		return
+	elseif sub == "import" then
+		self:ImportPrices()
+		return
+	elseif sub == "probe" or sub == "names" then
+		self:AhProbe()
+		return
+	elseif sub == "scan" then
+		self:Print("a full AH scan needs the auction-house API names — run /wr ah probe")
+		self:Config("until then: /wr ah import takes Auctionator's saved prices")
+		return
+	elseif sub == "post" then
+		local itemID = tonumber(arg)
+		if not itemID then
+			self:Print("usage: /wr ah post <itemID>  (itemID is shown by /wr ah list)")
+			return
+		end
+		self:PreparePost(itemID)
+		return
+	elseif sub == "price" then
+		local itemID, gold = string.match(arg, "^(%d+)%s+([%d%.]+)$")
+		itemID, gold = tonumber(itemID), tonumber(gold)
+		if not itemID or not gold then
+			self:Print("usage: /wr ah price <itemID> <gold>")
+			return
+		end
+		self:SetPrice(itemID, math.floor(gold * 10000), "manual")
+		self:Print(string.format("price set for %d: %s", itemID, self:Money(math.floor(gold * 10000))))
+		return
+	end
+
+	self:Print("unknown auction command '" .. sub .. "'")
+	self:Config("/wr ah · list · import · probe · post <itemID> · price <itemID> <gold>")
+end
+
 function WR:Diag()
 	local done, total = self:Progress()
 	self:Print("|cffffd200diagnostics|r")
@@ -263,6 +325,7 @@ function WR:Help()
 	self:Config("/wr next — the single next move")
 	self:Config("/wr level · gear · profs · money — chat views")
 	self:Config("/wr done <n|key> · skip <n|key> · reset")
+	self:Config("/wr ah — auction tab · ah list · ah import · ah probe · ah post <itemID>")
 	self:Config("/wr status · diag · help")
 end
 
@@ -288,6 +351,11 @@ local function OnCommand(input)
 		local cmd, rest = string.match(tostring(input or ""), "^(%S*)%s*(.-)$")
 		cmd = string.lower(cmd or "")
 		rest = tostring(rest or ""):gsub("%s+$", "")
+
+		if cmd == "ah" or cmd == "auction" then
+			WarRoom:AhCommand(rest)
+			return
+		end
 
 		if cmd == "done" or cmd == "skip" then
 			local milestone = WarRoom:FindMilestone(rest)

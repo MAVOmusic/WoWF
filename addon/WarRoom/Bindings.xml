@@ -1,0 +1,13 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+	<Bindings>
+		<Binding name="WARROOM_TOGGLE" header="WARROOM" category="War Room">
+			WarRoom:Toggle()
+		</Binding>
+		<Binding name="WARROOM_AUCTION" header="WARROOM" category="War Room">
+			WarRoom:ShowTab("ah")
+		</Binding>
+		<Binding name="WARROOM_NEXT" header="WARROOM" category="War Room">
+			WarRoom:ChatNext()
+		</Binding>
+	</Bindings>
+</Ui>

@@ -5,9 +5,45 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.5.0 — 2026-11-30 — "Auction tab: bag sync, price book, sell sheet"
+
+**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.2.0**
+**Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.2.0.zip`
+
+### New: Auction tab (WarRoom 0.2.0)
+- **Full bag sync**: every bag (`0 .. NUM_BAG_SLOTS + 1`), `C_Container` with the legacy
+  `GetContainerNumSlots` / `GetContainerItemInfo` fallback (11-value order), stacks aggregated per
+  item ID, item ID parsed from the link when that is all the client returns. Bound and grey items
+  marked unsellable.
+- **Price book** in `WarRoomDB.prices`: `/wr ah import` walks `Auctionator`, `AuctionatorDB`,
+  `Auctionator_Config`, `AuctionatorShoppingList` up to 6 levels for any `itemID -> price` shape
+  (plain number or a table with `mr`/`market`/`ppu`/`price`/`buyout`/`min`/`max`/...), so a schema
+  change in their addon does not break ours.
+- **Sell sheet**: per item — count, market, undercut (market - 1c), total, and a stack plan that
+  splits at the item's max stack (25 of a 20-stack item -> `20 + 5`).
+- **Guided posting** (`/wr ah post <itemID>`, or click a row): prints the exact stack + buyout and
+  tries the public `ClickAuctionSellItemButton` in both known signatures, reporting honestly when the
+  client offers no way to place the item.
+- **`/wr ah probe`**: prints which auction frames and APIs exist (and the first two levels of the AH
+  frame tree) — the input needed to finish posting and scanning.
+- **Shortcuts + key bindings**: `/wr ah`, `ah list`, `ah import`, `ah probe`, `ah post`, `ah price`;
+  `Bindings.xml` with toggle / open auction tab / print next move.
+- Action bar is now context aware: **Post · Import · Probe · List · Help** on the Auction tab.
+
+### Tooling
+- Harness 45 -> **62 checks** (fake bags, fake Auctionator tables, stack math, undercut, tab render,
+  bar switching, every auction command). Stub gained `C_Container`, `GetItemInfo`, `NUM_BAG_SLOTS`.
+- `build_addon_zip.py` now includes `.xml` (needed for `Bindings.xml`).
+
+### Docs
+- `docs/AUCTION.md` — what works, what does not, why, and the exact gap to Auctionator parity
+  (shopping lists, scan-based undercutting, batch posting, price graphs, commodity purchase).
+
+---
+
 ## v0.4.0 — 2026-11-30 — "War Room: a second, class-specific addon"
 
-**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.1.0**
+**Status:** superseded · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.1.0**
 **Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.1.0.zip`
 
 ### New product

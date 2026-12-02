@@ -18,7 +18,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 ADDON = ROOT / "addon" / "WarRoom"
 STUB = HERE / "wow_stub.lua"
-FILES = ["Data.lua", "Core.lua", "UI.lua"]
+FILES = ["Data.lua", "Core.lua", "Auction.lua", "UI.lua"]
 
 failures: list[str] = []
 count = 0
@@ -38,7 +38,7 @@ def main() -> int:
     lua = lupa.LuaRuntime(unpack_returned_tuples=True)
     lua.execute(STUB.read_text(encoding="utf-8"))
     harness = lua.globals().Harness
-    harness.addonVersion = "0.1.0"
+    harness.addonVersion = "0.2.0"
     # Real clients pass ("<AddonName>", privateTable) as varargs to every addon file.
     loader = lua.eval("function(source, name, ns) local chunk = assert(load(source, '@' .. name))"
                       " return chunk(ns, nil) end")
@@ -102,8 +102,8 @@ def main() -> int:
     check("clicking again reopens it", wr.Progress(wr) == (0, 12), str(wr.Progress(wr)))
     harness.FireScript(harness, "WarRoomRow2", "OnClick", "RightButton")
     check("right click skips", lua.eval('WarRoomDB.skipped["weapon-swap"]') is True)
-    harness.FireScript(harness, "WarRoomReset", "OnClick")
-    check("reset button clears the flags",
+    fired = harness.FireScript(harness, "WarRoomBar4", "OnClick")
+    check("reset button clears the flags", fired is True and
           wr.Progress(wr) == (0, 12) and lua.eval("next(WarRoomDB.skipped)") is None,
           str(wr.Progress(wr)))
 
@@ -143,7 +143,7 @@ def main() -> int:
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("diag")')
     text = harness.GetChatText(harness)
-    check("/wr diag reports the version", "0.1.0" in text, text[:80])
+    check("/wr diag reports the version", "0.2.0" in text, text[:80])
     check("/wr diag reports the panel state", "panel" in text.lower())
 
     harness.ResetChat(harness)
@@ -170,6 +170,95 @@ def main() -> int:
     check("status survives a secret UnitLevel", "27" in text, text[:80])
     check("level falls back to the snapshot", wr.Level(wr) == 27, str(wr.Level(wr)))
     harness.returnSecret = False
+
+    print("\nAuction: bag sync")
+    lua.execute("""
+        Harness.items = {
+          [12345] = { name = "Iron Bound Trunk", quality = 2, sellPrice = 6250, maxStack = 20 },
+          [24680] = { name = "Stonescale Eel", quality = 2, sellPrice = 300, maxStack = 20 },
+          [99999] = { name = "Soulbound Junk", quality = 1, sellPrice = 5, maxStack = 20 },
+          [11111] = { name = "Grey Vendor Trash", quality = 0, sellPrice = 12, maxStack = 20 },
+        }
+        Harness.bags = {
+          [0] = {
+            [1] = { itemID = 12345, count = 12 },
+            [2] = { itemID = 12345, count = 13 },
+            [3] = { itemID = 24680, count = 3 },
+            [4] = { itemID = 99999, count = 1, bound = true },
+            [5] = { itemID = 11111, count = 1 },
+          },
+          [1] = { [1] = { itemID = 24680, count = 7 } },
+        }
+    """)
+    items = wr.ScanBags(wr)
+    check("bag scan finds every kind", len(items) == 4, f"{len(items)} kinds")
+    trunk = None
+    for index in range(len(items)):
+        if items[index + 1].itemID == 12345:
+            trunk = items[index + 1]
+    check("stacks are aggregated per item", trunk is not None and trunk.count == 25,
+          f"count={trunk.count if trunk else '?'}")
+    check("bound items are not sellable",
+          any(i.itemID == 99999 and not i.sellable for i in
+              [items[k + 1] for k in range(len(items))]))
+    check("grey items are not sellable",
+          any(i.itemID == 11111 and not i.sellable for i in
+              [items[k + 1] for k in range(len(items))]))
+    plan = wr.StackPlan(wr, trunk)
+    plan_values = [plan[k] for k in range(1, len(plan) + 1)]
+    check("stack plan splits at max stack", plan_values == [20, 5], str(plan_values))
+
+    print("\nAuction: prices")
+    lua.execute("""
+        Auctionator = {
+          db = { prices = { [12345] = 42000, [24680] = 1500 } },
+          history = { [24680] = { mr = 1200, samples = 9 } },
+        }
+    """)
+    harness.ResetChat(harness)
+    lua.execute('SlashCmdList["WARROOM"]("ah import")')
+    text = harness.GetChatText(harness)
+    check("import harvests Auctionator prices", "imported" in text.lower(), text[:90])
+    prices = wr.PriceCount(wr)
+    check("price book is populated", prices >= 2, f"{prices} prices")
+    check("market value is the harvested number", wr.MarketValue(wr, 12345) == 42000,
+          str(wr.MarketValue(wr, 12345)))
+    check("undercut is one copper below", wr.Undercut(wr, 42000) == 41999,
+          str(wr.Undercut(wr, 42000)))
+
+    print("\nAuction: tab")
+    harness.ResetChat(harness)
+    lua.execute('SlashCmdList["WARROOM"]("ah")')
+    check("/wr ah opens the auction tab", lua.eval("WarRoomDB.tab") == "ah")
+    ah_title = lua.globals().WarRoomRow1Title
+    check("auction tab renders the bag sync header",
+          "bag sync" in (ah_title.GetText(ah_title) or "").lower(),
+          str(ah_title.GetText(ah_title))[:70])
+    bar1 = lua.globals().WarRoomBar1Label
+    check("action bar switches to auction labels", bar1 is not None and
+          "post" in (bar1.GetText(bar1) or "").lower(), str(bar1.GetText(bar1)))
+
+    harness.ResetChat(harness)
+    fired = harness.FireScript(harness, "WarRoomRow3", "OnClick", "LeftButton")
+    text = harness.GetChatText(harness)
+    check("clicking an item row prepares a post", fired is True and
+          ("post plan" in text.lower() or "not in your bags" in text.lower()), text[:90])
+
+    harness.ResetChat(harness)
+    lua.execute('SlashCmdList["WARROOM"]("ah post 12345")')
+    text = harness.GetChatText(harness)
+    check("/wr ah post prints stack and buyout", "stack 1" in text.lower() and "buyout" in text.lower(),
+          text[:100])
+
+    harness.ResetChat(harness)
+    lua.execute('SlashCmdList["WARROOM"]("ah probe")')
+    text = harness.GetChatText(harness)
+    check("/wr ah probe reports what the client exposes", "C_Container" in text, text[:90])
+
+    harness.ResetChat(harness)
+    lua.execute('SlashCmdList["WARROOM"]("ah price 24680 12")')
+    check("/wr ah price sets a manual price", wr.MarketValue(wr, 24680) == 120000,
+          str(wr.MarketValue(wr, 24680)))
 
     print("\nClose/refresh")
     lua.execute("WarRoom:Toggle()")

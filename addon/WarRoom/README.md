@@ -18,6 +18,7 @@ Warrior war room — what to do next, in what order, with buttons that act.
 | **Gear** | Every slot from the last armory capture; empty slots marked |
 | **Profs** | Skill / cap, capped skills flagged, the next step |
 | **Money** | Trunk routes by boxes/hour, and what trunks are worth |
+| **Auction** | Bag sync, sell sheet with undercut prices, Auctionator price import |
 
 **Left-click a row** = mark it done. **Right-click** = skip it. The action bar does the same for the
 next open milestone, plus `Next`, `Reset` and `Help`. Progress is saved per character in `WarRoomDB`.
@@ -31,6 +32,7 @@ next open milestone, plus `Next`, `Reset` and `Help`. Progress is saved per char
 | `/wr level` · `gear` · `profs` · `money` | the same content in chat |
 | `/wr done <n\|key>` · `skip <n\|key>` | tick something off without the panel |
 | `/wr reset` | clear done/skipped |
+| `/wr ah` | auction tab · `ah list` · `ah import` · `ah probe` · `ah post <itemID>` · `ah price <itemID> <gold>` |
 | `/wr status` | character, data build, progress |
 | `/wr diag` | versions, data counts, panel state — paste this when reporting a bug |
 
@@ -39,7 +41,12 @@ next open milestone, plus `Next`, `Reset` and `Help`. Progress is saved per char
 - `WarRoom.toc` — load order: Data → Core → UI, `## Interface: 16001`
 - `Core.lua` — saved state, plan logic, slash commands, events (every handler in `pcall`)
 - `UI.lua` — the panel: tab strip, 16-row list, action bar
+- `Auction.lua` — bag sync, price book, Auctionator harvester, sell sheet
 - `Data.lua` — **generated** by `scripts/build_warroom.py`, never edited by hand
+- `Bindings.xml` — key bindings (toggle, auction tab, next move)
+
+Prices live in `WarRoomDB.prices` (per character), filled by `/wr ah import`, `/wr ah price` and,
+once the auction API names are known, our own scans. See `docs/AUCTION.md`.
 
 Every claim in the data carries a `verification` tag: `armory` (read off the capture),
 `observed` (seen in game by the player), `classic` (vanilla knowledge, not yet re-tested here).

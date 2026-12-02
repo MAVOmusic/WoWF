@@ -16,7 +16,7 @@ on the go), an **in-game addon** (the same plan inside the client), and canonica
 
 ## Download the addon
 
-**[WarRoom-0.1.0.zip](https://github.com/MAVOmusic/WoWF/raw/main/release/WarRoom-0.1.0.zip)** — the warrior addon: `/wr`, tabs Level / Next / Gear / Profs / Money.
+**[WarRoom-0.2.0.zip](https://github.com/MAVOmusic/WoWF/raw/main/release/WarRoom-0.2.0.zip)** — the warrior addon: `/wr`, tabs Level / Next / Gear / Profs / Money / Auction.
 
 **[ForeverCompanion-0.2.2.zip](https://github.com/MAVOmusic/WoWF/raw/main/release/ForeverCompanion-0.2.2.zip)** — the reference panel, contains the `ForeverCompanion/` folder. Both install side by side.
 
