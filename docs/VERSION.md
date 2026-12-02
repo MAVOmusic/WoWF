@@ -5,9 +5,36 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.1 — 2026-12-02 — "WarRoom 0.4.1: it opens, and it goes where you put it"
+
+**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.4.1**
+**Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.4.1.zip`
+
+### Fixed
+- **`Font not set` crash on `/wr`** — fontstrings created without a template have no font on this
+  client, so the `header` stage aborted the whole panel. A `FontString()` helper now always ends up
+  with a font (`SetFontObject`, then `SetFont(STANDARD_TEXT_FONT, size)`); all panel text and the
+  AH-button label use it.
+- **Minimap icon sat on top of the map** — the ring radius now comes from `Minimap:GetWidth()/2 + 16`.
+- **No War Room button on the auction window** — the AH button is no longer pinned at a fixed `620,8`;
+  it tries *below the frame*, then the frame's bottom-left, then bottom-left +28, then top-left, and
+  keeps the first placement that lands on screen.
+
+### New
+- **Panel drags anywhere**, position saved in `WarRoomDB.position`; `/wr resetpos` recentres it.
+- **Minimap icon drags anywhere on screen**, saved in `WarRoomDB.minimapFree` (UIParent coordinates);
+  `/wr buttonpos` puts it back on the ring. Releasing a drag does not toggle the panel.
+- `/wr angle` with no argument reports the angle and whether a free position is set; `/wr diag`
+  reports the panel position too.
+
+### Tooling
+- Harness 109 → **131 checks**; the stub now fails any `SetText` on a fontstring without a font.
+
+---
+
 ## v0.7.0 — 2026-12-01 — "WarRoom 0.4.0: it scans the auction itself"
 
-**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.4.0**
+**Status:** superseded · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.4.0**
 **Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.4.0.zip`
 
 ### New

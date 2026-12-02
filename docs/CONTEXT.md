@@ -278,6 +278,24 @@ Rule from now on: **panel construction is staged, and a stage failure must destr
 Corollary: every optional client feature (minimap button, textures, tooltips) is `pcall`-wrapped and
 degrades to "not created", never to "addon broken".
 
+## D27 — Fontstrings need a font, and both windows must move (2026-12-02)
+
+The player reported *"not opening, error out"* with `WarRoomHeader:SetText(): Font not set`, plus the
+minimap icon sitting *inside* the map and no way to move the panel out of the middle of the screen.
+
+- **Never create a fontstring without a template.** `CreateFontString(name, "OVERLAY")` is font-less on
+  this client and raises on `SetText`; one such string aborted the `header` stage and with it the whole
+  panel. `UI.lua`'s `FontString()` helper is the only way text is created: template → template-less →
+  `SetFontObject` → `SetFont(STANDARD_TEXT_FONT, size, "")`. The harness stub raises the same error for
+  a font-less string, so the bug is a test failure, not a screenshot.
+- **Player-placed beats computed.** The panel saves `WarRoomDB.position` on `OnDragStop` and restores it
+  on every build; `/wr resetpos` is the escape hatch. The minimap button saves `WarRoomDB.minimapFree`
+  in UIParent coordinates on drag; the ring (`Minimap:GetWidth()/2 + 16`, angle from `minimapAngle`) is
+  only the default, and `/wr buttonpos` / `/wr angle <deg>` returns to it.
+- **Never hardcode a position inside a Blizzard frame.** `AuctionHouseFrame` is resized here, so the AH
+  button tries below → inside-bottom → inside-top, keeping the first placement that measures on screen.
+  A missing button is a positioning bug until proven otherwise.
+
 ## D26 — WarRoom scans the auction house itself; no other addon is a dependency (2026-12-01)
 
 The player's requirement: *"Would make no sense to have an addon turned on we don't want to use to get

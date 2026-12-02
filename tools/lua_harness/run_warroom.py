@@ -38,7 +38,7 @@ def main() -> int:
     lua = lupa.LuaRuntime(unpack_returned_tuples=True)
     lua.execute(STUB.read_text(encoding="utf-8"))
     harness = lua.globals().Harness
-    harness.addonVersion = "0.4.0"
+    harness.addonVersion = "0.4.1"
     # Real clients pass ("<AddonName>", privateTable) as varargs to every addon file.
     loader = lua.eval("function(source, name, ns) local chunk = assert(load(source, '@' .. name))"
                       " return chunk(ns, nil) end")
@@ -61,6 +61,15 @@ def main() -> int:
     check("Data.lua exposes 18 equipment slots", len(data.equipment) == 18)
     check("Data.lua exposes money routes", len(data.moneyRoutes) >= 4)
     check("Data.lua exposes professions", len(data.professions) == 5)
+
+    # A fontstring created without a font raises "Font not set" on SetText on this
+    # client; the stub models that so the panel cannot regress into it silently.
+    lua.execute("Harness.probeFont = function()"
+                " local f = CreateFrame('Frame')"
+                " local bare = f:CreateFontString('HarnessBareFont')"
+                " local ok = pcall(function() bare:SetText('x') end)"
+                " return not ok end")
+    check("stub models a fontstring with no font", lua.eval("Harness.probeFont()") is True)
 
     print("\nEvents")
     harness.FireEvent(harness, "ADDON_LOADED", "WarRoom")
@@ -89,6 +98,47 @@ def main() -> int:
           str(title.GetText(title))[:60])
     detail = lua.globals().WarRoomRow2Detail
     check("milestone rows carry an action", len(detail.GetText(detail) or "") > 10)
+
+    print("\nPanel window")
+
+    def font_report():
+        return lua.eval("""function()
+            local missing, total = {}, 0
+            for name, value in pairs(_G) do
+                if type(name) == "string" and string.sub(name, 1, 7) == "WarRoom"
+                    and type(value) == "table" and value.kind == "FontString" then
+                    total = total + 1
+                    if not value.font then missing[#missing + 1] = name end
+                end
+            end
+            return total, table.concat(missing, ",")
+        end""")()
+
+    total, missing = font_report()
+    check("panel creates its fontstrings", total >= 7, f"{total} fontstrings")
+    check("every fontstring has a font", missing == "", missing)
+    check("no build error after the font fix", lua.eval("WarRoom.buildError") is None,
+          str(lua.eval("WarRoom.buildError")))
+    check("panel renders its header text",
+          lua.globals().WarRoomHeader.GetText(lua.globals().WarRoomHeader) not in (None, ""),
+          str(lua.globals().WarRoomHeader.GetText(lua.globals().WarRoomHeader)))
+
+    check("panel is movable", lua.eval("WarRoomFrame:GetScript('OnDragStart')") is not None)
+    lua.execute("WarRoomFrame:SetPoint('TOPLEFT', UIParent, 'TOPLEFT', 120, -90)"
+                " WarRoom:SavePanelPosition()")
+    pos = lua.eval("WarRoomDB.position")
+    check("dragging saves the panel position",
+          pos is not None and pos["x"] == 120 and pos["y"] == -90,
+          str(pos and (pos["point"], pos["x"], pos["y"])))
+    lua.execute("WarRoom:Build(true)")
+    check("rebuild restores the saved position",
+          lua.globals().WarRoomFrame.GetLeft(lua.globals().WarRoomFrame) == 120 and
+          lua.globals().WarRoomFrame.GetTop(lua.globals().WarRoomFrame) == 768 - 90,
+          f"{lua.globals().WarRoomFrame.GetLeft(lua.globals().WarRoomFrame)}")
+    harness.ResetChat(harness)
+    lua.execute('SlashCmdList["WARROOM"]("resetpos")')
+    check("/wr resetpos clears the saved position",
+          lua.eval("WarRoomDB.position") is None and "reset" in harness.GetChatText(harness).lower())
 
     print("\nTicking")
     lua.execute('WarRoom:SetTab("level")')
@@ -143,7 +193,7 @@ def main() -> int:
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("diag")')
     text = harness.GetChatText(harness)
-    check("/wr diag reports the version", "0.4.0" in text, text[:80])
+    check("/wr diag reports the version", "0.4.1" in text, text[:80])
     check("/wr diag reports the panel state", "panel" in text.lower())
 
     harness.ResetChat(harness)
@@ -386,6 +436,17 @@ def main() -> int:
     lua.execute('WarRoom:SetTab("level")')
     harness.FireScript(harness, "WarRoomAHButton", "OnClick", "LeftButton")
     check("AH button opens the auction tab", lua.eval("WarRoomDB.tab") == "ah")
+    check("AH button sits below the auction frame",
+          ahb.point == "TOPLEFT" and ahb.relPoint == "BOTTOMLEFT", f"{ahb.point}/{ahb.relPoint}")
+    check("AH button is on screen", ahb.GetBottom(ahb) >= 0)
+    # A frame pinned to the bottom of the screen must not push the button off it.
+    lua.execute("AuctionHouseFrame:SetPoint('BOTTOMLEFT', UIParent, 'BOTTOMLEFT', 0, 0)"
+                " WarRoomAHButton = nil WarRoom:AttachAuctionHouseButton()")
+    low = lua.globals().WarRoomAHButton
+    check("AH button falls back inside a low frame",
+          low is not None and low.point == "BOTTOMLEFT" and low.GetBottom(low) >= 0,
+          f"{low and low.point} {low and low.GetBottom(low)}")
+    lua.execute("AuctionHouseFrame:SetPoint('CENTER', UIParent, 'CENTER', 0, 0)")
 
     print("\nMinimap button")
     check("button exists after login", lua.globals().WarRoomMinimapButton is not None)
@@ -409,6 +470,49 @@ def main() -> int:
           f"{was_shown} -> {now_shown}")
     lua.execute('SlashCmdList["WARROOM"]("angle 45")')
     check("angle command moves it", lua.eval("WarRoomDB.minimapAngle") == 45)
+
+    ring_x, ring_y = mmb.x, mmb.y
+    radius = (ring_x * ring_x + ring_y * ring_y) ** 0.5
+    check("ring position sits outside the minimap",
+          radius > 140 / 2, f"radius {radius:.1f}")
+    check("ring angle is 45 degrees",
+          abs(__import__("math").degrees(__import__("math").atan2(ring_y, ring_x)) - 45) < 1,
+          f"{__import__('math').degrees(__import__('math').atan2(ring_y, ring_x)):.1f}")
+
+    harness.cursorX, harness.cursorY = 300, 200
+    harness.FireScript(harness, "WarRoomMinimapButton", "OnDragStart")
+    harness.FireScript(harness, "WarRoomMinimapButton", "OnUpdate")
+    harness.FireScript(harness, "WarRoomMinimapButton", "OnDragStop")
+    free = lua.eval("WarRoomDB.minimapFree")
+    check("dragging stores a free position",
+          free is not None and free["x"] == 300 - 512 and free["y"] == 200 - 384,
+          str(free and (free["x"], free["y"])))
+    check("free position is anchored to the screen",
+          mmb.point == "CENTER" and abs(mmb.x) == 212, f"{mmb.point} {mmb.x}")
+    check("drag stops following the cursor", mmb.IsShown(mmb) is True)
+    was_shown = lua.globals().WarRoomFrame.IsShown(lua.globals().WarRoomFrame)
+    harness.FireScript(harness, "WarRoomMinimapButton", "OnClick", "LeftButton")
+    check("a drag is not also a click",
+          lua.globals().WarRoomFrame.IsShown(lua.globals().WarRoomFrame) == was_shown)
+    harness.FireScript(harness, "WarRoomMinimapButton", "OnClick", "LeftButton")
+    check("the next click works again",
+          lua.globals().WarRoomFrame.IsShown(lua.globals().WarRoomFrame) != was_shown)
+
+    lua.execute('SlashCmdList["WARROOM"]("angle")')
+    check("/wr angle reports the free position",
+          "free position: yes" in harness.GetChatText(harness), harness.GetChatText(harness)[-60:])
+
+    harness.ResetChat(harness)
+    lua.execute('SlashCmdList["WARROOM"]("buttonpos")')
+    check("/wr buttonpos returns to the ring",
+          lua.eval("WarRoomDB.minimapFree") is None and
+          lua.eval("WarRoomDB.minimapAngle") == 200 and
+          "ring" in harness.GetChatText(harness))
+
+    harness.ResetChat(harness)
+    lua.execute('SlashCmdList["WARROOM"]("button")')  # hide
+    lua.execute('SlashCmdList["WARROOM"]("button")')  # show again
+    check("button still shows after a move", mmb.IsShown(mmb) is True)
 
     print("\nBuild robustness")
     harness.ResetChat(harness)

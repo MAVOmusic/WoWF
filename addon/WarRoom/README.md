@@ -35,7 +35,9 @@ next open milestone, plus `Next`, `Reset` and `Help`. Progress is saved per char
 | `/wr scan` | scan the whole auction house into the price book |
 | `/wr ah` | auction tab · `ah list` · `ah import` · `ah probe` · `ah plan/post/postall/postbag` · `ah price` · `ah duration` |
 | `/wr button` | show / hide the minimap button |
-| `/wr angle <deg>` | move the minimap button around the ring |
+| `/wr angle <deg>` | put the minimap button on the ring at that angle |
+| `/wr buttonpos` | return the minimap button to the ring (drop a free drag) |
+| `/wr resetpos` | recentre the panel |
 | `/wr status` | character, data build, progress |
 | `/wr diag` | versions, data counts, panel state — paste this when reporting a bug |
 
@@ -43,11 +45,12 @@ next open milestone, plus `Next`, `Reset` and `Help`. Progress is saved per char
 
 - `WarRoom.toc` — load order: Data → Core → UI, `## Interface: 16001`
 - `Core.lua` — saved state, plan logic, slash commands, events (every handler in `pcall`)
-- `UI.lua` — the panel: tab strip, 16-row list, action bar
+- `UI.lua` — the panel: tab strip, 16-row list, action bar; drag it anywhere (`/wr resetpos`)
 - `Auction.lua` — bag sync, price book, sell sheet, posting
 - `Scan.lua` — the auction house scanner + the War Room button on the AH frame
 - `Data.lua` — **generated** by `scripts/build_warroom.py`, never edited by hand
-- `Minimap.lua` — the minimap button (left = panel, right = auction tab, drag to move)
+- `Minimap.lua` — the minimap button (left = panel, right = auction tab; drag it anywhere, a
+  drag never counts as a click)
 - `Bindings.xml` — key bindings (toggle, auction tab, next move)
 
 Prices live in `WarRoomDB.prices` (per character), filled by `/wr ah import`, `/wr ah price` and,
