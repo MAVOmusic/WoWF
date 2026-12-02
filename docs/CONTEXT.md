@@ -245,6 +245,25 @@ Decisions encoded:
 - Parity gaps are written down, not implied: shopping lists, scan-based undercutting, batch posting,
   price graphs, commodity purchase (`docs/AUCTION.md`).
 
+## D24 — Auctionator's zip: what may be read from it, and what was (2026-11-30)
+
+`_Forever_Addons/Auctionator.zip` is Auctionator v357, **All Rights Reserved** (plusmouse,
+borjamacare). It was unpacked outside the addon tree and read for exactly two things:
+
+1. **The shape of its price database** — `AUCTIONATOR_PRICE_DATABASE[realm][itemID] = {m,h,l,a}`,
+   with `m` the last seen minimum buyout. Our reader uses that shape against the player's own saved
+   variables.
+2. **Which client API it relies on** — `ItemLocation:CreateFromBagAndSlot`,
+   `C_AuctionHouse.PostItem` / `PostCommodity`, `CachePendingPost`, `SendSearchQuery`,
+   `StartCommoditiesPurchase`. Those are Blizzard functions; we call them from our own code.
+
+Not done, on purpose: no Lua copied, no textures, no databases, no frames re-used, no strings. The
+zip stays out of our release artifacts and lives only as reference under `_Forever_Addons/`.
+
+Consequence for future work: when an addon's *behaviour* is the target (as here), the honest path is
+"same API, own implementation", and the parity gap is written down (`docs/AUCTION.md`) instead of
+being implied away.
+
 ## 8. Glossary
 
 | Term | Meaning here |

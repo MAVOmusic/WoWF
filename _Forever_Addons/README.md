@@ -44,4 +44,6 @@ Then you tell me which ones matter, and we build the piece.
 
 ## Current contents
 
-_nothing yet — `gitkeep` only_
+| File | What it is | What we took from it |
+|---|---|---|
+| `Auctionator.zip` | Auctionator v357 (All Rights Reserved, plusmouse/borjamacare) | the price-database shape (`AUCTIONATOR_PRICE_DATABASE`, `{m,h,l,a}`) and the client API surface it uses — see D24 and `docs/AUCTION.md`. No code copied. |

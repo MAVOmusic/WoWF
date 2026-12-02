@@ -1,94 +1,122 @@
 # AUCTION — the WarRoom auction tab
 
-**Status: 0.2.0.** Bag sync, price book, sell sheet, guided posting, shortcuts and key bindings.
-Not yet: one-click posting and a full auction-house scan — those need frame names from the client
-(`/wr ah probe`), not guesses.
+**Status: 0.3.0.** Bag sync, Auctionator price import (their real schema), real posting through
+`C_AuctionHouse`, batch posting, durations, shortcuts and key bindings.
+
+**Still missing:** live-scan undercutting, shopping lists, price graphs, commodity purchase.
+See the parity table at the bottom.
 
 ## What the tab does
 
-Open it with `/wr ah` or the **Auction** tab, or bind a key (Key Bindings → **War Room →
-Open the auction tab**).
+Open with `/wr ah`, the **Auction** tab, or a key binding (Key Bindings → **War Room**).
 
 | Row | Meaning |
 |---|---|
-| **Bag sync** | how many item kinds you carry, how many have a price, what it is all worth |
-| **Price book** | how many items have a known price, and where that number came from |
-| item rows | every kind in your bags: quality colour, total count, market value, undercut price, total |
+| **Bag sync** | item kinds carried, how many are priced, total market value |
+| **Price book** | how many prices are known and where they came from |
+| item rows | every kind in your bags: quality colour, count, market, undercut, total |
 
-Clicking an item row **prepares a post**: it prints the stack split (`20 + 5`), the buyout per stack,
-and the per-unit market/undercut price. `bound` items and grey vendor trash are listed but marked
-not sellable, so the sheet never tells you to post something that cannot be posted.
+Click a row to see the post plan (stacks + buyouts). The bar on this tab reads
+**Post · Import · Probe · List · Help**: *Post* posts the first stack of the selected item.
 
-The action bar changes meaning on this tab: **Post · Import · Probe · List · Help**.
+## Bag sync — nothing missed
 
-## Bag sync — the part that must never be missed
+- bags `0 .. NUM_BAG_SLOTS + 1`, plus the reagent bag when it exists
+- `C_Container.GetContainerNumSlots` / `GetContainerItemInfo` first, legacy 11-value
+  `GetContainerItemInfo` second, item ID parsed from the item link as a last resort
+- stacks aggregated per item ID (12 + 13 = one row of 25), each row keeps the **bag/slot of its
+  first stack**, which is what posting needs
+- bound items and grey (quality 0) are listed but never posted
+- prices are re-derived from the price book on every access, so an import or a manual price shows
+  up immediately without rescanning
 
-`ScanBags()` walks **every** bag the client reports, not just the backpack:
+## Prices — Auctionator's real database
 
-- bag ids `0 .. NUM_BAG_SLOTS + 1` (backpack, the four normal bags, and the extra bag some clients
-  add), plus the reagent bag when it exists,
-- `C_Container.GetContainerNumSlots` / `GetContainerItemInfo` first, legacy
-  `GetContainerNumSlots` / `GetContainerItemInfo` as a fallback (the legacy call returns 11 values,
-  the binder is written against that order),
-- stacks are **aggregated per item ID**, so 12 + 13 of the same item is one row of 25 with the stack
-  plan `20 + 5`,
-- item metadata (name, quality, vendor price, max stack) comes from `GetItemInfo`, with the item ID
-  parsed out of the item link when the link is all the client will give us,
-- `isBound` marks an item unsellable; quality 0 (grey) is vendor trash and marked the same way.
+Auctionator v357 (the build that ships for Forever) keeps prices in
+`AUCTIONATOR_PRICE_DATABASE`:
 
-The scan runs every time the tab renders, so a bag change is visible without a `/reload`.
+```lua
+AUCTIONATOR_PRICE_DATABASE = {
+  ["__dbversion"] = 8.3,
+  ["<Realm>"] = {
+    ["12345"] = { m = 42000, l = {[day]=price}, h = {[day]=price}, a = {[day]=qty} },
+    ...
+  },
+}
+```
 
-## Where prices come from
+Our reader takes `m` (their last seen minimum buyout), falls back to the newest day in `h` or `l`,
+skips `__dbversion` and battle-pet keys (`p:<id>`), and records the source as `auctionator`.
+Older builds that keep prices elsewhere are covered by a fallback walk that accepts any
+`itemID -> price` shape.
 
-Three sources, in priority order:
+Manual overrides: `/wr ah price <itemID> <gold>`. Every price can be seen in
+`/wr ah probe`, which also reports the realm/record counts it can see.
 
-1. **Harvested from Auctionator's own saved variables.** Auctionator's table shape changes between
-   versions, so instead of hard-coding a schema the harvester walks `Auctionator`,
-   `AuctionatorDB`, `Auctionator_Config` and `AuctionatorShoppingList` up to six levels deep and takes
-   any `itemID -> price` pair it can recognise — a plain number, or a nested table with a field named
-   `mr`, `market`, `m`, `ppu`, `price`, `buyout`, `min`, `max`, `avg`, `last`, or failing that the
-   first numeric leaf. Results land in `WarRoomDB.prices` with `source = "auctionator"`.
-   `/wr ah import` runs it and reports how many prices came from each table.
-2. **Manual:** `/wr ah price <itemID> <gold>`.
-3. **Our own scans** (next build).
+**A disabled addon's saved variables still load** if its folder is installed. Delete the folder and
+the history goes with it — so import before deleting.
 
-**A disabled addon's saved variables still load** if the addon folder is still installed — so you can
-turn Auctionator off and still harvest its price history. If you *delete* the folder, the prices are
-gone: run `/wr ah import` **before** deleting, or keep the folder installed but disabled.
+## Posting — through the client API, not through their code
 
-## What is still missing, and what unblocks it
+The calls are Blizzard's, invoked from our own code:
 
-| Missing | Why it is not done | What unblocks it |
-|---|---|---|
-| One-click posting (stack, bid, buyout) | The client decides which frame fields exist; the public API changed between patches and I will not guess at it in production code | `/wr ah probe` in game, pasted back — it prints which auction frames and APIs exist and the shape of the frame |
-| Full AH scan (all pages, throttled) | Same: needs the query API names, plus the client's throttle behaviour | Same probe |
-| Under-cut by percentage, per-item rules | Cheap to add once posting works — no point tuning a price you cannot submit | after posting |
-| Commodity vs auction split | Needs the same API surface | after posting |
+```lua
+local location = ItemLocation:CreateFromBagAndSlot(bagID, slotID)
+-- stackable trade goods:
+C_AuctionHouse.PostCommodity(location, duration, quantity, buyout)
+-- everything else:
+C_AuctionHouse.PostItem(location, duration, quantity, nil, buyout)
+-- the 9.2.7+ client asks the sell frame to confirm the pending post:
+AuctionHouseFrame.ItemSellFrame:CachePendingPost(...)
+```
+
+`duration` is the client's own 1/2/3 for 12/24/48 hours (`/wr ah duration 12|24|48`).
+
+Behaviour:
+
+- **no price, no post** — the tab never invents a buyout
+- commodity vs item is decided by `C_AuctionHouse.GetItemCommodityStatus` (falling back to the item
+  key info)
+- a `false`/`nil` return from the client is reported as *not posted*, never swallowed
+- `/wr ah post <itemID>` posts one stack, `postall` posts every stack of that item, `postbag` posts
+  the first stack of everything sellable and priced
 
 ## Shortcuts
 
 | Command | Does |
 |---|---|
-| `/wr ah` | open the panel on the Auction tab |
+| `/wr ah` | open the Auction tab |
 | `/wr ah list` | the sell sheet in chat |
-| `/wr ah import` | harvest Auctionator prices |
-| `/wr ah probe` | report which auction frames/APIs the client exposes |
-| `/wr ah post <itemID>` | prepare the post for one item |
+| `/wr ah import` | read Auctionator's price database |
+| `/wr ah probe` | which AH APIs/frames exist, and how many price records are visible |
+| `/wr ah plan <itemID>` | the stack/buyout plan for one item |
+| `/wr ah post <itemID>` | post one stack |
+| `/wr ah postall <itemID>` | post every stack |
+| `/wr ah postbag` | post the first stack of every sellable item |
 | `/wr ah price <itemID> <gold>` | set a price manually |
+| `/wr ah duration 12\|24\|48` | auction length |
 
-Key bindings (Key Bindings → War Room): **toggle the panel**, **open the auction tab**, **print the
-next move**.
+Key bindings: toggle panel · open auction tab · print next move.
 
-## What Auctionator does that this does not, yet
+## Parity with Auctionator
 
-Straight answer, so the gap is on the record:
+| Auctionator does | WarRoom 0.3.0 | What closes the gap |
+|---|---|---|
+| Sell tab with per-item price box | yes, as the sell sheet + post plan | — |
+| Undercut from a live scan of that item | **no** — we undercut our cached market by 1c | `C_AuctionHouse.SendSearchQuery` + the browse-result events; needs a scan loop with the client's throttle |
+| Batch posting a whole bag | yes (`/wr ah postbag`) | — |
+| Price history database | import yes, own scanning no | same scan loop |
+| Shopping lists | no | pure data + a list tab; can land before scanning |
+| Price graphs | no | needs scanning |
+| Commodity purchase (buy X at cheapest) | no | `StartCommoditiesPurchase` after a commodity search |
+| Tooltip price lines on item links | no | a hook on `ItemRefTooltip`/`GameTooltip`, low risk |
 
-- **Shopping lists** with per-item quantity goals (Auctionator's "Shopping" tab).
-- **Automatic undercutting by scanning** the exact item's current listings — we undercut our *cached*
-  market value by 1c, which is the same rule but one scan stale.
-- **Batch posting** of a whole bag in one pass.
-- **Price history graphs** and "% of market" tooltips on item links.
-- **Commodity purchase** (buy X of an item at the cheapest price).
+Order I would build them: **scan + live undercut** (needs the browse event plumbing), then shopping
+list, then tooltip lines, then graphs.
 
-The order I would build them: posting (needs the probe) → scanning (needs the probe) → shopping list
-(pure data, can start anytime) → history graphs (needs scanning).
+## Where the API knowledge came from
+
+`_Forever_Addons/Auctionator.zip` (v357, **All Rights Reserved**) was read for two things only: the
+shape of its price database, and which client API surface it relies on. No code, textures or
+databases were copied; every call above is a public Blizzard function called from our own file, and
+the price reader takes the player's own saved values, not their code. That is the rule from D22/D24.

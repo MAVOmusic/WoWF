@@ -5,9 +5,44 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.6.0 — 2026-11-30 — "WarRoom 0.3.0: it actually posts now"
+
+**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.3.0**
+**Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.3.0.zip`
+
+### Input
+- `_Forever_Addons/Auctionator.zip` arrived (Auctionator v357, Interface 16001 among others,
+  **All Rights Reserved**). Read for reference only — price-database shape and API surface.
+
+### Prices
+- `AUCTIONATOR_PRICE_DATABASE` reader: realm → itemID → `{ m, h, l, a }`; `m` preferred, newest
+  `h`/`l` day as fallback, `__dbversion` and `p:<id>` battle-pet keys skipped, old layouts still
+  covered by the heuristic walk.
+
+### Posting
+- `ItemLocation:CreateFromBagAndSlot` + `C_AuctionHouse.PostCommodity` (stackables) /
+  `PostItem` (everything else), `AuctionHouseFrame.*SellFrame:CachePendingPost` for the
+  confirmation step, duration `1/2/3` = 12/24/48 h (`/wr ah duration`).
+- No price → no post. Client refusal → reported. Commodity/item routing via
+  `GetItemCommodityStatus`.
+- Commands: `post`, `postall`, `postbag`, `plan`, `duration`. The bar's **Post** posts the selected
+  item's first stack.
+
+### Fixes / tooling
+- Bag entries re-derive market/post/total from the price book on every access (a cached scan could
+  hide a fresh import).
+- Harness 77 checks (was 62); stub gained `ItemLocation`, `C_AuctionHouse`, `AuctionHouseFrame`,
+  `Enum.AuctionHouseCommodityStatus`, and a post recorder.
+
+### Docs
+- `docs/AUCTION.md` rewritten: what works, the exact code path, the parity table
+  (scan undercutting, shopping lists, graphs, commodity buying still open).
+
+---
+
 ## v0.5.0 — 2026-11-30 — "Auction tab: bag sync, price book, sell sheet"
 
-**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.2.0**
+**Status:** superseded · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.2.0**
 **Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.2.0.zip`
 
 ### New: Auction tab (WarRoom 0.2.0)

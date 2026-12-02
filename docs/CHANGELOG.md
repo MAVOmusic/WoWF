@@ -9,6 +9,21 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-11-30 — v0.6.0 — WarRoom 0.3.0: real posting + Auctionator's real price DB
+
+- `[data]` `_Forever_Addons/Auctionator.zip` (v357, All Rights Reserved) read for reference only:
+  price-database shape and the client API it relies on. No code copied.
+- `[new]` price import reads `AUCTIONATOR_PRICE_DATABASE` properly: realm -> itemID -> `{m,h,l,a}`,
+  uses `m`, falls back to the newest history day, skips `__dbversion` and `p:` pet keys.
+- `[new]` **real posting**: `ItemLocation:CreateFromBagAndSlot` + `C_AuctionHouse.PostItem` /
+  `PostCommodity` + `CachePendingPost`, duration 12/24/48 via the client's 1/2/3.
+- `[new]` `/wr ah post` · `postall` · `postbag` · `plan` · `duration`; bar Post now posts.
+- `[fix]` prices are re-derived from the book on every bag access (a cached scan used to hide an
+  import).
+- `[tooling]` harness 62 -> **77 checks**: commodity vs item routing, durations, refused posts,
+  pet-key skipping, newest-history fallback.
+- `[docs]` `docs/AUCTION.md` rewritten with the parity table and the API provenance note.
+
 ## 2026-11-30 — v0.5.0 — WarRoom 0.2.0: the auction tab
 
 - `[new]` WarRoom **Auction** tab: full bag sync (all bags, per-item aggregation, bound/grey flagged).

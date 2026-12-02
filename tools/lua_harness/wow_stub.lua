@@ -194,6 +194,8 @@ function UnitName() return "Mavo Music" end
 -- Bags and items: filled by the harness, read by the addon like the real API.
 Harness.bags = {}
 Harness.items = {}
+Harness.posts = {}
+Harness.postResult = true
 
 local function MakeLink(itemID, name)
 	return "|cff1eff00|Hitem:" .. tostring(itemID) .. ":0:0:0|h[" .. tostring(name) .. "]|h|r"
@@ -225,6 +227,45 @@ C_Container = {
 		if not entry then return nil end
 		return MakeLink(entry.itemID, (Harness.items[entry.itemID] or {}).name or "item")
 	end,
+}
+
+-- Modern auction house surface, shaped like the retail client.
+ItemLocation = {
+	CreateFromBagAndSlot = function(_, bagID, slotID)
+		if not (Harness.bags[bagID] and Harness.bags[bagID][slotID]) then return nil end
+		return { bagID = bagID, slotID = slotID }
+	end,
+}
+
+C_AuctionHouse = {
+	PostItem = function(location, duration, quantity, bid, buyout)
+		Harness.posts[#Harness.posts + 1] = {
+			kind = "item", bagID = location.bagID, slotID = location.slotID,
+			duration = duration, quantity = quantity, bid = bid, buyout = buyout,
+		}
+		return Harness.postResult
+	end,
+	PostCommodity = function(location, duration, quantity, buyout)
+		Harness.posts[#Harness.posts + 1] = {
+			kind = "commodity", bagID = location.bagID, slotID = location.slotID,
+			duration = duration, quantity = quantity, buyout = buyout,
+		}
+		return Harness.postResult
+	end,
+	GetItemCommodityStatus = function() return Harness.commodityStatus or 1 end,
+	SendSearchQuery = function() return true end,
+	SendBrowseQuery = function() return true end,
+	PlaceBid = function() return true end,
+	StartCommoditiesPurchase = function() return true end,
+}
+
+Enum = {
+	AuctionHouseCommodityStatus = { Item = 1, Commodity = 2 },
+}
+
+AuctionHouseFrame = {
+	ItemSellFrame = { CachePendingPost = function() end },
+	CommoditiesSellFrame = { CachePendingPost = function() end },
 }
 
 function GetItemInfo(itemID)

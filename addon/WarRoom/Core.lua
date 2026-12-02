@@ -8,7 +8,7 @@ if type(WR) ~= "table" then
 end
 _G.WarRoom = WR
 
-WR.version = "0.2.0"
+WR.version = "0.3.0"
 WR.displayName = "|cffffd200War|r|cffffffffRoom|r"
 
 local Data = _G.WarRoomData
@@ -287,6 +287,28 @@ function WR:AhCommand(rest)
 			self:Print("usage: /wr ah post <itemID>  (itemID is shown by /wr ah list)")
 			return
 		end
+		self:PostItem(itemID, false)
+		return
+	elseif sub == "postall" then
+		local itemID = tonumber(arg)
+		if not itemID then
+			self:Print("usage: /wr ah postall <itemID>")
+			return
+		end
+		self:PostItem(itemID, true)
+		return
+	elseif sub == "postbag" then
+		self:PostBag()
+		return
+	elseif sub == "duration" then
+		self:SetDurationHours(tonumber(arg))
+		return
+	elseif sub == "plan" then
+		local itemID = tonumber(arg)
+		if not itemID then
+			self:Print("usage: /wr ah plan <itemID>")
+			return
+		end
 		self:PreparePost(itemID)
 		return
 	elseif sub == "price" then
@@ -302,7 +324,10 @@ function WR:AhCommand(rest)
 	end
 
 	self:Print("unknown auction command '" .. sub .. "'")
-	self:Config("/wr ah · list · import · probe · post <itemID> · price <itemID> <gold>")
+	self:Config("/wr ah — auction tab")
+	self:Config("  ah list · ah import · ah probe")
+	self:Config("  ah post <itemID> · ah postall <itemID> · ah postbag · ah plan <itemID>")
+	self:Config("  ah price <itemID> <gold> · ah duration 12|24|48")
 end
 
 function WR:Diag()
@@ -326,6 +351,7 @@ function WR:Help()
 	self:Config("/wr level · gear · profs · money — chat views")
 	self:Config("/wr done <n|key> · skip <n|key> · reset")
 	self:Config("/wr ah — auction tab · ah list · ah import · ah probe · ah post <itemID>")
+	self:Config("/wr ah postall <itemID> · ah postbag · ah duration 12|24|48")
 	self:Config("/wr status · diag · help")
 end
 

@@ -18,7 +18,7 @@ Warrior war room — what to do next, in what order, with buttons that act.
 | **Gear** | Every slot from the last armory capture; empty slots marked |
 | **Profs** | Skill / cap, capped skills flagged, the next step |
 | **Money** | Trunk routes by boxes/hour, and what trunks are worth |
-| **Auction** | Bag sync, sell sheet with undercut prices, Auctionator price import |
+| **Auction** | Bag sync, sell sheet, Auctionator price import, real posting |
 
 **Left-click a row** = mark it done. **Right-click** = skip it. The action bar does the same for the
 next open milestone, plus `Next`, `Reset` and `Help`. Progress is saved per character in `WarRoomDB`.
@@ -32,7 +32,7 @@ next open milestone, plus `Next`, `Reset` and `Help`. Progress is saved per char
 | `/wr level` · `gear` · `profs` · `money` | the same content in chat |
 | `/wr done <n\|key>` · `skip <n\|key>` | tick something off without the panel |
 | `/wr reset` | clear done/skipped |
-| `/wr ah` | auction tab · `ah list` · `ah import` · `ah probe` · `ah post <itemID>` · `ah price <itemID> <gold>` |
+| `/wr ah` | auction tab · `ah list` · `ah import` · `ah probe` · `ah plan/post/postall/postbag` · `ah price` · `ah duration` |
 | `/wr status` | character, data build, progress |
 | `/wr diag` | versions, data counts, panel state — paste this when reporting a bug |
 
