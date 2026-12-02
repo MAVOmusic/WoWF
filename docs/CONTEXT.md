@@ -225,6 +225,26 @@ Decisions encoded:
   money) are done; waypoints and the talent planner need data that does not exist yet, so they wait
   for the player's input instead of being guessed.
 
+## D23 — The auction tab is our own code, and prices come from saved variables (2026-11-30)
+
+The player asked for a tab that does "exactly what Auctionator does" in the auction house.
+
+Decisions encoded:
+- **No Auctionator code, no Auctionator frames.** The tab is written against the documented client
+  API (`C_Container`, `GetItemInfo`) and our own price book. Auctionator's Lua is never copied.
+- **Prices are read from the player's own saved variables at runtime**, schema-agnostically: a
+  depth-6 walk of `Auctionator` / `AuctionatorDB` / `Auctionator_Config` / `AuctionatorShoppingList`
+  accepting any `itemID -> price` shape. That survives their version changes, and it is the player's
+  data, not their code.
+- **Bag sync must be exhaustive**, because a missed bag is a missed sale: bags `0..NUM_BAG_SLOTS+1`,
+  `C_Container` first and the legacy 11-value `GetContainerItemInfo` second, stacks aggregated per
+  item ID, item ID parsed from the link as a last resort.
+- **No guessed automation.** Posting tries `ClickAuctionSellItemButton` in both known signatures and
+  says so when it cannot place the item; `/wr ah probe` exists to collect the frame names that make
+  real posting and scanning possible. A silent wrong post is worse than an honest prompt.
+- Parity gaps are written down, not implied: shopping lists, scan-based undercutting, batch posting,
+  price graphs, commodity purchase (`docs/AUCTION.md`).
+
 ## 8. Glossary
 
 | Term | Meaning here |

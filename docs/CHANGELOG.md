@@ -9,6 +9,21 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-11-30 — v0.5.0 — WarRoom 0.2.0: the auction tab
+
+- `[new]` WarRoom **Auction** tab: full bag sync (all bags, per-item aggregation, bound/grey flagged).
+- `[data]` price book in `WarRoomDB.prices`; `/wr ah import` harvests Auctionator saved variables
+  schema-agnostically (depth-6 walk, 12 known price field names).
+- `[new]` sell sheet: market, undercut (1c), total, stack plan split at max stack; guided posting
+  with honest fallback text; `/wr ah probe` for the frame/API names that unblock real posting.
+- `[new]` shortcuts + `Bindings.xml` (toggle, auction tab, next move); action bar switches per tab.
+- `[tooling]` harness 45 -> 62 checks; stub gained C_Container / GetItemInfo / NUM_BAG_SLOTS;
+  zip builder includes `.xml`.
+- `[docs]` `docs/AUCTION.md` with the Parity Gap table (shopping lists, scan undercutting, batch
+  posting, graphs, commodity buying).
+- `[note]` the Auctionator zip never arrived in `_Forever_Addons/` - the tab was built against the
+  documented API and the harvester is schema-agnostic so it works once the file lands.
+
 ## 2026-11-30 — v0.4.0 — War Room, a second addon for the warrior
 
 - `[new]` `addon/WarRoom/` (0.1.0): tabs Level / Next / Gear / Profs / Money, clickable rows,

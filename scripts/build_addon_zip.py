@@ -26,7 +26,7 @@ ADDON_NAME = "ForeverCompanion"
 # Fixed timestamp keeps the archive reproducible.
 FIXED_TIME = (2026, 11, 27, 0, 0, 0)
 # Files that belong in the archive (everything else in the folder is dev-only).
-ALLOWED_SUFFIXES = {".toc", ".lua", ".md"}
+ALLOWED_SUFFIXES = {".toc", ".lua", ".md", ".xml"}
 
 
 def addon_version(toc: Path) -> str:

@@ -26,6 +26,7 @@ local TABS = {
 	{ key = "gear", label = "Gear" },
 	{ key = "profs", label = "Profs" },
 	{ key = "money", label = "Money" },
+	{ key = "ah", label = "Auction" },
 }
 
 local frame, rows, tabs, statusText, headerText, hintText, selected
@@ -197,8 +198,20 @@ local function MoneyRows()
 	return list
 end
 
+local function AuctionRows()
+	if WR.AuctionRows then
+		local ok, list = pcall(WR.AuctionRows, WR)
+		if ok and type(list) == "table" then
+			return list
+		end
+		return { InfoRow(RED .. "The auction tab failed to build|r", tostring(list)) }
+	end
+	return { InfoRow(RED .. "Auction module missing|r", "Auction.lua did not load") }
+end
+
 local BUILDERS = {
 	level = LevelRows, next = NextRows, gear = GearRows, profs = ProfRows, money = MoneyRows,
+	ah = AuctionRows,
 }
 
 local function RowsForTab(key)
@@ -241,6 +254,17 @@ function WR:Refresh()
 			end
 		end
 
+		-- the bar is context aware: milestones on the plan tabs, auction on the ah tab
+		local ah = tabKey == "ah"
+		local labels = ah and { "Post", "Import", "Probe", "List", "Chat" }
+			or { "Done", "Skip", "Next", "Reset", "Help" }
+		for index, label in ipairs(labels) do
+			local button = _G["WarRoomBar" .. index]
+			if button and button.SetText then
+				button:SetText((ah and WHITE or "") .. label .. "|r")
+			end
+		end
+
 		local done, total = self:Progress()
 		if statusText then
 			statusText:SetText(string.format("%s%d/%d done|r · %s%s|r",
@@ -275,6 +299,13 @@ function WR:RowClicked(row, button)
 		self:Refresh()
 		return
 	end
+	if entry.kind == "auction" and entry.itemID then
+		self.selected = entry.itemID
+		if self.PreparePost then
+			self:PreparePost(entry.itemID)
+		end
+		return
+	end
 	self:Print(entry.title)
 	self:Config(entry.detail)
 end
@@ -307,12 +338,45 @@ function WR:ActionReset()
 	self:Refresh()
 end
 
+function WR:BarAction(index)
+	if self:GetTab() == "ah" then
+		if index == 1 then
+			if self.selected then
+				self:PreparePost(self.selected)
+			else
+				self:Print("click an item row first")
+			end
+		elseif index == 2 then
+			self:ImportPrices()
+		elseif index == 3 then
+			self:AhProbe()
+		elseif index == 4 then
+			self:ChatAuction()
+		else
+			self:Help()
+		end
+		self:Refresh()
+		return
+	end
+	if index == 1 then
+		self:ActionDone()
+	elseif index == 2 then
+		self:ActionSkip()
+	elseif index == 3 then
+		self:ChatNext()
+	elseif index == 4 then
+		self:ActionReset()
+	else
+		self:Help()
+	end
+end
+
 -- ------------------------------------------------------------------ build
 
 local function MakeButton(name, parent, width, height, label)
 	local button = CreateFrame("Button", name, parent)
 	button:SetSize(width, height)
-	button.label = button:CreateFontString()
+	button.label = button:CreateFontString(tostring(name) .. "Label", "OVERLAY")
 	button.label:SetPoint("CENTER", button, "CENTER", 0, 0)
 	button.label:SetText(label or "")
 	button.SetText = function(self, text) self.label:SetText(text) end
@@ -367,12 +431,12 @@ function WR:Build()
 	tabs = {}
 	local tabX = 20
 	for index, tab in ipairs(TABS) do
-		local button = MakeButton("WarRoomTab" .. index, frame, 84, 20, tab.label)
+		local button = MakeButton("WarRoomTab" .. index, frame, 70, 20, tab.label)
 		button:SetPoint("TOPLEFT", frame, "TOPLEFT", tabX, -40)
 		button:SetScript("OnClick", function() WR:SetTab(tab.key) end)
 		tab.button = button
 		tabs[index] = tab
-		tabX = tabX + 88
+		tabX = tabX + 72
 	end
 
 	-- scroll region
@@ -412,18 +476,12 @@ function WR:Build()
 		rows[index] = row
 	end
 
-	-- action bar
-	local actions = {
-		{ name = "WarRoomDone", label = "Done", x = 20, width = 70, handler = function() WR:ActionDone() end },
-		{ name = "WarRoomSkip", label = "Skip", x = 96, width = 70, handler = function() WR:ActionSkip() end },
-		{ name = "WarRoomNext", label = "Next", x = 172, width = 70, handler = function() WR:ChatNext() end },
-		{ name = "WarRoomReset", label = "Reset", x = 248, width = 70, handler = function() WR:ActionReset() end },
-		{ name = "WarRoomHelp", label = "Help", x = 324, width = 70, handler = function() WR:Help() end },
-	}
-	for _, action in ipairs(actions) do
-		local button = MakeButton(action.name, frame, action.width, 22, action.label)
-		button:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", action.x, 34)
-		button:SetScript("OnClick", action.handler)
+	-- action bar: five slots, the meaning depends on the tab
+	local LABELS = { "Done", "Skip", "Next", "Reset", "Help" }
+	for index = 1, 5 do
+		local button = MakeButton("WarRoomBar" .. index, frame, 70, 22, LABELS[index])
+		button:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 20 + ((index - 1) * 76), 34)
+		button:SetScript("OnClick", function() WR:BarAction(index) end)
 	end
 
 	hintText = frame:CreateFontString("WarRoomHint", "OVERLAY")

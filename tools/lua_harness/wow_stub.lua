@@ -17,6 +17,8 @@ Harness = {
 Harness.__index = Harness
 
 UISpecialFrames = {}
+NUM_BAG_SLOTS = 4
+REAGENT_BAG = -3
 GameFontNormal = {}
 GameFontHighlightSmall = {}
 GameTooltip = {
@@ -188,5 +190,48 @@ function GetAddOnMetadata(_, field)
 	return nil
 end
 function UnitName() return "Mavo Music" end
+
+-- Bags and items: filled by the harness, read by the addon like the real API.
+Harness.bags = {}
+Harness.items = {}
+
+local function MakeLink(itemID, name)
+	return "|cff1eff00|Hitem:" .. tostring(itemID) .. ":0:0:0|h[" .. tostring(name) .. "]|h|r"
+end
+
+C_Container = {
+	GetContainerNumSlots = function(bag)
+		local slots = Harness.bags[bag]
+		if not slots then return 0 end
+		local count = 0
+		for _ in pairs(slots) do count = count + 1 end
+		return count
+	end,
+	GetContainerItemInfo = function(bag, slot)
+		local entry = Harness.bags[bag] and Harness.bags[bag][slot]
+		if not entry then return nil end
+		local meta = Harness.items[entry.itemID] or {}
+		return {
+			iconTexture = 134939,
+			stackCount = entry.count,
+			quality = entry.quality or meta.quality or 1,
+			itemLink = MakeLink(entry.itemID, meta.name or "item"),
+			itemID = entry.itemID,
+			isBound = entry.bound or false,
+		}
+	end,
+	GetContainerItemLink = function(bag, slot)
+		local entry = Harness.bags[bag] and Harness.bags[bag][slot]
+		if not entry then return nil end
+		return MakeLink(entry.itemID, (Harness.items[entry.itemID] or {}).name or "item")
+	end,
+}
+
+function GetItemInfo(itemID)
+	local meta = Harness.items[itemID]
+	if not meta then return nil end
+	return meta.name, MakeLink(itemID, meta.name), meta.quality or 1, 1, 1,
+		"Trade Goods", "Reagent", meta.maxStack or 20, "", 134939, meta.sellPrice or 0
+end
 function GetInventoryItemLink(_, slot) return Harness.links[slot] end
 function GetBuildInfo() return "1.60.1", "16001", "Sep 1 2026", 16001 end
