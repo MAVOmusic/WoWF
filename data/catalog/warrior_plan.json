@@ -1,0 +1,136 @@
+{
+  "schema_version": 1,
+  "_note": "Warrior leveling plane for the WarRoom addon. verification: 'classic' = vanilla-era knowledge, NOT yet re-tested on WoW Forever - confirm in game before trusting a level. The user's own observations outrank anything here (see docs/CONTEXT.md D19/D20).",
+  "class": "Warrior",
+  "spec_note": "Fury so far (18 points: Cruelty 5, Unbridled Wrath 5, Furious Precision 3, Blood Craze 2, Dual Wield Spec 2, Improved Execute 1). Dual-wield needs two weapons; until the level-30 quest weapon lands, one good two-hander outdamages two bad one-handers.",
+  "milestones": [
+    {
+      "key": "weapon-swap",
+      "level": 27,
+      "title": "Stop fighting with the fishing pole",
+      "where": "anywhere",
+      "action": "Swap the Strong Fishing Pole (5.7 dps) for a real weapon before every pull, then re-equip it to fish.",
+      "why": "The armory capture shows the pole in main hand and the off hand empty. That is roughly half the melee damage the character can do at 27.",
+      "priority": 1,
+      "verification": "armory"
+    },
+    {
+      "key": "bs-expert",
+      "level": 27,
+      "title": "Train Expert Blacksmithing",
+      "where": "any Blacksmithing trainer (Stormwind)",
+      "action": "Blacksmithing is parked at 132/150 - the Journeyman cap. Expert lifts it to 225.",
+      "why": "Smithing your own weapon at 30 and your own plate at 40 saves the auction-house price on both.",
+      "priority": 2,
+      "verification": "classic"
+    },
+    {
+      "key": "fa-expert",
+      "level": 27,
+      "title": "Train Expert First Aid",
+      "where": "any First Aid trainer",
+      "action": "First Aid is 140/150 - train Expert to lift the cap to 225.",
+      "why": "A warrior with no self-heal lives on bandages. This is the cheapest survivability upgrade in the game.",
+      "priority": 3,
+      "verification": "classic"
+    },
+    {
+      "key": "finish-28",
+      "level": 28,
+      "title": "Finish the 27-30 quest bands",
+      "where": "Duskwood, Wetlands, Redridge Mountains",
+      "action": "Clear the elite-free quest chains in those three zones before moving to Stranglethorn.",
+      "why": "They are one flight from Stormwind and their quest density is the fastest XP available to an Alliance warrior at 28.",
+      "priority": 4,
+      "verification": "classic"
+    },
+    {
+      "key": "stv-quests",
+      "level": 30,
+      "title": "Stranglethorn Vale quest hub",
+      "where": "Rebel Camp, northern Stranglethorn",
+      "action": "Take the Rebel Camp chain, kill page-collecting and tiger/panther quests on the way south.",
+      "why": "Band-130 fishing water is already your income; questing the same zone means zero travel between money and XP.",
+      "priority": 5,
+      "verification": "classic"
+    },
+    {
+      "key": "berserker-stance",
+      "level": 30,
+      "title": "Berserker Stance - The Affray",
+      "where": "Fray Island, east coast of Stranglethorn Vale",
+      "action": "Do the warrior quest chain from Klannoc Macleod: survive the arena fight on Fray Island.",
+      "why": "Unlocks Berserker Stance and Berserker Rage - the Fury toolkit you have been leveling without.",
+      "priority": 6,
+      "verification": "classic"
+    },
+    {
+      "key": "whirlwind-weapon",
+      "level": 30,
+      "title": "Whirlwind Weapon (the level-30 warrior reward)",
+      "where": "Fray Island, Stranglethorn Vale",
+      "action": "Run the warrior weapon chain to the end. The last step is Cyclonian, a level-40 elite - bring two people.",
+      "why": "The biggest weapon upgrade available to a warrior before 40, and it is free. Everything you kill from 30 to 40 dies faster.",
+      "priority": 7,
+      "verification": "classic"
+    },
+    {
+      "key": "sm-runs",
+      "level": 33,
+      "title": "Scarlet Monastery runs",
+      "where": "Tirisfal Glades (graveyard, library, armory wings)",
+      "action": "Run Graveyard and Library first; add Armory when the group can handle Herod.",
+      "why": "Dense mobs, fast runs, and mail drops with strength on them - the cheapest gear spike between 30 and 40.",
+      "priority": 8,
+      "verification": "classic"
+    },
+    {
+      "key": "whirlwind-ability",
+      "level": 36,
+      "title": "Whirlwind (ability, 36)",
+      "where": "warrior trainer",
+      "action": "Train Whirlwind and start pulling two mobs at once with it.",
+      "why": "It is the first real multi-target button a warrior gets. Two-mob pulls become the fast way to grind.",
+      "priority": 9,
+      "verification": "classic"
+    },
+    {
+      "key": "mount-gold",
+      "level": 38,
+      "title": "Bank the mount money before 40",
+      "where": "Stranglethorn Vale coast / auction house",
+      "action": "Fish band-130 pools for trunks, sell bags and reagents on the auction house, and stop spending on gear you will replace at 40.",
+      "why": "Riding plus mount is about 100g. At the measured 6g 3s/hr that is roughly 16 hours of fishing, so it has to start before 40, not at 40.",
+      "priority": 10,
+      "verification": "observed"
+    },
+    {
+      "key": "plate-40",
+      "level": 40,
+      "title": "Train Plate Mail",
+      "where": "warrior trainer",
+      "action": "Learn Plate Mail the moment you hit 40, then buy plate pieces for the slots still wearing mail.",
+      "why": "Mail to plate is the largest single armor jump in the class. It is a trainer skill, not a quest - people forget it for days.",
+      "priority": 11,
+      "verification": "classic"
+    },
+    {
+      "key": "mount-40",
+      "level": 40,
+      "title": "Buy the mount",
+      "where": "your faction's riding trainer, then the mount vendor",
+      "action": "Riding training first, then the mount. Honored with your own faction knocks 10% off the mount.",
+      "why": "Without it every remaining level costs travel time, and travel time is the tax on a warrior with no speed boost.",
+      "priority": 12,
+      "verification": "classic"
+    }
+  ],
+  "tips": [
+    "Weapon first, armor second. A warrior's damage is the weapon; armor only decides how long you live between bandages.",
+    "Bandage between every second pull, not when you are nearly dead - a warrior at 40% health is one crit away from a corpse run.",
+    "Keep Battle Shout up on yourself even when solo; the attack power is free damage on every swing.",
+    "Fight one mob at a time until Whirlwind at 36. Two-mob pulls before that are how warriors die at 27.",
+    "Sell greys and quest rewards you do not wear. The mount is bought with the money you did not spend at 30.",
+    "Do not vendor trunk contents: bags and reagents go to the auction house first (see the Money tab)."
+  ]
+}

@@ -16,7 +16,9 @@ on the go), an **in-game addon** (the same plan inside the client), and canonica
 
 ## Download the addon
 
-**[ForeverCompanion-0.2.2.zip](https://github.com/MAVOmusic/WoWF/raw/main/release/ForeverCompanion-0.2.2.zip)** — one file, contains the `ForeverCompanion/` folder.
+**[WarRoom-0.1.0.zip](https://github.com/MAVOmusic/WoWF/raw/main/release/WarRoom-0.1.0.zip)** — the warrior addon: `/wr`, tabs Level / Next / Gear / Profs / Money.
+
+**[ForeverCompanion-0.2.2.zip](https://github.com/MAVOmusic/WoWF/raw/main/release/ForeverCompanion-0.2.2.zip)** — the reference panel, contains the `ForeverCompanion/` folder. Both install side by side.
 
 Windows, from a copy of this repo (uses the newest zip and extracts it into the client):
 
@@ -69,7 +71,8 @@ data/catalog/profession_plan.json  next step per profession
 data/wowf.db                       generated SQLite database
 data/wowf.xlsx                     generated workbook (16 sheets)
 
-addon/ForeverCompanion/            in-game panel: Next / Gear / Farm / Fish / Profs  (/fw)
+addon/ForeverCompanion/            reference panel: Next / Gear / Farm / Fish / Profs  (/fw)
+addon/WarRoom/                     warrior war room: Level / Next / Gear / Profs / Money  (/wr)
 release/ForeverCompanion-*.zip     packaged addon, ready to drop into AddOns
 install-addon.bat                  Windows: extract the zip into the client
 tools/lua_harness/                 headless WoW API stub + addon smoke test
