@@ -253,6 +253,28 @@ local function FishRows()
 		title = WHITE .. "Pool catches|r",
 		detail = GREY .. Cut(table.concat(poolText, ", "), 92) .. "|r",
 	})
+
+	-- What the trunks actually pay for.
+	local loot = Data.trunkLoot or {}
+	if #loot > 0 then
+		table.insert(rows, {
+			title = GOLD .. "Inside the trunks|r",
+			detail = GREY .. "post it, do not vendor it|r",
+		})
+		for _, item in ipairs(loot) do
+			local detail = tostring(item.from or "trunk")
+			if item.vendor and item.auction and item.vendor > 0 then
+				detail = detail .. " · vendor " .. FC:Money(item.vendor)
+					.. " · auction " .. FC:Money(item.auction)
+					.. string.format(" (%.1fx)", item.auction / item.vendor)
+			end
+			table.insert(rows, {
+				title = WHITE .. tostring(item.item) .. "|r"
+					.. (item.slots and (GREY .. "  " .. tostring(item.slots) .. " slot|r") or ""),
+				detail = GREEN .. Cut(detail, 92) .. "|r",
+			})
+		end
+	end
 	return rows
 end
 

@@ -126,6 +126,13 @@ def main() -> int:
     check("/fw fish does NOT repeat the old 'pools never drop trunks' claim",
           "never drop" not in out.lower(), out[:110].replace("\n", " / "))
     check("/fw fish names the pool rule", "p pools" in out or "pools roll" in out.lower())
+    check("/fw fish shows the trunk contents", "journeyman" in out.lower(),
+          out[:110].replace("\n", " / "))
+    check("/fw fish prices bags at auction above vendor", "3g 55s" in out, out[:110])
+    fc = lua.globals().ForeverCompanion
+    check("Money() formats copper", str(fc.Money(fc, 35500)) == "3g 55s", str(fc.Money(fc, 35500)))
+    check("Money() drops empty denominations", str(fc.Money(fc, 6250)) == "62s 50c",
+          str(fc.Money(fc, 6250)))
 
     lua.globals().ForeverCompanion.tab = "fish"
     panel.Refresh(panel)
@@ -134,6 +141,8 @@ def main() -> int:
     check("Fish tab renders trunk routes", "Trunk routes" in fish_titles, fish_titles[:90])
     check("Fish tab lists Stranglethorn first", "Stranglethorn" in fish_titles)
     check("Fish tab names a pool source", "Pools" in fish_titles)
+    check("Fish tab lists trunk contents", "Inside the trunks" in fish_titles)
+    check("Fish tab names the backpack", "Journeyman" in fish_titles)
     check("Fish tab no longer claims pools never drop boxes",
           "not pools" not in fish_titles.lower(), fish_titles[:90])
 

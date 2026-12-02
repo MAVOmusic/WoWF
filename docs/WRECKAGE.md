@@ -3,6 +3,11 @@
 **The question (2026-11-30):** *"As an Alliance Human Warrior where to fish for wreckages? I need
 more trunks than this — we're way far from guild tab, mount cost and so on."*
 
+**Latest observation (2026-11-30):** a **Stonescale Eel school** in Stranglethorn gave **3 Stonescale
+Eel plus a Mithril Bound Trunk**, and that trunk contained a **Journeyman's Backpack (14 slot)** —
+62s 50c to a vendor, **3g 55s** on the auction house. Two lessons: every fish-family pool carries
+trunks, and the money is in what comes *out* of the box.
+
 **The rule that decides everything:** a pool rolls **its zone's loot band**. Trunks exist only in
 **band 130+** water (`data/catalog/fishing.json` → `pool_rule`). Wreckage and fish schools in
 Darkshore, Wetlands or Ashenvale cannot give you a trunk no matter how many you open.
@@ -54,9 +59,12 @@ fraction of STV's fishing traffic. One hour there with the Book open tells you w
    firefin. Same trunk chance, more value per cast. Walk the waterline; do not stand still.
 2. **Never fight with the pole equipped.** 5.7 dps against 30+ mobs is a death, and a death is two
    minutes plus a corpse run. Swap to a real weapon before the pull.
-3. **Opens are worth more than the trunk.** Trunks carry 16-slot bags, greens and reagents. Open
-   them at the vendor and sell: bags → AH, greens → vendor or AH, Blackmouth/Firefin → **oil**
-   first if you can get the transmute, Rumsey Rum → AH.
+3. **Opens are worth more than the trunk — and bags are the jackpot.** Observed: Journeyman's
+   Backpack (14 slot) out of a Mithril Bound Trunk — **62s 50c vendor vs 3g 55s auction (5.7x)**.
+   One bag is worth about eight trunks at the average yield. So: bags → AH always, greens → AH if
+   the market is thin, Blackmouth/Firefin → **oil** if you can, Rumsey Rum → AH, greys → vendor.
+   Stonescale Eel is the raider reagent (Stonescale Oil → Flask of the Titans) — price it on the AH
+   before dumping it; you cannot use it yourself without Alchemy 250.
 4. **Empty bags are lost trunks.** With 16-slot bags you cap out fast on a good hour. Bank fish,
    keep trunks, vendor greys — every full-bag minute is zero income.
 5. **Band 205 later, not now.** At 225 fishing you can *fish* Tanaris tomorrow; you cannot survive
@@ -72,7 +80,10 @@ Vanilla-era prices, `verification: classic` — check the Forever vendors:
 | Normal mount | 100g (90g at Honored with your own faction) |
 | **Total** | **~100-110g** |
 
-At the measured STV rate of **6g 3s/hr**, 100g is about **16 hours of fishing**. That is the honest
+At the measured STV rate of **6g 3s/hr**, 100g is about **16 hours of fishing**. Spread over the
+~14 trunks an hour that is roughly **43 silver per trunk** on average — which is exactly why one
+bag at 3g 55s is a visible spike, and why posting bags instead of vendoring them moves the hourly
+number more than any fishing technique does. That is the honest
 number, and it is why "more trunks than this" matters: the only ways to beat it are more trunks per
 hour (pool uptime, band 205) or selling the box contents well (bags and oils on the AH, not the
 vendor).

@@ -9,6 +9,16 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-11-30 — v0.3.3 — Trunk contents, bags and the 5.7x auction gap
+
+- `[data]` Stonescale Eel school: 3 eels in one catch + Mithril Bound Trunk (4th trunk pool family).
+- `[data]` Journeyman's Backpack (14 slot) out of that trunk: vendor 62s 50c, **auction 3g 55s**.
+- `[data]` `fishing.json` += `trunk_loot` (vendor + auction); `pool_rule` lists four pool families.
+- `[model]` `trunk_loot` table; workbook += `TrunkLoot` sheet (16 sheets).
+- `[tooling]` `FC:Money()`; Fish tab "Inside the trunks"; `/fw fish` prices bags vs vendor.
+- `[docs]` `WRECKAGE.md` money section: ~43s average trunk, a bag is ~8 trunks.
+- `[decision]` **D21** — trunk contents carry the profit; always record vendor *and* auction. 47/47.
+
 ## 2026-11-30 — v0.3.2 — Pools drop trunks (correction) + wreckage routes
 
 - `[data]` armory re-checked: still level 27, same 12 equipped pieces, fishing pole in main hand

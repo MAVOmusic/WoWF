@@ -5,9 +5,38 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.3.3 — 2026-11-30 — "What comes out of the trunk"
+
+**Status:** current · **Addon version:** 0.2.2 · **Package:** `release/ForeverCompanion-0.2.2.zip`
+
+### Observed (player)
+- **Stonescale Eel school** in Stranglethorn: **3 Stonescale Eel in one catch** + a **Mithril Bound
+  Trunk**. Fourth confirmed trunk-carrying pool family.
+- That trunk contained a **Journeyman's Backpack (14 slot)**: vendor **62s 50c**, auction **3g 55s**
+  (5.7x).
+
+### Data
+- `fishing.json`: `pool_rule.pool_types` now lists all four families + `fish_families` note;
+  `pool_loot` gains Stonescale Eel (`observed`, multi-fish note); new **`trunk_loot`** block with
+  vendor and auction values.
+- New table `trunk_loot`; `build_db.py` reports `trunk_loot 1`.
+
+### Workbook (16 sheets)
+- New **`TrunkLoot`** sheet: item, bag slots, source trunk, vendor, auction, multiplier, status.
+
+### Addon 0.2.2
+- `Data.trunkLoot`; `FC:Money()` formats copper as gold/silver/copper.
+- Fish tab gains **"Inside the trunks"**; `/fw fish` prints the same with vendor vs auction.
+
+### Docs
+- `FISHING.md` Part 3: four pool families, multi-fish catches, bag spike.
+- `WRECKAGE.md`: the ~43s average trunk vs a 3g 55s bag, and why bags go to the AH.
+
+---
+
 ## v0.3.2 — 2026-11-30 — "Pools drop trunks: correction + wreckage routes"
 
-**Status:** current · **Addon version:** 0.2.1 · **Package:** `release/ForeverCompanion-0.2.1.zip`
+**Status:** superseded · **Addon version:** 0.2.1 · **Package:** `release/ForeverCompanion-0.2.1.zip`
 
 ### Correction (player-observed, outranks classic)
 - **Pools DO drop trunks.** An Oily Blackmouth School in Stranglethorn Vale produced an Iron Bound

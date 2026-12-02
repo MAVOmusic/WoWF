@@ -16,7 +16,7 @@ on the go), an **in-game addon** (the same plan inside the client), and canonica
 
 ## Download the addon
 
-**[ForeverCompanion-0.2.1.zip](https://github.com/MAVOmusic/WoWF/raw/main/release/ForeverCompanion-0.2.1.zip)** — one file, contains the `ForeverCompanion/` folder.
+**[ForeverCompanion-0.2.2.zip](https://github.com/MAVOmusic/WoWF/raw/main/release/ForeverCompanion-0.2.2.zip)** — one file, contains the `ForeverCompanion/` folder.
 
 Windows, from a copy of this repo (uses the newest zip and extracts it into the client):
 
@@ -67,7 +67,7 @@ data/catalog/zones.json            zones by level band + mining nodes
 data/catalog/upgrade_plan.json     prioritised slot plan
 data/catalog/profession_plan.json  next step per profession
 data/wowf.db                       generated SQLite database
-data/wowf.xlsx                     generated workbook (15 sheets)
+data/wowf.xlsx                     generated workbook (16 sheets)
 
 addon/ForeverCompanion/            in-game panel: Next / Gear / Farm / Fish / Profs  (/fw)
 release/ForeverCompanion-*.zip     packaged addon, ready to drop into AddOns
@@ -100,7 +100,7 @@ Which of your 28 existing addon folders to keep: [`docs/ADDONS.md`](docs/ADDONS.
 Where to fish without a crowd: [`docs/FISHING.md`](docs/FISHING.md).
 
 The addon's `Data.lua` is **generated** by `scripts/build_addon_data.py`, so it can never
-drift from the database. It is smoke-tested headlessly (41 assertions) because there is no
+drift from the database. It is smoke-tested headlessly (47 assertions) because there is no
 game client here — that proves it boots and renders, not that it looks pretty.
 
 ## Data trust rule

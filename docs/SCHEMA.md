@@ -67,6 +67,10 @@ Ranked places to fish for trunks: `route_key`, `zone_name`, `skill_needed` (band
 `pool_types`, `alliance_hub`, `travel`, `mob_level`, `danger` (1-5), `trunks_per_hour`,
 `value_per_hour`, `priority`, `verification`, `notes`. Sourced from `fishing.json → trunk_routes`.
 
+### `trunk_loot`
+What comes out of a trunk: `item`, `slots` (for bags), `kind`, `source_trunk`, **`vendor_copper`**
+and **`auction_copper`** (both, never one "value"), `observed_at`, `verification`, `notes`.
+
 ### `snapshot`
 History of armory captures (level, reported item level, equipped count, source, timestamp).
 Rebuilding with the same `fetched_at` replaces that row instead of duplicating it.

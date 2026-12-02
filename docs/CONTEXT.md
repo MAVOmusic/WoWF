@@ -186,6 +186,24 @@ Consequences encoded in the repo:
 - Open question to record rather than guess: whether pools have a *higher* trunk chance than open
   water. Unknown until someone counts an hour on purpose.
 
+## D21 — Trunk contents are the profit; bags go to the auction house (2026-11-30)
+
+Observed: a Mithril Bound Trunk out of a **Stonescale Eel school** in Stranglethorn contained a
+**Journeyman's Backpack (14 slot)** — **62s 50c** to a vendor, **3g 55s** on the auction house.
+Same catch gave **3 Stonescale Eel** in one pool catch.
+
+Consequences:
+- Every fish-family pool carries trunks (wreckage, blackmouth, firefin, **stonescale eel**); the
+  band gate is the only gate. `pool_rule.pool_types` has all four.
+- **Bag drops dominate the hourly rate.** At 6g 3s/hr over ~14 trunks/hr the average trunk is
+  ~43s; one bag at 3g 55s is ~8 trunks. Vendoring bags would throw away ~85% of their value.
+- New `trunk_loot` table (+ `TrunkLoot` sheet, `Data.trunkLoot`) records trunk contents with
+  **vendor and auction** value side by side, and the auction/vendor multiplier.
+- A pool catch can be multi-fish (3 eels at once) — recorded in `pool_loot` as `observed`, so pool
+  value per cast is higher than one fish.
+- Rule for future entries: any drop out of a trunk gets `vendor_copper` + `auction_copper`, never a
+  single "value" field. Vendor price is not market price.
+
 ## 8. Glossary
 
 | Term | Meaning here |

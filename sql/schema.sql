@@ -192,6 +192,18 @@ CREATE TABLE trunk_route (
   notes           TEXT
 );
 
+CREATE TABLE trunk_loot (
+  item           TEXT PRIMARY KEY,
+  slots          INTEGER,        -- bag size, when the item is a bag
+  kind           TEXT,           -- bag | gear | reagent | rum | other
+  source_trunk   TEXT,           -- which trunk it came out of
+  vendor_copper  INTEGER,
+  auction_copper INTEGER,
+  observed_at    TEXT,
+  verification   TEXT NOT NULL DEFAULT 'observed',
+  notes          TEXT
+);
+
 CREATE TABLE upgrade_plan (
   plan_key      TEXT PRIMARY KEY,
   priority      INTEGER NOT NULL,          -- 1 = now, 5 = later
