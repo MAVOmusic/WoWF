@@ -1,59 +1,110 @@
-# FISHING — where to find Floating Wreckage without the crowd
+# FISHING — quiet pools vs. money boxes
 
-**Question (2026-12-02):** level 27 Alliance warrior, fishing 225/225, Stranglethorn Vale coasts
-are packed to the point that a hunter of the same level outruns him between pools. Where else?
+Two different questions, two different answers. Both are answered below; the numbers come
+from the **in-game Fishing Book** (user screenshots, `observed 2026-12-02`), transcribed into
+`data/catalog/fishing.json` — 58 zones, 5 loot bands.
 
-All rows below are `verification: classic` — vanilla-era knowledge, **not yet confirmed on
-WoW Forever**. Pool density and spawn timers are server-side and may differ here.
-
----
-
-## What a Floating Wreckage is
-
-A coastal pool that shows up as debris on the water. Fishing it gives **Oily Blackmouth,
-Firefin Snapper and Stranglekelp** — the two fish are Alchemy reagents, which is exactly why
-other players are sitting on your beaches. Pool catches **ignore your fishing skill**, so
-being capped at 225 costs you nothing; the only scarce resource is undisturbed pools.
-
-Sibling pools to watch for on the same coast: *Oily Blackmouth School*, *Firefin Snapper
-School*. Inland water is a different table entirely (*School of Fish*, *Sagefish*), so a lake
-will not give you blackmouth.
+**Rule that governs everything here:** the Fishing Book's "Needs about" number is the **loot
+band of your fishing skill**, not the level of the map you stand in. Two level-30 zones can have
+completely different tables. Nothing about the zone's mob level predicts what you catch.
 
 ---
 
-## The short answer for you
+## Part 1 — "Is Darkshore the same loot as Stranglethorn Vale?"
+
+**No. Completely different tables.**
+
+| | Darkshore | Stranglethorn Vale |
+|---|---|---|
+| Book "Needs about" | **1** | **130** |
+| What you catch | starter fish only (Raw Brilliant Smallfish / Raw Longjaw Mud Snapper tier) | Rockscale Cod, Oily Blackmouth, Firefin Snapper, Stranglekelp, Spotted Yellowtail, Stonescale Eel |
+| **Boxes** | **none** | **Iron Bound Trunk 4% + Mithril Bound Trunk 3%** |
+| Book value / hour | not shown (starter band is not where money is) | **6g 3s 12c/hr** at 235 catches/hr |
+
+Darkshore is a **band-1** zone: it is where the game teaches you to fish. It will never drop a
+trunk, no matter how long you sit there. Stranglethorn is band-130 and trunk-drops about **7%**
+of casts — roughly **13–16 boxes per hour** at the Book's catch rate.
+
+That is why you made 6 gold there and nothing in Darkshore: the money is not the fish, it is the
+**box items**. Band-1 water is a treadmill.
+
+## Part 2 — Which zones actually pay (box ranking)
+
+Ranked by box/hour, not by catch rate — a 100% catch zone that drops nothing valuable is worse
+than an 82% zone that drops trunks.
+
+| Rank | Zone | Band | Boxes | Book value | Status |
+|---|---|---|---|---|---|
+| **1** | **Stranglethorn Vale** | 130 | Iron Bound Trunk 4%, Mithril Bound Trunk 3% | **6g 3s 12c/hr**, 235/hr | `observed` |
+| 2 | Dustwallow Marsh (west coast) | 130 | same band table expected | unknown | `todo` — **test it** |
+| 3 | Desolace (west beach) | 130 | same band table expected | unknown | `todo` — test it |
+| 4 | Arathi Highlands / Alterac / Badlands | 130 | same band table expected | unknown | `todo` — test it |
+| 5 | Band-205 zones (Tanaris, Feralas, Hinterlands, Azshara, Un'Goro…) | 205 | higher-tier boxes expected | unknown | `todo` — **out of reach until 205 skill** |
+| — | Wetlands | 55 | **none** (Raw Rainbow Fin Albacore 50, Firefin Snapper 50) | low | `observed` |
+| — | Swamp of Sorrows | 130 | **none** — fish only (Mithril Head Trout 63, Bristle Whisker Catfish 38) | 89% catch, no boxes | `observed` |
+| — | Darkshore and the other 18 starter zones | 1 | none | ~0 | `observed` |
+
+**Important caveat, stated honestly:** the Book gives per-zone tables, and Wetlands and Swamp of
+Sorrows prove that *same band ≠ same table*. So "band 130" is a strong hint, not a promise —
+each zone has to be read off the Book before it can be trusted. Only Stranglethorn is confirmed
+so far.
+
+**The aggregate row is the proof that low bands are a waste of time:** "Eastern Kingdoms (all
+zones)", needs 212, 94% catch, 210 catches/hr → **0g 8s 47c/hr**. Near-perfect catch rate,
+almost no money. Fishing income is box income.
+
+## Part 3 — Where the boxes come from (and where they don't)
+
+- **Boxes come from open-water fishing in band 130+.** Cast on the water, kill the catch rate.
+- **Floating Wreckage pools never drop trunks.** Pools give Oily Blackmouth, Firefin Snapper and
+  Stranglekelp only. Pool catches also **ignore your skill** — good for reagents, useless for boxes.
+- **Sibling pools** on the same coast: *Oily Blackmouth School*, *Firefin Snapper School*.
+  Inland water is a different table entirely (*School of Fish*, *Sagefish*) — a lake will not
+  give you blackmouth, and nothing inland drops a trunk either.
+
+So there are two separate farms and they do not overlap:
+
+| Goal | Farm | Where |
+|---|---|---|
+| **Boxes / money** | open water, band 130+ | Stranglethorn coast (confirmed); Dustwallow / Desolace / Arathi / Alterac / Badlands (untested) |
+| **Reagents / quiet water** | Floating Wreckage pools | Darkshore (band-1 water, but pools are pools), Wetlands, Ashenvale, Desolace |
+
+## Part 4 — Quiet pools without the crowd (the Job-5 answer, still valid)
+
+Vanilla-era knowledge (`verification: classic`, not re-tested on Forever) — pool density and
+respawn timers are server-side and may differ here.
 
 | Rank | Zone | Why | Getting there |
 |---|---|---|---|
 | **1** | **Darkshore** (10-20, Alliance) | Long coast, 10-20 mobs, most Alliance players are in the Eastern Kingdoms so the shoreline is usually empty. Best traffic-to-safety ratio at 27. | Boat from Menethil Harbor |
-| **2** | **Wetlands** (20-30, Alliance) | Coast west and north of Menethil has pools and almost nobody fishing them. Your two-minute commute from Stormwind. | Flight point / Menethil |
+| **2** | **Wetlands** (20-30, Alliance) | Coast west and north of Menethil has pools and almost nobody fishing them. Two-minute commute from Stormwind. | Flight point / Menethil |
 | **3** | **Ashenvale — Zoram Strand** | Remote contested coast; pairs with Blackfathom Deeps runs. | Darkshore → Ashenvale |
 | 4 | **Desolace** west beach | The emptiest water in the 30s, but beach mobs are 30-35. Go at 30+. | Kalimdor |
 | 5 | **Dustwallow Marsh** west coast | Quiet, but mobs 35-40. 35+. | Theramore |
-| — | **Stranglethorn Vale** | Highest yield per lap on paper, lowest in practice right now. | where you are |
-| ✗ | **The Barrens** east coast | Dense wreckage, Horde territory. Not an Alliance spot. | — |
-| ✗ | **Azshara** | The quietest water in the game, but 45-55 mobs. Later. | — |
-| ✗ | **Tanaris** | Busy around Steamwheedle, 40+. | — |
+| — | **Stranglethorn Vale** | Highest yield per lap on paper, lowest in practice right now (contested by other fishers). | where you are |
 
 ## Practical notes
 
-- **Pools are the spawn, the coast is the map.** Pick a stretch of beach with no quest hub on
-  it and walk the waterline; pools pop on a respawn timer, so a long quiet beach beats a short
-  busy one even with fewer nodes visible at once.
-- **A warrior cannot outrun a hunter, so stop racing.** With no speed boost until your level
-  40 mount, the winning move is a zone where there is no one to race. Darkshore is that zone.
-- **Darkshore route:** Auberdine is the only hub. Fish north along the beach first, then the
-  southern stretch toward Ashenvale. Both are 10-20 mobs — you can kill anything that
-  interferes with a 1019 HP, 1238 armor, 13.3% crit character.
-- **Do not fish with the pole on and forget it.** The 2026-12-02 armory snapshot has the
-  Strong Fishing Pole equipped as your main hand and the off hand empty — 5.7 dps against
-  11+ for a real weapon. That is the single biggest damage loss on the character right now.
-- **Bank the fish, don't vendor it.** Oily Blackmouth and Firefin Snapper feed Alchemy; price
-  them on the auction house before dumping.
+- **Pools are the spawn, the coast is the map.** Pick a stretch of beach with no quest hub on it
+  and walk the waterline; pools pop on a respawn timer, so a long quiet beach beats a short busy
+  one even with fewer nodes visible at once.
+- **A warrior cannot outrun a hunter, so stop racing.** No speed boost until the level-40 mount;
+  the winning move is water where there is no one to race.
+- **You are at 225/225, so every band-130 zone is open to you.** The bottleneck is knowing which
+  zone is worth standing in — that is what `fishing.json` is for.
+- **Do not fish with the pole equipped while you fight.** The 2026-12-02 snapshot has the Strong
+  Fishing Pole as main hand and an **empty off hand** — 5.7 dps vs 11+ for a real weapon. Swap it
+  out before pulling.
+- **Bank the fish, don't vendor it.** Oily Blackmouth and Firefin Snapper feed Alchemy; price them
+  on the auction house before dumping.
 
 ## Where the data lives
 
-- Zones: `zone` table / `Zones` sheet — Darkshore, Desolace, Dustwallow, Tanaris, Azshara,
-  The Barrens were added for this question.
-- Pool rows: `farm_source` — keys `wreck-*`, one per coastal stretch, with a traffic note.
-- In game: `/fw farm` lists the zones in your level band; the Farm tab shows the same.
+- `data/catalog/fishing.json` — 58 zones, `skill_needed` (book band), `water`, `continent`,
+  `catches[]`, `catch_rate`, `value_per_hour`, `catches_per_hour`, `verification`; plus
+  `pool_loot` and a `bands_note` explaining bands-not-maps.
+- DB: `fish_zone`, `fish_catch` tables, view **`v_box_zones`** (zones that ever dropped a trunk,
+  with value/hour).
+- Workbook: **`Fishing`** sheet (58 rows, editable, validated column I) and **`FishDrops`** sheet
+  (every drop row + the box-zone block).
+- In game: **`/fw fish`** or the **Fish** tab — box zones first, then pools, then the untested list.

@@ -25,6 +25,7 @@ ZONES_JSON = ROOT / "data" / "catalog" / "zones.json"
 PLAN_JSON = ROOT / "data" / "catalog" / "upgrade_plan.json"
 PROF_JSON = ROOT / "data" / "catalog" / "profession_plan.json"
 SNAPSHOTS_JSON = ROOT / "data" / "snapshots.json"
+FISHING_JSON = ROOT / "data" / "catalog" / "fishing.json"
 DEFAULT_DB = ROOT / "data" / "wowf.db"
 
 
@@ -42,6 +43,7 @@ def build(db_path: Path = DEFAULT_DB, quiet: bool = False) -> dict:
     zones_doc = load(ZONES_JSON)
     plan_doc = load(PLAN_JSON)
     prof_doc = load(PROF_JSON)
+    fishing_doc = load(FISHING_JSON) if FISHING_JSON.exists() else {"zones": []}
 
     items_by_key = {i["item_key"]: i for i in items_doc["items"]}
     char = char_doc["character"]
@@ -172,6 +174,25 @@ def build(db_path: Path = DEFAULT_DB, quiet: bool = False) -> dict:
              p.get("verification", "classic"), p.get("notes")),
         )
 
+    # ---- fishing ---------------------------------------------------------
+    for zone in fishing_doc.get("zones", []):
+        con.execute(
+            """INSERT INTO fish_zone (zone_name, skill_needed, water, continent, catch_rate,
+                   value_per_hour, catches_per_hour, observed_at, verification, notes)
+               VALUES (?,?,?,?,?,?,?,?,?,?)""",
+            (zone["zone_name"], zone.get("skill_needed"), zone.get("water"),
+             zone.get("continent"), zone.get("catch_rate"), zone.get("value_per_hour"),
+             zone.get("catches_per_hour"), zone.get("observed_at"),
+             zone.get("verification", "todo"), zone.get("notes")),
+        )
+        for catch in zone.get("catches", []):
+            con.execute(
+                "INSERT INTO fish_catch (zone_name, catch_item, percent, category)"
+                " VALUES (?,?,?,?)",
+                (zone["zone_name"], catch["item"], catch.get("percent"),
+                 catch.get("category")),
+            )
+
     # ---- profession plan ------------------------------------------------
     for p in prof_doc["professions"]:
         con.execute(
@@ -217,6 +238,8 @@ def build(db_path: Path = DEFAULT_DB, quiet: bool = False) -> dict:
         "zones": con.execute("SELECT COUNT(*) FROM zone").fetchone()[0],
         "plans": con.execute("SELECT COUNT(*) FROM upgrade_plan").fetchone()[0],
         "prof_plan": con.execute("SELECT COUNT(*) FROM profession_plan").fetchone()[0],
+        "fish_zones": con.execute("SELECT COUNT(*) FROM fish_zone").fetchone()[0],
+        "fish_catches": con.execute("SELECT COUNT(*) FROM fish_catch").fetchone()[0],
         "talents": con.execute("SELECT COUNT(*) FROM character_talent").fetchone()[0],
         "professions": con.execute("SELECT COUNT(*) FROM character_profession").fetchone()[0],
         "snapshots": con.execute("SELECT COUNT(*) FROM snapshot").fetchone()[0],

@@ -21,6 +21,7 @@ SOURCES = ROOT / "data" / "catalog" / "sources.json"
 ZONES = ROOT / "data" / "catalog" / "zones.json"
 PLAN = ROOT / "data" / "catalog" / "upgrade_plan.json"
 PROF_PLAN = ROOT / "data" / "catalog" / "profession_plan.json"
+FISHING = ROOT / "data" / "catalog" / "fishing.json"
 OUT = ROOT / "addon" / "ForeverCompanion" / "Data.lua"
 
 # Short display names for slots, matching the in-game inventory slots.
@@ -103,6 +104,7 @@ def build() -> str:
     zones_doc = json.loads(ZONES.read_text(encoding="utf-8"))
     plan_doc = json.loads(PLAN.read_text(encoding="utf-8"))
     prof_doc = json.loads(PROF_PLAN.read_text(encoding="utf-8"))
+    fishing_doc = json.loads(FISHING.read_text(encoding="utf-8")) if FISHING.exists() else {"zones": []}
 
     char = char_doc["character"]
     item_names = {i["item_key"]: i["name"] for i in items_doc["items"]}
@@ -179,6 +181,23 @@ def build() -> str:
             "verification": p.get("verification"),
         })
 
+    fishing = []
+    for zone in sorted(fishing_doc.get("zones", []),
+                       key=lambda z: (z.get("skill_needed") or 0, z.get("zone_name") or "")):
+        catches = zone.get("catches") or []
+        boxes = [c for c in catches if c.get("category") == "box"]
+        fishing.append({
+            "zone": zone["zone_name"],
+            "skill": zone.get("skill_needed"),
+            "water": zone.get("water"),
+            "rate": zone.get("catch_rate"),
+            "value": zone.get("value_per_hour"),
+            "cph": zone.get("catches_per_hour"),
+            "boxes": "; ".join(f"{c['item']} {c.get('percent')}%" for c in boxes) or None,
+            "top": "; ".join(f"{c['item']} {c.get('percent')}%" for c in catches[:4]) or None,
+            "verification": zone.get("verification"),
+        })
+
     generated = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     blocks = [
         "-- Data.lua — GENERATED FILE, do not edit by hand.",
@@ -208,6 +227,11 @@ def build() -> str:
         "  zones = " + table(zones) + ",",
         "  sources = " + table(sources) + ",",
         "  professionPlan = " + table(prof_plan) + ",",
+        "  fishing = " + table(fishing) + ",",
+        "  poolLoot = " + table([
+            {"item": p["item"], "category": p.get("category")}
+            for p in fishing_doc.get("pool_loot", [])
+        ]) + ","
         "}",
         "",
     ]

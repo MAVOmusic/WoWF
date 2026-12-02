@@ -69,6 +69,18 @@ EDITABLE = {
         ("verification", "Verification"),
         ("notes", "Notes"),
     ],
+    "Fishing": [
+        ("zone_name", "Zone"),
+        ("skill_needed", "Needs"),
+        ("water", "Water"),
+        ("continent", "Continent"),
+        ("catch_rate", "Catch %"),
+        ("value_per_hour", "Value / hour"),
+        ("catches_per_hour", "Catches / hour"),
+        ("observed_at", "Observed"),
+        ("verification", "Verification"),
+        ("notes", "Notes"),
+    ],
     "ProfessionPlan": [
         ("profession", "Profession"),
         ("current", "Current"),
@@ -90,16 +102,17 @@ SHEET_TARGETS = {
     "Zones": ("data/catalog/zones.json", "zones", "zone_key"),
     "UpgradePlan": ("data/catalog/upgrade_plan.json", "plans", "plan_key"),
     "ProfessionPlan": ("data/catalog/profession_plan.json", "professions", "profession"),
+    "Fishing": ("data/catalog/fishing.json", "zones", "zone_name"),
 }
 
-VERIFICATION_VALUES = ["armory", "classic", "confirmed", "todo"]
+VERIFICATION_VALUES = ["armory", "observed", "classic", "confirmed", "todo"]
 STATUS_VALUES = ["open", "in_progress", "done", "skipped", "hold"]
 
 # Columns that must stay numeric on import.
 NUMERIC_FIELDS = {
     "item_id", "req_level", "armor", "sell_copper", "weapon_min", "weapon_max",
     "weapon_speed", "weapon_dps", "level_min", "level_max", "priority", "current", "cap",
-    "source_key",  # text, but keeps the coercion map honest about what it is not
+    "skill_needed", "catch_rate", "catches_per_hour",
 }
 NUMERIC_FIELDS.discard("source_key")
 

@@ -6,6 +6,7 @@ answers three questions at any level:
 1. **What do I equip next?** → `UpgradePlan` sheet / `v_upgrades` view
 2. **Where do I get it?** → `FarmSources` + `Zones` sheets / `farm_source`, `zone` tables
 3. **Where do I farm for gold, ore, cloth and fish?** → same tables, plus `ProfessionPlan`
+4. **Which fishing zones drop money boxes?** → `Fishing` + `FishDrops` sheets / `v_box_zones` / `/fw fish`
 
 Outputs: a **SQLite database** (for queries), an **Excel workbook** (for reading and editing
 on the go), an **in-game addon** (the same plan inside the client), and canonical **JSON**
@@ -15,7 +16,7 @@ on the go), an **in-game addon** (the same plan inside the client), and canonica
 
 ## Download the addon
 
-**[ForeverCompanion-0.1.2.zip](https://github.com/MAVOmusic/WoWF/raw/main/release/ForeverCompanion-0.1.2.zip)** — one file, contains the `ForeverCompanion/` folder.
+**[ForeverCompanion-0.2.0.zip](https://github.com/MAVOmusic/WoWF/raw/main/release/ForeverCompanion-0.2.0.zip)** — one file, contains the `ForeverCompanion/` folder.
 
 Windows, from a copy of this repo (uses the newest zip and extracts it into the client):
 
@@ -66,9 +67,9 @@ data/catalog/zones.json            zones by level band + mining nodes
 data/catalog/upgrade_plan.json     prioritised slot plan
 data/catalog/profession_plan.json  next step per profession
 data/wowf.db                       generated SQLite database
-data/wowf.xlsx                     generated workbook (12 sheets)
+data/wowf.xlsx                     generated workbook (14 sheets)
 
-addon/ForeverCompanion/            in-game panel: Next / Gear / Farm / Profs  (/fw)
+addon/ForeverCompanion/            in-game panel: Next / Gear / Farm / Fish / Profs  (/fw)
 release/ForeverCompanion-*.zip     packaged addon, ready to drop into AddOns
 install-addon.bat                  Windows: extract the zip into the client
 tools/lua_harness/                 headless WoW API stub + addon smoke test
@@ -99,7 +100,7 @@ Which of your 28 existing addon folders to keep: [`docs/ADDONS.md`](docs/ADDONS.
 Where to fish without a crowd: [`docs/FISHING.md`](docs/FISHING.md).
 
 The addon's `Data.lua` is **generated** by `scripts/build_addon_data.py`, so it can never
-drift from the database. It is smoke-tested headlessly (27 assertions) because there is no
+drift from the database. It is smoke-tested headlessly (37 assertions) because there is no
 game client here — that proves it boots and renders, not that it looks pretty.
 
 ## Data trust rule

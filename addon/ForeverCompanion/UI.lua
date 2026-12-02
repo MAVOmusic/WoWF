@@ -168,6 +168,73 @@ local function ProfRows()
 	return rows
 end
 
+local function FishRows()
+	local rows = {}
+	if not Data or not Data.fishing or #Data.fishing == 0 then
+		table.insert(rows, {
+			title = GOLD .. "No fishing data in this build|r",
+			detail = GREY .. "re-run scripts/build_addon_data.py|r",
+		})
+		return rows
+	end
+
+	local boxZones, quietSameBand = {}, {}
+	local bestBand = nil
+	for _, zone in ipairs(Data.fishing) do
+		if zone.boxes then
+			table.insert(boxZones, zone)
+			if not bestBand then bestBand = zone.skill end
+		end
+	end
+	for _, zone in ipairs(Data.fishing) do
+		if not zone.boxes and zone.skill == bestBand and zone.verification == "todo" then
+			table.insert(quietSameBand, zone)
+		end
+	end
+
+	table.insert(rows, {
+		title = GOLD .. "Where the boxes are|r",
+		detail = GREY .. "trunk drops come from open water, not pools|r",
+	})
+	for _, zone in ipairs(boxZones) do
+		table.insert(rows, {
+			title = WHITE .. tostring(zone.zone) .. "|r  " .. GREY .. "needs "
+				.. tostring(zone.skill) .. " · " .. tostring(zone.rate) .. "% · "
+				.. tostring(zone.value or "?") .. "/hr|r",
+			detail = GREEN .. tostring(zone.boxes) .. "|r",
+		})
+	end
+
+	if #quietSameBand > 0 then
+		table.insert(rows, {
+			title = GOLD .. "Same band, fewer anglers|r",
+			detail = GREY .. "untested — the Fishing Book will rate them|r",
+		})
+		for index, zone in ipairs(quietSameBand) do
+			if index > 8 then break end
+			table.insert(rows, {
+				title = WHITE .. tostring(zone.zone) .. "|r  " .. GREY
+					.. "needs " .. tostring(zone.skill) .. "|r",
+				detail = GREY .. "no catch data yet|r",
+			})
+		end
+	end
+
+	table.insert(rows, {
+		title = GOLD .. "Pools (Floating Wreckage)|r",
+		detail = GREY .. "same fish on every coast; skill band does not matter|r",
+	})
+	local poolText = {}
+	for _, item in ipairs(Data.poolLoot or {}) do
+		table.insert(poolText, tostring(item.item))
+	end
+	table.insert(rows, {
+		title = WHITE .. "Coastal pools|r",
+		detail = GREY .. Cut(table.concat(poolText, ", "), 96) .. "|r",
+	})
+	return rows
+end
+
 -- ------------------------------------------------------------------ panel
 
 local function BuildPanel()
@@ -228,12 +295,13 @@ local function BuildPanel()
 	end
 
 	local tabs = { { key = "next", label = "Next" }, { key = "gear", label = "Gear" },
-		{ key = "farm", label = "Farm" }, { key = "profs", label = "Profs" } }
+		{ key = "farm", label = "Farm" }, { key = "fish", label = "Fish" },
+		{ key = "profs", label = "Profs" } }
 	frame.tabButtons = {}
 	local last
 	for _, tab in ipairs(tabs) do
 		local button = CreateFrame("Button", nil, frame)
-		button:SetSize(96, TAB_HEIGHT)
+		button:SetSize(78, TAB_HEIGHT)
 		if last then
 			button:SetPoint("LEFT", last, "RIGHT", 4, 0)
 		else
@@ -303,7 +371,8 @@ local function BuildPanel()
 	end
 
 	function frame:Refresh()
-		local builders = { next = NextRows, gear = GearRows, farm = FarmRows, profs = ProfRows }
+		local builders = { next = NextRows, gear = GearRows, farm = FarmRows,
+			fish = FishRows, profs = ProfRows }
 		local rows = (builders[FC.tab] or NextRows)()
 		local used = #rows
 		for index, row in pairs(self.rows) do

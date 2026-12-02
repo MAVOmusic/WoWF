@@ -9,6 +9,20 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-02 — v0.3.1 — Fishing Book transcribed, boxes > catch rate
+
+- `[data]` `data/catalog/fishing.json` — 58 zones from the in-game Fishing Book (screenshots),
+  banded 1 / 55 / 130 / 205 / 212 / 280–380; 4 zones with real drop tables, 54 `todo`.
+- `[model]` `fish_zone`, `fish_catch` tables and `v_box_zones` view (zones that ever dropped a
+  trunk, with value/hour).
+- `[xlsx]` `Fishing` sheet (58 editable rows, validation) + `FishDrops` sheet (drops + box zones).
+- `[tooling]` `build_addon_data.py` emits `Data.fishing` + `Data.poolLoot`.
+- `[data]` addon **0.2.0**: Fish tab + `/fw fish`; tabs narrowed to fit five.
+- `[docs]` `FISHING.md` restructured: Part 1 Darkshore-vs-STV, Part 2 box ranking, Part 3 where
+  boxes come from, Part 4 quiet pools (Job-5 answer preserved).
+- `[decision]` **D19** — the Book's "Needs about" is the loot band, not the map level; observed
+  Book data outranks classic recollection and is never overwritten.
+
 ## 2026-12-02 — v0.3.0 — Level 27 + fishing map
 
 ### Requested

@@ -148,6 +148,23 @@ push, PR, merge — nothing lives only in the sandbox.
 
 ---
 
+## D19 — Fishing loot follows the skill band, not the map (2026-12-02)
+
+The in-game Fishing Book's "Needs about" column is a **loot band** (1 / 55 / 130 / 205 / 280+),
+not a zone difficulty. Darkshore is band 1 and drops starter fish forever; Stranglethorn Vale is
+band 130 and drops Iron Bound Trunk 4% + Mithril Bound Trunk 3%. Same-continent, similar-level
+zones therefore do **not** share tables — Wetlands (55) and Swamp of Sorrows (130) prove that
+even inside one band the tables differ.
+
+Consequences encoded in the repo:
+- `data/catalog/fishing.json` is the source of truth for every fish zone; `skill_needed` holds
+  the band, `catches[]` the per-item percentages, `verification: observed` the Book readings.
+- **Observed beats classic:** Book numbers are never overwritten by vanilla recollection. Unread
+  zones stay `todo` rather than being filled with guesses.
+- Money = boxes. Rank zones by box value/hour, never by catch rate; the Book's own aggregate row
+  (Eastern Kingdoms, 94% catch, 0g 8s 47c/hr) shows a high catch rate can be worthless.
+- Floating Wreckage pools drop reagents only and **never** trunks, and pool catches ignore skill.
+
 ## 8. Glossary
 
 | Term | Meaning here |
