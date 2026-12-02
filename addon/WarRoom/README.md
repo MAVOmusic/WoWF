@@ -32,6 +32,7 @@ next open milestone, plus `Next`, `Reset` and `Help`. Progress is saved per char
 | `/wr level` · `gear` · `profs` · `money` | the same content in chat |
 | `/wr done <n\|key>` · `skip <n\|key>` | tick something off without the panel |
 | `/wr reset` | clear done/skipped |
+| `/wr scan` | scan the whole auction house into the price book |
 | `/wr ah` | auction tab · `ah list` · `ah import` · `ah probe` · `ah plan/post/postall/postbag` · `ah price` · `ah duration` |
 | `/wr button` | show / hide the minimap button |
 | `/wr angle <deg>` | move the minimap button around the ring |
@@ -43,7 +44,8 @@ next open milestone, plus `Next`, `Reset` and `Help`. Progress is saved per char
 - `WarRoom.toc` — load order: Data → Core → UI, `## Interface: 16001`
 - `Core.lua` — saved state, plan logic, slash commands, events (every handler in `pcall`)
 - `UI.lua` — the panel: tab strip, 16-row list, action bar
-- `Auction.lua` — bag sync, price book, Auctionator harvester, sell sheet
+- `Auction.lua` — bag sync, price book, sell sheet, posting
+- `Scan.lua` — the auction house scanner + the War Room button on the AH frame
 - `Data.lua` — **generated** by `scripts/build_warroom.py`, never edited by hand
 - `Minimap.lua` — the minimap button (left = panel, right = auction tab, drag to move)
 - `Bindings.xml` — key bindings (toggle, auction tab, next move)

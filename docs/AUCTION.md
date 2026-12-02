@@ -1,9 +1,12 @@
 # AUCTION — the WarRoom auction tab
 
-**Status: 0.3.0.** Bag sync, Auctionator price import (their real schema), real posting through
+**Status: 0.4.0.** Bag sync, Auctionator price import (their real schema), real posting through
 `C_AuctionHouse`, batch posting, durations, shortcuts and key bindings.
 
-**Still missing:** live-scan undercutting, shopping lists, price graphs, commodity purchase.
+**Scanning is ours now.** No other addon is needed: the tab pages the whole auction house into the
+price book itself.
+
+**Still missing:** shopping lists, price graphs, commodity purchase, auto-scan on open.
 See the parity table at the bottom.
 
 ## What the tab does
@@ -30,7 +33,46 @@ Click a row to see the post plan (stacks + buyouts). The bar on this tab reads
 - prices are re-derived from the price book on every access, so an import or a manual price shows
   up immediately without rescanning
 
-## Prices — Auctionator's real database
+## Scanning the auction house (our own scanner)
+
+Open the auction house, press **Scan** on the Auction tab (or `/wr ah scan`, or `/wr scan`). The
+client does the paging:
+
+```lua
+C_AuctionHouse.SendBrowseQuery({ searchString = "", sorts = {}, filters = {}, itemClassFilters = {} })
+-- AUCTION_HOUSE_BROWSE_RESULTS_ADDED / _UPDATED fire per page
+C_AuctionHouse.GetBrowseResults()                -- or GetNumBrowseResults()/GetBrowseResultInfo(i)
+C_AuctionHouse.HasFullBrowseResults()            -- keep asking until this is true
+C_AuctionHouse.RequestMoreBrowseResults()
+```
+
+For every listing we keep **the lowest unit price** and the **quantity seen**:
+
+- commodity listings give `minPrice` (unit price) directly; when it is missing we divide
+  `buyoutAmount` by `totalQuantity`
+- the item ID comes from `itemKey` through `C_AuctionHouse.GetItemKeyInfo`
+- listings with zero quantity are skipped
+- duplicates of the same item collapse to the cheapest, with quantities summed
+
+At the end everything is written to the price book with `source = "scan"`, plus per-item `qty`,
+`listings` and `scannedAt`, and a `WarRoomDB.lastScan` record (time, items, listings, pages). The
+Auction tab's first row always shows the scan state — *scanning… 1 240 listings*, or *312 items ·
+1 980 listings · 14 min ago*.
+
+Safety rules, learned the hard way:
+
+- closing the auction house mid-scan **ends the scan** and keeps what it collected
+- `/wr ah scanstop` does the same on demand
+- a scan that cannot page further finishes instead of spinning
+- every client call is `pcall`-wrapped; a refused query is reported, never swallowed
+
+## On the auction house frame itself
+
+A **War Room** button is attached to `AuctionHouseFrame` (created on `AUCTION_HOUSE_SHOW`, with the
+event registered at load). Clicking it opens the Auction tab; the sell sheet, scan button and posting
+are then one click from the window you are already in.
+
+## Prices — Auctionator's real database (optional)
 
 Auctionator v357 (the build that ships for Forever) keeps prices in
 `AUCTIONATOR_PRICE_DATABASE`:
@@ -100,19 +142,21 @@ Key bindings: toggle panel · open auction tab · print next move.
 
 ## Parity with Auctionator
 
-| Auctionator does | WarRoom 0.3.0 | What closes the gap |
+| Auctionator does | WarRoom 0.4.0 | Next |
 |---|---|---|
-| Sell tab with per-item price box | yes, as the sell sheet + post plan | — |
-| Undercut from a live scan of that item | **no** — we undercut our cached market by 1c | `C_AuctionHouse.SendSearchQuery` + the browse-result events; needs a scan loop with the client's throttle |
+| Sell tab with per-item price box | yes — sell sheet + post plan | — |
+| Full auction scan into a price database | **yes — ours, `/wr scan`** | auto-scan X minutes after opening the AH |
+| Undercut from a live scan of one item | partly — we undercut the *scanned* market by 1c | per-item targeted search (`SendSearchQuery`) right before posting |
 | Batch posting a whole bag | yes (`/wr ah postbag`) | — |
-| Price history database | import yes, own scanning no | same scan loop |
-| Shopping lists | no | pure data + a list tab; can land before scanning |
-| Price graphs | no | needs scanning |
+| Price history (per day) | no — we keep the latest value + time | day buckets like theirs, then graphs |
+| Shopping lists | no | pure data + a list tab; nothing blocks it |
+| Price graphs | no | needs day buckets |
 | Commodity purchase (buy X at cheapest) | no | `StartCommoditiesPurchase` after a commodity search |
-| Tooltip price lines on item links | no | a hook on `ItemRefTooltip`/`GameTooltip`, low risk |
+| Tooltip price lines on item links | no | hook `GameTooltip`, low risk |
+| Auto-scan on AH open | no | a timer + the interval setting |
 
-Order I would build them: **scan + live undercut** (needs the browse event plumbing), then shopping
-list, then tooltip lines, then graphs.
+Order I would build them: auto-scan interval → targeted undercut before each post → tooltip lines →
+shopping list → day buckets + graphs → commodity purchase.
 
 ## Probe result on Forever (2026-12-01, in game)
 

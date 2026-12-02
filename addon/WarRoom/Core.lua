@@ -8,7 +8,7 @@ if type(WR) ~= "table" then
 end
 _G.WarRoom = WR
 
-WR.version = "0.3.1"
+WR.version = "0.4.0"
 WR.displayName = "|cffffd200War|r|cffffffffRoom|r"
 
 local Data = _G.WarRoomData
@@ -279,8 +279,13 @@ function WR:AhCommand(rest)
 		self:AhProbe()
 		return
 	elseif sub == "scan" then
-		self:Print("a full AH scan needs the auction-house API names — run /wr ah probe")
-		self:Config("until then: /wr ah import takes Auctionator's saved prices")
+		self:StartScan()
+		return
+	elseif sub == "scanstop" then
+		self:FinishScan("stopped by command")
+		return
+	elseif sub == "status" then
+		self:Print("scan: " .. self:ScanStatus())
 		return
 	elseif sub == "post" then
 		local itemID = tonumber(arg)
@@ -329,6 +334,7 @@ function WR:AhCommand(rest)
 	self:Config("  ah list · ah import · ah probe")
 	self:Config("  ah post <itemID> · ah postall <itemID> · ah postbag · ah plan <itemID>")
 	self:Config("  ah price <itemID> <gold> · ah duration 12|24|48")
+	self:Config("/wr scan — scan the auction house into the price book")
 end
 
 function WR:Diag()
@@ -345,6 +351,7 @@ function WR:Diag()
 		(_G.WarRoomFrame and (_G.WarRoomFrame:IsShown() and "shown" or "hidden") or "not built"))
 	self:Config("build stage: " .. tostring(self.buildStage or "?") ..
 		(self.buildError and (" · |cffff4040" .. tostring(self.buildError) .. "|r") or " · no error"))
+	self:Config("scan: " .. tostring(self:ScanStatus()))
 	self:Config("minimap button: " .. tostring(self:DB().minimap ~= false) ..
 		" · angle " .. tostring(self:DB().minimapAngle))
 end
@@ -380,6 +387,8 @@ local COMMANDS = {
 	money = function(self) self:ChatMoney() end,
 	fish = function(self) self:ChatMoney() end,
 	status = function(self) self:ChatStatus() end,
+	scan = function(self) self:StartScan() end,
+	stopscan = function(self) self:FinishScan("stopped by command") end,
 	diag = function(self) self:Diag() end,
 	help = function(self) self:Help() end,
 	reset = function(self) self:Reset(); self:Print("milestones reset") end,
@@ -450,6 +459,9 @@ events:SetScript("OnEvent", function(_, event, arg1)
 			WarRoom:InitDB()
 			if WarRoom.Build then
 				WarRoom:Build()
+			end
+			if WarRoom.AttachAuctionHouseButton then
+				WarRoom:AttachAuctionHouseButton()
 			end
 			if WarRoom.MinimapButton then
 				WarRoom:MinimapButton(WarRoom:DB().minimap ~= false)

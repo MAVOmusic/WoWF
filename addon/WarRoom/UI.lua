@@ -261,7 +261,7 @@ function WR:Refresh()
 
 		-- the bar is context aware: milestones on the plan tabs, auction on the ah tab
 		local ah = tabKey == "ah"
-		local labels = ah and { "Post", "Import", "Probe", "List", "Chat" }
+		local labels = ah and { "Post", "Scan", "Import", "Probe", "List" }
 			or { "Done", "Skip", "Next", "Reset", "Help" }
 		for index, label in ipairs(labels) do
 			local button = _G["WarRoomBar" .. index]
@@ -352,13 +352,17 @@ function WR:BarAction(index)
 				self:Print("click an item row first")
 			end
 		elseif index == 2 then
-			self:ImportPrices()
+			if self:ScanRunning() then
+				self:Print("scan already running — /wr ah scanstop to stop")
+			else
+				self:StartScan()
+			end
 		elseif index == 3 then
-			self:AhProbe()
+			self:ImportPrices()
 		elseif index == 4 then
-			self:ChatAuction()
+			self:AhProbe()
 		else
-			self:Help()
+			self:ChatAuction()
 		end
 		self:Refresh()
 		return

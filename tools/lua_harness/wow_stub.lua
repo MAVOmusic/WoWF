@@ -258,7 +258,23 @@ C_AuctionHouse = {
 	end,
 	GetItemCommodityStatus = function() return Harness.commodityStatus or 1 end,
 	SendSearchQuery = function() return true end,
-	SendBrowseQuery = function() return true end,
+	SendBrowseQuery = function(query)
+		Harness.browseQueries = (Harness.browseQueries or 0) + 1
+		Harness.lastBrowseQuery = query
+		return true
+	end,
+	GetBrowseResults = function() return Harness.browseResults or {} end,
+	GetNumBrowseResults = function() return #(Harness.browseResults or {}) end,
+	GetBrowseResultInfo = function(index) return (Harness.browseResults or {})[index] end,
+	HasFullBrowseResults = function() return Harness.browseFull == true end,
+	RequestMoreBrowseResults = function()
+		Harness.moreRequests = (Harness.moreRequests or 0) + 1
+		return true
+	end,
+	GetItemKeyInfo = function(itemKey)
+		if type(itemKey) ~= "table" then return nil end
+		return { itemID = itemKey.itemID, isCommodity = itemKey.isCommodity }
+	end,
 	PlaceBid = function() return true end,
 	StartCommoditiesPurchase = function() return true end,
 }
