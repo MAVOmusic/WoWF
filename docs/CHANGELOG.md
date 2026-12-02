@@ -9,6 +9,22 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-01 — v0.7.0 — WarRoom 0.4.0: our own auction scanner
+
+- `[new]` **`Scan.lua`** — WarRoom scans the auction house itself. No other addon needed:
+  `SendBrowseQuery` → `GetBrowseResults` → `HasFullBrowseResults`/`RequestMoreBrowseResults`, with
+  `GetNumBrowseResults`/`GetBrowseResultInfo` as a fallback reader.
+- `[data]` every listing collapses into the cheapest unit price + summed quantity per item, written to
+  the price book as `source = "scan"` with `qty`, `listings`, `scannedAt`, plus `WarRoomDB.lastScan`
+  (time/items/listings/pages).
+- `[new]` **War Room button on `AuctionHouseFrame`** (created on `AUCTION_HOUSE_SHOW`) opening the
+  Auction tab.
+- `[new]` Auction tab leads with the scan state; bar is **Post · Scan · Import · Probe · List**.
+- `[new]` `/wr scan`, `/wr ah scan`, `/wr ah scanstop`, `/wr ah status`.
+- `[safety]` closing the AH ends the scan and keeps what it collected; every client call `pcall`-ed.
+- `[tooling]` harness 90 -> **109 checks** (two-page scan, cheapest-price merge, quantity summing,
+  finish-on-full, abort-on-close, AH button).
+
 ## 2026-12-01 — v0.6.1 — WarRoom 0.3.1: panel crash fix, minimap button
 
 - `[fix]` **the blank panel + `ipairs` error**: `Build` is now split into named stages, each in its

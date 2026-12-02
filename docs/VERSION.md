@@ -5,9 +5,36 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.0 — 2026-12-01 — "WarRoom 0.4.0: it scans the auction itself"
+
+**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.4.0**
+**Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.4.0.zip`
+
+### New
+- **Own auction scanner** (`Scan.lua`): full browse via `C_AuctionHouse.SendBrowseQuery`, results read
+  from `GetBrowseResults` (fallback `GetBrowseResultInfo`), paged with
+  `HasFullBrowseResults`/`RequestMoreBrowseResults`. Per item: cheapest unit price, summed quantity,
+  listing count, scan time — stored as `source = "scan"`, plus a `WarRoomDB.lastScan` summary.
+- **War Room button on the auction house frame**, created on `AUCTION_HOUSE_SHOW`, opens the tab.
+- Auction tab row 1 = scan state (*scanning… / 312 items · 1 980 listings · 14 min ago*);
+  bar = **Post · Scan · Import · Probe · List**.
+- Commands: `/wr scan`, `/wr ah scan`, `/wr ah scanstop`, `/wr ah status`.
+
+### Behaviour
+- A commodity listing without `minPrice` is priced as `buyoutAmount / totalQuantity`.
+- Zero-quantity listings are skipped; duplicates collapse to the cheapest.
+- Closing the auction house ends the scan and keeps everything collected so far.
+- Every call is `pcall`-wrapped; a refused browse is reported.
+
+### Tooling
+- Harness 90 → **109 checks**: two-page scan, cheapest-price merge across pages, quantity summing,
+  finish-when-full, abort-on-close, AH button creation and click, scan metadata.
+
+---
+
 ## v0.6.1 — 2026-12-01 — "WarRoom 0.3.1: the panel builds, and lives on the minimap"
 
-**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.3.1**
+**Status:** superseded · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.3.1**
 **Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.3.1.zip`
 
 ### Fixed

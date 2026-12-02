@@ -661,6 +661,11 @@ function WR:AuctionRows()
 	end
 
 	rows[#rows + 1] = {
+		title = GOLD .. "Auction scan|r " .. GREY .. tostring(self:ScanStatus()) .. "|r",
+		detail = GREY .. "bar: Scan pages the whole auction house into the price book|r",
+		kind = "info",
+	}
+	rows[#rows + 1] = {
 		title = GOLD .. "Bag sync|r " .. GREY .. tostring(#items) .. " kinds · " ..
 			tostring(priced) .. " priced · " .. tostring(unpriced) .. " unpriced|r",
 		detail = WHITE .. tostring(self:PriceText(total)) .. "|r " ..

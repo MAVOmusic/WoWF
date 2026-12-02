@@ -278,6 +278,29 @@ Rule from now on: **panel construction is staged, and a stage failure must destr
 Corollary: every optional client feature (minimap button, textures, tooltips) is `pcall`-wrapped and
 degrades to "not created", never to "addon broken".
 
+## D26 — WarRoom scans the auction house itself; no other addon is a dependency (2026-12-01)
+
+The player's requirement: *"Would make no sense to have an addon turned on we don't want to use to get
+info. The whole goal is to have our addon do things when we want it to."*
+
+So the scanner is ours:
+- `SendBrowseQuery({searchString="", sorts={}, filters={}, itemClassFilters={}})`
+- results via `GetBrowseResults()` (fallback `GetNumBrowseResults`/`GetBrowseResultInfo`)
+- paging via `HasFullBrowseResults()` / `RequestMoreBrowseResults()`
+- per item: cheapest unit price (commodity `minPrice`, else `buyoutAmount / totalQuantity`),
+  summed quantity, listing count, timestamp
+- stored as `source = "scan"` in the same price book the manual entries and Auctionator imports use
+
+Rules that came out of it:
+- **A scan must be interruptible and non-destructive**: closing the AH finishes the scan and keeps
+  what was collected; `/wr ah scanstop` does the same.
+- **Data without provenance is a bug**: every price says where it came from — `scan`, `auctionator`,
+  `manual` — and when it was seen.
+- **The button belongs where the work happens**: a War Room button on `AuctionHouseFrame`, not only in
+  our panel.
+- Importing Auctionator prices stays supported but optional. Nothing in the workflow requires another
+  addon to be installed, running, or scanning.
+
 ## 8. Glossary
 
 | Term | Meaning here |

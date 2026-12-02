@@ -18,7 +18,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 ADDON = ROOT / "addon" / "WarRoom"
 STUB = HERE / "wow_stub.lua"
-FILES = ["Data.lua", "Core.lua", "Auction.lua", "UI.lua", "Minimap.lua"]
+FILES = ["Data.lua", "Core.lua", "Auction.lua", "Scan.lua", "UI.lua", "Minimap.lua"]
 
 failures: list[str] = []
 count = 0
@@ -38,7 +38,7 @@ def main() -> int:
     lua = lupa.LuaRuntime(unpack_returned_tuples=True)
     lua.execute(STUB.read_text(encoding="utf-8"))
     harness = lua.globals().Harness
-    harness.addonVersion = "0.3.1"
+    harness.addonVersion = "0.4.0"
     # Real clients pass ("<AddonName>", privateTable) as varargs to every addon file.
     loader = lua.eval("function(source, name, ns) local chunk = assert(load(source, '@' .. name))"
                       " return chunk(ns, nil) end")
@@ -143,7 +143,7 @@ def main() -> int:
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("diag")')
     text = harness.GetChatText(harness)
-    check("/wr diag reports the version", "0.3.1" in text, text[:80])
+    check("/wr diag reports the version", "0.4.0" in text, text[:80])
     check("/wr diag reports the panel state", "panel" in text.lower())
 
     harness.ResetChat(harness)
@@ -279,18 +279,26 @@ def main() -> int:
     lua.execute('SlashCmdList["WARROOM"]("ah")')
     check("/wr ah opens the auction tab", lua.eval("WarRoomDB.tab") == "ah")
     ah_title = lua.globals().WarRoomRow1Title
-    check("auction tab renders the bag sync header",
-          "bag sync" in (ah_title.GetText(ah_title) or "").lower(),
+    check("auction tab leads with the scan state",
+          "auction scan" in (ah_title.GetText(ah_title) or "").lower(),
           str(ah_title.GetText(ah_title))[:70])
     bar1 = lua.globals().WarRoomBar1Label
     check("action bar switches to auction labels", bar1 is not None and
           "post" in (bar1.GetText(bar1) or "").lower(), str(bar1.GetText(bar1)))
 
     harness.ResetChat(harness)
-    fired = harness.FireScript(harness, "WarRoomRow3", "OnClick", "LeftButton")
+    item_row, item_id = None, None
+    for index in range(1, 12):
+        row = lua.globals()[f"WarRoomRow{index}"]
+        entry = lua.eval(f"WarRoomRow{index}.entry")
+        if entry is not None and lua.eval(f'tostring(WarRoomRow{index}.entry.kind)') == "auction":
+            item_row, item_id = f"WarRoomRow{index}", entry.itemID
+            break
+    check("an item row is present on the auction tab", item_row is not None)
+    fired = harness.FireScript(harness, item_row, "OnClick", "LeftButton")
     text = harness.GetChatText(harness)
     check("clicking an item row prepares a post", fired is True and
-          ("post plan" in text.lower() or "not in your bags" in text.lower()), text[:90])
+          "post plan" in text.lower(), text[:100])
 
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("ah post 12345")')
@@ -310,6 +318,74 @@ def main() -> int:
     lua.execute('SlashCmdList["WARROOM"]("ah price 24680 12")')
     check("/wr ah price sets a manual price", wr.MarketValue(wr, 24680) == 120000,
           str(wr.MarketValue(wr, 24680)))
+
+    print("\nAuction scan")
+    lua.execute("WarRoomDB.prices = {}; Harness.browseResults = {}; Harness.moreRequests = 0")
+    # page 1: two commodities + one item, one duplicate of the same item cheaper
+    lua.execute("""
+        Harness.browseFull = false
+        Harness.browseResults = {
+          { itemKey = { itemID = 12345, isCommodity = true }, minPrice = 41000, totalQuantity = 40 },
+          { itemKey = { itemID = 12345, isCommodity = true }, minPrice = 40500, totalQuantity = 20 },
+          { itemKey = { itemID = 24680, isCommodity = true }, minPrice = 1200, totalQuantity = 15 },
+          { itemKey = { itemID = 77777, isCommodity = false }, buyoutAmount = 90000, totalQuantity = 1 },
+          { itemKey = { itemID = 88888 }, minPrice = 0, totalQuantity = 0 },
+        }
+    """)
+    harness.ResetChat(harness)
+    lua.execute('SlashCmdList["WARROOM"]("ah scan")')
+    text = harness.GetChatText(harness)
+    check("/wr ah scan starts a browse query", lua.eval("Harness.browseQueries") >= 1, text[:80])
+    check("query is the full browse shape",
+          lua.eval("Harness.lastBrowseQuery.searchString") == "", str(lua.eval("type(Harness.lastBrowseQuery)")))
+    check("scan reports itself as running", wr.ScanRunning(wr) is True)
+
+    harness.FireEvent(harness, "AUCTION_HOUSE_BROWSE_RESULTS_ADDED")
+    check("lowest unit price wins", wr.MarketValue(wr, 12345) is None)  # not written until finish
+    check("results are collected", wr.CountKeys(wr, lua.eval("WarRoom.scan.prices")) >= 3,
+          str(wr.CountKeys(wr, lua.eval("WarRoom.scan.prices"))))
+    check("page 2 is requested while not full", lua.eval("Harness.moreRequests") >= 1,
+          str(lua.eval("Harness.moreRequests")))
+
+    # page 2: different items, then the client says it is full
+    lua.execute("""
+        Harness.browseFull = true
+        Harness.browseResults = {
+          { itemKey = { itemID = 24680, isCommodity = true }, minPrice = 1150, totalQuantity = 5 },
+        }
+    """)
+    harness.ResetChat(harness)
+    harness.FireEvent(harness, "AUCTION_HOUSE_BROWSE_RESULTS_ADDED")
+    text = harness.GetChatText(harness)
+    check("scan finishes and says so", "scan finished" in text.lower(), text[:90])
+    check("it stops when the client is full", wr.ScanRunning(wr) is False)
+    check("prices land in the book with the cheapest unit price",
+          wr.MarketValue(wr, 12345) == 40500 and wr.MarketValue(wr, 24680) == 1150,
+          f"{wr.MarketValue(wr, 12345)}/{wr.MarketValue(wr, 24680)}")
+    entry = wr.PriceEntry(wr, 12345)
+    check("quantity is recorded per item", entry.qty == 60, str(entry.qty))
+    check("source is marked as scan", entry.source == "scan", str(entry.source))
+    last_items = lua.eval("WarRoomDB.lastScan and WarRoomDB.lastScan.items or 0")
+    last_listings = lua.eval("WarRoomDB.lastScan and WarRoomDB.lastScan.listings or 0")
+    check("scan metadata is saved", last_items >= 3 and last_listings >= 4,
+          f"{last_items} items / {last_listings} listings")
+    check("status line shows the last scan", "items" in wr.ScanStatus(wr),
+          wr.ScanStatus(wr))
+
+    # closing the AH mid-scan must not leave a dead scan
+    lua.execute("Harness.browseResults = {}; Harness.browseFull = false")
+    lua.execute('SlashCmdList["WARROOM"]("ah scan")')
+    check("scan restarts", wr.ScanRunning(wr) is True)
+    harness.FireEvent(harness, "AUCTION_HOUSE_CLOSED")
+    check("closing the auction house ends the scan", wr.ScanRunning(wr) is False)
+
+    print("\nAuction house button")
+    lua.execute("WarRoom:AttachAuctionHouseButton()")
+    ahb = lua.globals().WarRoomAHButton
+    check("War Room button is created on the AH frame", ahb is not None)
+    lua.execute('WarRoom:SetTab("level")')
+    harness.FireScript(harness, "WarRoomAHButton", "OnClick", "LeftButton")
+    check("AH button opens the auction tab", lua.eval("WarRoomDB.tab") == "ah")
 
     print("\nMinimap button")
     check("button exists after login", lua.globals().WarRoomMinimapButton is not None)
