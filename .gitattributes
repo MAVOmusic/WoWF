@@ -1,0 +1,10 @@
+# Addon payloads are binary: never try to diff them.
+*.zip    binary
+*.blp    binary
+*.tga    binary
+*.ttf    binary
+*.otf    binary
+*.wav    binary
+*.mp3    binary
+*.ogg    binary
+*.mpq    binary
