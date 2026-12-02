@@ -38,7 +38,7 @@ def main() -> int:
     lua = lupa.LuaRuntime(unpack_returned_tuples=True)
     lua.execute(STUB.read_text(encoding="utf-8"))
     harness = lua.globals().Harness
-    harness.addonVersion = "0.4.4"
+    harness.addonVersion = "0.4.5"
     # Real clients pass ("<AddonName>", privateTable) as varargs to every addon file.
     loader = lua.eval("function(source, name, ns) local chunk = assert(load(source, '@' .. name))"
                       " return chunk(ns, nil) end")
@@ -223,7 +223,7 @@ def main() -> int:
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("diag")')
     text = harness.GetChatText(harness)
-    check("/wr diag reports the version", "0.4.4" in text, text[:80])
+    check("/wr diag reports the version", "0.4.5" in text, text[:80])
     check("/wr diag reports the panel state", "panel" in text.lower())
 
     harness.ResetChat(harness)
@@ -763,6 +763,39 @@ def main() -> int:
     check("the tab name box hugs its text",
           label_frame.width <= text.GetStringWidth(text) + 20,
           f"{label_frame.width} for {text.GetStringWidth(text)}")
+
+    print("\nReload and rebuild")
+    check("the panel has a Reload button",
+          lua.globals().WarRoomReload is not None and
+          lua.globals().WarRoomReload.IsShown(lua.globals().WarRoomReload) is True)
+    harness.ResetChat(harness)
+    harness.FireScript(harness, "WarRoomReload", "OnClick", "LeftButton")
+    check("the Reload button reloads the interface",
+          lua.globals().Harness.reloads == 1, str(lua.globals().Harness.reloads))
+    check("the reload is announced in chat", "reloading" in harness.GetChatText(harness).lower(),
+          harness.GetChatText(harness)[-60:])
+    lua.execute('SlashCmdList["WARROOM"]("reload")')
+    check("/wr reload reloads the interface", lua.globals().Harness.reloads == 2,
+          str(lua.globals().Harness.reloads))
+
+    lua.execute("WarRoomDB.position = { point = 'TOPLEFT', relPoint = 'TOPLEFT', x = 44, y = -55 }")
+    lua.execute("WarRoom:Rebuild()")
+    check("a rebuild keeps one panel frame", harness.countNamed("WarRoomFrame") == 1,
+          str(harness.countNamed("WarRoomFrame")))
+    check("a rebuild keeps the position",
+          lua.globals().WarRoomFrame.GetLeft(lua.globals().WarRoomFrame) == 44,
+          str(lua.globals().WarRoomFrame.GetLeft(lua.globals().WarRoomFrame)))
+    check("a rebuild leaves the panel open",
+          lua.globals().WarRoomFrame.IsShown(lua.globals().WarRoomFrame) is True)
+    check("a rebuilt panel still renders",
+          len(lua.globals().WarRoomRow1Title.GetText(lua.globals().WarRoomRow1Title) or "") > 3)
+    fired = harness.FireScript(harness, "WarRoomTab6", "OnClick")
+    check("a rebuilt panel still reacts", fired is True)
+    lua.execute("WarRoom:SetTab('ah')")
+    harness.FireScript(harness, "WarRoomRebuild", "OnClick", "LeftButton")
+    check("Rebuild button keeps a single panel",
+          harness.countNamed("WarRoomFrame") == 1 and
+          lua.globals().WarRoomFrame.IsShown(lua.globals().WarRoomFrame) is True)
 
     print("\nClose/refresh")
     lua.execute("WarRoom:Show()")

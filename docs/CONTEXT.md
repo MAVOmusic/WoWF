@@ -278,6 +278,23 @@ Rule from now on: **panel construction is staged, and a stage failure must destr
 Corollary: every optional client feature (minimap button, textures, tooltips) is `pcall`-wrapped and
 degrades to "not created", never to "addon broken".
 
+## D31 — Reloading is the player's tool, not a hidden ritual (2026-12-02)
+
+*"Is there a way to reload GUI without going into Menu > Addons > Deselect > Reload > Reselect >
+Reload? Need a command or a button."*
+
+- **A build is only usable once it is loaded.** `/reload` re-reads addon files from disk, so shipping a
+  new zip should cost one keystroke — `/wr reload` (→ `ReloadUI()`) and a **Reload** button in the
+  header. Never make the player walk the AddOns menu for a code change.
+- **Two different things, two controls.** *Reload* = whole client UI (picks up new files). *Rebuild* =
+  the War Room panel only (`/wr rebuild`), which is what you want when the window itself is confused.
+- **A rebuild must not duplicate the panel.** `Rebuild` parks every child on a hidden `WarRoomDump`
+  frame, clears the globals it is about to reuse, then builds on the **same** top-level frame: the
+  position, size and single-instance rule all survive, and `UISpecialFrames` is registered once.
+- **Guard the re-entry**: the rebuild flag must be set *while* `Build` runs, or `Build` takes its
+  "reuse" path, `Refresh` sees an empty panel and asks for another build — an infinite loop (found by
+  the harness as a stack overflow at `Layout`).
+
 ## D30 — Size the panel to the window it serves, and let the player drag it (2026-12-02)
 
 The sixth report, in the player's words: *"Box should be the size the text inside… GUI is still not

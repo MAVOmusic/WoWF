@@ -523,6 +523,9 @@ function GetItemInfo(itemID)
 		"Trade Goods", "Reagent", meta.maxStack or 20, "", 134939, meta.sellPrice or 0
 end
 function GetInventoryItemLink(_, slot) return Harness.links[slot] end
+Harness.reloads = 0
+
+function ReloadUI() Harness.reloads = (Harness.reloads or 0) + 1 end
 function GetTime() return Harness.time or 0 end
 function GetCursorPosition() return Harness.cursorX or 100, Harness.cursorY or 180 end
 

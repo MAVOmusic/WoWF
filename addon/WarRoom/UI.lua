@@ -733,7 +733,7 @@ end
 function WR:Build(force)
 	-- ONE panel, always. Re-creating the frame on every open is what stacked a new
 	-- copy on screen each time the auction button was clicked, none of them closable.
-	if frame then
+	if frame and not self.rebuilding then
 		-- Reuse, never recreate: the panel is a singleton.
 		self.buildStage = "reuse"
 		self.buildError = nil
@@ -761,7 +761,9 @@ function WR:Build(force)
 
 	local function shell()
 		local template = BackdropTemplateMixin and "BackdropTemplate" or nil
-		frame = CreateFrame("Frame", "WarRoomFrame", UIParent, template)
+		if not frame then
+			frame = CreateFrame("Frame", "WarRoomFrame", UIParent, template)
+		end
 		local width, height = WR:CurrentSize()
 		frame:SetSize(width, height)
 		frame:SetPoint("CENTER")
@@ -822,6 +824,38 @@ function WR:Build(force)
 		tabLabel.text = FontString(tabLabel, "WarRoomTabLabelText", "GameFontNormal", 15)
 		tabLabel.text:SetPoint("CENTER", tabLabel, "CENTER", 0, 0)
 		tabLabel:Hide()
+
+		-- One click gets a new addon build live: reload the whole interface, or
+		-- rebuild just this panel. No more AddOns-menu toggling.
+		local reload = MakeButton("WarRoomReload", frame, 74, 22, "Reload", 13)
+		reload:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -40, -11)
+		reload:SetScript("OnClick", function() WR:ReloadUI() end)
+		reload:SetScript("OnEnter", function()
+			if _G.GameTooltip and GameTooltip.SetOwner then
+				GameTooltip:SetOwner(reload, "ANCHOR_TOP")
+				GameTooltip:AddLine("Reload the interface", 1, 0.82, 0)
+				GameTooltip:AddLine("Re-reads every addon from disk — the same as /reload.", 1, 1, 1)
+				GameTooltip:Show()
+			end
+		end)
+		reload:SetScript("OnLeave", function()
+			if _G.GameTooltip and GameTooltip.Hide then GameTooltip:Hide() end
+		end)
+
+		local rebuild = MakeButton("WarRoomRebuild", frame, 78, 22, "Rebuild", 13)
+		rebuild:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -120, -11)
+		rebuild:SetScript("OnClick", function() WR:Rebuild() end)
+		rebuild:SetScript("OnEnter", function()
+			if _G.GameTooltip and GameTooltip.SetOwner then
+				GameTooltip:SetOwner(rebuild, "ANCHOR_TOP")
+				GameTooltip:AddLine("Rebuild this panel", 1, 0.82, 0)
+				GameTooltip:AddLine("Recreates the War Room window in place, no UI reload.", 1, 1, 1)
+				GameTooltip:Show()
+			end
+		end)
+		rebuild:SetScript("OnLeave", function()
+			if _G.GameTooltip and GameTooltip.Hide then GameTooltip:Hide() end
+		end)
 
 		local close = CreateFrame("Button", "WarRoomClose", frame)
 		close:SetSize(24, 24)
@@ -975,7 +1009,14 @@ function WR:Build(force)
 
 	local function finish()
 		if type(UISpecialFrames) == "table" then
-			UISpecialFrames[#UISpecialFrames + 1] = "WarRoomFrame"
+			-- once only: a rebuild must not keep appending the same name
+			local listed = false
+			for _, name in ipairs(UISpecialFrames) do
+				if name == "WarRoomFrame" then listed = true end
+			end
+			if not listed then
+				UISpecialFrames[#UISpecialFrames + 1] = "WarRoomFrame"
+			end
 		end
 		WR:ApplySize()
 	end
@@ -997,6 +1038,76 @@ function WR:Build(force)
 
 	WR:Refresh()
 	return frame
+end
+
+-- Park every child of the panel on a hidden frame and build a fresh set, keeping
+-- the same top-level frame (no duplicate WarRoomFrame, no lost position).
+function WR:Rebuild()
+	if not frame then
+		return self:Build(true)
+	end
+	self.rebuilding = true
+	local ok, err = pcall(function()
+		if not _G.WarRoomDump then
+			local dump = CreateFrame("Frame", "WarRoomDump", UIParent)
+			dump:Hide()
+		end
+		local dump = _G.WarRoomDump
+		local children = { frame:GetChildren() }
+		for _, child in ipairs(children) do
+			pcall(function() child:SetParent(dump) end)
+		end
+		-- forget every name we are about to create again
+		for index = 1, MAX_ROWS do
+			_G["WarRoomRow" .. index] = nil
+			_G["WarRoomRow" .. index .. "Title"] = nil
+			_G["WarRoomRow" .. index .. "Detail"] = nil
+			_G["WarRoomRow" .. index .. "Bg"] = nil
+		end
+		for index = 1, #TABS do
+			_G["WarRoomTab" .. index] = nil
+			_G["WarRoomTab" .. index .. "Icon"] = nil
+			_G["WarRoomTab" .. index .. "Border"] = nil
+		end
+		for _, name in ipairs({
+			"WarRoomHeader", "WarRoomClose", "WarRoomCloseLabel", "WarRoomTabLabel",
+			"WarRoomTabLabelText", "WarRoomScroll", "WarRoomContent", "WarRoomScrollBar",
+			"WarRoomHint", "WarRoomStatus", "WarRoomResize", "WarRoomReload", "WarRoomRebuild",
+			"WarRoomReloadLabel", "WarRoomRebuildLabel",
+		}) do
+			_G[name] = nil
+		end
+		for index = 1, 5 do
+			_G["WarRoomBar" .. index] = nil
+			_G["WarRoomBar" .. index .. "Label"] = nil
+		end
+		rows, tabs, statusText, headerText, hintText, tabLabel = nil, nil, nil, nil, nil, nil
+		scrollFrame, scrollBar, resizeGrip = nil, nil, nil
+		WR.content, WR.rowCount = nil, 0
+	end)
+	-- Build must run WHILE the flag is set: otherwise it takes the "reuse" path and
+	-- Refresh (panel still empty) would ask for a build again, forever.
+	self:Build(true)
+	self.rebuilding = false
+	if frame then
+		self:Refresh()
+		frame:Show()
+	end
+	if not ok then
+		self:Print("|cffff4040rebuild failed:|r " .. tostring(err))
+		return nil
+	end
+	return frame
+end
+
+-- Reload the whole interface: re-reads every addon from disk, the same as /reload.
+function WR:ReloadUI()
+	if self:DB() then self:DB().tab = self:ActiveTab() end
+	self:Print("reloading the interface…")
+	local ok = pcall(function() ReloadUI() end)
+	if not ok then
+		self:Print("this client has no ReloadUI() — type /reload")
+	end
 end
 
 function WR:Toggle()

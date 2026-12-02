@@ -9,6 +9,21 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-02 — v0.7.5 — WarRoom 0.4.5: reload the UI (or just the panel) without the AddOns menu
+
+Reported: applying a new build meant Menu → AddOns → deselect → reload → reselect → reload.
+
+- `[new]` **`/wr reload`** (and `/wr reloadui`) calls `ReloadUI()` — the same as `/reload`, one command,
+  and it works from the panel.
+- `[new]` **Reload and Rebuild buttons** in the panel header. *Reload* re-reads every addon from disk
+  (what you need after dropping in a new zip); *Rebuild* recreates just the War Room window in place,
+  no UI reload.
+- `[new]` **`/wr rebuild`** (alias `/wr refresh`) — parks the panel's children on a hidden frame and
+  builds a fresh set on the same top-level frame, so the position and size survive and there is never
+  a second `WarRoomFrame`. `UISpecialFrames` is registered once, not again per rebuild.
+- `[tooling]` harness 179 -> **189 checks** (reload button + command, rebuild keeps one frame, keeps
+  position, stays open, rows/tabs still react afterwards).
+
 ## 2026-12-02 — v0.7.4 — WarRoom 0.4.4: resizable panel, sane tab box, buttons the labels fit in
 
 Sixth report: the tab-name box was a fixed 120 px block, the auction War Room tab still looked wrong,
