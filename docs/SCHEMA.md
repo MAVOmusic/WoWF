@@ -62,6 +62,11 @@ One row per zone in the in-game Fishing Book: `zone_name`, `skill_needed` (the B
 Per-zone drop rows: `zone_name`, `catch_item`, `percent`, `category`
 (`fish | box | herb | leather | rum | other`). This is the table `v_box_zones` is built from.
 
+### `trunk_route`
+Ranked places to fish for trunks: `route_key`, `zone_name`, `skill_needed` (band), `water`,
+`pool_types`, `alliance_hub`, `travel`, `mob_level`, `danger` (1-5), `trunks_per_hour`,
+`value_per_hour`, `priority`, `verification`, `notes`. Sourced from `fishing.json → trunk_routes`.
+
 ### `snapshot`
 History of armory captures (level, reported item level, equipped count, source, timestamp).
 Rebuilding with the same `fetched_at` replaces that row instead of duplicating it.

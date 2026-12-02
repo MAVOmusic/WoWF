@@ -21,8 +21,9 @@ completely different tables. Nothing about the zone's mob level predicts what yo
 | **Boxes** | **none** | **Iron Bound Trunk 4% + Mithril Bound Trunk 3%** |
 | Book value / hour | not shown (starter band is not where money is) | **6g 3s 12c/hr** at 235 catches/hr |
 
-Darkshore is a **band-1** zone: it is where the game teaches you to fish. It will never drop a
-trunk, no matter how long you sit there. Stranglethorn is band-130 and trunk-drops about **7%**
+Darkshore is a **band-1** zone: it is where the game teaches you to fish. **Pools roll the zone's
+band too** (see Part 3), so Darkshore's wreckage cannot drop a trunk either — you have to be in
+band-130 water, open water or pool, for trunks to exist at all. Stranglethorn is band-130 and trunk-drops about **7%**
 of casts — roughly **13–16 boxes per hour** at the Book's catch rate.
 
 That is why you made 6 gold there and nothing in Darkshore: the money is not the fish, it is the
@@ -53,21 +54,35 @@ so far.
 zones)", needs 212, 94% catch, 210 catches/hr → **0g 8s 47c/hr**. Near-perfect catch rate,
 almost no money. Fishing income is box income.
 
-## Part 3 — Where the boxes come from (and where they don't)
+## Part 3 — Wreckage and fish pools DO drop trunks
 
-- **Boxes come from open-water fishing in band 130+.** Cast on the water, kill the catch rate.
-- **Floating Wreckage pools never drop trunks.** Pools give Oily Blackmouth, Firefin Snapper and
-  Stranglekelp only. Pool catches also **ignore your skill** — good for reagents, useless for boxes.
-- **Sibling pools** on the same coast: *Oily Blackmouth School*, *Firefin Snapper School*.
-  Inland water is a different table entirely (*School of Fish*, *Sagefish*) — a lake will not
-  give you blackmouth, and nothing inland drops a trunk either.
+**Corrected 2026-11-30 from the player's own catches.** An earlier version of this file claimed
+pools never drop boxes. That was wrong:
 
-So there are two separate farms and they do not overlap:
+> "Stranglethorn Vale gave the oily school which given trunk." — Oily Blackmouth School in STV
+> produced an **Iron Bound Trunk**. Floating Wreckage in the same water produced trunks too, and
+> the 6 gold came from selling what was inside them: potions, reagents, gear.
 
-| Goal | Farm | Where |
+**The rule that fits every observation so far:** a pool rolls **its zone's loot band** and then
+adds the pool's own fish. So:
+
+| Water | Band | Trunks? |
 |---|---|---|
-| **Boxes / money** | open water, band 130+ | Stranglethorn coast (confirmed); Dustwallow / Desolace / Arathi / Alterac / Badlands (untested) |
-| **Reagents / quiet water** | Floating Wreckage pools | Darkshore (band-1 water, but pools are pools), Wetlands, Ashenvale, Desolace |
+| Wreckage / Oily Blackmouth School / Firefin Snapper School in **band 130+** water | 130+ | **yes** |
+| Same pools in **band 1–55** water (Darkshore, Wetlands, Ashenvale…) | 1–55 | **no** — starter/reagent table only |
+| Open water, band 130+ | 130+ | yes (STV: ~7% of catches) |
+
+Consequences:
+
+- **Trunk hunting = getting into band 130+ water, then fishing pools.** Pools are the better
+  target because a pool cast still rolls the band table *and* pays blackmouth/firefin on top.
+- **Band-1 water is a treadmill no matter what you fish there** — pool or open water.
+- Reagents are not the goal in themselves; they are what trivially funds itself while you chase
+  trunks. Sell Blackmouth/Firefin as oils, not as fish, if you can.
+- Honest gap: nobody has measured whether pool casts have a **higher** trunk chance than open
+  water. That is worth one hour of counting.
+
+Where to go with that rule, for a level-27 Alliance warrior: **[`docs/WRECKAGE.md`](WRECKAGE.md)**.
 
 ## Part 4 — Quiet pools without the crowd (the Job-5 answer, still valid)
 

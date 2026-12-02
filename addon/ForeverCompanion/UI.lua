@@ -178,6 +178,25 @@ local function FishRows()
 		return rows
 	end
 
+	-- Trunk routes first: this is the question the panel is opened for.
+	table.insert(rows, {
+		title = GOLD .. "Trunk routes|r",
+		detail = GREY .. "pools roll the zone band - band 130+ pools drop trunks|r",
+	})
+	local routes = Data.trunkRoutes or {}
+	for _, route in ipairs(routes) do
+		table.insert(rows, {
+			title = WHITE .. tostring(route.zone) .. "|r  " .. GREY .. "needs "
+				.. tostring(route.skill) .. " · " .. tostring(route.water) .. " · mobs "
+				.. tostring(route.mobs) .. "|r",
+			detail = (route.boxes and GREEN or GREY)
+				.. Cut(tostring(route.boxes or "untested")
+					.. (route.value and (" · " .. tostring(route.value) .. "/hr") or "")
+					.. " - " .. tostring(route.travel or ""), 92) .. "|r",
+		})
+	end
+
+	-- Zones with a known open-water table, trunks included.
 	local boxZones, quietSameBand = {}, {}
 	local bestBand = nil
 	for _, zone in ipairs(Data.fishing) do
@@ -192,23 +211,25 @@ local function FishRows()
 		end
 	end
 
-	table.insert(rows, {
-		title = GOLD .. "Where the boxes are|r",
-		detail = GREY .. "trunk drops come from open water, not pools|r",
-	})
-	for _, zone in ipairs(boxZones) do
+	if #boxZones > 0 then
 		table.insert(rows, {
-			title = WHITE .. tostring(zone.zone) .. "|r  " .. GREY .. "needs "
-				.. tostring(zone.skill) .. " · " .. tostring(zone.rate) .. "% · "
-				.. tostring(zone.value or "?") .. "/hr|r",
-			detail = GREEN .. tostring(zone.boxes) .. "|r",
+			title = GOLD .. "Measured tables with trunks|r",
+			detail = GREY .. "what the Book actually reported|r",
 		})
+		for _, zone in ipairs(boxZones) do
+			table.insert(rows, {
+				title = WHITE .. tostring(zone.zone) .. "|r  " .. GREY .. "needs "
+					.. tostring(zone.skill) .. " · " .. tostring(zone.rate) .. "% · "
+					.. tostring(zone.value or "?") .. "/hr|r",
+				detail = GREEN .. tostring(zone.boxes) .. "|r",
+			})
+		end
 	end
 
 	if #quietSameBand > 0 then
 		table.insert(rows, {
-			title = GOLD .. "Same band, fewer anglers|r",
-			detail = GREY .. "untested — the Fishing Book will rate them|r",
+			title = GOLD .. "Same band, no reading yet|r",
+			detail = GREY .. "fish here and the Book will rate it|r",
 		})
 		for index, zone in ipairs(quietSameBand) do
 			if index > 8 then break end
@@ -221,16 +242,16 @@ local function FishRows()
 	end
 
 	table.insert(rows, {
-		title = GOLD .. "Pools (Floating Wreckage)|r",
-		detail = GREY .. "same fish on every coast; skill band does not matter|r",
+		title = GOLD .. "Pools|r",
+		detail = GREY .. "wreckage + fish schools; every cast rolls the zone band|r",
 	})
 	local poolText = {}
 	for _, item in ipairs(Data.poolLoot or {}) do
 		table.insert(poolText, tostring(item.item))
 	end
 	table.insert(rows, {
-		title = WHITE .. "Coastal pools|r",
-		detail = GREY .. Cut(table.concat(poolText, ", "), 96) .. "|r",
+		title = WHITE .. "Pool catches|r",
+		detail = GREY .. Cut(table.concat(poolText, ", "), 92) .. "|r",
 	})
 	return rows
 end

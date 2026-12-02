@@ -359,6 +359,22 @@ def build(db_path: Path = DEFAULT_DB, out_path: Path = DEFAULT_OUT) -> Path:
                   b["value_per_hour"], b["catches_per_hour"]] for b in boxes],
                 editable=False, start_row=started, widths=[26, 8, 30, 9, 13, 14])
 
+    # ------------------------------------------------------------------ TrunkRoutes
+    ws = wb.create_sheet("TrunkRoutes")
+    ws.sheet_properties.tabColor = "C55A11"
+    routes = q("SELECT * FROM trunk_route ORDER BY priority")
+    write_table(ws, ["#", "Zone", "Needs", "Water", "Pools that carry trunks", "Alliance hub",
+                     "Travel", "Mobs", "Danger /5", "Boxes / hour", "Value / hour", "Status"],
+                [[r["priority"], r["zone_name"], r["skill_needed"], r["water"], r["pool_types"],
+                  r["alliance_hub"], r["travel"], r["mob_level"], r["danger"],
+                  r["trunks_per_hour"] or "?", r["value_per_hour"] or "?", r["verification"]]
+                 for r in routes],
+                editable=False, widths=[4, 22, 7, 8, 40, 30, 52, 8, 9, 22, 13, 10])
+    note = len(routes) + 3
+    ws.cell(row=note, column=1, value="Pools roll the zone's loot band: band 130+ pools can drop "
+            "trunks (observed in STV, Oily Blackmouth School). Band 1-55 pools cannot.")
+    ws.cell(row=note + 1, column=1, value="Danger: 1 = quiet fished water, 5 = hostile at level 27.")
+
     # ------------------------------------------------------------------ History
     ws = wb.create_sheet("History")
     ws.sheet_properties.tabColor = "7F7F7F"

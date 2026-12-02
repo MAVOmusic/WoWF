@@ -5,9 +5,41 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
-## v0.3.1 — 2026-12-02 — "The Fishing Book, as data"
+## v0.3.2 — 2026-11-30 — "Pools drop trunks: correction + wreckage routes"
 
-**Status:** current · **Addon version:** 0.2.0 · **Package:** `release/ForeverCompanion-0.2.0.zip`
+**Status:** current · **Addon version:** 0.2.1 · **Package:** `release/ForeverCompanion-0.2.1.zip`
+
+### Correction (player-observed, outranks classic)
+- **Pools DO drop trunks.** An Oily Blackmouth School in Stranglethorn Vale produced an Iron Bound
+  Trunk; Floating Wreckage produced trunks too, and the 6 gold came from the contents.
+- Rule recorded (`pool_rule`): a pool rolls **its zone's band** and then adds its own fish. Band
+  1-55 pools cannot produce a trunk; band 130+ pools can.
+- v0.3.1's "pools never drop boxes" wording is retracted everywhere (docs, addon, tab detail).
+
+### Data
+- `fishing.json`: `pool_rule` block + **`trunk_routes`** (6 routes: zone, band, water, pool types,
+  Alliance hub, travel, mob level, danger 1-5, boxes/hour, value/hour, priority, status).
+- New table `trunk_route`, loaded by `build_db.py` (`trunk_routes 6`).
+
+### Workbook (15 sheets)
+- New **`TrunkRoutes`** sheet: the ranked routes plus the pool-rule note.
+
+### Addon 0.2.1
+- `Data.trunkRoutes` + `Data.poolRule`.
+- **Fish tab** now leads with trunk routes (zone, band, water, mobs, boxes/hr, travel), then the
+  measured tables, then the untested band-130 zones, then pool loot.
+- `/fw fish` prints the same route list and the corrected pool line.
+
+### Docs
+- **`docs/WRECKAGE.md`** (new): where a level-27 Alliance warrior fishes wreckage, route ranking
+  with travel and danger, the trunk-per-hour levers, and the mount gold math (~16 h at STV rates).
+- `docs/FISHING.md` Part 3 rewritten as "Wreckage and fish pools DO drop trunks".
+
+---
+
+## v0.3.1 — 2026-12-02 — "The Fishing Book, as data" (superseded by v0.3.2)
+
+**Status:** superseded · **Addon version:** 0.2.0 · **Package:** `release/ForeverCompanion-0.2.0.zip`
 
 ### Data
 - **`data/catalog/fishing.json` (new):** 58 zones transcribed from the in-game Fishing Book

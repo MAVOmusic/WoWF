@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "_note": "verification: 'observed' = transcribed from the user's Fishing Book addon screenshots (2026-12-02); 'classic' = vanilla knowledge; 'todo' = zone known, no catch data yet. 'skill_needed' is the Book's 'needs about' value, which identifies the loot band.",
-  "bands_note": "The loot table follows the skill band, not the map: band 1 starter fish, band 55 albacore/snapper, band 130 the trunk table, band 205 stonescale/mithril tier. Zones in different bands never share a table.",
+  "bands_note": "The loot table follows the skill band, not the map: band 1 starter fish, band 55 albacore/snapper, band 130 the trunk table, band 205 stonescale/mithril tier. Zones in different bands never share a table, and a pool rolls its zone's band table too.",
   "pool_loot": [
     {
       "item": "Oily Blackmouth",
@@ -9,8 +9,18 @@
       "certainty": "classic",
       "notes": "Alchemy reagent (Blackmouth Oil)."
     },
-    {"item": "Firefin Snapper", "category": "fish", "certainty": "classic", "notes": "Alchemy reagent (Fire Oil)."},
-    {"item": "Stranglekelp", "category": "herb", "certainty": "classic", "notes": "Picked up as a pool catch."}
+    {
+      "item": "Firefin Snapper",
+      "category": "fish",
+      "certainty": "classic",
+      "notes": "Alchemy reagent (Fire Oil)."
+    },
+    {
+      "item": "Stranglekelp",
+      "category": "herb",
+      "certainty": "classic",
+      "notes": "Picked up as a pool catch."
+    }
   ],
   "zones": [
     {
@@ -253,8 +263,16 @@
       "verification": "observed",
       "notes": "Observed 100% catch rate, but a thin table: albacore + snapper, no boxes.",
       "catches": [
-        {"item": "Raw Rainbow Fin Albacore", "percent": 50, "category": "fish"},
-        {"item": "Firefin Snapper", "percent": 50, "category": "fish"}
+        {
+          "item": "Raw Rainbow Fin Albacore",
+          "percent": 50,
+          "category": "fish"
+        },
+        {
+          "item": "Firefin Snapper",
+          "percent": 50,
+          "category": "fish"
+        }
       ]
     },
     {
@@ -365,16 +383,56 @@
       "verification": "observed",
       "notes": "7% of catches are trunks. 235 catches/hr at 82% ≈ 13-16 boxes/hr — the best observed value.",
       "catches": [
-        {"item": "Raw Rockscale Cod", "percent": 25, "category": "fish"},
-        {"item": "Oily Blackmouth", "percent": 19, "category": "fish"},
-        {"item": "Firefin Snapper", "percent": 15, "category": "fish"},
-        {"item": "Stranglekelp", "percent": 8, "category": "herb"},
-        {"item": "Raw Spotted Yellowtail", "percent": 8, "category": "fish"},
-        {"item": "Iron Bound Trunk", "percent": 4, "category": "box"},
-        {"item": "Heavy Leather", "percent": 4, "category": "leather"},
-        {"item": "Rumsey Rum Black Label", "percent": 3, "category": "rum"},
-        {"item": "Mithril Bound Trunk", "percent": 3, "category": "box"},
-        {"item": "Stonescale Eel", "percent": 2, "category": "fish"}
+        {
+          "item": "Raw Rockscale Cod",
+          "percent": 25,
+          "category": "fish"
+        },
+        {
+          "item": "Oily Blackmouth",
+          "percent": 19,
+          "category": "fish"
+        },
+        {
+          "item": "Firefin Snapper",
+          "percent": 15,
+          "category": "fish"
+        },
+        {
+          "item": "Stranglekelp",
+          "percent": 8,
+          "category": "herb"
+        },
+        {
+          "item": "Raw Spotted Yellowtail",
+          "percent": 8,
+          "category": "fish"
+        },
+        {
+          "item": "Iron Bound Trunk",
+          "percent": 4,
+          "category": "box"
+        },
+        {
+          "item": "Heavy Leather",
+          "percent": 4,
+          "category": "leather"
+        },
+        {
+          "item": "Rumsey Rum Black Label",
+          "percent": 3,
+          "category": "rum"
+        },
+        {
+          "item": "Mithril Bound Trunk",
+          "percent": 3,
+          "category": "box"
+        },
+        {
+          "item": "Stonescale Eel",
+          "percent": 2,
+          "category": "fish"
+        }
       ]
     },
     {
@@ -389,8 +447,16 @@
       "verification": "observed",
       "notes": "High catch rate, zero boxes in the sample — fish only.",
       "catches": [
-        {"item": "Raw Mithril Head Trout", "percent": 63, "category": "fish"},
-        {"item": "Raw Bristle Whisker Catfish", "percent": 38, "category": "fish"}
+        {
+          "item": "Raw Mithril Head Trout",
+          "percent": 63,
+          "category": "fish"
+        },
+        {
+          "item": "Raw Bristle Whisker Catfish",
+          "percent": 38,
+          "category": "fish"
+        }
       ]
     },
     {
@@ -729,12 +795,142 @@
       "verification": "observed",
       "notes": "Addon aggregate across the continent: 8s/hour because it is mostly plain fish. Boxes are what pay, and they concentrate in the 130+ bands.",
       "catches": [
-        {"item": "Raw Rockscale Cod", "percent": 52, "category": "fish"},
-        {"item": "Raw Spotted Yellowtail", "percent": 21, "category": "fish"},
-        {"item": "Firefin Snapper", "percent": 14, "category": "fish"},
-        {"item": "Oily Blackmouth", "percent": 10, "category": "fish"},
-        {"item": "Sturdy Locked Chest", "percent": 3, "category": "box"}
+        {
+          "item": "Raw Rockscale Cod",
+          "percent": 52,
+          "category": "fish"
+        },
+        {
+          "item": "Raw Spotted Yellowtail",
+          "percent": 21,
+          "category": "fish"
+        },
+        {
+          "item": "Firefin Snapper",
+          "percent": 14,
+          "category": "fish"
+        },
+        {
+          "item": "Oily Blackmouth",
+          "percent": 10,
+          "category": "fish"
+        },
+        {
+          "item": "Sturdy Locked Chest",
+          "percent": 3,
+          "category": "box"
+        }
       ]
+    }
+  ],
+  "pool_rule": {
+    "summary": "Pools roll the zone's loot band, so pools in band-130+ water can drop trunks. This corrects an earlier repo claim that pools never drop boxes.",
+    "verification": "observed",
+    "observed_at": "2026-11-30",
+    "evidence": "Oily Blackmouth School in Stranglethorn Vale gave an Iron Bound Trunk (user report). Same session also produced trunks from Floating Wreckage.",
+    "pool_types": [
+      "Floating Wreckage",
+      "Oily Blackmouth School",
+      "Firefin Snapper School"
+    ],
+    "implication": "Trunk hunting = get into band 130+ water and fish pools, not just open water. Band 1-55 pools still only roll starter-reagent tables."
+  },
+  "trunk_routes": [
+    {
+      "route_key": "stv-north",
+      "zone_name": "Stranglethorn Vale",
+      "skill_needed": 130,
+      "water": "coast",
+      "pool_types": "Floating Wreckage, Oily Blackmouth School, Firefin Snapper School",
+      "alliance_hub": "Rebel Camp (north gate) / Booty Bay (south)",
+      "travel": "Stormwind -> Duskwood -> STV north gate; Rebel Camp to the water in ~3 min",
+      "mob_level": "30-37",
+      "danger": 3,
+      "trunks_per_hour": "13-16 boxes/hr open water",
+      "value_per_hour": "6g 3s 12c",
+      "priority": 1,
+      "verification": "observed",
+      "notes": "The only measured trunk zone. Pools add blackmouth/firefin on top of the trunk rolls."
+    },
+    {
+      "route_key": "arathi-faldirs",
+      "zone_name": "Arathi Highlands",
+      "skill_needed": 130,
+      "water": "coast",
+      "pool_types": "Floating Wreckage, Oily Blackmouth School",
+      "alliance_hub": "Refuge Pointe",
+      "travel": "Menethil Harbor -> Thandol Span -> Refuge Pointe, then west to Faldir's Cove",
+      "mob_level": "30-37",
+      "danger": 3,
+      "trunks_per_hour": null,
+      "value_per_hour": null,
+      "priority": 2,
+      "verification": "todo",
+      "notes": "Faldir's Cove is a shipwreck hub - the water there is exactly the kind that holds wreckage. Unmeasured."
+    },
+    {
+      "route_key": "dustwallow-west",
+      "zone_name": "Dustwallow Marsh",
+      "skill_needed": 130,
+      "water": "coast",
+      "pool_types": "Floating Wreckage, Oily Blackmouth School",
+      "alliance_hub": "Theramore (boat from Menethil Harbor)",
+      "travel": "Menethil Harbor -> boat -> Theramore, then walk the west beach",
+      "mob_level": "35-40",
+      "danger": 4,
+      "trunks_per_hour": null,
+      "value_per_hour": null,
+      "priority": 3,
+      "verification": "todo",
+      "notes": "Closest band-130 coast to an Alliance hub, but the mobs outlevel you at 27. Beach edge only."
+    },
+    {
+      "route_key": "desolace-west",
+      "zone_name": "Desolace",
+      "skill_needed": 130,
+      "water": "coast",
+      "pool_types": "Floating Wreckage, Oily Blackmouth School",
+      "alliance_hub": "Nijel's Point",
+      "travel": "Theramore -> Barrens -> Thousand Needles -> Desolace (long trek through Horde country)",
+      "mob_level": "30-36",
+      "danger": 4,
+      "trunks_per_hour": null,
+      "value_per_hour": null,
+      "priority": 4,
+      "verification": "todo",
+      "notes": "Emptiest band-130 coast in the game; the trek and the Horde traffic are the cost."
+    },
+    {
+      "route_key": "alterac-lake",
+      "zone_name": "Alterac Mountains",
+      "skill_needed": 130,
+      "water": "lake",
+      "pool_types": "School of Fish (inland - no wreckage)",
+      "alliance_hub": "Southshore, Hillsbrad",
+      "travel": "Menethil -> Southshore, then north along the Lordamere shore",
+      "mob_level": "30-40",
+      "danger": 4,
+      "trunks_per_hour": null,
+      "value_per_hour": null,
+      "priority": 5,
+      "verification": "todo",
+      "notes": "Inland water: no Floating Wreckage, but the band is still 130 so trunks should still roll."
+    },
+    {
+      "route_key": "tanaris-coast",
+      "zone_name": "Tanaris",
+      "skill_needed": 205,
+      "water": "coast",
+      "pool_types": "Floating Wreckage, Oily Blackmouth School",
+      "alliance_hub": "Gadgetzan (neutral)",
+      "travel": "Booty Bay -> Ratchet boat -> Barrens -> Thousand Needles -> Tanaris; or mage portal later",
+      "mob_level": "40-45",
+      "danger": 4,
+      "trunks_per_hour": null,
+      "value_per_hour": null,
+      "priority": 6,
+      "verification": "todo",
+      "notes": "Band 205 = the next trunk tier. Level 40+, i.e. after the mount goal."
     }
   ]
 }

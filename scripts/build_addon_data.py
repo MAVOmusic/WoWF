@@ -198,6 +198,25 @@ def build() -> str:
             "verification": zone.get("verification"),
         })
 
+    routes = []
+    for route in sorted(fishing_doc.get("trunk_routes", []),
+                        key=lambda r: r.get("priority") or 99):
+        routes.append({
+            "zone": route.get("zone_name"),
+            "skill": route.get("skill_needed"),
+            "water": route.get("water"),
+            "pools": route.get("pool_types"),
+            "hub": route.get("alliance_hub"),
+            "travel": route.get("travel"),
+            "mobs": route.get("mob_level"),
+            "danger": route.get("danger"),
+            "boxes": route.get("trunks_per_hour"),
+            "value": route.get("value_per_hour"),
+            "verification": route.get("verification"),
+            "notes": route.get("notes"),
+        })
+    pool_rule = fishing_doc.get("pool_rule") or {}
+
     generated = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     blocks = [
         "-- Data.lua — GENERATED FILE, do not edit by hand.",
@@ -228,6 +247,11 @@ def build() -> str:
         "  sources = " + table(sources) + ",",
         "  professionPlan = " + table(prof_plan) + ",",
         "  fishing = " + table(fishing) + ",",
+        "  trunkRoutes = " + table(routes) + ",",
+        "  poolRule = " + table([
+            {"summary": pool_rule.get("summary"), "verification": pool_rule.get("verification"),
+             "observedAt": pool_rule.get("observed_at"), "evidence": pool_rule.get("evidence")}
+        ]) + ","
         "  poolLoot = " + table([
             {"item": p["item"], "category": p.get("category")}
             for p in fishing_doc.get("pool_loot", [])

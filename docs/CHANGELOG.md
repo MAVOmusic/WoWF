@@ -9,6 +9,20 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-11-30 — v0.3.2 — Pools drop trunks (correction) + wreckage routes
+
+- `[data]` armory re-checked: still level 27, same 12 equipped pieces, fishing pole in main hand
+  and off hand empty — hash unchanged, so no new snapshot row.
+- `[data]` **correction:** pools roll the zone's band and DO drop trunks in band-130+ water
+  (Iron Bound Trunk from an Oily Blackmouth School in STV, player-observed). v0.3.1 claim retracted.
+- `[data]` `fishing.json` += `pool_rule`, `trunk_routes` (6 routes with hub, travel, mobs, danger,
+  boxes/hour).
+- `[model]` `trunk_route` table; workbook += `TrunkRoutes` sheet (15 sheets total).
+- `[tooling]` `build_addon_data.py` emits `Data.trunkRoutes` / `Data.poolRule`.
+- `[data]` addon **0.2.1**: Fish tab and `/fw fish` lead with trunk routes.
+- `[docs]` `docs/WRECKAGE.md` (new) — where to fish wreckage at 27, and the mount gold math.
+- `[decision]` **D20** — pools inherit the zone band; corrects D19. Harness 41/41.
+
 ## 2026-12-02 — v0.3.1 — Fishing Book transcribed, boxes > catch rate
 
 - `[data]` `data/catalog/fishing.json` — 58 zones from the in-game Fishing Book (screenshots),
