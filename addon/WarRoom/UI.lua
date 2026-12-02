@@ -342,7 +342,7 @@ function WR:BarAction(index)
 	if self:GetTab() == "ah" then
 		if index == 1 then
 			if self.selected then
-				self:PreparePost(self.selected)
+				self:PostItem(self.selected, false)
 			else
 				self:Print("click an item row first")
 			end

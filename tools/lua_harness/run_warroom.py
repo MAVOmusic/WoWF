@@ -143,7 +143,7 @@ def main() -> int:
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("diag")')
     text = harness.GetChatText(harness)
-    check("/wr diag reports the version", "0.2.0" in text, text[:80])
+    check("/wr diag reports the version", "0.3.0" in text, text[:80])
     check("/wr diag reports the panel state", "panel" in text.lower())
 
     harness.ResetChat(harness)
@@ -209,11 +209,17 @@ def main() -> int:
     check("stack plan splits at max stack", plan_values == [20, 5], str(plan_values))
 
     print("\nAuction: prices")
+    # the real Auctionator v357 shape: realm -> itemID -> {m=..., l/h/a per day}
     lua.execute("""
-        Auctionator = {
-          db = { prices = { [12345] = 42000, [24680] = 1500 } },
-          history = { [24680] = { mr = 1200, samples = 9 } },
+        AUCTIONATOR_PRICE_DATABASE = {
+          ["__dbversion"] = 8.3,
+          ["MavoRealm"] = {
+            ["12345"] = { m = 42000, h = { ["19000"] = 40000 }, l = {}, a = {} },
+            ["24680"] = { h = { ["19000"] = 1400, ["19001"] = 1500 }, l = {}, a = {} },
+            ["p:1234"] = { m = 999 },   -- battle pet: must be skipped
+          },
         }
+        Auctionator = { db = { prices = { [55555] = 777 } } }
     """)
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("ah import")')
@@ -221,10 +227,52 @@ def main() -> int:
     check("import harvests Auctionator prices", "imported" in text.lower(), text[:90])
     prices = wr.PriceCount(wr)
     check("price book is populated", prices >= 2, f"{prices} prices")
-    check("market value is the harvested number", wr.MarketValue(wr, 12345) == 42000,
+    check("market value comes from Auctionator's `m`", wr.MarketValue(wr, 12345) == 42000,
           str(wr.MarketValue(wr, 12345)))
+    check("newest history day is used when `m` is missing",
+          wr.MarketValue(wr, 24680) == 1500, str(wr.MarketValue(wr, 24680)))
+    check("battle pet keys are skipped", wr.MarketValue(wr, 1234) is None,
+          str(wr.MarketValue(wr, 1234)))
+    check("fallback harvest still runs", wr.MarketValue(wr, 55555) == 777,
+          str(wr.MarketValue(wr, 55555)))
     check("undercut is one copper below", wr.Undercut(wr, 42000) == 41999,
           str(wr.Undercut(wr, 42000)))
+
+    print("\nAuction: posting")
+    lua.execute("Harness.posts = {}; Harness.postResult = true; Harness.commodityStatus = 2")
+    harness.ResetChat(harness)
+    lua.execute('SlashCmdList["WARROOM"]("ah post 12345")')
+    text = harness.GetChatText(harness)
+    check("post calls the client API", len(lua.globals().Harness.posts) == 1,
+          f"{len(lua.globals().Harness.posts)} posts")
+    post = lua.globals().Harness.posts[1]
+    check("commodity stack posts as a commodity", post.kind == "commodity", post.kind)
+    check("post uses 48h duration by default", post.duration == 3, str(post.duration))
+    check("post uses the undercut price for the stack",
+          post.buyout == 41999 * post.quantity, f"{post.buyout} for {post.quantity}")
+    check("post reports success in chat", "posted" in text.lower(), text[:100])
+
+    lua.execute("Harness.posts = {}; Harness.commodityStatus = 1")
+    lua.execute('SlashCmdList["WARROOM"]("ah postall 12345")')
+    posts = lua.globals().Harness.posts
+    check("PostAll posts every stack", len(posts) == 2, f"{len(posts)} posts")
+    check("gear posts through PostItem", posts[1].kind == "item", posts[1].kind)
+    check("item post leaves the bid empty", posts[1].bid is None, str(posts[1].bid))
+
+    lua.execute("Harness.posts = {}; Harness.postResult = false")
+    harness.ResetChat(harness)
+    lua.execute('SlashCmdList["WARROOM"]("ah post 12345")')
+    text = harness.GetChatText(harness)
+    check("a refused post is reported, not swallowed",
+          "not posted" in text.lower() or "refused" in text.lower(), text[:120])
+    lua.execute("Harness.postResult = true")
+
+    harness.ResetChat(harness)
+    lua.execute('SlashCmdList["WARROOM"]("ah duration 12")')
+    check("duration can be changed", lua.eval("WarRoomDB.durationHours") == 12)
+    head, hours = wr.Duration(wr)
+    check("12 hours maps to the client's 1", head == 1 and hours == 12, f"{head}/{hours}")
+    lua.execute('SlashCmdList["WARROOM"]("ah duration 48")')
 
     print("\nAuction: tab")
     harness.ResetChat(harness)
@@ -247,13 +295,16 @@ def main() -> int:
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("ah post 12345")')
     text = harness.GetChatText(harness)
-    check("/wr ah post prints stack and buyout", "stack 1" in text.lower() and "buyout" in text.lower(),
-          text[:100])
+    check("/wr ah post reports stack size and buyout",
+          "20x20" in text and ("48h" in text or "at " in text), text[:110])
 
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("ah probe")')
     text = harness.GetChatText(harness)
-    check("/wr ah probe reports what the client exposes", "C_Container" in text, text[:90])
+    check("/wr ah probe reports the auction API", "PostItem" in text and
+          "C_AuctionHouse" in text, text[:90])
+    check("/wr ah probe counts the Auctionator records", "price records" in text,
+          text[-140:])
 
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("ah price 24680 12")')

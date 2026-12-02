@@ -152,6 +152,8 @@ function WR:ScanBags()
 							bound = info.isBound and true or false,
 							vendorUnit = meta.sellPrice,
 							maxStack = meta.maxStack or 20,
+							bagID = bag,
+							slotID = slot,
 						}
 						items[itemID] = entry
 						order[#order + 1] = itemID
@@ -190,7 +192,17 @@ function WR:BagItems()
 	if not self.lastBagScan then
 		self:ScanBags()
 	end
-	return self.lastBagScan and self.lastBagScan.items or {}
+	local items = self.lastBagScan and self.lastBagScan.items or {}
+	-- Prices change under the cached scan (an import, a manual price), so the
+	-- money side is always derived fresh from the price book.
+	for _, entry in ipairs(items) do
+		local market = self:MarketValue(entry.itemID)
+		entry.market = market
+		entry.post = market and self:Undercut(market) or nil
+		entry.totalMarket = market and (market * entry.count) or nil
+		entry.sellable = (not entry.bound) and (entry.quality or 0) >= 1
+	end
+	return items
 end
 
 -- Suggested posting plan: the stack sizes that match the item's max stack.
@@ -210,9 +222,66 @@ end
 
 -- ------------------------------------------------------------------ harvest
 
--- Auctionator keeps its prices in tables we do not control, and the shape changes
--- between versions. Rather than hard-coding one schema, walk the table and take
--- any (numeric key -> numeric value) pair that looks like an item price.
+-- Auctionator (v357, the same build that ships for Forever) stores prices like this:
+--
+--   AUCTIONATOR_PRICE_DATABASE = {
+--     ["__dbversion"] = 8.3,
+--     ["<Realm>"] = {
+--       ["12345"] = { m = <last seen minimum buyout>, l = { [day] = price },
+--                     h = { [day] = price }, a = { [day] = available } },
+--       ...
+--     },
+--   }
+--
+-- We read `m` first (their "last seen minimum price"), then the newest day in `h`
+-- or `l`. Pet keys ("p:<id>") are skipped: our sell sheet is about bag items.
+local function LatestDayPrice(record)
+	if type(record) ~= "table" then return nil end
+	local best, bestDay = nil, nil
+	for _, field in ipairs({ "h", "l" }) do
+		local series = record[field]
+		if type(series) == "table" then
+			for day, price in pairs(series) do
+				local dayNumber = tonumber(day)
+				local value = Num(price)
+				if dayNumber and value and value > 0 then
+					if not bestDay or dayNumber > bestDay then
+						bestDay, best = dayNumber, value
+					end
+				end
+			end
+		end
+	end
+	return best
+end
+
+function WR:ImportAuctionatorDatabase()
+	local db = _G.AUCTIONATOR_PRICE_DATABASE
+	if type(db) ~= "table" then return 0, "no AUCTIONATOR_PRICE_DATABASE" end
+
+	local imported, realms = 0, {}
+	for realm, records in pairs(db) do
+		if type(records) == "table" and realm ~= "__dbversion" then
+			local count = 0
+			for dbKey, record in pairs(records) do
+				local key = tostring(dbKey)
+				local itemID = tonumber(string.match(key, "^(%d+)$"))
+				if itemID then
+					local price = Num(type(record) == "table" and record.m or record)
+						or LatestDayPrice(record)
+					if price and price > 0 and self:SetPrice(itemID, price, "auctionator") then
+						count = count + 1
+					end
+				end
+			end
+			imported = imported + count
+			realms[#realms + 1] = string.format("%s: %d", tostring(realm), count)
+		end
+	end
+	return imported, table.concat(realms, ", ")
+end
+
+-- Fallback for other Auctionator builds: walk any table and take itemID -> price.
 local PRICE_FIELDS = {
 	"mr", "market", "m", "ppu", "price", "buyout", "b", "v", "value",
 	"p", "min", "max", "avg", "mean", "last",
@@ -258,67 +327,244 @@ local function HarvestTable(root, budget)
 end
 
 function WR:ImportPrices()
-	local db = self:DB()
-	local sources = { "_G.Auctionator", "_G.AuctionatorDB", "_G.Auctionator_Config",
-		"_G.AuctionatorShoppingList" }
-	local total, report = 0, {}
-	for _, name in ipairs(sources) do
-		local root = _G[string.gsub(name, "^_G%.", "")]
+	local total, detail = self:ImportAuctionatorDatabase()
+
+	-- Older/other builds: harvest whatever else is loaded.
+	local harvested, sources = 0, {}
+	for _, name in ipairs({ "Auctionator", "AuctionatorDB", "Auctionator_Config" }) do
+		local root = _G[name]
 		if type(root) == "table" then
 			local ok, found = pcall(HarvestTable, root, 400000)
 			if ok and type(found) == "table" then
 				local count = 0
 				for itemID, price in pairs(found) do
-					if self:SetPrice(itemID, price, "auctionator") then
+					if not self:MarketValue(itemID) and self:SetPrice(itemID, price, "auctionator") then
 						count = count + 1
 					end
 				end
-				total = total + count
-				report[#report + 1] = string.format("%s: %d", name, count)
+				harvested = harvested + count
+				if count > 0 then sources[#sources + 1] = string.format("%s: %d", name, count) end
 			end
 		end
 	end
+
+	local db = self:DB()
 	db.pricesImportedAt = time and time() or 0
-	if total > 0 then
-		self:Print("imported " .. total .. " prices (" .. table.concat(report, ", ") .. ")")
+
+	if total > 0 or harvested > 0 then
+		self:Print(string.format("imported %d prices from Auctionator%s", total + harvested,
+			detail and (" (" .. detail .. ")") or ""))
+		if harvested > 0 then self:Config("fallback tables: " .. table.concat(sources, ", ")) end
+		self:Config(string.format("%d prices in the book", self:PriceCount()))
 	else
-		self:Print("no Auctionator price table on this client yet")
-		self:Config("it appears after Auctionator has run once; a disabled addon's")
-		self:Config("SavedVariables still load, so re-run /wr ah import after a session")
+		self:Print("no Auctionator price data on this client")
+		self:Config("AUCTIONATOR_PRICE_DATABASE appears after Auctionator has scanned once")
+		self:Config("a disabled addon's saved variables still load if its folder is installed")
 	end
-	if total > 0 and self:GetTab() == "ah" then self:Refresh() end
-	return total
+	if self:GetTab() == "ah" then self:Refresh() end
+	return total + harvested
 end
 
 -- ------------------------------------------------------------------ posting
+
+-- The modern client exposes the auction house through C_AuctionHouse, and the
+-- sell frame needs its pending post cached when the client asks for confirmation:
+--
+--   C_AuctionHouse.PostItem(location, duration, quantity, bid, buyout)
+--   C_AuctionHouse.PostCommodity(location, duration, quantity, buyout)
+--   AuctionHouseFrame.ItemSellFrame:CachePendingPost(...)
+--
+-- duration is 1 / 2 / 3 for 12 / 24 / 48 hours (the same numbers the default UI
+-- uses). We never guess a posting price: no price in the book means no post.
+
+local DURATIONS = { [12] = 1, [24] = 2, [48] = 3 }
+
+function WR:Duration()
+	local hours = tonumber(self:DB().durationHours) or 48
+	return DURATIONS[hours] or 3, hours
+end
+
+function WR:SetDurationHours(hours)
+	hours = tonumber(hours)
+	if not hours or not DURATIONS[hours] then
+		self:Print("duration must be 12, 24 or 48 hours")
+		return false
+	end
+	self:DB().durationHours = hours
+	self:Print("auction duration set to " .. hours .. " hours")
+	return true
+end
 
 function WR:PriceText(copper)
 	if not copper then return "?" end
 	return self:Money(copper)
 end
 
--- Fill the sell frame's money fields when we can find them. Every step is
--- optional: the panel is useful even if not a single field can be set.
-function WR:FillMoneyField(frame, amount, label)
-	if not frame or not amount or not amount.Start then return false end
-	local ok = pcall(function() frame.Start(amount) end)
-	return ok
+local function AuctionAPI()
+	local api = _G.C_AuctionHouse
+	if type(api) ~= "table" then return nil end
+	return api
+end
+
+function WR:ItemLocation(bagID, slotID)
+	local ok, location = pcall(function()
+		if _G.ItemLocation and _G.ItemLocation.CreateFromBagAndSlot then
+			return _G.ItemLocation:CreateFromBagAndSlot(bagID, slotID)
+		end
+		local api = AuctionAPI()
+		if api and api.CreateItemLocationFromBagSlot then
+			return api.CreateItemLocationFromBagSlot(bagID, slotID)
+		end
+	end)
+	if ok and location then return location end
+	return nil
+end
+
+-- Commodities (stackable trade goods) use PostCommodity; gear uses PostItem.
+function WR:IsCommodity(location)
+	local api = AuctionAPI()
+	if not api then return false end
+	if api.GetItemCommodityStatus and location then
+		local ok, status = pcall(api.GetItemCommodityStatus, location)
+		if ok and type(status) == "number" then
+			local enum = _G.Enum and _G.Enum.AuctionHouseCommodityStatus
+			if enum and enum.Commodity then
+				return status == enum.Commodity
+			end
+		end
+	end
+	if api.GetItemKeyInfo and location then
+		local ok, info = pcall(function()
+			local key = api.GetItemKeyFromItem and api.GetItemKeyFromItem(location)
+			return key and api.GetItemKeyInfo(key)
+		end)
+		if ok and type(info) == "table" and info.isCommodity then return true end
+	end
+	return false
+end
+
+function WR:FindBagItem(itemID)
+	for _, entry in ipairs(self:BagItems()) do
+		if entry.itemID == itemID then return entry end
+	end
+	return nil
+end
+
+-- Post one stack. Returns true on success, false plus a reason otherwise.
+function WR:PostStack(entry, size, buyout)
+	local api = AuctionAPI()
+	if not api then
+		return false, "no auction house API (C_AuctionHouse missing)"
+	end
+	local location = self:ItemLocation(entry.bagID, entry.slotID)
+	if not location then
+		return false, "could not refer to the bag slot (ItemLocation missing)"
+	end
+	local duration, hours = self:Duration()
+	local commodity = self:IsCommodity(location)
+
+	local ok, result, err
+	if commodity then
+		if not api.PostCommodity then
+			return false, "PostCommodity missing; cannot post commodities"
+		end
+		ok, result = pcall(api.PostCommodity, location, duration, size, buyout)
+	else
+		if not api.PostItem then
+			return false, "PostItem missing; cannot post items"
+		end
+		ok, result = pcall(api.PostItem, location, duration, size, nil, buyout)
+	end
+	if not ok then
+		return false, tostring(result)
+	end
+	if result == nil or result == false then
+		return false, "the client refused the post (returned false)"
+	end
+
+	-- The 9.2.7+ client asks the sell frame to confirm; cache the pending post.
+	local frame = _G.AuctionHouseFrame
+	if frame then
+		local sellFrame = commodity and frame.CommoditiesSellFrame or frame.ItemSellFrame
+		if sellFrame and sellFrame.CachePendingPost then
+			if commodity then
+				pcall(sellFrame.CachePendingPost, sellFrame, location, duration, size, buyout)
+			else
+				pcall(sellFrame.CachePendingPost, sellFrame, location, duration, size, nil, buyout)
+			end
+		end
+	end
+	return true, string.format("%s: %dx%d at %s (%dh)", tostring(entry.name), size, size,
+		self:PriceText(buyout), hours)
+end
+
+-- Post every stack the shelf says to post, one call per stack.
+function WR:PostItem(itemID, allStacks)
+	local entry = self:FindBagItem(itemID)
+	if not entry then
+		self:Print("that item is not in your bags")
+		return 0
+	end
+	if entry.bound then
+		self:Print(entry.name .. " is bound: it cannot be auctioned")
+		return 0
+	end
+	if not entry.post then
+		self:Print(entry.name .. ": no price — /wr ah import, or /wr ah price " ..
+			tostring(itemID) .. " <gold>")
+		return 0
+	end
+
+	local plan = self:StackPlan(entry)
+	local posted = 0
+	local limit = allStacks and #plan or 1
+	for index = 1, limit do
+		local size = plan[index]
+		local ok, message = self:PostStack(entry, size, entry.post * size)
+		if ok then
+			posted = posted + 1
+			self:Config(GREEN .. "posted|r " .. tostring(message))
+		else
+			self:Config(RED .. "not posted:|r " .. tostring(message))
+			break
+		end
+	end
+	self:Print(string.format("%d of %d stacks posted for %s", posted, #plan, tostring(entry.name)))
+	if posted > 0 then
+		self.lastBagScan = nil
+		self:ScanBags()
+		self:Refresh()
+	end
+	return posted
+end
+
+-- Post the first stack of every sellable, priced item in the bag.
+function WR:PostBag()
+	local posted, skipped = 0, 0
+	for _, entry in ipairs(self:BagItems()) do
+		if entry.sellable and entry.post then
+			if self:PostItem(entry.itemID, false) > 0 then
+				posted = posted + 1
+			else
+				skipped = skipped + 1
+			end
+		end
+	end
+	self:Print(string.format("%d items posted, %d skipped", posted, skipped))
+	return posted
 end
 
 function WR:PreparePost(itemID)
-	local entry
-	for _, item in ipairs(self:BagItems()) do
-		if item.itemID == itemID then entry = item break end
-	end
+	local entry = self:FindBagItem(itemID)
 	if not entry then
 		self:Print("that item is not in your bags any more")
 		return false
 	end
 	if not entry.post then
-		self:Print(entry.name .. ": no price yet — /wr ah import, or set one with /wr ah price <itemID> <gold>")
+		self:Print(entry.name .. ": no price yet — /wr ah import, or set one with " ..
+			"/wr ah price " .. tostring(itemID) .. " <gold>")
 		return false
 	end
-
 	local plan = self:StackPlan(entry)
 	self:Print("|cffffd200post plan|r " .. tostring(entry.name) ..
 		" (" .. tostring(entry.count) .. " in bags)")
@@ -326,25 +572,10 @@ function WR:PreparePost(itemID)
 		self:Config(string.format("  stack %d: %dx%d  buyout %s", index, size, size,
 			self:PriceText(entry.post * size)))
 	end
-	self:Config(string.format("  market %s each · undercut %s each",
-		self:PriceText(entry.market), self:PriceText(entry.post)))
-
-	-- Attempt to hand the item to the auction house sell frame.
-	local put = false
-	for _, candidate in ipairs({
-		function() return _G.ClickAuctionSellItemButton and
-			_G.ClickAuctionSellItemButton({ bagID = entry.bagID, slotIndex = entry.slotIndex }) end,
-		function() return _G.ClickAuctionSellItemButton and
-			_G.ClickAuctionSellItemButton(entry.bagID, entry.slotIndex) end,
-	}) do
-		local ok, result = pcall(candidate)
-		if ok and result ~= nil then put = true break end
-	end
-	if put then
-		self:Config(GREEN .. "handed to the sell frame|r — set the buyout above")
-	else
-		self:Config(GREY .. "no public API to place it: drag the stack, then set the buyout above|r")
-	end
+	self:Config(string.format("  market %s each · undercut %s each · %d hours",
+		self:PriceText(entry.market), self:PriceText(entry.post), select(2, self:Duration())))
+	self:Config(GREY .. "bar: Post posts the first stack · /wr ah postall " ..
+		tostring(itemID) .. " posts every stack|r")
 	return true
 end
 
@@ -352,28 +583,40 @@ end
 -- automation can go. Paste this into chat when reporting back.
 function WR:AhProbe()
 	self:Print("|cffffd200auction house probe|r")
-	local names = { "AuctionHouseFrame", "AuctionFrame", "Auctionator", "AuctionatorDB",
-		"ContainerFrameCombinedBags", "C_AuctionHouse", "C_Container" }
-	for _, name in ipairs(names) do
-		local value = _G[name]
-		self:Config(string.format("%-26s %s", name, type(value)))
+	local api = _G.C_AuctionHouse
+	self:Config(string.format("C_AuctionHouse          %s", type(api)))
+	if type(api) == "table" then
+		for _, name in ipairs({ "PostItem", "PostCommodity", "SendSearchQuery",
+			"SendBrowseQuery", "GetItemCommodityStatus", "GetItemKeyFromItem",
+			"PlaceBid", "StartCommoditiesPurchase", "GetAvailablePostCount" }) do
+			self:Config(string.format("  %-26s %s", name, type(api[name])))
+		end
 	end
-	local ah = _G.AuctionHouseFrame or _G.AuctionFrame
-	if type(ah) == "table" then
-		local seen = 0
-		local function list(node, depth, path)
-			if depth > 2 or seen > 12 then return end
-			for key, value in pairs(node) do
-				if type(key) == "string" and type(value) == "table" and seen < 12 then
-					seen = seen + 1
-					self:Config("  " .. path .. tostring(key))
-					if depth < 2 then list(value, depth + 1, path .. tostring(key) .. ".") end
-				end
+	self:Config(string.format("ItemLocation            %s", type(_G.ItemLocation)))
+	local frame = _G.AuctionHouseFrame
+	self:Config(string.format("AuctionHouseFrame       %s", type(frame)))
+	if type(frame) == "table" then
+		local sell = frame.ItemSellFrame
+		local commodity = frame.CommoditiesSellFrame
+		self:Config(string.format("  ItemSellFrame         %s", type(sell)))
+		self:Config(string.format("  CommoditiesSellFrame  %s", type(commodity)))
+		if type(sell) == "table" then
+			self:Config(string.format("  CachePendingPost      %s", type(sell.CachePendingPost)))
+		end
+	end
+	local priceDB = _G.AUCTIONATOR_PRICE_DATABASE
+	self:Config(string.format("Auctionator price DB    %s", type(priceDB)))
+	if type(priceDB) == "table" then
+		local realms, records = 0, 0
+		for realm, realmData in pairs(priceDB) do
+			if type(realmData) == "table" and realm ~= "__dbversion" then
+				realms = realms + 1
+				for _ in pairs(realmData) do records = records + 1 end
 			end
 		end
-		list(ah, 1, "")
+		self:Config(string.format("  %d realm(s), %d price records", realms, records))
 	end
-	self:Config("send this list back and the posting automation can be exact")
+	self:Config(string.format("prices in our book: %d", self:PriceCount()))
 end
 
 function WR:ChatAuction()
@@ -387,8 +630,8 @@ function WR:ChatAuction()
 	end
 	self:Print(string.format("|cffffd200auction|r %d item kinds in bags · %d priced · %s market value",
 		#items, priced, self:PriceText(total)))
-	self:Config(string.format("%d prices known · /wr ah import · /wr ah scan",
-		self:PriceCount()))
+	self:Config(string.format("%d prices known · %d hour auctions · /wr ah import · /wr ah probe",
+		self:PriceCount(), select(2, self:Duration())))
 	local shown = 0
 	for _, item in ipairs(items) do
 		if item.sellable and item.totalMarket then
