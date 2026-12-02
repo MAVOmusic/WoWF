@@ -1,6 +1,6 @@
 # AUCTION — the WarRoom auction tab
 
-**Status: 0.4.2.** Bag sync, Auctionator price import (their real schema), real posting through
+**Status: 0.4.3.** Bag sync, Auctionator price import (their real schema), real posting through
 `C_AuctionHouse`, batch posting, durations, shortcuts and key bindings.
 
 **Scanning is ours now.** No other addon is needed: the tab pages the whole auction house into the
@@ -71,6 +71,11 @@ Safety rules, learned the hard way:
 A **War Room** button is attached to `AuctionHouseFrame` (created on `AUCTION_HOUSE_SHOW`, with the
 event registered at load). Clicking it opens the Auction tab; the sell sheet, scan button and posting
 are then one click from the window you are already in.
+
+**Styling (0.4.3).** The tab copies its neighbour: `GetNormalTexture()/GetPushedTexture()/
+GetHighlightTexture()` → `GetTexture()` → our button's setter, the tab's height, its label font from
+`GetFontString():GetFont()`, and `max(tab:GetWidth(), 96)` so the words "War Room" fit. Newer clients
+put the label in `tab:GetFontString()`; older ones leave it nil, in which case our 13 px font stands.
 
 **Placement (0.4.2).** Our tab belongs **in the auction window's own tab strip**, not floating over
 it. `AttachAuctionHouseButton` walks `AuctionHouseFrame:GetChildren()` (plus `AuctionFrameTab1..3`,
@@ -180,7 +185,7 @@ Key bindings: toggle panel · open auction tab · print next move.
 
 ## Parity with Auctionator
 
-| Auctionator does | WarRoom 0.4.2 | Next |
+| Auctionator does | WarRoom 0.4.3 | Next |
 |---|---|---|
 | Sell tab with per-item price box | yes — sell sheet + post plan | — |
 | Full auction scan into a price database | **yes — ours, `/wr scan`** | auto-scan X minutes after opening the AH |

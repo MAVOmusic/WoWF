@@ -5,9 +5,38 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.3 — 2026-12-02 — "WarRoom 0.4.3: wide panel, tabs outside, a real auction tab"
+
+**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.4.3**
+**Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.4.3.zip`
+
+### Changed
+- Panel **680×640** (was 470×610): header 18 px, rows 14/13 px, action buttons 14 px, status 12 px.
+  Wide enough to sit comfortably next to the auction window it belongs to.
+- **Tabs outside the border**: icons on the left edge (`TOPLEFT -22`), the active tab's name in a
+  black box beside the icon, hover swaps the box's name. The duplicate inside strip is gone.
+- **Only the Auction tab is on by default** (`DEFAULT_TABS = { ah = true }`). `/wr tabs` lists them,
+  `/wr tabs <name> on|off` switches one, `/wr tabs all` and `/wr tabs reset` do the bulk cases;
+  `/wr diag` reports what is on.
+
+### Fixed
+- **Auction War Room tab styled like the neighbours**: same height, same normal/pushed/highlight
+  textures, same label font, width `max(tab width, 96)` — no more small foreign button with text
+  spilling out of it.
+- **"Item:8827" rows**: names come from the item link when `GetItemInfo` has nothing cached yet.
+
+### New
+- **Scroll bar** beside the list (`UIPanelScrollBarTemplate`, arrows) wired to the mouse wheel, with
+  its range set from the row count on every refresh.
+
+### Tooling
+- Harness 148 → **167 checks**.
+
+---
+
 ## v0.7.2 — 2026-12-02 — "WarRoom 0.4.2: readable, side tabs, and the bags are read"
 
-**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.4.2**
+**Status:** superseded · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.4.2**
 **Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.4.2.zip`
 
 ### Fixed

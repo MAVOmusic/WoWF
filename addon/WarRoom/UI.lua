@@ -10,22 +10,28 @@ _G.WarRoom = WR
 
 local Data = _G.WarRoomData
 
-local WIDTH, HEIGHT = 470, 610
+-- Wide like the auction house window it lives next to, and big enough for text a
+-- player can actually read across a 1024-wide UI.
+local WIDTH, HEIGHT = 680, 640
 local ROWS = 16
-local ROW_HEIGHT = 32
--- Side tab strip: icon buttons down the right edge with the tab's name floating
--- next to the icon (the character-pane pattern the player asked for).
-local TAB_SIZE = 34
-local TAB_STEP = 40
-local TAB_X = -14
-local TAB_TOP = -72
-local LIST_WIDTH = WIDTH - 40 - 56
+local ROW_HEIGHT = 36
+-- Side tab strip: icon buttons OUTSIDE the left border, the tab's name in a black
+-- box beside the icon (the character-pane pattern).
+local TAB_SIZE = 40
+local TAB_STEP = 46
+local TAB_X = -22
+local TAB_TOP = -76
+local LIST_WIDTH = WIDTH - 60
 
 local GOLD = "|cffffd200"
 local WHITE = "|cffffffff"
 local GREY = "|cffb8b8b8"
 local GREEN = "|cff20ff20"
 local RED = "|cffff4040"
+
+-- Only the Auction tab is on by default: the addon is being built one tab at a
+-- time, and the others come back with /wr tabs <name> on.
+local DEFAULT_TABS = { ah = true }
 
 local TABS = {
 	{ key = "level", label = "Level", icon = "Interface\\Icons\\INV_Misc_Map_01" },
@@ -36,7 +42,8 @@ local TABS = {
 	{ key = "ah", label = "Auction", icon = "Interface\\Icons\\INV_Misc_Coin_02" },
 }
 
-local frame, rows, tabs, statusText, headerText, hintText, tabNameText, selected
+local frame, rows, tabs, statusText, headerText, hintText, tabLabel, selected
+local scrollFrame, scrollBar
 
 -- A FontString created without a template has NO font on the Midnight client and
 -- SetText() then raises "Font not set". Always give the template, then force a
@@ -456,28 +463,33 @@ local function MakeButton(name, parent, width, height, label, size)
 	return button
 end
 
--- The side strip keeps the active tab's name on screen; hovering any icon shows
--- that tab's name in the same spot (the character pane's floating label).
+-- The active tab keeps its name in a black box beside its icon; hovering any other
+-- icon shows that tab's name in the same box. Everything sits OUTSIDE the frame.
 local function ShowTabName(tab)
-	if not tabNameText then return end
+	if not tabLabel then return end
 	pcall(function()
-		tabNameText:SetText(GOLD .. tostring(tab and tab.label or "") .. "|r")
-		tabNameText:ClearAllPoints()
-		if tab and tab.button then
-			-- outside the panel, like the character pane's tab labels
-			tabNameText:SetPoint("LEFT", tab.button, "RIGHT", 6, 0)
-		else
-			tabNameText:SetPoint("RIGHT", frame, "RIGHT", -56, -40)
+		if not tab or not tab.button then
+			tabLabel:Hide()
+			return
 		end
+		if tabLabel.text then
+			tabLabel.text:SetText(GOLD .. tostring(tab.label or "") .. "|r")
+		end
+		tabLabel:ClearAllPoints()
+		tabLabel:SetPoint("RIGHT", tab.button, "LEFT", -8, 0)
+		tabLabel:Show()
 	end)
 end
 
 -- Selected icon is full brightness with a gold edge, the rest are dimmed.
 function WR:StyleTabs(key)
+	key = key or self:ActiveTab()
 	local chosen
 	for _, tab in ipairs(tabs or {}) do
 		if tab.button then
-			local active = tab.key == key
+			local enabled = self:TabEnabled(tab.key)
+			if enabled then tab.button:Show() else tab.button:Hide() end
+			local active = enabled and tab.key == key
 			if active then chosen = tab end
 			local icon = tab.button.icon
 			if icon and icon.SetVertexColor then
@@ -568,28 +580,38 @@ function WR:Build(force)
 	end
 
 	local function header()
-		headerText = FontString(frame, "WarRoomHeader", "GameFontNormal", 16)
-		headerText:SetPoint("TOPLEFT", frame, "TOPLEFT", 20, -14)
+		headerText = FontString(frame, "WarRoomHeader", "GameFontNormal", 18)
+		headerText:SetPoint("TOPLEFT", frame, "TOPLEFT", 24, -14)
 		local name = Data and Data.character and Data.character.name or "?"
 		local level = Data and Data.character and Data.character.level or "?"
 		local spec = Data and Data.character and Data.character.spec or "?"
 		headerText:SetText(GOLD .. "WAR ROOM|r  " .. GREY .. tostring(name) .. " · " ..
 			tostring(level) .. " " .. tostring(spec) .. "|r")
-		if headerText.SetTextHeight then headerText:SetTextHeight(16) end
+		if headerText.SetTextHeight then headerText:SetTextHeight(18) end
 
-		-- floating name for the side tabs, re-anchored to whichever icon is active
-		tabNameText = FontString(frame, "WarRoomTabName", "GameFontNormal", 13)
-		if tabNameText.SetJustifyH then tabNameText:SetJustifyH("LEFT") end
-		if tabNameText.SetShadowOffset then tabNameText:SetShadowOffset(1, -1) end
-		if tabNameText.SetShadowColor then tabNameText:SetShadowColor(0, 0, 0, 1) end
-		tabNameText:SetPoint("LEFT", frame, "RIGHT", 6, 0)
-		tabNameText:SetText("")
+		-- the black box the tab names live in, always outside the panel border
+		local template = BackdropTemplateMixin and "BackdropTemplate" or nil
+		tabLabel = CreateFrame("Frame", "WarRoomTabLabel", frame, template)
+		tabLabel:SetSize(120, 26)
+		if tabLabel.SetBackdrop then
+			tabLabel:SetBackdrop({
+				bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+				edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+				tile = true, tileSize = 16, edgeSize = 12,
+				insets = { left = 3, right = 3, top = 3, bottom = 3 },
+			})
+			tabLabel:SetBackdropColor(0, 0, 0, 0.95)
+			tabLabel:SetBackdropBorderColor(0.55, 0.45, 0.15, 1)
+		end
+		tabLabel.text = FontString(tabLabel, "WarRoomTabLabelText", "GameFontNormal", 14)
+		tabLabel.text:SetPoint("CENTER", tabLabel, "CENTER", 0, 0)
+		tabLabel:Hide()
 
 		local close = CreateFrame("Button", "WarRoomClose", frame)
-		close:SetSize(22, 22)
+		close:SetSize(24, 24)
 		close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -10, -10)
 		close:SetScript("OnClick", function() if frame then frame:Hide() end end)
-		local label = FontString(close, "WarRoomCloseLabel", "GameFontHighlightLarge", 14)
+		local label = FontString(close, "WarRoomCloseLabel", "GameFontHighlightLarge", 18)
 		label:SetPoint("CENTER", close, "CENTER", 0, 0)
 		label:SetText(RED .. "x|r")
 		close.label = label
@@ -600,8 +622,9 @@ function WR:Build(force)
 		for index, tab in ipairs(TABS) do
 			local button = CreateFrame("Button", "WarRoomTab" .. index, frame)
 			button:SetSize(TAB_SIZE, TAB_SIZE)
-			button:SetPoint("TOPRIGHT", frame, "TOPRIGHT", TAB_X, TAB_TOP - ((index - 1) * TAB_STEP))
-			button:SetFrameLevel((frame:GetFrameLevel() or 1) + 2)
+			-- outside the left border, like the character pane's tabs
+			button:SetPoint("TOPLEFT", frame, "TOPLEFT", TAB_X, TAB_TOP - ((index - 1) * TAB_STEP))
+			button:SetFrameLevel((frame:GetFrameLevel() or 1) + 4)
 			local icon = button:CreateTexture("WarRoomTab" .. index .. "Icon", "ARTWORK")
 			icon:SetTexture(tab.icon)
 			icon:SetAllPoints(button)
@@ -631,26 +654,62 @@ function WR:Build(force)
 			button:SetScript("OnClick", function() WR:SetTab(tab.key) end)
 			tab.button = button
 			tabs[index] = tab
+			if not WR:TabEnabled(tab.key) then button:Hide() end
 		end
 	end
 
 	local function scrollRegion()
+		local VIEW_HEIGHT = HEIGHT - 158
 		local scroll = CreateFrame("ScrollFrame", "WarRoomScroll", frame)
-		scroll:SetSize(LIST_WIDTH + 12, HEIGHT - 152)
-		scroll:SetPoint("TOPLEFT", frame, "TOPLEFT", 20, -66)
+		scroll:SetSize(LIST_WIDTH, VIEW_HEIGHT)
+		scroll:SetPoint("TOPLEFT", frame, "TOPLEFT", 24, -66)
+		scrollFrame = scroll
 		local content = CreateFrame("Frame", "WarRoomContent", scroll)
 		content:SetSize(LIST_WIDTH, ROWS * ROW_HEIGHT)
 		scroll:SetScrollChild(content)
+
+		local function MaxScroll()
+			local range = (ROWS * ROW_HEIGHT) - VIEW_HEIGHT
+			if range < 0 then range = 0 end
+			return range
+		end
+		local function ScrollTo(value)
+			value = tonumber(value) or 0
+			if value < 0 then value = 0 end
+			if value > MaxScroll() then value = MaxScroll() end
+			scroll:SetVerticalScroll(value)
+			if scrollBar then pcall(function() scrollBar:SetValue(value) end) end
+			return value
+		end
+		WR.scrollTo = ScrollTo
+
 		scroll:EnableMouseWheel(true)
-		scroll:SetScript("OnMouseWheel", function(self, delta)
-			local current = self:GetVerticalScroll() or 0
-			local nextValue = current - (delta * ROW_HEIGHT * 2)
-			if nextValue < 0 then nextValue = 0 end
-			local maxScroll = (ROWS * ROW_HEIGHT) - (HEIGHT - 152)
-			if maxScroll < 0 then maxScroll = 0 end
-			if nextValue > maxScroll then nextValue = maxScroll end
-			self:SetVerticalScroll(nextValue)
+		scroll:SetScript("OnMouseWheel", function(_, delta)
+			ScrollTo((scroll:GetVerticalScroll() or 0) - (delta * ROW_HEIGHT))
 		end)
+
+		-- a real scroll bar next to the list (UIPanelScrollBarTemplate has arrows)
+		local okBar = pcall(function()
+			scrollBar = CreateFrame("Slider", "WarRoomScrollBar", frame, "UIPanelScrollBarTemplate")
+		end)
+		if okBar and scrollBar and scrollBar.SetMinMaxValues then
+			pcall(function()
+				scrollBar:SetPoint("TOPLEFT", scroll, "TOPRIGHT", 10, -18)
+				scrollBar:SetPoint("BOTTOMLEFT", scroll, "BOTTOMRIGHT", 10, 18)
+				scrollBar:SetWidth(16)
+				scrollBar:SetMinMaxValues(0, MaxScroll())
+				scrollBar:SetValueStep(1)
+				scrollBar:SetValue(0)
+				scrollBar:SetScript("OnValueChanged", function(_, value)
+					value = tonumber(value) or 0
+					if math.abs((scroll:GetVerticalScroll() or 0) - value) > 0.5 then
+						scroll:SetVerticalScroll(value)
+					end
+				end)
+			end)
+		else
+			scrollBar = nil
+		end
 
 		rows = {}
 		for index = 1, ROWS do
@@ -665,18 +724,18 @@ function WR:Build(force)
 			end
 			bg:SetAllPoints(row)
 			row.bg = bg
-			row.title = FontString(row, "WarRoomRow" .. index .. "Title", "GameFontHighlightSmall", 12)
+			row.title = FontString(row, "WarRoomRow" .. index .. "Title", "GameFontHighlightSmall", 14)
 			row.title:SetPoint("TOPLEFT", row, "TOPLEFT", 4, -1)
 			row.title:SetWidth(LIST_WIDTH - 8)
 			row.title:SetJustifyH("LEFT")
 			if row.title.SetWordWrap then row.title:SetWordWrap(false) end
-			if row.title.SetTextHeight then row.title:SetTextHeight(12) end
-			row.detail = FontString(row, "WarRoomRow" .. index .. "Detail", "GameFontHighlightSmall", 11, "OUTLINE")
-			row.detail:SetPoint("TOPLEFT", row, "TOPLEFT", 16, -15)
-			row.detail:SetWidth(LIST_WIDTH - 24)
+			if row.title.SetTextHeight then row.title:SetTextHeight(14) end
+			row.detail = FontString(row, "WarRoomRow" .. index .. "Detail", "GameFontHighlightSmall", 13, "OUTLINE")
+			row.detail:SetPoint("TOPLEFT", row, "TOPLEFT", 18, -18)
+			row.detail:SetWidth(LIST_WIDTH - 26)
 			row.detail:SetJustifyH("LEFT")
 			if row.detail.SetWordWrap then row.detail:SetWordWrap(false) end
-			if row.detail.SetTextHeight then row.detail:SetTextHeight(11) end
+			if row.detail.SetTextHeight then row.detail:SetTextHeight(13) end
 			row:SetScript("OnClick", function(self, button) WR:RowClicked(self, button) end)
 			rows[index] = row
 		end
@@ -685,14 +744,14 @@ function WR:Build(force)
 	local function actionBar()
 		local LABELS = { "Done", "Skip", "Next", "Reset", "Help" }
 		for index = 1, 5 do
-			local button = MakeButton("WarRoomBar" .. index, frame, 82, 24, LABELS[index], 12)
-			button:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 20 + ((index - 1) * 86), 34)
+			local button = MakeButton("WarRoomBar" .. index, frame, 118, 30, LABELS[index], 14)
+			button:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 24 + ((index - 1) * 124), 40)
 			button:SetScript("OnClick", function() WR:BarAction(index) end)
 		end
-		hintText = FontString(frame, "WarRoomHint", "GameFontHighlightSmall", 11)
-		hintText:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 20, 16)
-		statusText = FontString(frame, "WarRoomStatus", "GameFontHighlightSmall", 11)
-		statusText:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -20, 16)
+		hintText = FontString(frame, "WarRoomHint", "GameFontHighlightSmall", 12)
+		hintText:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 24, 18)
+		statusText = FontString(frame, "WarRoomStatus", "GameFontHighlightSmall", 12)
+		statusText:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -24, 18)
 	end
 
 	local function finish()

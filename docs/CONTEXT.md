@@ -278,6 +278,29 @@ Rule from now on: **panel construction is staged, and a stage failure must destr
 Corollary: every optional client feature (minimap button, textures, tooltips) is `pcall`-wrapped and
 degrades to "not created", never to "addon broken".
 
+## D29 — One tab at a time, outside the border, in the host's own skin (2026-12-02)
+
+The next report after the 0.4.2 drop: *"war room tab background in auction is too small, text falling
+off… icon tabs are inside the gui… make the gui wider… add scroll to it"*, plus a request to be able to
+switch tabs off.
+
+- **Match the host's widgets, don't invent one.** Our auction tab copies the neighbouring tab's
+  textures (`GetNormalTexture():GetTexture()`), height, and label font, and takes
+  `max(tab width, 96)` so the word "War Room" fits. A gold panel-button next to Buy/Sell/Auctions is a
+  billboard saying "another addon".
+- **Tabs live outside the frame**, like the character pane: icons straddle the left border
+  (`TOPLEFT -22`), the name sits in a black box beside the icon, and only *one* presentation exists —
+  no inside strip plus outside label.
+- **Tabs are switchable.** `WarRoomDB.tabs` + `DEFAULT_TABS = { ah = true }`, `/wr tabs <name> on|off`.
+  While the addon is built one tab at a time, a disabled tab is hidden but its data stays reachable by
+  command; nothing is deleted.
+- **Size for the window it lives beside.** 680×640 panel, 18 px header, 14/13 px rows: 470 wide with
+  11 px text was a keyhole next to the auction house.
+- **Give long pages a scroll bar**, not just a wheel: `UIPanelScrollBarTemplate`, range from the row
+  count, kept in sync both ways.
+- **A name is in the link.** `|Hitem:12345:0:0:0|h[Name]|h` — when `GetItemInfo` has nothing cached,
+  parse the link instead of rendering "Item:12345".
+
 ## D28 — Read the bag API the client actually has; one panel, ever (2026-12-02)
 
 The 0.4.1 panel opened, and then four new reports arrived together: labels spilling out of buttons,

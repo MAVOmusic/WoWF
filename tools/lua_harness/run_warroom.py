@@ -38,7 +38,7 @@ def main() -> int:
     lua = lupa.LuaRuntime(unpack_returned_tuples=True)
     lua.execute(STUB.read_text(encoding="utf-8"))
     harness = lua.globals().Harness
-    harness.addonVersion = "0.4.2"
+    harness.addonVersion = "0.4.3"
     # Real clients pass ("<AddonName>", privateTable) as varargs to every addon file.
     loader = lua.eval("function(source, name, ns) local chunk = assert(load(source, '@' .. name))"
                       " return chunk(ns, nil) end")
@@ -94,6 +94,12 @@ def main() -> int:
 
     title = lua.globals().WarRoomRow1Title
     check("row font strings are registered", title is not None)
+    check("the panel opens on the auction tab by default",
+          "auction scan" in (title.GetText(title) or "").lower(),
+          str(title.GetText(title))[:60])
+    lua.execute('SlashCmdList["WARROOM"]("tabs all")')
+    harness.FireScript(harness, "WarRoomTab1", "OnClick")
+    title = lua.globals().WarRoomRow1Title
     check("level tab renders its header row", "Fastest route" in (title.GetText(title) or ""),
           str(title.GetText(title))[:60])
     detail = lua.globals().WarRoomRow2Detail
@@ -122,6 +128,30 @@ def main() -> int:
     check("panel renders its header text",
           lua.globals().WarRoomHeader.GetText(lua.globals().WarRoomHeader) not in (None, ""),
           str(lua.globals().WarRoomHeader.GetText(lua.globals().WarRoomHeader)))
+
+    frame = lua.globals().WarRoomFrame
+    check("the panel is wide like the auction window",
+          frame.GetWidth(frame) >= 640 and frame.GetHeight(frame) >= 620,
+          f"{frame.GetWidth(frame)}x{frame.GetHeight(frame)}")
+    check("panel text is readable size",
+          (lua.globals().WarRoomHeader.fontSize or 0) >= 18 and
+          (lua.globals().WarRoomRow1Title.fontSize or 0) >= 14,
+          str(lua.globals().WarRoomHeader.fontSize))
+    lua.execute("WarRoomScroll:SetVerticalScroll(0)")
+    if lua.globals().WarRoomScrollBar is not None:
+        lua.globals().WarRoomScrollBar.SetValue(lua.globals().WarRoomScrollBar, 0)
+    harness.FireScript(harness, "WarRoomScroll", "OnMouseWheel", -1)
+    check("the mouse wheel scrolls the list",
+          lua.eval("WarRoomScroll:GetVerticalScroll()") > 0,
+          str(lua.eval("WarRoomScroll:GetVerticalScroll()")))
+    bar = lua.globals().WarRoomScrollBar
+    check("a scroll bar sits next to the list", bar is not None)
+    low, high = bar.GetMinMaxValues(bar)
+    check("the scroll bar covers the overflow", high > 0, f"{low}-{high}")
+    check("the scroll bar follows the wheel",
+          lua.eval("WarRoomScrollBar:GetValue()") > 0,
+          str(lua.eval("WarRoomScrollBar:GetValue()")))
+    lua.execute("WarRoom:scrollTo(0)")
 
     check("panel is movable", lua.eval("WarRoomFrame:GetScript('OnDragStart')") is not None)
     lua.execute("WarRoomFrame:SetPoint('TOPLEFT', UIParent, 'TOPLEFT', 120, -90)"
@@ -193,7 +223,7 @@ def main() -> int:
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("diag")')
     text = harness.GetChatText(harness)
-    check("/wr diag reports the version", "0.4.2" in text, text[:80])
+    check("/wr diag reports the version", "0.4.3" in text, text[:80])
     check("/wr diag reports the panel state", "panel" in text.lower())
 
     harness.ResetChat(harness)
@@ -201,6 +231,29 @@ def main() -> int:
     check("unknown command says so", "unknown command" in harness.GetChatText(harness).lower())
 
     print("\nTabs")
+    # Default state: auction only, everything else switchable back on.
+    lua.execute('SlashCmdList["WARROOM"]("tabs reset")')
+    shown = [index for index in range(1, 7)
+             if lua.globals()[f"WarRoomTab{index}"].IsShown(lua.globals()[f"WarRoomTab{index}"])]
+    check("only the auction tab is on by default", shown == [6], str(shown))
+    harness.ResetChat(harness)
+    lua.execute('SlashCmdList["WARROOM"]("tabs")')
+    text = harness.GetChatText(harness)
+    check("/wr tabs lists every tab and its state",
+          all(name in text for name in ("level", "gear", "auction" if False else "ah")),
+          text[:120])
+    check("/wr tabs marks the disabled ones off", text.count("off") >= 5, str(text.count("off")))
+    lua.execute('SlashCmdList["WARROOM"]("tabs gear on")')
+    check("a single tab can be switched on",
+          lua.globals().WarRoomTab3.IsShown(lua.globals().WarRoomTab3) is True)
+    lua.execute('SlashCmdList["WARROOM"]("tabs gear off")')
+    check("a single tab can be switched off",
+          lua.globals().WarRoomTab3.IsShown(lua.globals().WarRoomTab3) is False)
+    lua.execute('SlashCmdList["WARROOM"]("tabs all")')
+    check("all tabs can be switched on at once",
+          all(lua.globals()[f"WarRoomTab{i}"].IsShown(lua.globals()[f"WarRoomTab{i}"])
+              for i in range(1, 7)))
+
     fired = harness.FireScript(harness, "WarRoomTab3", "OnClick")
     check("tab click script fires", fired is True, str(fired))
     check("gear tab persists the selection", lua.eval("WarRoomDB.tab") == "gear")
@@ -213,17 +266,25 @@ def main() -> int:
         icons.append(bool(icon and icon.texture))
         points.add(tab.point)
     check("every tab is an icon", all(icons), str(icons))
-    check("tabs run down the side of the panel", points == {"TOPRIGHT"}, str(points))
-    check("the active tab shows its floating name",
-          "Gear" in (lua.globals().WarRoomTabName.GetText(lua.globals().WarRoomTabName) or ""),
-          str(lua.globals().WarRoomTabName.GetText(lua.globals().WarRoomTabName)))
+    check("tabs hang off the left border, outside the panel",
+          points == {"TOPLEFT"} and all(lua.globals()[f"WarRoomTab{i}"].x == -22 for i in range(1, 7)),
+          str(points))
+
+    def tab_label():
+        text = lua.globals().WarRoomTabLabelText
+        return text.GetText(text) or ""
+
+    label_frame = lua.globals().WarRoomTabLabel
+    check("the name lives in a black box beside the tab",
+          label_frame is not None and label_frame.IsShown(label_frame) is True and
+          label_frame.backdrop is not None, str(label_frame and label_frame.backdrop))
+    check("the box is outside the panel border",
+          label_frame.relTo is not None and lua.eval("WarRoomTabLabel.relTo == WarRoomTab3") is True)
+    check("the active tab shows its name in the box", "Gear" in tab_label(), tab_label())
     harness.FireScript(harness, "WarRoomTab5", "OnEnter")
-    check("hovering a tab floats its name",
-          "Money" in (lua.globals().WarRoomTabName.GetText(lua.globals().WarRoomTabName) or ""),
-          str(lua.globals().WarRoomTabName.GetText(lua.globals().WarRoomTabName)))
+    check("hovering a tab floats its name", "Money" in tab_label(), tab_label())
     harness.FireScript(harness, "WarRoomTab5", "OnLeave")
-    check("leaving a tab restores the active name",
-          "Gear" in (lua.globals().WarRoomTabName.GetText(lua.globals().WarRoomTabName) or ""))
+    check("leaving a tab restores the active name", "Gear" in tab_label(), tab_label())
 
     check("gear tab renders", "wearing" in (gear_title.GetText(gear_title) or "").lower(),
           str(gear_title.GetText(gear_title))[:60])
@@ -301,6 +362,29 @@ def main() -> int:
           str(lua.eval("WarRoom.lastBagScan.itemsSeen")))
     # restore the fixture the posting checks below rely on
     lua.execute("""
+        Harness.bags = {
+          [0] = {
+            [1] = { itemID = 12345, count = 12 },
+            [2] = { itemID = 12345, count = 13 },
+            [3] = { itemID = 24680, count = 3 },
+            [4] = { itemID = 99999, count = 1, bound = true },
+            [5] = { itemID = 11111, count = 1 },
+          },
+          [1] = { [1] = { itemID = 24680, count = 7 } },
+        }
+    """)
+
+    # A client that has not cached GetItemInfo still knows the name in the link.
+    lua.execute("""
+        Harness.items[77777] = nil
+        Harness.linkNames[77777] = "Mystery Trinket"
+        Harness.bags = { [0] = { [1] = { itemID = 77777, count = 2 } } }
+    """)
+    unknown = wr.ScanBags(wr)
+    check("the name comes from the item link when GetItemInfo is empty",
+          unknown[1].name == "Mystery Trinket", str(unknown[1].name))
+    lua.execute("""
+        Harness.linkNames = {}
         Harness.bags = {
           [0] = {
             [1] = { itemID = 12345, count = 12 },
@@ -498,6 +582,13 @@ def main() -> int:
     check("AH tab sits to the right of the last auction tab",
           ahb.GetLeft(ahb) >= last_tab.GetRight(last_tab), f"{ahb.GetLeft(ahb)}")
     check("AH tab matches the tab height", abs(ahb.GetHeight(ahb) - 26) < 1, str(ahb.GetHeight(ahb)))
+    check("AH tab wears the auction tabs' texture",
+          ahb.normalTexture == lua.globals().AuctionHouseFrameTab2.normalTexture,
+          str(ahb.normalTexture))
+    check("AH tab is wide enough for its label", ahb.GetWidth(ahb) >= 96, str(ahb.GetWidth(ahb)))
+    check("AH tab uses the auction tabs' font",
+          lua.globals().WarRoomAHButtonLabel.fontSize == 13,
+          str(lua.globals().WarRoomAHButtonLabel.fontSize))
 
     # No tab strip (a differently skinned client): fall back below the window.
     lua.execute("AuctionHouseFrame.children = {}"

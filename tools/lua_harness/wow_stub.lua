@@ -120,6 +120,7 @@ local function NewRegion(kind, template)
 		self.text = value
 	end
 	function region:GetText() return self.text end
+	function region:GetFont() return self.fontFile, self.fontSize, self.fontFlags end
 	function region:SetPoint(point, relTo, relPoint, x, y)
 		self.point = point or "CENTER"
 		self.relTo = relTo
@@ -157,11 +158,14 @@ local function NewRegion(kind, template)
 	function region:SetAllPoints() end
 	function region:SetJustifyH() end
 	function region:SetTextColor() end
-	function region:SetHighlightTexture() end
+	function region:SetHighlightTexture(value) self.highlightTexture = value end
 	function region:SetTexture(value) self.texture = value end
 	function region:SetTextHeight() end
 	function region:SetFontObject(object) if object ~= nil then self.font = true end end
-	function region:SetFont() self.font = true end
+	function region:SetFont(font, size, flags)
+		self.font = true
+		self.fontFile, self.fontSize, self.fontFlags = font, size, flags
+	end
 	function region:SetAlpha() end
 	function region:SetScale() end
 	function region:SetTexCoord() end
@@ -195,8 +199,8 @@ local function NewFrame(frameType, name, parent)
 	function frame:GetScript(key) return self.scripts[key] end
 	function frame:StartMoving() end
 	function frame:StopMovingOrSizing() end
-	function frame:SetBackdrop() end
-	function frame:SetBackdropColor() end
+	function frame:SetBackdrop(value) self.backdrop = value end
+	function frame:SetBackdropColor(r, g, b, a) self.backdropColor = { r, g, b, a } end
 	function frame:SetBackdropBorderColor() end
 	function frame:SetParent(parent) self.parent = parent end
 	function frame:GetParent() return self.parent end
@@ -208,11 +212,33 @@ local function NewFrame(frameType, name, parent)
 	function frame:GetVerticalScroll() return self.vscroll or 0 end
 	function frame:SetVerticalScroll(value) self.vscroll = value end
 	function frame:GetVerticalScrollRange() return self.range or 600 end
+	function frame:SetMinMaxValues(low, high) self.minValue, self.maxValue = low, high end
+	function frame:GetMinMaxValues() return self.minValue or 0, self.maxValue or 0 end
+	function frame:SetValueStep(step) self.valueStep = step end
+	function frame:SetValue(value) self.value = value end
+	function frame:GetValue() return self.value or 0 end
 	function frame:RegisterEvent(event) self.events[event] = true end
 	function frame:SetFrameLevel(level) self.frameLevel = level end
 	function frame:GetFrameLevel() return self.frameLevel or 1 end
 	function frame:SetNormalTexture(value) self.normalTexture = value end
 	function frame:SetPushedTexture(value) self.pushedTexture = value end
+	function frame:GetNormalTexture()
+		if self.normalTexture == nil then return nil end
+		local file = self.normalTexture
+		return { GetTexture = function() return file end }
+	end
+	function frame:GetPushedTexture()
+		if self.pushedTexture == nil then return nil end
+		local file = self.pushedTexture
+		return { GetTexture = function() return file end }
+	end
+	function frame:GetHighlightTexture()
+		if self.highlightTexture == nil then return nil end
+		local file = self.highlightTexture
+		return { GetTexture = function() return file end }
+	end
+	function frame:GetFontString() return self.fontString end
+	function frame:SetFontText(font, size, flags) self.font, self.fontSize = font, size end
 	function frame:CreateFontString(name, layer, template)
 		local region = NewRegion("FontString", template)
 		if name then _G[name] = region end
@@ -314,8 +340,11 @@ Harness.items = {}
 Harness.posts = {}
 Harness.postResult = true
 
+Harness.linkNames = {}
+
 local function MakeLink(itemID, name)
-	return "|cff1eff00|Hitem:" .. tostring(itemID) .. ":0:0:0|h[" .. tostring(name) .. "]|h|r"
+	local shown = Harness.linkNames[itemID] or name
+	return "|cff1eff00|Hitem:" .. tostring(itemID) .. ":0:0:0|h[" .. tostring(shown) .. "]|h|r"
 end
 
 -- Container shapes. The retail client wraps everything in C_Container and calls the
@@ -448,9 +477,20 @@ AuctionHouseFrame.ItemSellFrame = { CachePendingPost = function() end }
 local ahTab1 = CreateFrame("Button", "AuctionHouseFrameTab1", AuctionHouseFrame)
 ahTab1:SetSize(90, 26)
 ahTab1:SetPoint("BOTTOMLEFT", AuctionHouseFrame, "BOTTOMLEFT", 8, 0)
+ahTab1:SetNormalTexture("Interface\\PaperDollFrame\\UI-Character-Tab-Highlight")
+ahTab1:SetPushedTexture("Interface\\PaperDollFrame\\UI-Character-Tab-Highlight")
+ahTab1:SetHighlightTexture("Interface\\Buttons\\UI-Button-Outline")
+local tab1Font = ahTab1:CreateFontString("AuctionHouseFrameTab1Text", "OVERLAY", "GameFontNormalSmall")
+tab1Font:SetFont("Fonts\\FRIZQT__.TTF", 13, "")
+ahTab1.fontString = tab1Font
 local ahTab2 = CreateFrame("Button", "AuctionHouseFrameTab2", AuctionHouseFrame)
 ahTab2:SetSize(60, 26)
 ahTab2:SetPoint("LEFT", ahTab1, "RIGHT", 2, 0)
+ahTab2:SetNormalTexture("Interface\\PaperDollFrame\\UI-Character-Tab-Highlight")
+ahTab2:SetHighlightTexture("Interface\\Buttons\\UI-Button-Outline")
+local tab2Font = ahTab2:CreateFontString("AuctionHouseFrameTab2Text", "OVERLAY", "GameFontNormalSmall")
+tab2Font:SetFont("Fonts\\FRIZQT__.TTF", 13, "")
+ahTab2.fontString = tab2Font
 AuctionHouseFrame.Tab1, AuctionHouseFrame.Tab2 = ahTab1, ahTab2
 AuctionHouseFrame.CommoditiesSellFrame = { CachePendingPost = function() end }
 

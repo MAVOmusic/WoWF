@@ -363,12 +363,45 @@ function WR:AttachAuctionHouseButton()
 		local tab = AhTabAnchor(ah)
 		local placedOnTab = false
 		if tab then
-			local height = 24
-			local okHeight, value = pcall(function() return tab:GetHeight() end)
-			if okHeight and type(value) == "number" and value >= 16 then height = value end
 			placedOnTab = pcall(function()
-				button:SetSize(86, height)
+				-- Same style as the auction window's own tabs: same size, same
+				-- textures, same font. Our own panel-button skin looked like a
+				-- shrunken foreign object next to Buy / Sell / Auctions.
+				local width, height = 96, 24
+				local okW, tabWidth = pcall(function() return tab:GetWidth() end)
+				if okW and type(tabWidth) == "number" and tabWidth >= 60 then
+					width = math.max(tabWidth, 96)
+				end
+				local okH, tabHeight = pcall(function() return tab:GetHeight() end)
+				if okH and type(tabHeight) == "number" and tabHeight >= 18 then height = tabHeight end
+				button:SetSize(width, height)
 				button:SetPoint("LEFT", tab, "RIGHT", 2, 0)
+
+				local function CopyTexture(getter, setter)
+					if not (tab[getter] and button[setter]) then return end
+					local okTexture, texture = pcall(function() return tab[getter](tab) end)
+					if not okTexture or not texture then return end
+					local okFile, file = pcall(function() return texture:GetTexture() end)
+					if okFile and file then
+						pcall(function() button[setter](button, file) end)
+					end
+				end
+				CopyTexture("GetNormalTexture", "SetNormalTexture")
+				CopyTexture("GetPushedTexture", "SetPushedTexture")
+				CopyTexture("GetHighlightTexture", "SetHighlightTexture")
+
+				if tab.GetFontString then
+					local okFontString, fontString = pcall(function() return tab:GetFontString() end)
+					if okFontString and fontString and fontString.GetFont then
+						local okFont, font, size, flags = pcall(function() return fontString:GetFont() end)
+						if okFont and font then
+							pcall(function() label:SetFont(font, size, flags) end)
+							if label.SetTextHeight and type(size) == "number" then
+								label:SetTextHeight(size)
+							end
+						end
+					end
+				end
 			end)
 			if placedOnTab then
 				local okName, tabName = pcall(function() return tab:GetName() end)

@@ -8,10 +8,13 @@ if type(WR) ~= "table" then
 end
 _G.WarRoom = WR
 
-WR.version = "0.4.2"
+WR.version = "0.4.3"
 WR.displayName = "|cffffd200War|r|cffffffffRoom|r"
 
 local Data = _G.WarRoomData
+
+local GOLD, GREY, WHITE = "|cffffd200", "|cffb8b8b8", "|cffffffff"
+local GREEN, RED = "|cff20ff20", "|cffff4040"
 
 -- ------------------------------------------------------------------ output
 
@@ -25,8 +28,9 @@ end
 
 -- ------------------------------------------------------------------ saved state
 
-local DEFAULTS = { done = {}, skipped = {}, tab = "level", minimap = true,
-	minimapAngle = 200, durationHours = 48 }
+-- tab: only the Auction tab exists for now, so that is where the panel opens.
+local DEFAULTS = { done = {}, skipped = {}, tab = "ah", minimap = true,
+	minimapAngle = 200, durationHours = 48, tabs = {} }
 
 function WR:InitDB()
 	if type(WarRoomDB) ~= "table" then
@@ -95,6 +99,99 @@ end
 
 function WR:GetTab()
 	return self:DB().tab or "level"
+end
+
+-- ------------------------------------------------------------------ tabs
+
+-- Which tabs exist, in strip order (UI.lua fills the same list in tab order).
+WR.TabKeys = { "level", "next", "gear", "profs", "money", "ah" }
+-- Only the Auction tab is on out of the box: one tab at a time is the current plan.
+WR.DEFAULT_TABS = { ah = true }
+
+function WR:TabEnabled(key)
+	local db = self:DB()
+	if type(db.tabs) ~= "table" then db.tabs = {} end
+	local value = db.tabs[key]
+	if value == nil then
+		return self.DEFAULT_TABS[key] and true or false
+	end
+	return value and true or false
+end
+
+function WR:SetTabEnabled(key, enabled)
+	local db = self:DB()
+	if type(db.tabs) ~= "table" then db.tabs = {} end
+	db.tabs[key] = enabled and true or false
+	return db.tabs[key]
+end
+
+-- The tab actually rendered: the saved one if it is enabled, else the first
+-- enabled tab in strip order.
+function WR:ActiveTab()
+	local key = self:DB().tab
+	if key and self:TabEnabled(key) then return key end
+	for _, candidate in ipairs(self.TabKeys or {}) do
+		if self:TabEnabled(candidate) then return candidate end
+	end
+	return "ah"
+end
+
+local TAB_ALIAS = { auction = "ah", ah = "ah", money = "money", profs = "profs",
+	prof = "profs", profession = "profs", professions = "profs", gear = "gear",
+	level = "level", next = "next" }
+
+function WR:TabsCommand(rest)
+	rest = tostring(rest or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
+	local function line(key)
+		return (key == self:ActiveTab() and GOLD or WHITE) .. key ..
+			(self:TabEnabled(key) and (" " .. GREEN .. "on") or (" " .. GREY .. "off")) .. "|r"
+	end
+	if rest == "" then
+		local parts = {}
+		for _, key in ipairs(self.TabKeys) do parts[#parts + 1] = line(key) end
+		self:Config("tabs: " .. table.concat(parts, " · "))
+		self:Config("/wr tabs <name> on|off · /wr tabs all · /wr tabs reset")
+		return
+	end
+	if rest == "all" or rest == "on" then
+		for _, key in ipairs(self.TabKeys) do self:SetTabEnabled(key, true) end
+		self:Refresh()
+		self:Config("all tabs on")
+		return
+	end
+	if rest == "reset" or rest == "default" then
+		self:DB().tabs = {}
+		self:Refresh()
+		self:Config("tabs back to the default (auction only)")
+		return
+	end
+	local name, state = rest:match("^(%S+)%s*(%S*)$")
+	name = TAB_ALIAS[name] or name
+	if not name or not self:DB() then return end
+	local known = false
+	for _, key in ipairs(self.TabKeys) do if key == name then known = true end end
+	if not known then
+		self:Config("no tab called \"" .. tostring(name) .. "\" — /wr tabs lists them")
+		return
+	end
+	if state == "" then
+		-- bare name: toggle it
+		state = self:TabEnabled(name) and "off" or "on"
+	end
+	local enabled = (state == "on" or state == "enable" or state == "show" or state == "1")
+	if state ~= "off" and state ~= "on" and state ~= "enable" and state ~= "off" and
+		state ~= "disable" and state ~= "hide" and state ~= "0" and state ~= "1" and
+		state ~= "show" then
+			self:Config("use on or off — /wr tabs " .. name .. " on")
+			return
+	end
+	if state == "disable" or state == "hide" or state == "0" then enabled = false end
+	self:SetTabEnabled(name, enabled)
+	if not enabled and self:DB().tab == name then
+		self:DB().tab = self:ActiveTab()
+	end
+	self:Refresh()
+	self:Config("tab " .. name .. (enabled and " on" or " off"))
 end
 
 -- Show a tab. If that tab is already on screen the panel closes instead of
@@ -370,6 +467,12 @@ function WR:Diag()
 		self:Config("bags: not scanned yet")
 	end
 	self:Config("auction tab: " .. tostring(self.ahAnchor or "not attached"))
+	local on = {}
+	for _, key in ipairs(self.TabKeys or {}) do
+		if self:TabEnabled(key) then on[#on + 1] = key end
+	end
+	self:Config("tabs on: " .. (#on > 0 and table.concat(on, ", ") or "none") ..
+		" · panel " .. tostring(_G.WarRoomFrame and _G.WarRoomFrame:GetWidth() or "?") .. "px wide")
 	self:Config("minimap button: " .. tostring(self:DB().minimap ~= false) ..
 		" · angle " .. tostring(self:DB().minimapAngle))
 end
@@ -382,6 +485,7 @@ function WR:Help()
 	self:Config("/wr done <n|key> · skip <n|key> · reset")
 	self:Config("/wr ah — auction tab · ah list · ah import · ah probe · ah post <itemID>")
 	self:Config("/wr ah postall <itemID> · ah postbag · ah duration 12|24|48")
+	self:Config("/wr tabs — list tabs · tabs <name> on|off · tabs all · tabs reset")
 	self:Config("/wr status · diag · help")
 	self:Config("/wr button · buttonpos · angle <degrees> · resetpos (panel)")
 end
@@ -406,6 +510,8 @@ local COMMANDS = {
 	money = function(self) self:ChatMoney() end,
 	fish = function(self) self:ChatMoney() end,
 	status = function(self) self:ChatStatus() end,
+	tabs = function(self, rest) self:TabsCommand(rest) end,
+	tab = function(self, rest) self:TabsCommand(rest) end,
 	resetpos = function(self) self:ResetPanelPosition() end,
 	buttonpos = function(self) self:MinimapReset() end,
 	scan = function(self) self:StartScan() end,
@@ -451,7 +557,7 @@ local function OnCommand(input)
 
 		local handler = COMMANDS[cmd]
 		if handler then
-			handler(WarRoom)
+			handler(WarRoom, rest)
 		else
 			WarRoom:Print("unknown command '" .. cmd .. "'")
 			WarRoom:Help()
