@@ -8,7 +8,7 @@ if type(WR) ~= "table" then
 end
 _G.WarRoom = WR
 
-WR.version = "0.4.3"
+WR.version = "0.4.4"
 WR.displayName = "|cffffd200War|r|cffffffffRoom|r"
 
 local Data = _G.WarRoomData
@@ -139,6 +139,32 @@ end
 local TAB_ALIAS = { auction = "ah", ah = "ah", money = "money", profs = "profs",
 	prof = "profs", profession = "profs", professions = "profs", gear = "gear",
 	level = "level", next = "next" }
+
+-- /wr size · /wr size reset · /wr size 900 760
+function WR:SizeCommand(rest)
+	rest = tostring(rest or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
+	local panel = self.Panel and self:Panel()
+	if rest == "reset" or rest == "default" then
+		self:ResetPanelSize()
+		return
+	end
+	local width, height = rest:match("^(%d+)%s*(%d*)$")
+	if width then
+		width = tonumber(width)
+		height = tonumber(height)
+		if not height or height <= 0 then height = self:CurrentSize() end
+		self:DB().size = { w = width, h = height }
+		self:ApplySize()
+		self:Print(string.format("panel set to %dx%d", width, height))
+		return
+	end
+	if not panel then
+		self:Print("the panel is not built yet — /wr opens it")
+		return
+	end
+	self:Print(string.format("panel %dx%d · drag the bottom-right corner to resize",
+		math.floor(panel:GetWidth() + 0.5), math.floor(panel:GetHeight() + 0.5)))
+end
 
 function WR:TabsCommand(rest)
 	rest = tostring(rest or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
@@ -458,6 +484,13 @@ function WR:Diag()
 		(self.buildError and (" · |cffff4040" .. tostring(self.buildError) .. "|r") or " · no error"))
 	self:Config("scan: " .. tostring(self:ScanStatus()))
 	self:Config("panel position: " .. (self:DB().position and "saved" or "default centre"))
+	local sizeOk, width, height = pcall(function()
+		return _G.WarRoomFrame and _G.WarRoomFrame:GetWidth(), _G.WarRoomFrame and _G.WarRoomFrame:GetHeight()
+	end)
+	if sizeOk and width then
+		self:Config(string.format("panel size: %dx%d%s", math.floor(width), math.floor(height),
+			self:DB().size and " (saved)" or " (default)"))
+	end
 	local bagScan = self.lastBagScan
 	if bagScan then
 		self:Config(string.format("bags: %d containers · %d slots · %d items · %d kinds",
@@ -488,6 +521,7 @@ function WR:Help()
 	self:Config("/wr tabs — list tabs · tabs <name> on|off · tabs all · tabs reset")
 	self:Config("/wr status · diag · help")
 	self:Config("/wr button · buttonpos · angle <degrees> · resetpos (panel)")
+	self:Config("/wr size · size reset · size <width> <height>")
 end
 
 -- ------------------------------------------------------------------ slash
@@ -510,6 +544,7 @@ local COMMANDS = {
 	money = function(self) self:ChatMoney() end,
 	fish = function(self) self:ChatMoney() end,
 	status = function(self) self:ChatStatus() end,
+	size = function(self, rest) self:SizeCommand(rest) end,
 	tabs = function(self, rest) self:TabsCommand(rest) end,
 	tab = function(self, rest) self:TabsCommand(rest) end,
 	resetpos = function(self) self:ResetPanelPosition() end,
