@@ -5,6 +5,19 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.24 — 2026-12-03 — "WarRoom 0.5.15: the secure button must not be ours to script"
+
+**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.15**
+**Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.5.15.zip`
+
+### Fixed
+- **A script-free secure overlay does the right click** (`type2="item"` + plain `item`/`bag`/`slot`):
+  a single insecure script on a secure frame taints it, which is what defeated every earlier attempt.
+- **Bank bags are shown only when they hold an item**, so a pinned bank is exactly its size (58, not
+  116).
+
+---
+
 ## v0.7.23 — 2026-12-03 — "WarRoom 0.5.14: use an item the way Bagnon does"
 
 **Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.14**

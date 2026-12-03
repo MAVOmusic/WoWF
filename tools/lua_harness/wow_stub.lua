@@ -435,6 +435,24 @@ function CreateFrame(frameType, name, parent, template)
 			-- a slot button says "right click drinks what is in me"
 			local suffix = (mouseButton == "RightButton") and "2" or "1"
 			local kind = self.attributes["type" .. suffix] or self.attributes.type
+			if kind == "item" and not Harness.ignoreSecureItem then
+				-- "type = item" with the plain bag/slot attributes: the client uses that copy
+				local bag = self.attributes["bag" .. suffix] or self.attributes.bag
+				local slot = self.attributes["slot" .. suffix] or self.attributes.slot
+				if bag and slot then
+					table.insert(Harness.secureUsed, { item = self.attributes.item, bag = bag, slot = slot })
+					local items = Harness.bags[bag]
+					local item = items and items[slot]
+					if item then
+						local left = (tonumber(item.count) or 1) - 1
+						if left <= 0 then items[slot] = nil else item.count = left end
+					end
+				end
+				local script = self.scripts and self.scripts["OnClick"]
+				if script then script(self, mouseButton) end
+				for _, fn in ipairs((self.hooks and self.hooks["OnClick"]) or {}) do fn(self, mouseButton) end
+				return
+			end
 			local text = self.attributes["macrotext" .. suffix] or self.attributes.macrotext
 			if kind == "macro" and text and not Harness.ignoreSecureMacro then
 				local name = string.match(text, "^/use%s+(.+)$")

@@ -9,6 +9,21 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — v0.7.24 — WarRoom 0.5.15: the secure button must not be ours to script
+
+- `[fix]` **right click uses items through a script-free secure overlay.** A single insecure script
+  on a secure frame taints it, and a tainted secure button silently performs no protected action —
+  which is why 0.5.10–0.5.14 always said `secure slot did nothing`. The secure button is now a
+  separate `SecureActionButtonTemplate` overlay with no script of ours on it at all, registered for
+  right clicks only, armed with `type2="item"` plus the **plain** `item`/`bag`/`slot` attributes.
+- `[fix]` **the secure use is read from the bags**: a stack that goes down while none of our
+  mechanisms is running is reported as `using secure item` in `/wr diag`.
+- `[fix]` **bank bags have to prove they exist.** Pinning 58 drew 116 slots because the client
+  answered for bank-bag containers that hold nothing; a bank bag is drawn only when it holds an item.
+- `[tooling]` the stub models a script-free secure "item" button that uses the copy it is armed with.
+
+---
+
 ## 2026-12-03 — v0.7.23 — WarRoom 0.5.14: use an item the way Bagnon does
 
 The player said it plainly — *"Check bagnon config files. They made it work so you can too"* — and
