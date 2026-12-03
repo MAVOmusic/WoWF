@@ -798,6 +798,83 @@ end
 
 -- Where an item can be worn, so a candidate can be compared with what is on the
 -- character right now.
+-- One slot name per equip location, so a filter can say "Helm" and mean exactly that.
+local SLOT_NAME_BY_EQUIP = {
+	INVTYPE_HEAD = "Helm", INVTYPE_NECK = "Neck", INVTYPE_SHOULDER = "Shoulder",
+	INVTYPE_BODY = "Shirt", INVTYPE_CHEST = "Chest", INVTYPE_ROBE = "Chest",
+	INVTYPE_WAIST = "Waist", INVTYPE_LEGS = "Legs", INVTYPE_FEET = "Feet",
+	INVTYPE_WRIST = "Wrist", INVTYPE_HAND = "Hands", INVTYPE_FINGER = "Ring",
+	INVTYPE_TRINKET = "Trinket", INVTYPE_CLOAK = "Back", INVTYPE_SHIELD = "Off-hand",
+	INVTYPE_HOLDABLE = "Off-hand", INVTYPE_WEAPONMAINHAND = "Weapon",
+	INVTYPE_WEAPONOFFHAND = "Weapon", INVTYPE_WEAPON = "Weapon",
+	INVTYPE_2HWEAPON = "Weapon", INVTYPE_STAFF = "Weapon", INVTYPE_RANGED = "Weapon",
+	INVTYPE_RANGEDRIGHT = "Weapon", INVTYPE_THROWN = "Weapon", INVTYPE_RELIC = "Weapon",
+}
+
+-- The quality ladder in the client's own numbering (0 is grey Poor, 1 is white Common,
+-- 2 green Uncommon, 3 blue Rare, 4 purple Epic) with the names players use.
+local QUALITY_NAME = { [0] = "Poor", [1] = "Common", [2] = "Uncommon", [3] = "Rare",
+	[4] = "Epic", [5] = "Legendary" }
+WR.QUALITY_NAME = QUALITY_NAME
+
+-- Filter chips: "All" clears the filter, the rest pick exactly one thing.
+local QUALITY_FILTERS = { "All", "Common", "Uncommon", "Rare", "Epic" }
+local CATEGORY_FILTERS = { "All", "Armor", "Weapon", "Helm", "Shoulder", "Chest", "Hands",
+	"Waist", "Legs", "Feet", "Wrist", "Back", "Neck", "Ring", "Trinket", "Off-hand" }
+WR.QUALITY_FILTERS = QUALITY_FILTERS
+WR.CATEGORY_FILTERS = CATEGORY_FILTERS
+
+-- What is on the shopping list right now: a quality, a category, or both. Kept in the
+-- saved variables so the list a player tuned is still tuned after a reload.
+function WR:ShopFilters()
+	local db = self:DB()
+	local filters = db and db.shopFilters
+	if type(filters) ~= "table" then
+		filters = { quality = nil, category = nil }
+		if db then db.shopFilters = filters end
+	end
+	return filters
+end
+
+function WR:ShopFilterSummary()
+	local filters = self:ShopFilters()
+	local parts = {}
+	if filters.quality ~= nil then
+		parts[#parts + 1] = QUALITY_NAME[filters.quality] or ("quality " .. tostring(filters.quality))
+	end
+	if filters.category ~= nil then parts[#parts + 1] = filters.category end
+	if #parts == 0 then return "All" end
+	return table.concat(parts, " · ")
+end
+
+-- kind is "quality" or "category"; a nil/absent value clears that filter, and clicking the
+-- chip that is already on clears it too — one click on, one click off.
+function WR:SetShopFilter(kind, value)
+	local filters = self:ShopFilters()
+	if kind ~= "quality" and kind ~= "category" then return false end
+	if value == nil or filters[kind] == value then
+		filters[kind] = nil
+	else
+		filters[kind] = value
+	end
+	self.shopCache = nil
+	if self.Refresh and _G.WarRoomFrame and _G.WarRoomFrame:IsShown() then self:Refresh() end
+	return true
+end
+
+function WR:ShopFilterActive()
+	local filters = self:ShopFilters()
+	return filters.quality ~= nil or filters.category ~= nil
+end
+
+-- Which chip lights up for a row: the slot name, and the broad bucket it belongs to.
+local function CategoryOf(meta)
+	if not meta then return nil end
+	local slotName = meta.equipLoc and SLOT_NAME_BY_EQUIP[meta.equipLoc] or nil
+	local bucket = meta.class
+	return slotName, bucket
+end
+
 local SLOT_BY_EQUIP = {
 	INVTYPE_HEAD = 1, INVTYPE_NECK = 2, INVTYPE_SHOULDER = 3, INVTYPE_BODY = 4,
 	INVTYPE_CHEST = 5, INVTYPE_ROBE = 5, INVTYPE_WAIST = 6, INVTYPE_LEGS = 7,
@@ -905,34 +982,24 @@ local function EquippedLevel(slot)
 	return info and info.iLevel or nil
 end
 
--- What to buy: gear from the scan that is within two levels of the player, that this
--- character can actually wear, and that beats what is equipped. Ranked by item level
--- gained per copper spent, so the cheapest useful upgrade is first.
-function WR:ShoppingRows()
-	local rows = {}
+-- The armour slots that actually have a cloth/leather/mail/plate tier. Everything else
+-- class "Armor" — neck, ring, trinket, cloak — is wearable by anyone.
+local BODY_SLOTS = { [1] = true, [3] = true, [5] = true, [6] = true, [7] = true, [8] = true,
+	[9] = true, [10] = true }
+WR.BODY_SLOTS = BODY_SLOTS
+
+-- Every priced upgrade this character could use right now. Cached, because the filters
+-- are applied on top of this list: switching a quality chip never re-reads the book.
+local function ShopCandidates(self)
 	local level = self:Level() or 0
 	local profile = self:GearProfile()
 	local db = self:DB()
 	local book = db.prices
 	local scan = db.lastScan
-
-	local weaponText = profile.dual and "dual 1H" or "1H + 2H + shield"
-	rows[#rows + 1] = {
-		title = GOLD .. "Upgrades for level " .. tostring(level) .. "|r " .. GREY ..
-			"(" .. tostring(profile.armor) .. " · " .. weaponText .. ")|r",
-		detail = GREY .. "gear from your scan, ranked by item level per copper|r",
-		kind = "info",
-	}
-
-	if type(book) ~= "table" or not next(book) then
-		rows[#rows + 1] = { title = RED .. "No prices yet|r",
-			detail = GREY .. "bar: Scan — the shopping list is built from the scan|r", kind = "info" }
-		return rows
-	end
-
-	local key = tostring(scan and scan.at or 0) .. ":" .. tostring(level) .. ":" .. tostring(profile.key)
-	if self.shopCache and self.shopCache.key == key then
-		return self.shopCache.rows
+	local key = tostring(scan and scan.at or 0) .. ":" .. tostring(level) .. ":" ..
+		tostring(profile.key)
+	if self.shopCache and self.shopCache.key == key and self.shopCache.candidates then
+		return self.shopCache.candidates
 	end
 
 	local candidates = {}
@@ -958,7 +1025,13 @@ function WR:ShoppingRows()
 							not (equipLoc == "INVTYPE_RANGED" or equipLoc == "INVTYPE_THROWN")
 					end
 				elseif meta.class == "Armor" then
-					usable = profile.armorOk[subclass] and true or false
+					-- only the body pieces have an armour tier: a ring, a neck, a trinket or
+					-- a cloak is class "Armor" too, and any class may wear it
+					if BODY_SLOTS[slot] then
+						usable = profile.armorOk[subclass] and true or false
+					else
+						usable = true
+					end
 				elseif meta.class == "Shields" then
 					usable = profile.shield and true or false
 				end
@@ -980,10 +1053,12 @@ function WR:ShoppingRows()
 					end
 					local gain = (meta.iLevel or 0) - (current or 0)
 					if gain > 0 then
+						local slotName = SLOT_NAME_BY_EQUIP[equipLoc] or meta.class
 						candidates[#candidates + 1] = {
 							itemID = itemID, meta = meta, price = entry.value,
 							gain = gain, slot = slot, current = current or 0,
 							worn = worn, link = meta.link,
+							slotName = slotName, bucket = meta.class,
 						}
 					end
 				end
@@ -991,29 +1066,122 @@ function WR:ShoppingRows()
 		end
 	end
 
-	table.sort(candidates, function(a, b)
-		local av = a.gain / math.max(a.price or 1, 1)
-		local bv = b.gain / math.max(b.price or 1, 1)
-		if math.abs(av - bv) > 0.000001 then return av > bv end
-		if a.price ~= b.price then return a.price < b.price end
-		return tostring(a.meta.name) < tostring(b.meta.name)
-	end)
+	self.shopCache = { key = key, candidates = candidates }
+	return candidates
+end
 
-	if #candidates == 0 then
-		rows[#rows + 1] = {
-			title = GREY .. "No upgrade in the price book yet|r",
-			detail = GREY .. string.format("looked at %d priced items for level %d±2|r",
-				self:PriceCount(), level),
-			kind = "info",
-		}
+local function MatchesFilters(candidate, filters)
+	if filters.quality ~= nil and (candidate.meta.quality or 0) ~= filters.quality then
+		return false
+	end
+	local want = filters.category
+	if want == nil then return true end
+	if want == "Armor" then return candidate.bucket == "Armor" end
+	if want == "Weapon" then
+		return candidate.bucket == "Weapon" or candidate.bucket == "Shields"
+	end
+	return candidate.slotName == want
+end
+
+-- How many upgrades a chip would leave on the list, with the *other* filter as it is.
+-- Used for the chip tooltips: knowing "Rare · 4" before clicking beats clicking blind.
+function WR:ShopMatchCount(kind, value)
+	if type(kind) ~= "string" then return 0 end
+	local filters = self:ShopFilters()
+	local probe = { quality = filters.quality, category = filters.category }
+	probe[kind] = value
+	local candidates = ShopCandidates(self)
+	local count = 0
+	for _, candidate in ipairs(candidates) do
+		if MatchesFilters(candidate, probe) then count = count + 1 end
+	end
+	return count
+end
+
+-- What to buy: gear from the scan that is within two levels of the player, that this
+-- character can actually wear, and that beats what is equipped. Without a filter the
+-- list is ranked by item level gained per copper; with a quality or category chip on, it
+-- is ordered by price instead, cheapest first — that is what the chip is for.
+function WR:ShoppingRows()
+	local rows = {}
+	local level = self:Level() or 0
+	local profile = self:GearProfile()
+	local db = self:DB()
+	local book = db.prices
+	local filters = self:ShopFilters()
+	local filtered = self:ShopFilterActive()
+
+	local weaponText = profile.dual and "dual 1H" or "1H + 2H + shield"
+	rows[#rows + 1] = {
+		title = GOLD .. "Upgrades for level " .. tostring(level) .. "|r " .. GREY ..
+			"(" .. tostring(profile.armor) .. " · " .. weaponText .. ")|r",
+		detail = filtered and
+			(GREY .. "filter: " .. WHITE .. self:ShopFilterSummary() .. GREY ..
+				" · cheapest first|r") or
+			(GREY .. "gear from your scan, ranked by item level per copper|r"),
+		kind = "info",
+	}
+
+	if type(book) ~= "table" or not next(book) then
+		rows[#rows + 1] = { title = RED .. "No prices yet|r",
+			detail = GREY .. "bar: Scan — the shopping list is built from the scan|r", kind = "info" }
+		return rows
+	end
+
+	local candidates = ShopCandidates(self)
+	local matched = {}
+	for _, candidate in ipairs(candidates) do
+		if MatchesFilters(candidate, filters) then matched[#matched + 1] = candidate end
+	end
+
+	if filtered then
+		-- a filter is a shopping list: cheapest thing that fits, first
+		table.sort(matched, function(a, b)
+			if a.price ~= b.price then return a.price < b.price end
+			if a.gain ~= b.gain then return a.gain > b.gain end
+			return tostring(a.meta.name) < tostring(b.meta.name)
+		end)
 	else
+		table.sort(matched, function(a, b)
+			local av = a.gain / math.max(a.price or 1, 1)
+			local bv = b.gain / math.max(b.price or 1, 1)
+			if math.abs(av - bv) > 0.000001 then return av > bv end
+			if a.price ~= b.price then return a.price < b.price end
+			return tostring(a.meta.name) < tostring(b.meta.name)
+		end)
+	end
+
+	if #matched == 0 then
+		local reason
+		if #candidates == 0 then
+			reason = string.format("looked at %d priced items for level %d±2|r",
+				self:PriceCount(), level)
+		else
+			reason = "of " .. tostring(#candidates) .. " upgrades, none are " ..
+				self:ShopFilterSummary() .. "|r"
+		end
 		rows[#rows + 1] = {
-			title = GREEN .. tostring(#candidates) .. " possible upgrades|r",
-			detail = GREY .. "hover a row for its full tooltip · click to repeat it in chat|r",
+			title = GREY .. (filtered and ("No " .. self:ShopFilterSummary() .. " upgrade") or
+				"No upgrade in the price book yet") .. "|r",
+			detail = GREY .. reason .. GREY .. " · click All to widen the list|r",
 			kind = "info",
 		}
-		for index = 1, math.min(#candidates, 14) do
-			local candidate = candidates[index]
+		return rows
+	end
+
+	rows[#rows + 1] = {
+		title = GREEN .. tostring(#matched) .. " " .. (filtered and "matching" or "possible") ..
+			" upgrade" .. (#matched == 1 and "" or "s") .. "|r" ..
+			(filtered and (" " .. GOLD .. self:ShopFilterSummary() .. "|r") or ""),
+		detail = GREY .. (filtered and "cheapest first · hover for the item, click to repeat it in chat|r"
+			or "hover a row for its full tooltip · click to repeat it in chat|r"),
+		kind = "info",
+	}
+
+	local shown = 0
+	for _, candidate in ipairs(matched) do
+		if shown < 14 then
+			shown = shown + 1
 			local meta = candidate.meta
 			local color = QUALITY[meta.quality or 1] or WHITE
 			local worn = candidate.worn
@@ -1026,23 +1194,26 @@ function WR:ShoppingRows()
 			else
 				wornText = "worn: empty slot"
 			end
-			local detail = string.format("%s · +%d item level · %s · req %s",
-				self:PriceText(candidate.price), candidate.gain, wornText,
+			local detail = string.format("%s · %s · +%d item level · %s · req %s",
+				self:PriceText(candidate.price),
+				QUALITY_NAME[meta.quality or 0] or "Common", candidate.gain, wornText,
 				tostring(meta.reqLevel or 0))
 			rows[#rows + 1] = {
 				title = color .. tostring(meta.name or ("item:" .. tostring(candidate.itemID))) .. "|r " ..
-					GREY .. "L" .. tostring(meta.reqLevel or 0) .. "|r",
+					GREY .. tostring(candidate.slotName or "") .. " · L" ..
+					tostring(meta.reqLevel or 0) .. "|r",
 				detail = GREY .. detail .. "|r",
 				kind = "shopping",
 				itemID = candidate.itemID,
 				icon = meta.texture,
 				link = meta.link,
 				gain = candidate.gain,
+				price = candidate.price,
+				quality = meta.quality or 0,
+				category = candidate.slotName,
 			}
 		end
 	end
-
-	self.shopCache = { key = key, rows = rows }
 	return rows
 end
 

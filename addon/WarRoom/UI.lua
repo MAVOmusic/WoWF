@@ -47,6 +47,7 @@ local TABS = {
 
 local frame, rows, tabs, statusText, headerText, hintText, tabLabel, selected
 local scrollFrame, scrollBar, resizeGrip
+local filterBar, filterChips
 
 -- A FontString created without a template has NO font on the Midnight client and
 -- SetText() then raises "Font not set". Always give the template, then force a
@@ -312,6 +313,7 @@ function WR:Refresh()
 		if type(list) ~= "table" then list = {} end
 
 		self:StyleTabs(tabKey)
+		if self.SyncFilters then self:SyncFilters() end
 
 		self.rowCount = #list
 		for index = 1, #rows do
@@ -685,6 +687,82 @@ function WR:MatchAuctionWidth()
 	return true
 end
 
+-- How tall the filter strip is right now. Zero everywhere except the Shopping tab, so
+-- every other tab keeps the full window for its list.
+function WR:ShopFilterBarHeight()
+	if not filterBar or not filterChips then return 0 end
+	if self:ActiveTab() ~= "shopping" then return 0 end
+	return self.filterBarHeight or 0
+end
+
+function WR:ActiveTab()
+	local db = self:DB()
+	return db and db.tab or "level"
+end
+
+-- Lay the chips out from the panel's width: qualities in one row, categories wrapped
+-- into as many rows as the width needs. Called on build and on every resize.
+function WR:ShopFilterLayout()
+	if not filterBar or not filterChips then return end
+	local listWidth = self.listWidth or 620
+	local gap = 4
+	local qualities = filterChips.quality
+	local categories = filterChips.category
+	local qWidth = math.floor((listWidth - ((#qualities - 1) * gap)) / math.max(#qualities, 1))
+	qWidth = Clamp(qWidth, 44, 120)
+	-- 66 is the narrowest a category label ("Shoulder", "Uncommon") is comfortable in;
+	-- fitting more of them per row keeps the strip to two rows on a normal-width panel
+	local perRow = math.max(1, math.floor((listWidth + gap) / (66 + gap)))
+	local cWidth = Clamp(math.floor((listWidth - ((perRow - 1) * gap)) / perRow), 44, 78)
+	for index, button in ipairs(qualities) do
+		if button.SetSize then button:SetSize(qWidth, 17) end
+		button:ClearAllPoints()
+		button:SetPoint("TOPLEFT", filterBar, "TOPLEFT", (index - 1) * (qWidth + gap), 0)
+	end
+	local rows = math.ceil(#categories / perRow)
+	for index, button in ipairs(categories) do
+		local row = math.floor((index - 1) / perRow)
+		local column = (index - 1) % perRow
+		if button.SetSize then button:SetSize(cWidth, 17) end
+		button:ClearAllPoints()
+		button:SetPoint("TOPLEFT", filterBar, "TOPLEFT", column * (cWidth + gap),
+			-(20 + (row * 19)))
+	end
+	self.filterPerRow = perRow
+	self.filterBarHeight = 22 + (rows * 19) + 2
+end
+
+-- One chip per filter is lit: the one that is on. Everything else is dimmed.
+function WR:SyncFilters()
+	if not filterBar or not filterChips then return end
+	local shopping = self:ActiveTab() == "shopping"
+	if shopping then filterBar:Show() else filterBar:Hide() end
+	local filters = self:ShopFilters()
+	local function style(button, active)
+		button.active = active and true or false
+		if button.label and button.label.SetTextColor then
+			if active then
+				button.label:SetTextColor(1, 0.82, 0)
+			else
+				button.label:SetTextColor(0.78, 0.78, 0.78)
+			end
+		end
+		if button.SetAlpha then button:SetAlpha(active and 1 or 0.75) end
+	end
+	for _, button in ipairs(filterChips.quality) do
+		local on = (button.value == nil and filters.quality == nil) or
+			(button.value ~= nil and button.value == filters.quality)
+		style(button, on)
+	end
+	for _, button in ipairs(filterChips.category) do
+		local on = (button.value == nil and filters.category == nil) or
+			(button.value ~= nil and button.value == filters.category)
+		style(button, on)
+	end
+	-- the strip is part of the layout, so the list has to move with it
+	if self.Layout then self:Layout() end
+end
+
 -- Everything below the header is placed from the frame's current size, so a
 -- resize (or a wider panel) re-flows the list and the action bar.
 function WR:Layout()
@@ -695,13 +773,19 @@ function WR:Layout()
 	height = okH and tonumber(height) or DEFAULT_HEIGHT
 
 	local listWidth = math.max(240, width - 92)
-	local viewHeight = math.max(120, height - 156)
-	WR.listWidth, WR.viewHeight = listWidth, viewHeight
+	WR.listWidth = listWidth
+	-- the chips are measured from this width, and the list is placed under them, so they
+	-- have to be laid out *before* the offset is read — otherwise a resize uses the strip
+	-- height of the previous size
+	if filterBar and self.ShopFilterLayout then pcall(function() self:ShopFilterLayout() end) end
+	local barHeight = self:ShopFilterBarHeight()
+	local viewHeight = math.max(120, height - 156 - barHeight)
+	WR.viewHeight = viewHeight
 
 	if scrollFrame then
 		pcall(function()
 			scrollFrame:ClearAllPoints()
-			scrollFrame:SetPoint("TOPLEFT", frame, "TOPLEFT", 24, -62)
+			scrollFrame:SetPoint("TOPLEFT", frame, "TOPLEFT", 24, -(62 + barHeight))
 			scrollFrame:SetSize(listWidth, viewHeight)
 		end)
 	end
@@ -1135,6 +1219,55 @@ function WR:Build(force)
 		end
 	end
 
+	-- The shopping filters: one chip per quality, one per equipment category. They are
+	-- only on screen on the Shopping tab, where they push the list down by their height.
+	local function filterStrip()
+		filterBar = CreateFrame("Frame", "WarRoomFilters", frame)
+		if not filterBar then return end
+		filterBar:SetPoint("TOPLEFT", frame, "TOPLEFT", 20, -44)
+		filterChips = { quality = {}, category = {} }
+		local function chip(name, label, kind, value, tooltip)
+			local button = MakeButton(name, filterBar, 70, 17, label, 11)
+			button.kind, button.value = kind, value
+			button:SetScript("OnClick", function(self)
+				WR:SetShopFilter(self.kind, self.value)
+			end)
+			button:SetScript("OnEnter", function(self)
+				if _G.GameTooltip and GameTooltip.SetOwner then
+					GameTooltip:SetOwner(self, "ANCHOR_TOP")
+					GameTooltip:AddLine(tooltip or (self.label:GetText() or ""), 1, 0.82, 0)
+					local count = 0
+					if WR.ShopMatchCount then count = WR:ShopMatchCount(self.kind, self.value) or 0 end
+					GameTooltip:AddLine(count .. (count == 1 and " upgrade matches now" or
+						" upgrades match now"), 1, 1, 1)
+					GameTooltip:AddLine("Click to filter the list, click again to clear it.",
+						0.7, 0.7, 0.7)
+					GameTooltip:Show()
+				end
+			end)
+			button:SetScript("OnLeave", function()
+				if _G.GameTooltip and GameTooltip.Hide then GameTooltip:Hide() end
+			end)
+			return button
+		end
+		for index, label in ipairs(WR.QUALITY_FILTERS or { "All" }) do
+			-- quality numbers are the client's: Common is 1, Uncommon 2, Rare 3, Epic 4.
+			-- (`index == 1 and nil or x` would be x even for All — nil and X is always X.)
+			local value = nil
+			if index > 1 then value = index - 1 end
+			filterChips.quality[#filterChips.quality + 1] = chip("WarRoomFilterQ" .. index,
+				label, "quality", value, label .. " items")
+		end
+		for index, label in ipairs(WR.CATEGORY_FILTERS or { "All" }) do
+			local value = nil
+			if index > 1 then value = label end
+			filterChips.category[#filterChips.category + 1] = chip("WarRoomFilterC" .. index,
+				label, "category", value, label .. " only")
+		end
+		WR:ShopFilterLayout()
+		WR:SyncFilters()
+	end
+
 	local function actionBar()
 		local LABELS = { "Done", "Skip", "Next", "Reset", "Help" }
 		for index = 1, 5 do
@@ -1185,7 +1318,8 @@ function WR:Build(force)
 
 	local stages = {
 		{ "shell", shell }, { "header", header }, { "tabs", tabStrip },
-		{ "rows", scrollRegion }, { "actionbar", actionBar }, { "finish", finish },
+		{ "rows", scrollRegion }, { "filters", filterStrip }, { "actionbar", actionBar },
+		{ "finish", finish },
 	}
 	for _, entry in ipairs(stages) do
 		if not stage(entry[1], entry[2]) then
@@ -1215,6 +1349,7 @@ function WR:DiscardFrame()
 	frame = nil
 	rows, tabs, statusText, headerText, hintText, tabLabel = nil, nil, nil, nil, nil, nil
 	scrollFrame, scrollBar, resizeGrip = nil, nil, nil
+	filterBar, filterChips = nil, nil
 	WR.content, WR.rowCount = nil, 0
 	WR.discardedAt = time and time() or 0
 	return true

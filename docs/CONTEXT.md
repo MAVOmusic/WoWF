@@ -4,7 +4,7 @@
 > It is not a summary of the code — it is the memory of *why* the repo exists.
 > Never delete entries. Append, then correct.
 
-Last updated: **2026-12-03** · Repo version: **v0.7.14**
+Last updated: **2026-12-03** · Repo version: **v0.7.15**
 
 ---
 
@@ -578,3 +578,32 @@ Rules that came out of it:
   does not upgrade to mail at any level.
 - **Why it mattered here:** a dead `MAIL_LEVEL = 40` clamp looked harmless while it did nothing, which
   is exactly the kind of rule that gets wired up correctly to the wrong intent later.
+
+## D43 — The shopping list is a list, so let the player narrow it (2026-12-03)
+
+*"Shopping recommendation should have their own button where the person can select from filter menus
+like All / Common / Uncommon / Rare / Epic … if I click on Rare it shows only rare items i can buy
+sorted by price … and categories to separate different type of equipments."*
+
+- **Two independent filters, one list.** Quality (client ids: 1 Common, 2 Uncommon, 3 Rare, 4 Epic —
+  **not** 0-based naming) and category (slot name, plus the `Armor` and `Weapon` buckets). They stack,
+  and each chip toggles: on, off, or **All**.
+- **A filter changes the ordering, not just the rows.** Unfiltered, the list is a *recommendation* and
+  stays ranked by item level per copper. Filtered, it is a *shopping list* and is ordered by price,
+  cheapest first. Two different questions, two different orders.
+- **Filtering must not cost a scan.** Candidates are cached per scan + level; the filters are applied
+  on top, so a chip click is pure Lua and never re-reads the price book.
+- **The chips are part of the layout.** Their height is subtracted from the list's view height and the
+  list is placed under them, at every panel size, and they re-flow (7–9 per row) instead of clipping.
+- **Only body slots have an armour tier.** Neck, ring, trinket and cloak are class `Armor` in this
+  client's data; gating them by cloth/leather/mail/plate hid every trinket from the list. `BODY_SLOTS`
+  is the map of slots that really do have a tier.
+- **The state is remembered** in `WarRoomDB.shopFilters`: a list the player tuned survives `/reload`.
+
+## D44 — `x and nil or y` is always y (2026-12-03)
+
+The "All" quality chip was created with `local value = index == 1 and nil or (index - 1)`, so All
+carried `0` and filtered for *Poor* items. In Lua `nil and x or y` is `y` by construction. **Never
+express "nil here, a value there" with `and/or`** — use an `if`. The same trap had already been
+recorded for the panel code and it was walked into again in a new file; the harness check ("All clears
+the quality filter") is what caught it.
