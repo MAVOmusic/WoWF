@@ -18,7 +18,7 @@ on the go), an **in-game addon** (the same plan inside the client), and canonica
 
 **[WarRoom-0.5.34.zip](https://github.com/MAVOmusic/WoWF/raw/main/release/WarRoom-0.5.34.zip)** — candidate for live testing. WarRoom bank right-click transfers are now confirmed working by the user. This build also opens CharacterFrame when the client reports that a right-clicked item is targeting an enchantment, supporting Bright Baubles and sharpening stones without toggling an already-open panel. Harness covers both item types and ordinary consumables; **the new character-menu behavior still needs live confirmation**. See [`docs/BAGS.md`](docs/BAGS.md).
 
-**[ForeverCompanion-0.2.2.zip](https://github.com/MAVOmusic/WoWF/raw/main/release/ForeverCompanion-0.2.2.zip)** — the reference panel, contains the `ForeverCompanion/` folder. Both install side by side.
+**[ForeverCompanion-0.2.3.zip](https://github.com/MAVOmusic/WoWF/raw/main/release/ForeverCompanion-0.2.3.zip)** — the reference panel, including Forever Fishing reference subtabs; contains the `ForeverCompanion/` folder. Both addons install side by side.
 
 Windows, from a copy of this repo (uses the newest zip and extracts it into the client):
 
@@ -71,7 +71,8 @@ data/catalog/profession_plan.json  next step per profession
 data/wowf.db                       generated SQLite database
 data/wowf.xlsx                     generated workbook (16 sheets)
 
-addon/ForeverCompanion/            reference panel: Next / Gear / Farm / Fish / Profs  (/fw)
+addon/ForeverCompanion/            reference panel: Next / Gear / Farm / Fishing / Profs  (/fw)
+data/catalog/forever_fishing.json  independent factual reference model for Fishing subtabs
 addon/WarRoom/                     warrior war room: Level / Next / Gear / Profs / Money  (/wr)
 release/ForeverCompanion-*.zip     packaged addon, ready to drop into AddOns
 install-addon.bat                  Windows: extract the zip into the client
@@ -102,9 +103,9 @@ Details, commands and design constraints: [`addon/ForeverCompanion/README.md`](a
 Which of your 28 existing addon folders to keep: [`docs/ADDONS.md`](docs/ADDONS.md).
 Where to fish without a crowd: [`docs/FISHING.md`](docs/FISHING.md).
 
-The addon's `Data.lua` is **generated** by `scripts/build_addon_data.py`, so it can never
-drift from the database. It is smoke-tested headlessly (47 assertions) because there is no
-game client here — that proves it boots and renders, not that it looks pretty.
+The addon's `Data.lua` is **generated** by `scripts/build_addon_data.py` from the character,
+plan, fishing, and Forever Fishing JSON catalogs. It is smoke-tested headlessly (52 assertions)
+because there is no game client here — that proves it boots and renders, not how it looks in game.
 
 ## Data trust rule
 

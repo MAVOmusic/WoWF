@@ -5,6 +5,21 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.44 — 2026-12-03 — "Forever Companion 0.2.3: Forever Fishing reference tabs"
+
+**Status:** candidate; factual reference summaries and UI smoke-tested, not live-client verified · **Addon:** Forever Companion 0.2.3
+**Package:** `release/ForeverCompanion-0.2.3.zip` · SHA-256 `2234df1265770c57988a7aa034508464fee35b96bb11315165aff8dcb719e863`
+
+### Added / changed
+- Add a generated Forever Fishing reference catalog with nine topic pages covering one-button casting/recast, fishing gear/lures, Master Chef and camps, catch journal/mastery, stats/goals, field guide, audio/loot, masteries/locations, and related features.
+- Add the Fishing top-level tab with topic subtabs and a Zone Data subtab that retains the prior fishing/wreckage panel.
+- Store the independently authored reference model in `data/catalog/forever_fishing.json`; source code, original documentation, artwork, and UI from the supplied addon are not incorporated.
+
+### Verification
+- The Lua harness passes **52/52** checks, including rendering each Fishing subtab and retaining the Zone Data view. This is simulated, not live-client acceptance.
+
+---
+
 ## v0.7.43 — 2026-12-03 — "WarRoom 0.5.34: open character panel for target items"
 
 **Status:** candidate; bank transfers live-confirmed, CharacterFrame behavior awaits live test · **Addon:** WarRoom 0.5.34

@@ -22,6 +22,7 @@ ZONES = ROOT / "data" / "catalog" / "zones.json"
 PLAN = ROOT / "data" / "catalog" / "upgrade_plan.json"
 PROF_PLAN = ROOT / "data" / "catalog" / "profession_plan.json"
 FISHING = ROOT / "data" / "catalog" / "fishing.json"
+FOREVER_FISHING = ROOT / "data" / "catalog" / "forever_fishing.json"
 OUT = ROOT / "addon" / "ForeverCompanion" / "Data.lua"
 
 # Short display names for slots, matching the in-game inventory slots.
@@ -105,6 +106,8 @@ def build() -> str:
     plan_doc = json.loads(PLAN.read_text(encoding="utf-8"))
     prof_doc = json.loads(PROF_PLAN.read_text(encoding="utf-8"))
     fishing_doc = json.loads(FISHING.read_text(encoding="utf-8")) if FISHING.exists() else {"zones": []}
+    forever_fishing_doc = json.loads(FOREVER_FISHING.read_text(encoding="utf-8")) \
+        if FOREVER_FISHING.exists() else {"source": {}, "pages": []}
 
     char = char_doc["character"]
     item_names = {i["item_key"]: i["name"] for i in items_doc["items"]}
@@ -216,6 +219,13 @@ def build() -> str:
             "notes": route.get("notes"),
         })
     pool_rule = fishing_doc.get("pool_rule") or {}
+    forever_fishing = {
+        "source": forever_fishing_doc.get("source") or {},
+        "pages": [
+            {"id": page["id"], "label": page["label"], "rows": page.get("rows", [])}
+            for page in forever_fishing_doc.get("pages", [])
+        ],
+    }
 
     generated = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     blocks = [
@@ -247,6 +257,7 @@ def build() -> str:
         "  sources = " + table(sources) + ",",
         "  professionPlan = " + table(prof_plan) + ",",
         "  fishing = " + table(fishing) + ",",
+        "  foreverFishing = " + lua_val(forever_fishing) + ",",
         "  trunkRoutes = " + table(routes) + ",",
         "  trunkLoot = " + table([
             {"item": l["item"], "slots": l.get("slots"), "kind": l.get("kind"),

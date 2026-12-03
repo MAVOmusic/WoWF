@@ -9,6 +9,15 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — v0.7.44 — Forever Companion 0.2.3 Forever Fishing reference tabs
+
+- `[data]` Added `data/catalog/forever_fishing.json` as an independently authored feature reference model based on factual information from the supplied archive. No source-addon code, artwork, documentation, or interface design was copied.
+- `[ui]` Added a Fishing top-level tab with 10 subtabs: cast/recast, gear/lures, Master Chef, Catch Journal, stats/goals, Field Guide, audio/loot, masteries/places, Zone Data, and other features. Zone Data retains existing fishing and wreckage views.
+- `[test]` Expanded the general Lua harness to verify all reference pages and Zone Data: **52/52** checks passed (simulated; not live-client acceptance).
+- `[release]` Packaged `release/ForeverCompanion-0.2.3.zip` · SHA-256 `2234df1265770c57988a7aa034508464fee35b96bb11315165aff8dcb719e863`.
+
+---
+
 ## 2026-12-03 — v0.7.43 — WarRoom 0.5.34: open CharacterFrame for targeting items
 
 - `[live]` The user reports the 0.5.33 bank transfer behavior now works correctly. Bank↔bag transfers
