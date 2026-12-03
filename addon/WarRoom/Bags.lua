@@ -709,21 +709,9 @@ function WR:BagGroups()
 	groups[#groups + 1] = { key = "bags", label = "Bags", bags = personal }
 
 	if WR.BankIsOpen and WR:BankIsOpen() then
-		local bank = {}
-		-- the bank is the container that over-reports: ask what it can really hold
-		local bankBag = WR:BankContainer()
-		local bankSlots = RealSlots(bankBag)
-		if bankSlots > 0 then bank[#bank + 1] = { bag = bankBag, slots = bankSlots } end
-		for bag = maxBag + 1, maxBag + 7 do
-			-- A bank bag is drawn only when it is *shown to exist*: an equipped bag, per
-			-- Bagnon's rule. On the player's client these ids answered with sizes that were
-			-- really the personal bags', and pinning the main bank to 58 drew 116 slots.
-			local slots = RealSlots(bag)
-			if BankBagExists(bag, slots) then
-				bank[#bank + 1] = { bag = bag, slots = slots }
-			end
-		end
-		groups[#groups + 1] = { key = "bank", label = "Bank", bags = bank }
+		-- A bank container is drawn only when it is *shown to exist*, and the one with the items
+		-- comes first: see `BankHolders`.
+		groups[#groups + 1] = { key = "bank", label = "Bank", bags = WR:BankHolders() }
 	elseif bankSnapshotMode then
 		local snapshot = self:BankSnapshot()
 		if snapshot then groups[#groups + 1] = snapshot end
@@ -770,17 +758,46 @@ end
 -- The same count, split the way the player thinks about it: the bank's own slots, and the slots
 -- that come from bank bags. A caption that says "80 slots" while all seven bag slots in the
 -- client's window are padlocked deserves to say where the 80 came from.
+-- The bank's containers, in the order the pane draws them: the ones that hold something first.
+--
+-- On this client the bank is two containers — `-1` (32 slots, empty) and one more (48 slots, full)
+-- — and the client's own window draws them as one grid with the *filled* container at the top,
+-- slot 1. Our pane drew them in id order, so a bank the player sees filled from the first slot
+-- started with 32 empty ones. Same total, drawn in the order the player is looking at.
+function WR:BankHolders()
+	WR.clientBankBags = self:ClientBankBagButtons()
+	local personal = Num(_G.NUM_BAG_SLOTS) or 4
+	local holders = {}
+	local mainBag = self:BankContainer()
+	local mainSlots = RealSlots(mainBag)
+	if mainSlots > 0 then
+		holders[#holders + 1] = { bag = mainBag, slots = mainSlots, main = true }
+	end
+	for bag = personal + 1, personal + 7 do
+		local slots = RealSlots(bag)
+		if slots > 0 and BankBagExists(bag, slots) then
+			holders[#holders + 1] = { bag = bag, slots = slots }
+		end
+	end
+	for _, holder in ipairs(holders) do
+		holder.items = BankBagHasItems(holder.bag, holder.slots) and true or false
+	end
+	table.sort(holders, function(a, b)
+		if a.items ~= b.items then return a.items end
+		return (a.bag or 0) < (b.bag or 0)
+	end)
+	return holders
+end
+
 function WR:BankRowSplit()
 	WR.clientBankBags = self:ClientBankBagButtons()
 	-- `RealSlots` answers (size, free) and the free count can be nil: take the first value only
 	local main = RealSlots(WR:BankContainer()) or 0
 	main = math.max(0, main)
+	local holders = self:BankHolders()
 	local bags = 0
-	local personal = Num(_G.NUM_BAG_SLOTS) or 4
-	for bag = personal + 1, personal + 7 do
-		local slots = RealSlots(bag)
-		if slots > 0 and BankBagExists(bag, slots) then bags = bags + slots end
-	end
+	for index = 2, #holders do bags = bags + (holders[index].slots or 0) end
+	main = holders[1] and (holders[1].slots or 0) or 0
 	-- The client says how many bank bag slots are bought. None bought means those extra slots are
 	-- not bags: they are the rest of the bank, and calling them "in bank bags" made a bank of 80
 	-- look like a bank of 32 with 48 invented ones.
@@ -987,10 +1004,18 @@ end
 -- our code no longer asks for the protected action, the player's click does.
 local function ArmSecure(button, item, readonly, inBank)
 	if not button then return false end
+	-- `/use item:<id>` is a modern macro form; this client's macro engine predates it, which is
+	-- why the armed action ran and nothing happened. The item's own link is understood by every
+	-- version of the game — it is what a player gets when they shift-click into a macro.
 	local want
 	if item and not readonly and not inBank then
-		local id = tonumber(item.itemID)
-		if id then want = "/use item:" .. id end
+		local link = type(item.itemLink) == "string" and item.itemLink or nil
+		if link and string.find(link, "|Hitem:", 1, true) then
+			want = "/use " .. link
+		else
+			local id = tonumber(item.itemID)
+			if id then want = "/use item:" .. id end
+		end
 	end
 	-- the state of the slot *before* the click: the click itself may consume it
 	if item then
@@ -1001,10 +1026,15 @@ local function ArmSecure(button, item, readonly, inBank)
 	if button.secureMacro == want then return want ~= nil end
 	if InCombatLockdown and InCombatLockdown() then return button.secureMacro ~= nil end
 	if type(button.SetAttribute) == "function" then
-		pcall(function()
+		local okSet, errSet = pcall(function()
 			button:SetAttribute("type2", want and "macro" or nil)
 			button:SetAttribute("macrotext2", want)
 		end)
+		if not okSet then
+			WR.secureAttributeError = tostring(errSet)
+		else
+			WR.secureAttributeError = nil
+		end
 	end
 	button.secureMacro, button.secureUse = want, want
 	-- an older version's plain `item` action is not wanted on the same button: it is what made
@@ -1095,12 +1125,18 @@ end
 -- worse than pressing none.
 local function ButtonLooksLikeItem(frame)
 	local name = frame.GetName and frame:GetName() or nil
-	if type(name) == "string" and (string.find(name, "Item", 1, true) or
-		string.find(name, "Slot", 1, true)) then
+	if type(name) ~= "string" then return false end
+	-- The client's bag item buttons live in a container window: `ContainerFrame…Item…`,
+	-- `BankFrameItem…`, `BankFrameBag…Item…`. Without this a scan of the whole UI finds the mail
+	-- attachment button (`OpenMailAttachmentButton1`, which also answers GetBagID) and calls it
+	-- "the client's item button for bag 0 slot 1" — which it is not.
+	if not (string.find(name, "Container", 1, true) or string.find(name, "Bank", 1, true)) then
+		return false
+	end
+	if string.find(name, "Item", 1, true) or string.find(name, "Slot", 1, true) then
 		return true
 	end
-	if frame.bagID ~= nil or type(frame.GetBagID) == "function" then return true end
-	return false
+	return frame.bagID ~= nil and type(frame.GetBagID) == "function"
 end
 
 local function ButtonIsAt(frame, bag, slot)
@@ -1353,6 +1389,14 @@ function WR:UseItemStatus()
 	parts[#parts + 1] = "right click " .. GREY .. "the client's own /use item:<id>|r"
 	if armed > 0 then
 		parts[#parts + 1] = tostring(armed) .. " slot buttons armed"
+		local sample
+		for _, button in ipairs(slotButtons or {}) do
+			if button and button.secureMacro and not sample then sample = button.secureMacro end
+		end
+		if sample then parts[#parts + 1] = GREY .. sample .. "|r" end
+		if self.secureAttributeError then
+			parts[#parts + 1] = RED .. "attributes refused: " .. tostring(self.secureAttributeError) .. "|r"
+		end
 	elseif self.secureTemplateMissing then
 		parts[#parts + 1] = GREY .. "no secure action buttons on this client: " ..
 			"C.UseContainerItem → UseContainerItem → client item button → UseItemByName → " ..
@@ -2170,9 +2214,10 @@ function WR:BagsUpdate()
 				local mainSlots, bagSlots = self:BankRowSplit()
 				bankCaption = GOLD .. "BANK|r " .. GREY .. tostring(#group.entries) .. " slots|r"
 				if bagSlots > 0 then
-					-- 80 = 32 + 48 is only honest if it says so
+					-- `80 slots · 48 + 32`: two containers, drawn in the order the client's own
+					-- window draws them. "in bank bags" was wrong for a bank that has no bags.
 					bankCaption = bankCaption .. GREY .. " · " .. tostring(mainSlots) .. " + " ..
-						tostring(bagSlots) .. " in bank bags|r"
+						tostring(bagSlots) .. "|r"
 				end
 			end
 			bankHeader:SetText(bankCaption)
@@ -2382,6 +2427,26 @@ function WR:HideBlizzardBags()
 			end
 		end
 	end
+	-- This client opens its bags in a *combined* frame (the window titled "Backpack"), not in
+	-- `ContainerFrame1`: hiding 1..13 hid nothing, and the stock window sat over ours. Every name
+	-- a Blizzard-derived client uses for that window is listed here, and the client's own close
+	-- functions are called as well, so the window that opens is ours alone.
+	for _, name in ipairs({ "ContainerFrameCombinedBags", "ContainerFrameBagsBar", "BackpackFrame",
+		"BagsFrame", "ContainerFrame1Tab", "ContainerFrameCombinedBagsTab" }) do
+		local frame = _G[name]
+		if type(frame) == "table" and frame.Hide then
+			pcall(function() frame:Hide() end)
+		end
+	end
+	-- the client's own close functions, as they were before we replaced them: closing a bag that
+	-- is already closed is free, and it catches the window we cannot name
+	if not keepOpen then
+		local originals = WR.bagKeyOriginals or {}
+		for _, name in ipairs({ "CloseAllBags", "CloseBackpack", "CloseBag" }) do
+			local fn = originals[name]
+			if type(fn) == "function" then pcall(fn) end
+		end
+	end
 	-- the bank frame is made invisible, never hidden: hiding it ends the bank session on
 	-- this client, and an ended session is an empty pane that never closes
 	if self.TuckBankFrame then pcall(function() self:TuckBankFrame() end) end
@@ -2432,7 +2497,8 @@ end
 function WR:ToggleBags()
 	if self:LeaveClientBags() then
 		-- the client's key is the one that opens the window; mimic it rather than replacing it
-		local original = _G.ToggleBackpackWarRoom or _G.ToggleBackpack
+		local original = (WR.bagKeyOriginals and WR.bagKeyOriginals.ToggleBackpack) or
+			_G.ToggleBackpackWarRoom or _G.ToggleBackpack
 		if type(original) == "function" and original ~= self.ToggleBags then
 			pcall(original)
 			return true
@@ -2758,8 +2824,12 @@ function WR:LeaveClientBags()
 end
 
 function WR:TakeOverBagKeys()
+	-- The originals are kept once, on the first takeover. Saving them on every call saved *our*
+	-- wrapper the second time round, and then "close the client's bags" called back into us.
+	WR.bagKeyOriginals = WR.bagKeyOriginals or {}
 	local function replace(name, handler)
-		if type(_G[name]) == "function" and _G[name] ~= handler then
+		if not WR.bagKeyOriginals[name] and type(_G[name]) == "function" then
+			WR.bagKeyOriginals[name] = _G[name]
 			_G[name .. "WarRoom"] = _G[name]
 		end
 		_G[name] = handler
@@ -2767,7 +2837,7 @@ function WR:TakeOverBagKeys()
 	if WR:LeaveClientBags() then
 		-- give the client its keys back: `ToggleBackpack` and friends were saved on the way in
 		for _, name in ipairs(BAG_KEY_NAMES) do
-			local original = _G[name .. "WarRoom"]
+			local original = WR.bagKeyOriginals and WR.bagKeyOriginals[name]
 			if type(original) == "function" and _G[name] ~= original then _G[name] = original end
 		end
 		self.bagKeysTaken = false

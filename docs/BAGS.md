@@ -645,3 +645,25 @@ button:SetAttribute("macrotext2", "/use item:<id>")   -- the right button only
 - **`/wr use`** still walks every API mechanism, because that is the report the player asked for;
   its first line now says what a real right click does (`the client's own /use item:<id>`).
 
+## 0.5.23 — the wording of the macro, the window that actually opens, and the bank's order
+
+Three separate answers from one session, none of them about the client refusing anything.
+
+- **`/use item:<id>` is a modern macro form.** The secure action ran and the client's older macro
+  engine resolved nothing, which looked exactly like "the client ignores the click". The armed text
+  is now the item's own link (`/use |cff…|Hitem:…|h[Name]|h|r`), the form a player gets by
+  shift-clicking an item into a macro, and one every client understands.
+- **The stock bag window was never `ContainerFrame1`.** This client opens a *combined* bag frame
+  ("Backpack" with a search box). The hide loop covered `ContainerFrame1..13` only, so the stock
+  window came up next to ours. It is now hidden too (`ContainerFrameCombinedBags`, `BackpackFrame`,
+  …) and closed with the client's own `CloseAllBags`/`CloseBackpack`.
+- **The bag-key originals are saved once.** `TakeOverBagKeys` saved `_G[name]` on *every* call, so
+  the second call saved our own wrapper as "the original", and calling the original closed our pane.
+- **The bank is drawn in the client's order.** The client's window draws one grid with the container
+  that holds the items at slot 1; our pane drew container ids, so `-1` (32 slots, empty) came first
+  and the player saw 32 empty slots above a bank that is filled. Holders are now ordered "has items
+  first", and the caption reads `80 slots · 48 + 32`.
+- **`FindClientButton` requires a container window.** `OpenMailAttachmentButton1` answers `GetBagID`
+  and lives in `_G`, so the scan reported it as the bag's item button. Names must now contain
+  `Container` or `Bank`.
+

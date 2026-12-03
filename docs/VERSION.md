@@ -5,9 +5,27 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.32 — 2026-11-27 — "WarRoom 0.5.23: the client's own macro wording"
+
+**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.23**
+**Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.5.23.zip`
+
+### Fixed
+- **The armed macro is the item's link** (`/use |cff…|Hitem:…|h[Name]|h|r`), not `/use item:<id>`,
+  which this client's older macro engine does not resolve.
+- **The stock bag window that opened over ours**: this client opens a *combined* bag frame, which
+  the hide loop never covered. It is now hidden and closed with the client's own close functions.
+- **The bag key originals are saved once** — the second takeover saved our own wrapper, so "close
+  the client's bags" closed our pane.
+- **The bank is drawn in the client's order** (the container with the items first): `80 slots ·
+  48 + 32` instead of 32 empty slots at the top of a filled bank.
+- `FindClientButton` no longer mistakes a mail attachment button for a bag item button.
+
+---
+
 ## v0.7.31 — 2026-11-27 — "WarRoom 0.5.22: the right click is the player's"
 
-**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.22**
+**Status:** shipped · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.22**
 **Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.5.22.zip`
 
 ### Fixed

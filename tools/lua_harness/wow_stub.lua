@@ -879,14 +879,15 @@ UISpecialFrames = {}
 
 -- The client's bag key functions, replaced by the addon under test.
 Harness.blizzardBagCalls = 0
+Harness.blizzardBagCloseCalls = 0
 function ToggleBackpack() Harness.blizzardBagCalls = Harness.blizzardBagCalls + 1 end
 function OpenBackpack() Harness.blizzardBagCalls = Harness.blizzardBagCalls + 1 end
-function CloseBackpack() Harness.blizzardBagCalls = Harness.blizzardBagCalls + 1 end
+function CloseBackpack() Harness.blizzardBagCloseCalls = Harness.blizzardBagCloseCalls + 1 end
 function OpenAllBags() Harness.blizzardBagCalls = Harness.blizzardBagCalls + 1 end
-function CloseAllBags() Harness.blizzardBagCalls = Harness.blizzardBagCalls + 1 end
+function CloseAllBags() Harness.blizzardBagCloseCalls = Harness.blizzardBagCloseCalls + 1 end
 function ToggleBag() Harness.blizzardBagCalls = Harness.blizzardBagCalls + 1 end
 function OpenBag() Harness.blizzardBagCalls = Harness.blizzardBagCalls + 1 end
-function CloseBag() Harness.blizzardBagCalls = Harness.blizzardBagCalls + 1 end
+function CloseBag() Harness.blizzardBagCloseCalls = Harness.blizzardBagCloseCalls + 1 end
 
 -- The client's bank frame starts hidden, as it does in game: the bank is open exactly
 -- when this frame is shown, and WarRoom takes its word for it.

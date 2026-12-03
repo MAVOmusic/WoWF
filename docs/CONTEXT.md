@@ -1113,3 +1113,18 @@ mirror check walked past it.
   client's own window are the locked ones and the extra container is the rest of the bank. The pane
   then draws the same total without inventing a split.
 
+## D78 — A silent secure action is a wording problem before it is a client problem (2026-11-27)
+
+`2 slot buttons armed` and a right click that did nothing looked like "this client will not run a
+secure action from an addon frame". It was the macro text: `/use item:<id>` is a modern form, and
+this client's macro engine is older. The armed text is now the item's **link**, which every version
+of the game resolves.
+
+- **The armed text goes in `/wr diag` verbatim**, with any refusal from `SetAttribute`, so the next
+  silent click can be read rather than guessed.
+- **The stock window was a different frame**: `ContainerFrame1..13` is not what this client opens —
+  it opens a *combined* bag frame. Hide the frame that is actually shown, and close it with the
+  client's own `CloseAllBags`.
+- **Save the originals once.** A second takeover that saves `_G[name]` again saves *our* wrapper, and
+  the "original close" then closes our own pane.
+
