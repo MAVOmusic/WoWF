@@ -39,7 +39,7 @@ def main() -> int:
     lua = lupa.LuaRuntime(unpack_returned_tuples=True)
     lua.execute(STUB.read_text(encoding="utf-8"))
     harness = lua.globals().Harness
-    harness.addonVersion = "0.5.33"
+    harness.addonVersion = "0.5.34"
 
     def slot_click(name, button="RightButton"):
         """Click a slot button the way the client does: the mouse event first, then the click.
@@ -267,7 +267,7 @@ def main() -> int:
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("diag")')
     text = harness.GetChatText(harness)
-    check("/wr diag reports the version", "0.5.33" in text, text[:80])
+    check("/wr diag reports the version", "0.5.34" in text, text[:80])
     check("/wr diag reports the panel state", "panel" in text.lower())
     # three questions every "it does not work" report turns into: can the addon use an
     # item at all, is the banker a click or automatic, and has the client refused anything
@@ -2247,6 +2247,67 @@ def main() -> int:
           int(lua.eval("Harness.bags[0][6].count")) == 3 and
           str(lua.eval("WarRoom.useWinner")) == "secure",
           f"{lua.eval('WarRoom.useWinner')}/{lua.eval('Harness.bags[0][6].count')}")
+
+    # Enchantment/lure-targeting items need the paper-doll panel to select equipped gear.
+    # Open it only when the client says the just-used item is targeting an enchantment.
+    lua.execute("""
+        Harness.characterMenuSaved = {
+            [7] = Harness.bags[0][7], [8] = Harness.bags[0][8], [9] = Harness.bags[0][9],
+        }
+        Harness.targetEnchanting = true
+        Harness.secureUseDoesNothing = true
+        Harness.useEffect = function() end
+        Harness.linkNames[6533] = "Bright Baubles"
+        Harness.linkNames[2863] = "Coarse Sharpening Stone"
+        Harness.bags[0][7] = { itemID = 6533, count = 1 }
+        Harness.bags[0][8] = { itemID = 2863, count = 1 }
+        CharacterFrame:Hide()
+        Harness.characterPanelOpenCalls = 0
+        WarRoom:ResetUseMemory()
+        WarRoom:BagsUpdate()
+    """)
+    bauble_index = bag_slot_index(0, 7)
+    slot_click(f"WarRoomBagSlot{bauble_index}", "RightButton")
+    check("Bright Baubles targeting opens the character panel",
+          lua.eval("CharacterFrame:IsShown()") is True and
+          int(lua.eval("Harness.characterPanelOpenCalls")) == 1,
+          f"shown={lua.eval('CharacterFrame:IsShown()')} calls={lua.eval('Harness.characterPanelOpenCalls')}")
+    stone_index = bag_slot_index(0, 8)
+    check("sharpening stone source slot remains visible", stone_index > 0,
+          f"index={stone_index} item={lua.eval('Harness.bags[0][8] and Harness.bags[0][8].itemID')}")
+    if stone_index > 0:
+        slot_click(f"WarRoomBagSlot{stone_index}", "RightButton")
+    check("sharpening-stone targeting keeps the already-open character panel open",
+          lua.eval("CharacterFrame:IsShown()") is True and
+          int(lua.eval("Harness.characterPanelOpenCalls")) == 1,
+          f"shown={lua.eval('CharacterFrame:IsShown()')} calls={lua.eval('Harness.characterPanelOpenCalls')}")
+    lua.execute("""
+        Harness.targetEnchanting = false
+        Harness.secureUseDoesNothing = false
+        CharacterFrame:Hide()
+        Harness.useEffect = function(bag, slot)
+            local item = Harness.bags[bag] and Harness.bags[bag][slot]
+            if item then item.count = (tonumber(item.count) or 1) - 1 end
+        end
+        Harness.bags[0][9] = { itemID = 13446, count = 2 }
+        WarRoom:ResetUseMemory()
+        WarRoom:BagsUpdate()
+    """)
+    food_index = bag_slot_index(0, 9)
+    slot_click(f"WarRoomBagSlot{food_index}", "RightButton")
+    check("ordinary consumables do not open the character panel",
+          lua.eval("CharacterFrame:IsShown()") is False and
+          int(lua.eval("Harness.characterPanelOpenCalls")) == 1,
+          f"shown={lua.eval('CharacterFrame:IsShown()')} calls={lua.eval('Harness.characterPanelOpenCalls')}")
+    lua.execute("""
+        Harness.targetEnchanting = false
+        Harness.secureUseDoesNothing = false
+        for slot = 7, 9 do Harness.bags[0][slot] = Harness.characterMenuSaved[slot] end
+        Harness.characterMenuSaved = nil
+        CharacterFrame:Hide()
+        WarRoom:ResetUseMemory()
+        WarRoom:BagsUpdate()
+    """)
 
     # when this client has no container API at all, the next way in is tried in the same click
     harness.ResetChat(harness)

@@ -9,6 +9,21 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — v0.7.43 — WarRoom 0.5.34: open CharacterFrame for targeting items
+
+- `[live]` The user reports the 0.5.33 bank transfer behavior now works correctly. Bank↔bag transfers
+  are accepted live, while the destination-change guard and secure native-button route remain.
+- `[fix]` After the secure `/use` begins an enchantment/item-targeting action, WarRoom opens the
+  CharacterFrame through `ShowUIPanel` so baubles and sharpening stones can be applied to equipped
+  gear. It checks the client targeting state instead of hard-coding item IDs, leaves an already-open
+  panel open, and skips opening the panel during combat.
+- `[test]` Added Bright Baubles, sharpening-stone, already-open panel, and ordinary-consumable tests.
+  Harness totals: **560/560 WarRoom + 47/47 general** (simulated; the 0.5.34 menu behavior still needs
+  live confirmation).
+- `[release]` Candidate package `release/WarRoom-0.5.34.zip` · SHA-256 `a2db0b7e29b859db5b53b2d003c466b18d6937ef23fdec3e8b510a4a3b784a45`.
+
+---
+
 ## 2026-12-03 — v0.7.42 — WarRoom 0.5.33 secure bank-transfer candidate
 
 - `[fix]` **Bank right-click now routes through a secure `/click` to an addon-owned
