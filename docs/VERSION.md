@@ -5,6 +5,24 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.18 — 2026-12-03 — "WarRoom 0.5.9: a bank that stays open, four ways to drink a potion"
+
+**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.9**
+**Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.5.9.zip`
+
+### Fixed
+- **The client's bank frame is never hidden** — it is left shown and invisible, so the bank session
+  (and its slot data) survives while our window is the only one on screen.
+- **The bank pane knows whether it is live**: the state comes from `BankFrame:IsShown()`, not from a
+  flag that could stick.
+- **The bank fills itself in**: a ticker re-reads it while open, so the empty first draw is gone.
+- **Right click uses items through whichever of four mechanisms the client accepts**, believed only
+  when the stack goes down; a silent refusal is dropped for the session.
+- **Shift prices wrap to the tooltip's own width**, so nothing is drawn outside the border.
+- **The Rebuild button is removed**; Reload is the button and Bags took its place.
+
+---
+
 ## v0.7.17 — 2026-12-03 — "WarRoom 0.5.8: items that can be drunk, a banker that opens the bank"
 
 **Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.8**

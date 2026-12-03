@@ -204,6 +204,15 @@ local function TextureHandle(owner, field, coordsField)
 	}
 end
 
+-- UIParent, as in the game, can create the regions an addon keeps for measuring text.
+-- (Defined here so NewRegion is in scope; the call happens after the stub is loaded.)
+local MakeRegion
+function UIParent.CreateFontString(_, name, layer, template)
+	local region = MakeRegion("FontString", template or "GameFontHighlight")
+	if name then _G[name] = region end
+	return region
+end
+
 local function NewRegion(kind, template)
 	-- A FontString without a template has no font on this client, and SetText on it
 	-- raises "Font not set". Modelled here so the harness catches that bug.
@@ -288,6 +297,8 @@ local function NewRegion(kind, template)
 	return region
 end
 
+
+MakeRegion = NewRegion
 local function NewFrame(frameType, name, parent)
 	local frame = NewRegion(frameType)
 	frame.name = name
@@ -315,6 +326,8 @@ local function NewFrame(frameType, name, parent)
 	function frame:SetHeight(value) self.height = value end
 	function frame:SetClampedToScreen() end
 	function frame:RegisterForDrag() end
+	function frame:SetAlpha(value) self.alpha = value end
+	function frame:GetAlpha() if self.alpha == nil then return 1 end return self.alpha end
 	function frame:SetScript(key, fn) self.scripts[key] = fn end
 	function frame:GetScript(key) return self.scripts[key] end
 	function frame:StartMoving() end
@@ -655,8 +668,20 @@ function Harness.containerPickup(bag, slot)
 	table.insert(Harness.picked, { bag = bag, slot = slot })
 end
 
+-- A use that the client actually performs changes the bag. Tests set `Harness.useEffect`
+-- to model that (a potion stack going down); left nil, the call records the attempt and
+-- nothing happens — which is exactly the "blocked, silently ignored" case.
 function Harness.containerUse(bag, slot)
 	table.insert(Harness.used, { bag = bag, slot = slot })
+	if Harness.useEffect then Harness.useEffect(bag, slot) end
+end
+
+-- Vanilla's other way in: use the first matching item by name.
+Harness.usedByName = 0
+function UseItemByName(name)
+	Harness.usedByName = (Harness.usedByName or 0) + 1
+	Harness.lastUsedName = name
+	if Harness.useEffectByName then Harness.useEffectByName(name) end
 end
 
 function GetMoney() return Harness.money end
@@ -680,8 +705,10 @@ function ToggleBag() Harness.blizzardBagCalls = Harness.blizzardBagCalls + 1 end
 function OpenBag() Harness.blizzardBagCalls = Harness.blizzardBagCalls + 1 end
 function CloseBag() Harness.blizzardBagCalls = Harness.blizzardBagCalls + 1 end
 
+-- The client's bank frame starts hidden, as it does in game: the bank is open exactly
+-- when this frame is shown, and WarRoom takes its word for it.
 BankFrame = CreateFrame("Frame", "BankFrame", UIParent)
-BankFrame:Show()
+BankFrame:Hide()
 
 NUM_BAG_SLOTS = 4
 

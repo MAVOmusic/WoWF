@@ -9,6 +9,40 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — v0.7.18 — WarRoom 0.5.9: a bank that stays open, four ways to drink a potion
+
+Five screenshots, four complaints, and one pattern: the addon was guessing at state the client
+already knows.
+
+- `[fix]` **the bank frame is never hidden.** Hiding `BankFrame` ends the bank session on this
+  client, so the pane showed a container that was already closed (`BANK · 32 slots`, empty) and
+  `/wr bank` had silently become a snapshot. It is now left shown and invisible (alpha 0, mouse
+  off): one window on screen, a live session underneath.
+- `[fix]` **the bank state is read, not remembered.** `BankFrame:IsShown()` decides whether the pane
+  is the live bank; a stuck `bankOpen` flag could no longer pretend a closed bank was open.
+- `[fix]` **the bank fills itself in.** `BANKFRAME_OPENED` arrives before the items do, so the first
+  draw was empty. A half-second ticker re-reads the bank while it is open (and on the bank's own
+  update events) and redraws when the answer changes.
+- `[fix]` **right click uses items again — by whichever of four mechanisms this client accepts.**
+  `secure` (SecureActionButtonTemplate), `global` (`_G.UseContainerItem`), `namespace`
+  (`C_Container`) and `byname` (`UseItemByName`) are tried in order; a use is only believed when
+  the stack really goes down, and a mechanism that stays silent is dropped for the session instead
+  of being retried behind a pop-up.
+- `[fix]` **Shift prices stay inside the tooltip.** Our lines are wrapped to the width the box
+  already has (measured with our own font string in the tooltip's font), so nothing is written
+  outside the border — the box no longer has to grow at all.
+- `[fix]` **the Rebuild button is gone**, since it did nothing visible; Reload is the button, and the
+  Bags button moved into its place. `/wr rebuild` remains as a repair path.
+- `[diag]` `/wr diag` now prints `use item:` (mechanism, count, refusals), `use api:` (which of the
+  four exists here), `bank:` (`open · N items readable in M slots`, else the snapshot's age).
+- `[fix]` **our window or the client's, never neither**: closing our bags while the bank is open hands
+  the client's own bank window back (visible again), and the ticker leaves it alone while our window
+  is closed.
+- `[docs]` `/wr bank` now says which of the three things is on screen: the live bank, the snapshot
+  and its age, or nothing yet with the one click that opens a bank.
+
+---
+
 ## 2026-12-03 — v0.7.17 — WarRoom 0.5.8: items that can be drunk, a banker that opens the bank
 
 Three reports. The first two were the same discovery made twice: this initiative client protects

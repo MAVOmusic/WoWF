@@ -8,7 +8,7 @@ if type(WR) ~= "table" then
 end
 _G.WarRoom = WR
 
-WR.version = "0.5.8"
+WR.version = "0.5.9"
 WR.displayName = "|cffffd200War|r|cffffffffRoom|r"
 
 local Data = _G.WarRoomData
@@ -633,6 +633,7 @@ function WR:Diag()
 	self:Config("containers: " .. actionWhere("PickupContainerItem") .. " · " ..
 		actionWhere("UseContainerItem"))
 	if self.UseItemStatus then self:Config("use item: " .. self:UseItemStatus()) end
+	if self.UseApiReport then self:Config("use api: " .. self:UseApiReport()) end
 	if self.GossipStatus then self:Config("banker gossip: " .. self:GossipStatus()) end
 	if self.BankStatus then self:Config("bank: " .. self:BankStatus()) end
 	if type(self.actionBlocked) == "table" then
@@ -685,7 +686,7 @@ function WR:Help()
 	self:Config("/wr status · diag · help")
 	self:Config("/wr button · buttonpos · angle <degrees> · resetpos (panel)")
 	self:Config("/wr size · size reset · size <width> <height>")
-	self:Config("/wr reload (whole UI, like /reload) · rebuild (this panel only)")
+	self:Config("/wr reload (re-reads every addon, like /reload)")
 	self:Config("/wr bags — one window for every bag (also the B key) · bank")
 	self:Config("/wr scanchar — read this character and fit the panel to it")
 	self:Config("/wr shop [rare|epic|helm|all] — the shopping filter chips, in chat")
@@ -733,12 +734,20 @@ local COMMANDS = {
 		if self.ToggleBags then return self:ToggleBags() end
 	end,
 	bank = function(self)
-		if self.OpenBags then
-			self:OpenBags("bank")
-			if not self.bankHint then
-				self.bankHint = true
-				self:Print("the bank pane appears while the bank window is open")
-			end
+		if not self.OpenBags then return end
+		self:OpenBags("bank")
+		-- say which of the three things the player is looking at, because "the bank did
+		-- not open" and "this is a photograph" are different problems
+		if self.BankIsOpen and self:BankIsOpen() then
+			self:Print("live bank " .. GREY .. "- click an item to take it out|r")
+			return
+		end
+		if self.BankSnapshot and self:BankSnapshot() then
+			self:Print("the bank is closed " .. GREY .. "- this is the snapshot (" ..
+				tostring(self:BankStatus()) .. ")|r")
+		else
+			self:Print(GREY .. "the bank has not been opened yet: right-click a banker, " ..
+				"click the deposit option, and this pane fills itself|r")
 		end
 	end,
 	scan = function(self) self:StartScan() end,
