@@ -491,3 +491,43 @@ Bagnon keeps a frame — and settings — per bag kind; this pane keeps a *view*
 
 The pane takes the shape of the kind it is showing, so opening the bank at the banker is a bank-shaped
 pane, and the wallet on the road is a backpack-shaped one.
+
+## The API first, from the click itself (0.5.19)
+
+0.5.18 armed the slot button as a secure `item` action and the client performed nothing with it
+(`secure slot did not use the item`), then refused the fallback API call
+(`this client protects UseContainerItem()`). Both readings were right, and one caused the other.
+
+```
+right click → C_Container.UseContainerItem → UseContainerItem → UseItemByName → Blizzard's handler
+              ↑ the click the player made is the hardware event the client wants
+```
+
+- **The plain API is called first**, before anything is touched. `OnClick` is ours on every client —
+  the button may be made from `SecureActionButtonTemplate`, but no `type`/`item`/`macrotext` is ever
+  armed on it, so the client has no action to run and there is no second path to double-use an item.
+- **Nothing Blizzard owns is written into.** The old cascade ran Blizzard's handler first and helped
+  it along: `AuctionHouseFrame.SetPostItem` and `MerchantFrame` muted, `ItemButtonUtil`,
+  `C_ItemSocketInfo`, `C_MountJournal`, `C_GameRules` and `BankUtil_*` supplied, `BankFrame`'s
+  `GetActiveBankType` written, `this` reassigned. Each of those taints the addon, and a tainted addon
+  is what `blocked from an action only available to the Blizzard UI` means — the pop-up was our own
+  doing, and it refused the very call that would have worked.
+- **Blizzard's handler is the last resort, called as-is.** If it cannot run on this client, `/wr diag`
+  shows its error (`Unavailable/ContainerFrame.lua:1554: attempt to call a nil value`) and the player
+  is told once, in words. No shims, no muting, no "open Blizzard's bag window instead".
+- **A click that did nothing is reported, not retried later.** Every mechanism is tried *inside* the
+  click; a use attempted from the ticker is a use outside a hardware event, which a protected client
+  refuses anyway.
+
+## The caption follows the measurement, not the client's first answer (0.5.19)
+
+`BANK 80 slots` in a visit where `/wr diag` measured `main 32 → 32 · 0 bank bags` was one pane and one
+measurement, taken a moment apart: right after the window opens this client still claims 90 slots and
+still answers `GetInventoryItemTexture` for a bank-bag slot with no bag in it.
+
+- **A bare texture is no longer evidence.** A bank bag is drawn only when its equipped bag has a link
+  (an item with a name) or its container holds items that are not another container's copied over.
+- **The row count is part of the bank signature** the half-second ticker watches, so a caption laid out
+  from the client's first answer corrects itself within half a second.
+- **`/wr diag` prints `pane N slots`** beside the measured number — the number the caption drew — so the
+  two can never disagree without saying so.

@@ -978,3 +978,44 @@ claiming 48 slots. The texture test was not enough (this client answers with a b
 bank slots), so a bank bag now needs **an item link** (`GetInventoryItemLink`) — and, failing that, a
 container whose contents are not simply a copy of the bank's or a personal bag's. Two independent
 tests, because the client lies in two independent ways.
+
+## D70 — The use API goes first, and the click is the hardware event (2026-11-27)
+
+0.5.18's report ended the secure-button theory: the slot button was armed exactly as Blizzard's
+`SECURE_ACTIONS.item` documents (`type2="item"`, `item="0 2"`) and the client performed nothing with
+it — no use, no error, no pop-up. A secure action on a frame an addon made is not a click this client
+acts on. The API call that followed *was* refused, though, and that refusal was ours to explain:
+
+- **Taint is a thing an addon does to itself.** The cascade ran Blizzard's handler first, and stood in
+  for the client's machinery while it did: `AuctionHouseFrame.SetPostItem` muted, `MerchantFrame`
+  muted, `ItemButtonUtil.MarkItemSelectionFromBag` and friends invented, `C_ItemSocketInfo`,
+  `C_MountJournal`, `C_GameRules`, `BankUtil_*` supplied, `BankFrame.GetActiveBankType` written, `this`
+  reassigned. Each one is a write into something Blizzard owns. A tainted addon is exactly what
+  `blocked from an action only available to the Blizzard UI` means, so every later call — including
+  the plain `UseContainerItem` — was refused.
+- **So the plain API is called first, before anything is touched**: `C_Container.UseContainerItem`, then
+  `UseContainerItem`, then `UseItemByName`, and Blizzard's handler only when the client offers nothing
+  else. It runs inside `OnClick`, so the use is answered by the click itself; no ticker ever calls a
+  protected function, because a call outside a hardware event is refused anyway.
+- **No secure action is armed**, and the slot has exactly one click handler. `OnClick` is ours even on
+  a button created from `SecureActionButtonTemplate`, which also removes the 0.5.18 double path
+  (`OnMouseUp` noting the stack *and* the client's secure click acting).
+- If every way in is refused, the player is told once, in words, and `/wr diag` lists what the client
+  answered — the addon never suggests opening Blizzard's bag window as the answer, because that is not
+  an answer.
+
+## D71 — A caption may not outlive the measurement it came from (2026-11-27)
+
+`BANK 80 slots` in a visit where `/wr diag` measured `main 32 → 32 · 0 bank bags` was not a second
+measurement disagreeing with the first: it was the *same* pane, laid out in the frame or two after the
+bank opened, when this client still answers the maximum (90) and still hands out a bag texture for a
+bank-bag slot with no bag behind it. Two fixes, and one of them is the general rule:
+
+- **A bare texture is not evidence.** A bank bag is drawn only when its equipped bag has a *link* (an
+  item with a name) or the container holds items that are not another container's contents copied over.
+- **The drawn number belongs in the signature the ticker watches.** `BankTick` re-measures every half
+  second and re-lays out when the *items* change — which missed a size change on a bank with no items
+  in it. The row count is part of the signature now, so the caption follows the measurement within
+  half a second instead of standing until the next bag event.
+- `/wr diag` prints `pane N slots` — the number the pane actually drew — beside the measured total, so
+  a caption and a diag line can never tell two stories again without one of them saying so.

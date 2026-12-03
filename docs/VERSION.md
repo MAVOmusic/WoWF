@@ -5,6 +5,29 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.28 — 2026-11-27 — "WarRoom 0.5.19: the API first, from the click itself"
+
+**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.19**
+**Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.5.19.zip`
+
+### Fixed
+- **Right-click uses the item**: `C_Container.UseContainerItem` first, called inside the click the
+  player made, then `UseContainerItem`, then `UseItemByName`, then Blizzard's handler. The 0.5.18
+  order ran the handler (and its shims) first, which tainted the addon and got the API call refused.
+- **No more taint**: nothing is written into `AuctionHouseFrame`, `MerchantFrame`, `ItemButtonUtil`,
+  `C_*` tables, `BankUtil_*` or `BankFrame` — the shims that did it are deleted.
+- **The slot button carries no secure action**: this client ignored the armed `type2="item"`, so the
+  click handler is ours again on every client, and each action happens exactly once.
+- **`BANK 80 slots` was a stale caption**: a bank bag needs a link or contents (a texture alone is
+  not evidence), and the drawn slot count is now part of the bank signature the ticker watches.
+  `/wr diag` prints `pane N slots` beside the measured number.
+
+### Noted
+- `PurchaseBankTab()` stays untouched: WarRoom never writes into the client's bank window, and
+  never did after 0.5.18 removed the last hook and the `GetActiveBankType` write.
+
+---
+
 ## v0.7.27 — 2026-11-27 — "WarRoom 0.5.18: the client does the use, and never touch the bank window"
 
 **Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.18**

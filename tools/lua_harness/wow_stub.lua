@@ -896,6 +896,28 @@ for index = 1, 13 do
 	container:Show()
 end
 
+-- Take the use API away for a while, the way a client that offers none would: the functions are
+-- kept and handed back, because the shim tables are shared and a test that nils them for good
+-- would leave every later test without a container API.
+Harness.savedUseApi = nil
+function Harness.removeUseApi(remove)
+	if remove then
+		if not Harness.savedUseApi then
+			Harness.savedUseApi = { namespace = ModernContainer.UseContainerItem,
+				global = _G.UseContainerItem, byname = _G.UseItemByName }
+		end
+		ModernContainer.UseContainerItem = nil
+		_G.UseContainerItem = nil
+		_G.UseItemByName = nil
+	elseif Harness.savedUseApi then
+		ModernContainer.UseContainerItem = Harness.savedUseApi.namespace
+		_G.UseContainerItem = Harness.savedUseApi.global
+		_G.UseItemByName = Harness.savedUseApi.byname
+		Harness.savedUseApi = nil
+	end
+	Harness.setContainerApi(Harness.containerApi or "modern")
+end
+
 function Harness.setContainerApi(mode)
 	Harness.containerApi = mode
 	if mode == "modern" then

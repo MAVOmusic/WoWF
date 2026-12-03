@@ -313,16 +313,35 @@ local function BankBagIsMirror(bag, slots)
 	return false
 end
 
--- Does a bank-bag container really hold a bag? Three answers, in order: a bag is equipped there
--- (a link or a texture), the client cannot say at all, or the container is a mirror of another
--- container's contents. Nothing else is evidence.
+-- The equipped bag's own link: an item, with a name, in the bank-bag slot. This is the one piece
+-- of evidence a client cannot fake by accident.
+local function BankBagLink(bag)
+	if type(_G.ContainerIDToInventoryID) ~= "function" or type(_G.GetInventoryItemLink) ~= "function" then
+		return nil
+	end
+	local okID, invID = pcall(_G.ContainerIDToInventoryID, bag)
+	if not okID or not invID then return nil end
+	local ok, link = pcall(_G.GetInventoryItemLink, "player", invID)
+	if not ok or type(link) ~= "string" or link == "" then return nil end
+	return link
+end
+
+-- Does a bank-bag container really hold a bag? A bag is drawn only when there is evidence a
+-- client cannot invent:
+--   * the equipped bag has a *link* (an item with a name), or
+--   * something is in the container, and it is not another container's contents copied over.
+-- A bare texture is not evidence: this client handed textures out for bank-bag ids with no bag
+-- behind them, which is how 80 slots were drawn for a bank of 32.
 local function BankBagExists(bag, slots)
 	slots = slots or RealSlots(bag)
 	if slots <= 0 then return false end
 	if BankBagIsMirror(bag, slots) then return false end
+	local hasItems = BankBagHasItems(bag, slots)
+	if BankBagLink(bag) then return true end
+	if hasItems then return true end
 	local equipped = BankBagEquipped(bag)
-	if equipped ~= nil then return equipped end
-	return BankBagHasItems(bag, slots)
+	if equipped == nil then return false end
+	return false
 end
 
 -- The honest size and why: what the sources claimed, what free+items said, and the last
@@ -596,6 +615,19 @@ function WR:BagLayout()
 	return layout
 end
 
+-- The number of rows the bank pane draws: the main container plus the bank bags that are shown
+-- to exist. `/wr diag` prints this same number (`pane 32 slots`), because 0.5.18 drew
+-- "BANK 80 slots" in a visit where diag measured 32 — two numbers with one truth between them.
+function WR:BankRowCount()
+	local total = math.max(0, RealSlots(WR:BankContainer()))
+	local personal = Num(_G.NUM_BAG_SLOTS) or 4
+	for bag = personal + 1, personal + 7 do
+		local slots = RealSlots(bag)
+		if slots > 0 and BankBagExists(bag, slots) then total = total + slots end
+	end
+	return total
+end
+
 local function RowsFor(count, columns)
 	if count <= 0 then return 1 end
 	return math.ceil(count / (columns or COLUMNS))
@@ -651,18 +683,25 @@ WR.BagCall = function(self, what, bag, slot, verb) return BagCall(what, bag, slo
 -- everywhere, so every mechanism the clients in the wild offer is tried, in order, and the
 -- one that works is remembered:
 --
---   secure     a real SecureActionButtonTemplate clicked from the player's own click
---   global     _G.UseContainerItem        (clients that still expose it)
---   namespace  C_Container.UseContainerItem  (retail, and shims that copy it)
---   byname     _G.UseItemByName           (vanilla: the first match in the bags)
+--   namespace  C_Container.UseContainerItem   (retail, and the shims that copy it)
+--   global     _G.UseContainerItem            (clients that still expose it)
+--   byname     _G.UseItemByName               (vanilla: the first match in the bags)
+--   blizzard   ContainerFrameItemButton_OnClick  (last, because it stands in for the client)
 --
--- A mechanism that raises is dropped at once; a mechanism that stays silent (the client
--- popped "blocked" and did nothing) is dropped the next frame, when the stack is still
--- there. Either way it is never tried again this session, because the pop-up is the client
--- talking and repeating it is the bug.
--- "secure" is not in the list any more: a programmatic click on a hidden secure button
--- never was a hardware event, and the slot overlays do that job properly now.
-local USE_ORDER = { "blizzard", "global", "namespace", "byname" }
+-- The order is the fix, and 0.5.18 had it exactly backwards. `blizzard` means running Blizzard's
+-- own handler, which reaches for globals and windows a shimmed client does not have — and
+-- supplying them means writing into Blizzard's tables (`AuctionHouseFrame`, `MerchantFrame`,
+-- `ItemButtonUtil`, `C_ItemSocketInfo`…). An addon that has written into a Blizzard frame is
+-- tainted, and a tainted addon is exactly what the client answers with "WarRoom has been blocked
+-- from an action only available to the Blizzard UI": the pop-up the player has been getting.
+-- So the plain API call goes first, from the click itself — the click *is* the hardware event
+-- the client asks for — and nothing Blizzard owns is touched on the way there.
+--
+-- A mechanism that raises is dropped at once; a mechanism that stays silent (the client popped
+-- "blocked" and did nothing) is dropped when the stack is still there a moment later. Either way
+-- it is never tried again this session, because the pop-up is the client talking and repeating
+-- it is the bug.
+local USE_ORDER = { "namespace", "global", "byname", "blizzard" }
 local useFailed = {}
 local useNoted = {}
 
@@ -734,56 +773,30 @@ local function SlotItem(bag, slot)
 	return item
 end
 
--- Telling a slot button "right click uses this item" is what makes the client perform the use
--- itself, and on this client that is the only door left: insecure code calling UseContainerItem
--- is answered `WarRoom has been blocked from an action only available to the Blizzard UI`.
+-- The slot button carries **no** secure action any more, and that is deliberate.
 --
--- The arming matters more than anything else here. `SECURE_ACTIONS.item` reads the *`item`*
--- attribute first and only falls back to `bag`/`slot` when it is missing, and it parses that
--- value with `SecureCmdItemParse`, which understands exactly one container-slot format: the two
--- numbers, `"<bag> <slot>"`. A link or `item:<id>` there sends the client looking for the item
--- *by name* — `UseItemByName`, which this client does not have. That is why 0.5.15's secure
--- button did nothing with a link armed on it.
---
--- So: `type2 = "item"` (the right button), `item = "<bag> <slot>"`, plus `bag` and `slot` for the
--- clients that read the older shape. `type1` is left alone: a left click is a pick-up, and no
--- secure action does a pick-up.
+-- 0.5.16–0.5.18 armed it the way Blizzard's own `SECURE_ACTIONS.item` documents —
+-- `type2 = "item"`, `item = "<bag> <slot>"` — and this client performed nothing at all with it:
+-- no use, no error, no pop-up. A secure action on a frame an addon made is not a click the
+-- client will act on, so the right click is ours again: `OnClick`/`OnMouseUp` call the plain API
+-- inside the click the player made, which is the hardware event a protected client wants. What
+-- an older version armed on these buttons is cleared here, once per slot.
 local function ArmSecure(button, item, readonly)
-	if not button or not button.SetAttribute then
-		if button then button.secureUse = nil end
-		return false
-	end
-	local personal = Num(_G.NUM_BAG_SLOTS) or 4
-	-- only the player's own bags are armed: a bank slot is a withdraw, and a snapshot is a
-	-- photograph — neither is ever "used"
-	local armed = (item ~= nil) and not readonly and button.bag ~= nil and
-		button.bag >= 0 and button.bag <= personal
-	if button.secureUse == armed and button.secureBag == button.bag and
-		button.secureSlot == button.slot then
-		return armed
-	end
-	-- attributes cannot be written in combat: the last arming stays until combat ends, and the
-	-- next update out of combat puts it right
-	local ok = pcall(function()
-		if armed then
-			button:SetAttribute("type2", "item")
-			button:SetAttribute("item", tostring(button.bag) .. " " .. tostring(button.slot))
-			button:SetAttribute("bag", button.bag)
-			button:SetAttribute("slot", button.slot)
-		else
+	if not button then return false end
+	if button.secureUse == nil then return false end
+	button.secureUse, button.secureBag, button.secureSlot = nil, nil, nil
+	if button.SetAttribute then
+		pcall(function()
+			button:SetAttribute("type", nil)
 			button:SetAttribute("type2", nil)
 			button:SetAttribute("item", nil)
-		end
-	end)
-	if not ok then
-		-- in combat the client refuses attribute writes: the last arming stands until the next
-		-- update out of combat, and the player is told rather than left guessing
-		WR.secureStale = true
-		return button.secureUse or false
+			button:SetAttribute("bag", nil)
+			button:SetAttribute("slot", nil)
+			button:SetAttribute("macrotext", nil)
+			button:SetAttribute("macrotext2", nil)
+		end)
 	end
-	button.secureUse = armed
-	button.secureBag, button.secureSlot = button.bag, button.slot
-	return armed
+	return false
 end
 
 -- Bagnon's answer, and the one that works on this client: Blizzard's own bag-slot click
@@ -836,155 +849,74 @@ end
 
 WR.BlizzardClickButton = function(bag, slot) return ClickButton(bag, slot) end
 
--- A right click inside Blizzard's handler is written for two windows *before* the use path:
--- `AuctionHouseFrame:SetPostItem(...)` when the auction house is up, and the merchant's sell
--- branch. On this client `AuctionHouseFrame` exists without a `SetPostItem`, so the handler dies
--- at `Blizzard_UIPanels_Game/Mainline/ContainerFrame.lua:1554 — attempt to call a nil value`
--- before it ever reaches the code the right click was meant for.
---
--- Both windows are answered "not open" for the length of the call and put back afterwards. That is
--- also the honest answer: a right click in our pane means *use*, never sell and never post.
-local MUTED_WINDOWS = {
-	{ "AuctionHouseFrame", { "IsShown", "IsListingAuctions", "SetPostItem" } },
-	{ "MerchantFrame", { "IsShown", "SetSellItem" } },
-}
-
-local function MuteWindows()
-	local muted = {}
-	for _, entry in ipairs(MUTED_WINDOWS) do
-		local window = _G[entry[1]]
-		if type(window) == "table" then
-			-- the methods are kept as a *list*: a method the client does not have is nil, and
-			-- `pairs` would skip it — which is exactly how `SetPostItem` stayed muted for good
-			local saved = {}
-			for _, method in ipairs(entry[2]) do
-				saved[#saved + 1] = { name = method, original = window[method] }
-				window[method] = function() return false end
-			end
-			muted[#muted + 1] = { window = window, saved = saved }
-		end
-	end
-	return muted
-end
-
--- `C_Container.UseContainerItem(bag, slot, unit, bankType, reagentBank)` reads the bank type
--- from the bank window itself. A client whose bank window is a custom frame cannot answer, and
--- the handler would die at that argument instead of using the item — so "no bank" is supplied
--- for the length of the call.
-local function ShimBankType()
+-- `C_Container.UseContainerItem(bag, slot, unit, bankType, reagentBank)` reads the bank type from
+-- the bank window, and the bank window is *read*: the value is taken when the client offers it
+-- and left nil when it does not. Writing a method into Blizzard's bank window (0.5.18 did) taints
+-- it, and a tainted bank window cannot buy slots.
+local function BankTypeValue()
 	local frame = _G.BankFrame
-	if type(frame) == "table" and type(frame.GetActiveBankType) ~= "function" then
-		frame.GetActiveBankType = function() return nil end
-		return function() frame.GetActiveBankType = nil end
+	if type(frame) == "table" and type(frame.GetActiveBankType) == "function" then
+		local ok, value = pcall(frame.GetActiveBankType, frame)
+		if ok then return value end
 	end
 	return nil
 end
 
--- The handler also leans on a handful of modern globals on its way to the use call:
--- `BankUtil_IsAccountBankDepositRefundable` guards the call itself, `C_ItemSocketInfo`,
--- `C_MountJournal` and `C_GameRules` are consulted for relic and mount-equipment clicks, and
--- `ItemButtonUtil` bookkeeping runs around it. A client that lacks any of them dies on a nil
--- call *before* the item is used, so the missing ones are answered harmlessly for the length of
--- the call and removed again afterwards.
-local HANDLER_DEPS = {
-	{ "BankUtil_IsAccountBankDepositRefundable", false },
-	{ "MerchantFrame_ResetRefundItem", nil },
-	{ "ItemButtonUtil", "MarkItemSelectionFromBag" },
-	{ "ItemButtonUtil", "ClearPendingItemSelectionSource" },
-	{ "C_ItemSocketInfo", "IsArtifactRelicItem", false },
-	{ "C_MountJournal", "IsItemMountEquipment", false },
-	{ "C_GameRules", "IsGameRuleActive", false },
-	{ "C_Spell", "TargetSpellIsEnchanting", false },
-}
-
-local function ShimHandlerDeps()
-	local restores = {}
-	for _, entry in ipairs(HANDLER_DEPS) do
-		local ok, restore = pcall(function()
-			local owner
-			if entry[2] == nil then
-				if _G[entry[1]] ~= nil then return nil end
-				_G[entry[1]] = function() return false end
-				return function() _G[entry[1]] = nil end
-			end
-			owner = _G[entry[1]]
-			if type(owner) ~= "table" or owner[entry[2]] ~= nil then return nil end
-			local answer = entry[3]
-			if answer == nil then
-				owner[entry[2]] = function() end
-			else
-				owner[entry[2]] = function() return answer end
-			end
-			return function() owner[entry[2]] = nil end
-		end)
-		if ok and restore then restores[#restores + 1] = restore end
-	end
-	return function()
-		for index = #restores, 1, -1 do pcall(restores[index]) end
-	end
-end
-
-local function UnmuteWindows(muted)
-	for _, entry in ipairs(muted or {}) do
-		for _, method in ipairs(entry.saved) do
-			entry.window[method.name] = method.original
-		end
-	end
-end
-
--- `ContainerFrameItemButton_OnClick` is written against the global `this` on the clients
--- this addon runs on, and against `self` on the newer ones: both shapes are tried. The handler
--- runs *now*, so the item is checked in the same click — an inert handler is answered in the
--- same click instead of being waited on.
-local function RunBlizzardHandler(fn, bag, slot, template)
-	local button = ClickButton(bag, slot, template)
-	if not button then return false, "unavailable" end
-	local before = BagItem(bag, slot)
-	local beforeCount = before and (tonumber(before.stackCount) or 1) or 0
-	local ah = _G.AuctionHouseFrame
-	if type(ah) == "table" and type(ah.SetPostItem) ~= "function" then
-		WR.blizzardGuard = "auction branch muted (this client has no SetPostItem)"
-	end
-	local muted = MuteWindows()
-	local unshim = ShimBankType()
-	local unshimDeps = ShimHandlerDeps()
-	local previous = _G["this"]
-	_G["this"] = button
-	local ok, err = pcall(fn, "RightButton")
-	if not ok then
-		local ok2, err2 = pcall(fn, button, "RightButton")
-		if ok2 then ok, err = true, nil else err = tostring(err2 or err) end
-	end
-	_G["this"] = previous
-	if unshim then unshim() end
-	unshimDeps()
-	UnmuteWindows(muted)
-	if not ok then return false, tostring(err) end
-	local after = BagItem(bag, slot)
-	if not after then return true end
-	local afterCount = tonumber(after.stackCount) or 1
-	if beforeCount > 1 and afterCount < beforeCount then return true end
-	if before and after and after.itemID ~= before.itemID then return true end
-	return false, "did nothing"
-end
-
+-- Blizzard's own bag-slot click handler, as the *last* resort: it is what Bagnon calls, and it
+-- is the client acting with every protection the client has.
+--
+-- It used to be helped along here — the merchant and auction branches answered "not shown", and
+-- the modern globals it reaches for (`BankUtil_IsAccountBankDepositRefundable`, `ItemButtonUtil`,
+-- `C_ItemSocketInfo`, the bank window's own `GetActiveBankType`) were supplied for the length of
+-- the call. Every one of those writes landed in a table Blizzard owns, and an addon that has
+-- written into a Blizzard frame is tainted for the rest of the session: from then on the client
+-- answers its protected calls with "blocked from an action only available to the Blizzard UI" —
+-- the pop-up the player kept getting, and the reason the plain API call after it was refused too.
+--
+-- So the handler is called as it is: no globals supplied, no windows muted, nothing written into
+-- anything Blizzard owns. If this client's handler cannot run for a bag click, the cascade has
+-- already reported that in words, and the addon does not patch the client to get its way.
 local function BlizzardUse(bag, slot)
 	local fn = _G.ContainerFrameItemButton_OnClick
 	if type(fn) ~= "function" then return false, "missing" end
-	-- A plain button first, then the client's own bag-slot template: some clients only trust a
-	-- button that looks like the one in their bag window. The second attempt costs one call.
 	local last
 	for _, template in ipairs({ false, "ContainerFrameItemButtonTemplate" }) do
-		local ok, err = RunBlizzardHandler(fn, bag, slot, template)
-		if ok then
-			WR.blizzardVariant = template and "at the client's own item-button template" or nil
-			return true
+		local button = ClickButton(bag, slot, template)
+		if button then
+			local before = BagItem(bag, slot)
+			local beforeCount = before and (tonumber(before.stackCount) or 1) or 0
+			local function wentDown()
+				local after = BagItem(bag, slot)
+				local afterCount = after and (tonumber(after.stackCount) or 1) or 0
+				return (not after) or (beforeCount > 1 and afterCount < beforeCount) or
+					(before and after and after.itemID ~= before.itemID)
+			end
+			-- mainline handlers take the button as `self`; vanilla ones read the global `this`.
+			-- The first shape is the current one, and the second is only reached when the first
+			-- left the stack alone, so a client that answers the first call is never asked twice.
+			local ok, err = pcall(fn, button, "RightButton")
+			if ok and wentDown() then
+				WR.blizzardVariant = template and "at the client's own item-button template" or nil
+				return true
+			end
+			local previous = _G["this"]
+			_G["this"] = button
+			local ok2, err2 = pcall(fn, "RightButton")
+			_G["this"] = previous
+			if ok2 and wentDown() then
+				WR.blizzardVariant = template and "at the client's own item-button template" or nil
+				return true
+			end
+			-- a shape that raised is worth reporting *even if the other shape answered
+			-- politely and did nothing*: "Unavailable/ContainerFrame.lua:1554: attempt to call a
+			-- nil value" is the sentence that explains the client, "did nothing" is not
+			last = tostring(err2 or err or "did nothing")
+		else
+			last = "unavailable"
 		end
-		if err then last = err end
 	end
 	return false, tostring(last)
 end
-
 local function NameFromLink(link)
 	if type(link) ~= "string" then return nil end
 	return string.match(link, "%[(.-)%]")
@@ -995,27 +927,6 @@ local function TryMechanism(name, button)
 	if name == "blizzard" then
 		local ok, err = BlizzardUse(bag, slot)
 		return ok, err
-	end
-	if name == "secure" then
-		local secure = SecureButton()
-		if not secure or InCombat() then return false, "unavailable" end
-		local item = SlotItem(bag, slot)
-		local link = (item and item.itemLink) or button.itemLink
-		local itemID = (item and item.itemID) or button.itemID
-		if not link and not itemID then
-			return false, "no item in bag " .. tostring(bag) .. " slot " .. tostring(slot)
-		end
-		-- `item:<id>` is the form every client parses; the link is the readable fallback.
-		-- bag/slot say *which* copy, which is what charged and unique items need.
-		local value = itemID and ("item:" .. tostring(itemID)) or link
-		if not value then return false, "no item" end
-		local ok = pcall(function()
-			secure:SetAttribute("item", value)
-			secure:SetAttribute("bag", bag)
-			secure:SetAttribute("slot", slot)
-			secure:Click()
-		end)
-		return ok and true or false
 	end
 	if name == "global" then
 		local fn = _G.UseContainerItem
@@ -1030,12 +941,7 @@ local function TryMechanism(name, button)
 		-- `UseContainerItem(bagID, slotIndex, unit, bankType, isReagentBankOpen)`, and the
 		-- short calls there are a silent no-op. The bank type is what the bank window says
 		-- (nil when it cannot), never a made-up number.
-		local bankType
-		local bankFrame = _G.BankFrame
-		if bankFrame and type(bankFrame.GetActiveBankType) == "function" then
-			local okType, value = pcall(bankFrame.GetActiveBankType, bankFrame)
-			if okType then bankType = value end
-		end
+		local bankType = BankTypeValue()
 		-- The shapes are closures, not argument lists: `{ bag, slot, nil, bankType, false }` has a
 		-- nil in the middle, and `#` on that table is not a number anyone can rely on.
 		local shapes = {
@@ -1102,6 +1008,11 @@ function WR:BankSlotsReport()
 		end
 	end
 	parts[#parts + 1] = bags .. " bank bags · " .. slots .. " slots"
+	-- what the pane actually drew: if this ever differs from the measured `honest` above, the
+	-- caption is lying and the report says so in the same breath
+	if self.bankDrawn then
+		parts[#parts + 1] = "pane " .. tostring(self.bankDrawn) .. " slots"
+	end
 	return table.concat(parts, " · ")
 end
 
@@ -1109,22 +1020,15 @@ end
 function WR:UseItemStatus()
 	local winner = self.useWinner
 	local parts = {}
-	if self.secureSlots then
-		-- the client performs the use on the click it is armed for, so this is the whole story
-		parts[#parts + 1] = "secure right-click " .. GREY .. "(type2=item, item=\"bag slot\")|r"
-	else
-		-- the slot button is ours and the right click walks the cascade, saying what it tried
-		parts[#parts + 1] = "click cascade " .. GREY .. "blizzard → global → namespace → byname|r"
-	end
+	-- the right click is ours, and it calls the plain API inside the click: the order is the
+	-- whole story, because whatever runs *before* the API taints the addon and gets refused
+	parts[#parts + 1] = "right click " .. GREY ..
+		"C.UseContainerItem → UseContainerItem → UseItemByName → Blizzard's handler|r"
 	if winner then
 		parts[#parts + 1] = "using " .. tostring(winner)
 	else
 		parts[#parts + 1] = "not used yet"
 	end
-	if self.secureStale then
-		parts[#parts + 1] = GREY .. "armed before combat (attributes cannot change in combat)|r"
-	end
-	if self.blizzardGuard then parts[#parts + 1] = GREY .. tostring(self.blizzardGuard) .. "|r" end
 	if self.blizzardVariant then parts[#parts + 1] = GREY .. tostring(self.blizzardVariant) .. "|r" end
 	if (self.usedCount or 0) > 0 then parts[#parts + 1] = tostring(self.usedCount) .. " used" end
 	local failed = {}
@@ -1184,11 +1088,8 @@ function WR:UseApiReport()
 		local found = where("C_Container", name) or where("_G", name)
 		out[#out + 1] = found or (RED .. name .. " missing|r")
 	end
-	if SecureButton() then
-		out[#out + 1] = "secure template"
-	elseif self.secureTemplateMissing then
-		out[#out + 1] = RED .. "secure template missing|r"
-	end
+	-- nothing is armed on the slot buttons: this client ignored the secure `item` action, and a
+	-- secure action is not worth arming if the click can call the API itself
 	return table.concat(out, " · ")
 end
 
@@ -1246,30 +1147,16 @@ function WR:UseSlot(button, tried)
 	if not self.useWarned then
 		self.useWarned = true
 		self:Print(RED .. "no way to use an item was accepted by this client|r " .. GREY ..
-			"— open the bag in Blizzard's own window for now, and send /wr diag|r")
+			"— /wr diag lists every way it tried and what the client answered|r")
 	end
 	return nil
 end
 
--- The secure click on the slot button already happened — the client performed it. All
--- that is left is to see whether the item really went (a stack that stays the same size
--- means the client ignored even that, so the cascade takes over).
-function WR:VerifySecureUse(button)
-	local item = SlotItem(button.bag, button.slot)
-	local count = item and (tonumber(item.stackCount) or 1) or 0
-	if not item or count <= 1 then
-		self:CountUse("secure slot")
-		self.pendingUse = nil
-		return true
-	end
-	self.pendingUse = { bag = button.bag, slot = button.slot, itemID = item.itemID,
-		count = count, winner = "secure slot", tried = { ["secure slot"] = true },
-		at = (_G.GetTime and GetTime()) or 0 }
-	return true
-end
-
--- Did the use actually happen? Called from the ticker a frame or two later. A stack that
--- is still sitting there in the same size means the client ignored the mechanism.
+-- Did the use actually happen? Called from the ticker a moment after the click. A stack that is
+-- still sitting there in the same size means the client ignored the call — and since every
+-- mechanism was already tried *inside* the click, the answer is "no" and a plain report, not a
+-- second attempt from a ticker: a use made outside a hardware event is a use a protected client
+-- refuses, which is the pop-up this addon exists to stop causing.
 function WR:CheckPendingUse(now)
 	local pending = self.pendingUse
 	if not pending then return false end
@@ -1286,11 +1173,12 @@ function WR:CheckPendingUse(now)
 	end
 	useFailed[pending.winner] = true
 	self:Config("use: " .. tostring(pending.winner) .. " did nothing (stack unchanged)")
-	self:Print(GREY .. tostring(pending.winner) .. " did not use the item — trying another way|r")
-	local tried = pending.tried or {}
-	if pending.winner == "secure slot" then tried.secure = true end
-	return self:UseSlot({ bag = pending.bag, slot = pending.slot,
-		itemLink = item and item.itemLink, itemID = item and item.itemID }, tried)
+	if not self.useWarned then
+		self.useWarned = true
+		self:Print(RED .. "right click did not use that item|r " .. GREY ..
+			"— /wr diag lists what this client refused|r")
+	end
+	return false
 end
 
 -- When the client says we are blocked, believe it: remember which action, stop trying it,
@@ -1453,7 +1341,7 @@ local function BuildBags()
 		-- which is the only thing this client accepts for using an item. A separate secure
 		-- overlay was tried in 0.5.15 and took the left click and the drag with it.
 		button.secureUse = nil
-		WR.secureSlots = (button.SetAttribute ~= nil and secureTemplate ~= nil)
+		WR.secureSlots = false
 		button:SetSize(SLOT_SIZE, SLOT_SIZE)
 		local bg = button:CreateTexture("WarRoomBagSlot" .. index .. "Bg", "BACKGROUND")
 		bg:SetTexture("Interface\\Buttons\\WHITE8X8")
@@ -1548,46 +1436,19 @@ local function BuildBags()
 			local inBank = (self.bag < 0) or (self.bag > personal)
 			if mouseButton == "RightButton" and inBank then
 				BagCall("PickupContainerItem", self.bag, self.slot, "withdraw")
-			elseif mouseButton == "RightButton" and self.secureUse then
-				-- the client has already performed the use from the secure click: all that
-				-- is left is to check that it really happened
-				WR:VerifySecureUse(self)
-			elseif mouseButton == "RightButton" then
-				-- no secure template here: try the mechanisms the client might accept
-				WR:UseSlot(self)
 			elseif mouseButton == "LeftButton" then
-				if not self.SetAttribute then
-					BagCall("PickupContainerItem", self.bag, self.slot, "pick up")
-				end
+				BagCall("PickupContainerItem", self.bag, self.slot, "pick up")
+			elseif mouseButton == "RightButton" then
+				-- the use happens here, inside the click the player made: the click is the
+				-- hardware event the client wants, and the plain API is called before anything
+				-- Blizzard owns is touched (see USE_ORDER)
+				WR:UseSlot(self)
 			end
 			WR:BagsUpdate()
 		end
-		-- The client's own click runs *after* OnMouseUp, so the stack is noted here and the
-		-- ticker says whether the use really happened. A left click has no secure action (a
-		-- pick-up is not one), so it stays ours.
-		button:SetScript("OnMouseUp", function(self, mouseButton)
-			if mouseButton == "LeftButton" then
-				if self.bag == nil or self.readonly then return end
-				BagCall("PickupContainerItem", self.bag, self.slot, "pick up")
-				WR:BagsUpdate()
-			elseif mouseButton == "RightButton" then
-				if self.readonly then return end
-				local personal = Num(_G.NUM_BAG_SLOTS) or 4
-				if self.bag < 0 or self.bag > personal then
-					-- a bank slot: taking an item out is a pick-up, not a use
-					BagCall("PickupContainerItem", self.bag, self.slot, "withdraw")
-					WR:BagsUpdate()
-				elseif self.secureUse then
-					-- the client's own secure action runs on the click that follows; the stack
-					-- is noted here so the next frame can say whether it really happened
-					WR:VerifySecureUse(self)
-				end
-			end
-		end)
-		if not button.SetAttribute then
-			-- a client without secure templates: the right click is ours to script
-			button:SetScript("OnClick", onClick)
-		end
+		-- the click handler is ours on every client, secure template or not: the template used
+		-- to run a secure `item` action for us and this client performed nothing with it
+		button:SetScript("OnClick", onClick)
 		button:SetScript("OnDragStart", function(self)
 			if self.bag == nil or self.readonly then return end
 			self.dragged = true
@@ -1748,6 +1609,9 @@ function WR:BagsUpdate()
 				end
 				bankCaption = GOLD .. "BANK SNAPSHOT|r " .. GREY .. "- nothing here can be moved" .. age .. "|r"
 			else
+				-- the caption is the number of rows actually drawn, and it is remembered so
+				-- `/wr diag` can repeat it word for word
+				WR.bankDrawn = #group.entries
 				bankCaption = GOLD .. "BANK|r " .. GREY .. tostring(#group.entries) .. " slots|r"
 			end
 			bankHeader:SetText(bankCaption)
@@ -2080,7 +1944,11 @@ function WR:BankTick()
 		self.bankProbeAt = now
 	end
 	local items, total = self:BankSignature()
-	local signature = tostring(items) .. "/" .. tostring(total)
+	-- the *rows* belong in the signature: on this client the honest size settles a moment after
+	-- the window opens (80 → 32), and a pane laid out from the first answer kept saying 80
+	-- because only the items were watched
+	local signature = tostring(items) .. "/" .. tostring(total) .. "/" ..
+		tostring(WR:BankRowCount())
 	if signature ~= self.bankSignature then
 		self.bankSignature = signature
 		pcall(function() WR:BagsUpdate() end)
@@ -2294,22 +2162,11 @@ function WR:HookBlizzardFrames()
 			end)
 		end
 	end
-	local bank = _G.BankFrame
-	if type(bank) == "table" and bank.HookScript and not bank.warRoomHooked then
-		bank.warRoomHooked = true
-		pcall(function()
-			bank:HookScript("OnShow", function()
-				bankOpen = true
-				-- the window is *not* touched: our pane opens beside it, so the Purchase button
-				-- in it stays usable (a tainted bank window cannot buy slots)
-				if WR.OpenBags then pcall(function() WR:OpenBags("bank") end) end
-			end)
-			bank:HookScript("OnHide", function()
-				WR.allowBankFrame = false
-				if WR.SaveBankSnapshot then pcall(function() WR:SaveBankSnapshot() end) end
-			end)
-		end)
-	end
+	-- Blizzard's bank window is not hooked either: a script of ours attached to it taints it just
+	-- as surely as fading it did, and a tainted bank window answers
+	-- `this client protects PurchaseBankTab()` when the player buys slots. The bank is followed
+	-- through the BANKFRAME_OPENED / BANKFRAME_CLOSED events and by reading IsShown, which taints
+	-- nothing.
 	self.blizzardFramesHooked = true
 	return true
 end
