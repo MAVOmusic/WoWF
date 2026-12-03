@@ -9,6 +9,58 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — v0.7.36 — WarRoom 0.5.27: the macro runs on the right edge, and the
+client's windows stay away
+
+0.5.26 was announced and then rejected in the client: food and scrolls were still not consumed,
+B opened the original backpack beside WarRoom, the red X did not stay closed, the original bank
+window was still on screen, and `PurchaseBankTab()` is protected. A green harness was not a live
+result. This entry is the follow-up, and every claim below is tied to a diagnostic the player can
+read in `/wr diag`.
+
+- `[fix]` **the secure action is armed for both attribute names and both right-button edges.**
+  0.5.26 set `type` only and registered `RightButtonUp`; a secure action button runs on the edge
+  selected by `useOnKeyDown` (the `ActionButtonUseKeyDown` cvar unless the button says otherwise),
+  so the click arrived and the action did not run. The slot now sets `type`/`macrotext` **and**
+  `type2`/`macrotext2`, registers `RightButtonDown` **and** `RightButtonUp`, and sets
+  `useOnKeyDown = false`. A client that honours the attribute runs the action on release; one
+  that ignores it has the down edge registered too. The cvar can choose the edge, never whether
+  the macro runs. The left button is still not registered.
+- `[fix]` **one `/use` per click, in the form this client resolves.** The item's own link is the
+  first form (D78), the exact bag/slot is the fallback, and the probe is the second line — never
+  three `/use` lines that would eat three food. If the probe proves the macro ran but the slot did
+  not move, the next right click tries the next spelling once (`link` → `slot` → `id`); if the
+  probe did not fire, the addon says plainly that the client did not run the macro instead of
+  inventing another form.
+- `[fix]` **B is a toggle and the red X is a decision.** The client's bag-key globals are saved
+  once and restored while its own close functions run, and every close path (`CloseAllBags`,
+  `CloseBackpack`, `CloseBag`) is called. `CloseBags` records that the player dismissed the pane,
+  so the half-second tick closes a client bag window that appears but never reopens WarRoom behind
+  the red X. A client window the close functions cannot put away is covered by WarRoom's own
+  curtain instead of being left on screen.
+- `[fix]` **the original bank UI is covered, not touched.** Hiding `BankFrame` ends the bank
+  session on this client (D49) and fading it taints the Purchase button (D68). The curtain now
+  takes the target window's own strata and a level above it, covers the union of the window and
+  any child that sticks out (tabs, bag bars), and follows it. It also finds bank/bag windows by
+  name instead of assuming one frame. `BankFrame` is never hidden, shown, faded, moved or hooked.
+- `[new]` **`bank purchase:` in `/wr diag`.** `PurchaseBankTab()` is protected on this client and
+  WarRoom never calls it. `Bank slots…` reveals the client's own bank window; the player's own
+  click on its Purchase button and then Yes is the only supported route. If the client blocks its
+  own button too, the line says that this client does not allow bank-slot purchases — there is no
+  addon route and no forbidden pop-up from us.
+- `[new]` **`bag keys:` in `/wr diag`** — how many of the eight bag-key globals are WarRoom's,
+  how many client originals are saved, whether the pane was dismissed, and whether a client bag
+  window is on screen.
+- `[fix]` the bank layout is unchanged: 108 slots (48 carried + 48 bank + the bought empty
+  12-slot bank bag), phantom container `-1` stays hidden, and the empty 12-slot bag stays drawn.
+- `[tooling]` harness 531/531 + 47/47. The stub now models `useOnKeyDown` against
+  `ActionButtonUseKeyDown`, per-button `type2`/`macrotext2`, frame strata/levels, a macro that
+  runs but does not consume, `GetChildren` in both its table and multi-return shapes, and a
+  `CloseAllBags` that calls `CloseBackpack`/`CloseBag` through the globals.
+- `[release]` `release/WarRoom-0.5.27.zip` · sha256 `6dc575d061d983a4c6be636a355bc6b401c50482813cf4e5568de323c7cfe95a`.
+
+---
+
 ## 2026-12-03 — v0.7.35 — WarRoom 0.5.26: the right click is our own secure button, and
 the client's bank window gets out of the way
 

@@ -1,6 +1,12 @@
 # Bags — one window, the way Bagnon does it
 
-**Status: 0.5.2.** Opened with **B**, the panel's **Bags** button, or `/wr bags`.
+**Status: 0.5.27.** Opened with **B**, the panel's **Bags** button, or `/wr bags`. Harness: **531/531 + 47/47** (simulated; live acceptance is a separate step).
+
+> **Right click, since 0.5.27.** The old `UseContainerItem` row below is history, not a
+> description of the current path: on this client that call is protected and pops the blocked-action
+> window. A slot's right click is a secure action button running a one-use macro. B is a toggle, the
+> red X keeps the pane closed until it is opened again, and client bag/bank windows are covered by
+> WarRoom's own curtain rather than written to.
 
 Bagnon's `.toc` says `## X-License: All Rights Reserved` (Bagnon, BagBrother, Bagnon_Bank,
 Bagnon_Config, Bagnon_GuildBank — every one of them). So nothing of Bagnon's is inside WarRoom: this is
@@ -31,11 +37,13 @@ data stay theirs (the standing third-party rule, D22).
 |---|---|
 | Left click a slot | pick the stack up (`PickupContainerItem`) |
 | Drag out / drop on a slot | same call on both ends — this is how items move |
-| Right click a slot | use one (`UseContainerItem`) |
+| Right click a slot | use/eat one (secure `type`/`macrotext` + `type2`/`macrotext2`, released edge) |
 | Hover a slot | normal item tooltip **plus** Vendor / Auction prices, Shift for stack totals |
 | Type in the search box | everything that does not match fades out |
 | B / `/wr bags` / the panel's Bags button | open or close |
-| Escape | close |
+| Escape | close; the pane stays closed until reopened |
+| B while ours is open | close WarRoom **and** the client's bag windows |
+| Red X | close WarRoom; the client's bags do not come back behind it |
 | Drag the frame | move it; the position is saved |
 
 ## How it is built
@@ -756,3 +764,52 @@ restored on close.
 **Harness.** The stub models the client's secure template: `type`/`macrotext` runs, `type2` is
 ignored, `RegisterForClicks` decides whether a click reaches OnClick, every macro line runs, and
 `/click` can press a plain button. 497/497 + 47/47.
+
+
+## 0.5.27 — the right-edge macro, bag ownership, and a covered client UI
+
+**This is the live-candidate section; no live result is claimed here.**
+
+**The use.** The slot button sets both attribute pairs and both right edges:
+
+```lua
+button:SetAttribute("type", "macro")
+button:SetAttribute("macrotext", "/use <one form>\n/click WarRoomSecureProbe")
+button:SetAttribute("type2", "macro")
+button:SetAttribute("macrotext2", "/use <one form>\n/click WarRoomSecureProbe")
+button:SetAttribute("useOnKeyDown", false)
+button:RegisterForClicks("RightButtonDown", "RightButtonUp")
+```
+
+The macro has one `/use`, so a click cannot eat three food. The probe follows it and proves the
+macro ran. If the probe ran but the slot did not move, the next click tries the next spelling
+(`link` → `slot` → `id`). If the probe did not run, `/wr diag` says the client did not run the
+armed action; it does not invent another macro form. `/wr diag` prints the edge status as
+`RightButtonDown+Up with useOnKeyDown=false`.
+
+**The bags.** `CloseClientBags` restores the saved client globals while `CloseAllBags`,
+`CloseBackpack` and `CloseBag` run, then puts WarRoom's wrappers back. That is what stops the
+client's `CloseAllBags` calling our wrapper and reopening the pane. B toggles; the red X sets
+`bagsDismissed`, and the half-second tick closes a client bag window that appears without
+reopening WarRoom. A client window the close functions cannot put away is covered by our curtain.
+
+**The bank.** `BankFrame` is never hidden, shown, faded, moved or hooked. It is covered by a frame
+of ours that takes its strata, goes above the highest child (tabs may be higher than the window),
+and covers the union of the window and its visible children (tabs/bag bars stick out). Known
+windows and any shown top-level `Bank*`, `ContainerFrame*`, `Backpack*` or `Bags*` window are
+covered. Closing the pane, closing the bank, and `PLAYER_LOGOUT` remove the curtains; the client
+frames were never changed, so there is nothing to "restore" by writing to them.
+
+**Bank-bag slots.** `PurchaseBankTab()` is protected. `bank purchase:` in `/wr diag` says so and
+says that WarRoom never calls it. `Bank slots…` reveals the client's own window; the player clicks
+its Purchase button and then Yes. If the client blocks its own button, the diag says this client
+does not allow bank-slot purchases — there is no addon route.
+
+**Layout.** The bank layout remains 108 slots: 48 carried + 48 bank + the bought empty 12-slot
+bank bag; container `-1` is not drawn and the empty bag is.
+
+**Harness.** The stub models the secure template's edge selection, both attribute pairs,
+`GetChildren` in both shapes, a bank tab in a higher strata, name-discovered bank windows, the
+client close functions calling through globals, and a macro that runs without consuming. 531/531
++ 47/47. This is simulated evidence; the acceptance step is `/wr diag` and screenshots from the
+client.
