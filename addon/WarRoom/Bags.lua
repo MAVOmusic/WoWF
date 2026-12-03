@@ -27,6 +27,51 @@ local GREEN = "|cff20ff20"
 local RED = "|cffff4040"
 
 local COLUMNS = 12
+
+-- Bagnon keeps a view per bag *kind* — the backpack, the bank, the guild bank — and so does
+-- this: the same pane, but each kind remembers its own columns, its own scale and its own
+-- position. A bank is not a backpack, and the column count that suits one rarely suits the other.
+local VIEW_KINDS = { "bags", "bank", "guild" }
+local VIEW_DEFAULTS = { columns = 12, scale = 1 }
+
+function WR:BagViewKind()
+	local guildBank = _G.GuildBankFrame
+	if guildBank and type(guildBank.IsShown) == "function" then
+		local ok, shown = pcall(function() return guildBank:IsShown() end)
+		if ok and shown then return "guild" end
+	end
+	if self.BankIsOpen and self:BankIsOpen() then return "bank" end
+	return "bags"
+end
+
+function WR:BagView(kind)
+	kind = kind or self:BagViewKind()
+	local db = self.DB and self:DB()
+	if type(db) ~= "table" then return { columns = VIEW_DEFAULTS.columns, scale = VIEW_DEFAULTS.scale } end
+	db.bagViews = db.bagViews or {}
+	local view = db.bagViews[kind]
+	if type(view) ~= "table" then
+		view = {}
+		db.bagViews[kind] = view
+	end
+	return view
+end
+
+function WR:BagColumns(kind)
+	local view = self:BagView(kind)
+	local columns = math.floor(tonumber(view.columns) or VIEW_DEFAULTS.columns)
+	if columns < 4 then columns = 4 end
+	if columns > 24 then columns = 24 end
+	return columns
+end
+
+function WR:BagScale(kind)
+	local view = self:BagView(kind)
+	local scale = tonumber(view.scale) or VIEW_DEFAULTS.scale
+	if scale < 0.6 then scale = 0.6 end
+	if scale > 2 then scale = 2 end
+	return scale
+end
 local SLOT_SIZE = 36
 local SLOT_GAP = 2
 local HEADER = 34
@@ -160,12 +205,25 @@ end
 -- answered with the personal bags' sizes and contents, so every one of them was drawn on
 -- top of a pinned bank (58 + 58 = 116 slots).
 local function BankBagEquipped(bag)
-	if type(_G.ContainerIDToInventoryID) ~= "function" or
-		type(_G.GetInventoryItemTexture) ~= "function" then
-		return nil
-	end
+	if type(_G.ContainerIDToInventoryID) ~= "function" then return nil end
 	local ok, invID = pcall(_G.ContainerIDToInventoryID, bag)
 	if not ok or not invID then return nil end
+	-- The bag itself has a name: an equipped bag answers with its link. A texture without a
+	-- link is this client inventing a bag in an empty bank slot, which is how 80 slots were
+	-- drawn for a bank of 32 and one bank bag that does not exist.
+	if type(_G.GetInventoryItemLink) == "function" then
+		local okLink, link = pcall(_G.GetInventoryItemLink, "player", invID)
+		if okLink then
+			if type(link) == "string" and link ~= "" then return true end
+			local okTex, texture = pcall(function()
+				return type(_G.GetInventoryItemTexture) == "function" and
+					_G.GetInventoryItemTexture("player", invID) or nil
+			end)
+			if okTex and texture then return false end
+			return nil
+		end
+	end
+	if type(_G.GetInventoryItemTexture) ~= "function" then return nil end
 	local ok2, texture = pcall(_G.GetInventoryItemTexture, "player", invID)
 	if not ok2 then return nil end
 	return texture and true or false
@@ -216,12 +274,52 @@ local function RealSlots(bag, reported)
 	return honest, free
 end
 
--- Does a bank-bag container really hold a bag? Bagnon's rule is the answer: an equipped bag
--- has an inventory texture, and nothing else does. The item scan is only the fallback for a
--- client whose texture API is missing.
+-- A container's contents as one string: bag 5 answering with the bank's own items is a mirror,
+-- not a bank bag, and no item read can tell those apart any other way.
+local function ContainerSignature(bag, slots)
+	slots = math.min(slots or 0, BANK_SCAN_LIMIT)
+	local parts = {}
+	for slot = 1, slots do
+		local item = BagItem(bag, slot)
+		if item then
+			parts[#parts + 1] = tostring(slot) .. ":" .. tostring(item.itemID) .. ":" ..
+				tostring(tonumber(item.stackCount) or 1)
+		end
+	end
+	if #parts == 0 then return nil end
+	return table.concat(parts, ",")
+end
+
+-- The same items in the same slots as the bank or as one of the personal bags: the client is
+-- answering this bank-bag container with another container's contents.
+local function BankBagIsMirror(bag, slots)
+	local signature = ContainerSignature(bag, slots)
+	if not signature then return false end
+	local others = {}
+	local bankID = (WR.BankContainer and WR:BankContainer()) or -1
+	others[#others + 1] = { bankID, math.max(slots, 64) }
+	local personal = Num(_G.NUM_BAG_SLOTS) or 4
+	for other = 0, personal do
+		others[#others + 1] = { other, BagSlots(other) }
+	end
+	for _, entry in ipairs(others) do
+		local otherBag, otherSlots = entry[1], entry[2]
+		if otherBag ~= bag and (otherSlots or 0) > 0 then
+			if ContainerSignature(otherBag, math.max(otherSlots, slots)) == signature then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+-- Does a bank-bag container really hold a bag? Three answers, in order: a bag is equipped there
+-- (a link or a texture), the client cannot say at all, or the container is a mirror of another
+-- container's contents. Nothing else is evidence.
 local function BankBagExists(bag, slots)
 	slots = slots or RealSlots(bag)
 	if slots <= 0 then return false end
+	if BankBagIsMirror(bag, slots) then return false end
 	local equipped = BankBagEquipped(bag)
 	if equipped ~= nil then return equipped end
 	return BankBagHasItems(bag, slots)
@@ -253,6 +351,71 @@ function WR:BankSizeReport(bag)
 		end
 	end
 	return table.concat(parts, " · ")
+end
+
+-- /wr bags — what each kind looks like, and how to change it. Bagnon keeps these per bag kind
+-- (backpack, bank, guild bank); so do we: the columns, the scale and the place on screen are
+-- remembered separately for each of the three.
+function WR:BagViewReport()
+	local here = self:BagViewKind()
+	local parts = {}
+	for _, kind in ipairs(VIEW_KINDS) do
+		local view = self:BagView(kind)
+		local name = kind
+		if kind == here then name = "|cffffd200" .. kind .. "|r" end
+		parts[#parts + 1] = name .. " " .. tostring(self:BagColumns(kind)) .. " cols · x" ..
+			string.format("%.2f", self:BagScale(kind)) ..
+			((type(view.position) == "table") and " · placed" or " · default place")
+	end
+	return table.concat(parts, "\n")
+end
+
+function WR:BagViewCommand(rest)
+	rest = tostring(rest or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
+	local db = self:DB()
+	if not db then return end
+	if rest == "" then
+		self:Print("bag views " .. GREY .. "(columns · scale · place, per kind)|r\n" ..
+			self:BagViewReport())
+		return
+	end
+	if rest == "reset" then
+		for _, kind in ipairs(VIEW_KINDS) do db.bagViews[kind] = nil end
+		self:Print("bag views: every kind back to 12 columns, scale 1, default place")
+		if frame and frame:IsShown() then pcall(function() self:BagsUpdate() end) end
+		return
+	end
+	local kind = self:BagViewKind()
+	local first, remainder = string.match(rest, "^(%a+)%s*(.*)$")
+	for _, candidate in ipairs(VIEW_KINDS) do
+		if first == candidate then
+			kind, rest = candidate, remainder
+			first, remainder = string.match(rest, "^(%a+)%s*(.*)$")
+			break
+		end
+	end
+	local key, value = first, tonumber(remainder ~= "" and remainder or nil)
+	if key == "columns" and value then
+		local columns = math.floor(value)
+		if columns < 4 or columns > 24 then
+			self:Print("columns: 4 to 24")
+			return
+		end
+		self:BagView(kind).columns = columns
+	elseif key == "scale" and value then
+		if value < 0.6 or value > 2 then
+			self:Print("scale: 0.6 to 2")
+			return
+		end
+		self:BagView(kind).scale = value
+	else
+		self:Print("usage: /wr bags · /wr bags columns 14 · /wr bags scale 1.1 · " ..
+			"/wr bags bank columns 16 · /wr bags reset")
+		return
+	end
+	self:Print(kind .. ": " .. tostring(self:BagColumns(kind)) .. " columns · x" ..
+		string.format("%.2f", self:BagScale(kind)))
+	if frame and frame:IsShown() then pcall(function() self:BagsUpdate() end) end
 end
 
 -- /wr bankslots 58 keeps a client that lies out of the pane; /wr bankslots auto gives the
@@ -433,15 +596,15 @@ function WR:BagLayout()
 	return layout
 end
 
-local function RowsFor(count)
+local function RowsFor(count, columns)
 	if count <= 0 then return 1 end
-	return math.ceil(count / COLUMNS)
+	return math.ceil(count / (columns or COLUMNS))
 end
 
-local function BagsHeight()
+local function BagsHeight(columns)
 	local rows = 0
 	for _, group in ipairs(WR:BagLayout()) do
-		rows = rows + RowsFor(#group.entries)
+		rows = rows + RowsFor(#group.entries, columns)
 		if group.key == "bank" then rows = rows + 1 end -- its own caption row
 	end
 	return HEADER + (rows * (SLOT_SIZE + SLOT_GAP)) + FOOTER
@@ -571,20 +734,56 @@ local function SlotItem(bag, slot)
 	return item
 end
 
--- Telling a slot button "right click uses this item" is what makes the client perform the
--- use itself. The attributes are per mouse button: 2 is the right button.
+-- Telling a slot button "right click uses this item" is what makes the client perform the use
+-- itself, and on this client that is the only door left: insecure code calling UseContainerItem
+-- is answered `WarRoom has been blocked from an action only available to the Blizzard UI`.
 --
--- The action is `item`: `type2="item"` with the plain `item`/`bag`/`slot` attributes, because
--- FrameXML reads `type` per mouse button but the item itself unmodified. A macro was tried and
--- this client cannot run one either (`/use <name>` needs UseItemByName, which it does not have),
--- while `type="item"` with bag and slot ends in the container function the client *does* have.
+-- The arming matters more than anything else here. `SECURE_ACTIONS.item` reads the *`item`*
+-- attribute first and only falls back to `bag`/`slot` when it is missing, and it parses that
+-- value with `SecureCmdItemParse`, which understands exactly one container-slot format: the two
+-- numbers, `"<bag> <slot>"`. A link or `item:<id>` there sends the client looking for the item
+-- *by name* — `UseItemByName`, which this client does not have. That is why 0.5.15's secure
+-- button did nothing with a link armed on it.
 --
--- The critical part is that the secure button carries no script of ours: our overlay is created,
--- armed and shown, and never touched on click, so nothing taints the hardware event.
+-- So: `type2 = "item"` (the right button), `item = "<bag> <slot>"`, plus `bag` and `slot` for the
+-- clients that read the older shape. `type1` is left alone: a left click is a pick-up, and no
+-- secure action does a pick-up.
 local function ArmSecure(button, item, readonly)
-	-- nothing to arm: the secure button is not used (see the slot buttons above)
-	if button then button.secureUse = nil end
-	return false
+	if not button or not button.SetAttribute then
+		if button then button.secureUse = nil end
+		return false
+	end
+	local personal = Num(_G.NUM_BAG_SLOTS) or 4
+	-- only the player's own bags are armed: a bank slot is a withdraw, and a snapshot is a
+	-- photograph — neither is ever "used"
+	local armed = (item ~= nil) and not readonly and button.bag ~= nil and
+		button.bag >= 0 and button.bag <= personal
+	if button.secureUse == armed and button.secureBag == button.bag and
+		button.secureSlot == button.slot then
+		return armed
+	end
+	-- attributes cannot be written in combat: the last arming stays until combat ends, and the
+	-- next update out of combat puts it right
+	local ok = pcall(function()
+		if armed then
+			button:SetAttribute("type2", "item")
+			button:SetAttribute("item", tostring(button.bag) .. " " .. tostring(button.slot))
+			button:SetAttribute("bag", button.bag)
+			button:SetAttribute("slot", button.slot)
+		else
+			button:SetAttribute("type2", nil)
+			button:SetAttribute("item", nil)
+		end
+	end)
+	if not ok then
+		-- in combat the client refuses attribute writes: the last arming stands until the next
+		-- update out of combat, and the player is told rather than left guessing
+		WR.secureStale = true
+		return button.secureUse or false
+	end
+	button.secureUse = armed
+	button.secureBag, button.secureSlot = button.bag, button.slot
+	return armed
 end
 
 -- Bagnon's answer, and the one that works on this client: Blizzard's own bag-slot click
@@ -911,7 +1110,8 @@ function WR:UseItemStatus()
 	local winner = self.useWinner
 	local parts = {}
 	if self.secureSlots then
-		parts[#parts + 1] = "secure item buttons"
+		-- the client performs the use on the click it is armed for, so this is the whole story
+		parts[#parts + 1] = "secure right-click " .. GREY .. "(type2=item, item=\"bag slot\")|r"
 	else
 		-- the slot button is ours and the right click walks the cascade, saying what it tried
 		parts[#parts + 1] = "click cascade " .. GREY .. "blizzard → global → namespace → byname|r"
@@ -920,6 +1120,9 @@ function WR:UseItemStatus()
 		parts[#parts + 1] = "using " .. tostring(winner)
 	else
 		parts[#parts + 1] = "not used yet"
+	end
+	if self.secureStale then
+		parts[#parts + 1] = GREY .. "armed before combat (attributes cannot change in combat)|r"
 	end
 	if self.blizzardGuard then parts[#parts + 1] = GREY .. tostring(self.blizzardGuard) .. "|r" end
 	if self.blizzardVariant then parts[#parts + 1] = GREY .. tostring(self.blizzardVariant) .. "|r" end
@@ -1130,7 +1333,7 @@ local function BuildBags()
 
 	local api = BackdropTemplateMixin and "BackdropTemplate" or nil
 	frame = CreateFrame("Frame", "WarRoomBags", UIParent, api)
-	frame:SetSize((COLUMNS * (SLOT_SIZE + SLOT_GAP)) + 24, 400)
+	frame:SetSize((WR:BagColumns("bags") * (SLOT_SIZE + SLOT_GAP)) + 24, 400)
 	frame:SetPoint("CENTER")
 	frame:SetFrameStrata("HIGH")
 	frame:EnableMouse(true)
@@ -1232,14 +1435,25 @@ local function BuildBags()
 	-- always accepts: our `:Click()` on a hidden button is not a hardware event, which is
 	-- why `use item: secure click · 0 used` never worked. Button 2 (right) is told to use
 	-- the item; button 1 (left, pick up) is left to our own script.
+	local secureTemplate = SecureButton() and "SecureActionButtonTemplate" or nil
 	for index = 1, MAX_SLOT_BUTTONS do
-		local button = CreateFrame("Button", "WarRoomBagSlot" .. index, frame)
-		-- The slot button is ours and only ours: icons, tooltip, drag, pick-up, and the
-		-- right click that starts the use cascade. A secure overlay was tried on top of it
-		-- (0.5.15) and took the right click away from the addon while using nothing on this
-		-- client, so it is gone: a click that does nothing and says nothing is worse than a
-		-- click that reports what it tried.
-		WR.secureSlots = false
+		local button
+		if secureTemplate then
+			local ok, created = pcall(function()
+				return CreateFrame("Button", "WarRoomBagSlot" .. index, frame, secureTemplate)
+			end)
+			if ok then button = created end
+		end
+		if not button then
+			button = CreateFrame("Button", "WarRoomBagSlot" .. index, frame)
+		end
+		-- The slot button is one button, not an overlay: icons, tooltip, drag, pick-up and the
+		-- right click all land on it. When it is a secure action button the *client* performs
+		-- the right click (our scripts never run for it, and none of ours is called OnClick),
+		-- which is the only thing this client accepts for using an item. A separate secure
+		-- overlay was tried in 0.5.15 and took the left click and the drag with it.
+		button.secureUse = nil
+		WR.secureSlots = (button.SetAttribute ~= nil and secureTemplate ~= nil)
 		button:SetSize(SLOT_SIZE, SLOT_SIZE)
 		local bg = button:CreateTexture("WarRoomBagSlot" .. index .. "Bg", "BACKGROUND")
 		bg:SetTexture("Interface\\Buttons\\WHITE8X8")
@@ -1342,11 +1556,38 @@ local function BuildBags()
 				-- no secure template here: try the mechanisms the client might accept
 				WR:UseSlot(self)
 			elseif mouseButton == "LeftButton" then
-				BagCall("PickupContainerItem", self.bag, self.slot, "pick up")
+				if not self.SetAttribute then
+					BagCall("PickupContainerItem", self.bag, self.slot, "pick up")
+				end
 			end
 			WR:BagsUpdate()
 		end
-		button:SetScript("OnClick", onClick)
+		-- The client's own click runs *after* OnMouseUp, so the stack is noted here and the
+		-- ticker says whether the use really happened. A left click has no secure action (a
+		-- pick-up is not one), so it stays ours.
+		button:SetScript("OnMouseUp", function(self, mouseButton)
+			if mouseButton == "LeftButton" then
+				if self.bag == nil or self.readonly then return end
+				BagCall("PickupContainerItem", self.bag, self.slot, "pick up")
+				WR:BagsUpdate()
+			elseif mouseButton == "RightButton" then
+				if self.readonly then return end
+				local personal = Num(_G.NUM_BAG_SLOTS) or 4
+				if self.bag < 0 or self.bag > personal then
+					-- a bank slot: taking an item out is a pick-up, not a use
+					BagCall("PickupContainerItem", self.bag, self.slot, "withdraw")
+					WR:BagsUpdate()
+				elseif self.secureUse then
+					-- the client's own secure action runs on the click that follows; the stack
+					-- is noted here so the next frame can say whether it really happened
+					WR:VerifySecureUse(self)
+				end
+			end
+		end)
+		if not button.SetAttribute then
+			-- a client without secure templates: the right click is ours to script
+			button:SetScript("OnClick", onClick)
+		end
 		button:SetScript("OnDragStart", function(self)
 			if self.bag == nil or self.readonly then return end
 			self.dragged = true
@@ -1395,10 +1636,11 @@ local function BuildBags()
 		end
 		shopLabel:SetPoint("CENTER", bankShopButton, "CENTER", 0, 0)
 		shopLabel:SetText(GOLD .. "Bank slots…|r")
+		-- Nothing here touches the client's bank window: showing it is what tainted it, and a
+		-- tainted bank window cannot buy slots. The window is already on screen at the banker.
 		bankShopButton:SetScript("OnClick", function()
-			WR.allowBankFrame = true
-			if _G.BankFrame then pcall(function() _G.BankFrame:Show() end) end
-			WR:Print("buy bank slots in the Blizzard bank window; Esc closes it")
+			WR:Print("buy bank slots in the client's own bank window " .. GREY ..
+				"— the Purchase row there stays usable because WarRoom never touches that window|r")
 		end)
 		bankShopButton:SetScript("OnEnter", function(self)
 			if _G.GameTooltip and GameTooltip.SetOwner then
@@ -1480,6 +1722,8 @@ function WR:BagsUpdate()
 
 	local index, shown, used, total = 0, 0, 0, 0
 	local y = -HEADER
+	-- the pane's shape is the current kind's shape: the bank's columns are its own
+	local columns = self:BagColumns()
 
 	for _, group in ipairs(layout) do
 		if group.key == "bank" then
@@ -1515,8 +1759,8 @@ function WR:BagsUpdate()
 			index = index + 1
 			local button = slotButtons[index]
 			if button then
-				local column = (slotIndex - 1) % COLUMNS
-				local row = math.floor((slotIndex - 1) / COLUMNS)
+				local column = (slotIndex - 1) % columns
+				local row = math.floor((slotIndex - 1) / columns)
 				button:ClearAllPoints()
 				button:SetPoint("TOPLEFT", frame, "TOPLEFT", 20 + (column * (SLOT_SIZE + SLOT_GAP)),
 					y - (row * (SLOT_SIZE + SLOT_GAP)))
@@ -1572,7 +1816,7 @@ function WR:BagsUpdate()
 			end
 		end
 
-		local rows = RowsFor(#group.entries)
+		local rows = RowsFor(#group.entries, columns)
 		y = y - (rows * (SLOT_SIZE + SLOT_GAP)) - (group.key == "bank" and 0 or 6)
 	end
 
@@ -1594,7 +1838,11 @@ function WR:BagsUpdate()
 	end
 
 	local height = BagsHeight()
-	frame:SetSize((COLUMNS * (SLOT_SIZE + SLOT_GAP)) + 24, height)
+	frame:SetSize((columns * (SLOT_SIZE + SLOT_GAP)) + 24, height)
+	if frame.SetScale then
+		local okScale = pcall(function() frame:SetScale(self:BagScale()) end)
+		if not okScale then WR.scaleBlocked = true end
+	end
 
 	if moneyText then
 		local money = 0
@@ -1653,16 +1901,20 @@ function WR:TrackSecureUses()
 	return nil
 end
 
-function WR:SaveBagsPosition()
+-- The position belongs to the kind too: the bank can sit where the bank is comfortable and the
+-- backpack somewhere else, which is exactly what Bagnon's per-frame settings do.
+function WR:SaveBagsPosition(kind)
 	if not frame or not self:DB() then return end
 	local point, _, relPoint, x, y = frame:GetPoint()
 	if not point then return end
-	self:DB().bagsPosition = { point = point, relPoint = relPoint, x = x, y = y }
+	local view = self:BagView(kind or WR.bagsViewKind)
+	view.position = { point = point, relPoint = relPoint, x = x, y = y }
 end
 
-function WR:ApplyBagsPosition()
+function WR:ApplyBagsPosition(kind)
 	if not frame then return end
-	local saved = self:DB() and self:DB().bagsPosition
+	local view = self:BagView(kind or self:BagViewKind())
+	local saved = view.position
 	pcall(function()
 		frame:ClearAllPoints()
 		if type(saved) == "table" and saved.x and saved.y then
@@ -1704,18 +1956,15 @@ end
 -- meant the player closed one window and got another ("the original bank UI opens upon
 -- close"), and an invisible bank frame they could not see or use.
 function WR:CloseBank()
-	local bank = _G.BankFrame
 	local open = self.BankIsOpen and self:BankIsOpen()
 	if open then pcall(function() WR:SaveBankSnapshot() end) end
 	self.allowBankFrame = false
 	bankOpen = false
 	WR.bankFrameTucked = false
 	WR.bankSignature = nil
-	if type(bank) == "table" then
-		if bank.SetAlpha then pcall(function() bank:SetAlpha(1) end) end
-		if bank.EnableMouse then pcall(function() bank:EnableMouse(true) end) end
-		if bank.Hide then pcall(function() bank:Hide() end) end
-	end
+	-- the client's window is left exactly as it is: hiding it here is what tainted it, and a
+	-- tainted bank window cannot buy slots
+	if self.bagsShown and frame and frame:IsShown() then pcall(function() WR:BagsUpdate() end) end
 	return open and true or false
 end
 
@@ -1757,43 +2006,22 @@ function WR:BankIsOpen()
 	return bankOpen
 end
 
--- Invisible but shown: the client keeps the bank open, the player sees one window.
--- Only while the bank really is open — showing a hidden bank frame would *open* a bank
--- the player has already walked away from.
+-- Blizzard's bank window is *never touched*: no alpha, no mouse, no hide, no show, no move.
+-- Any one of those from our code taints the window, and a tainted bank window is a bank the
+-- player cannot buy slots from — the client answers `WarRoom has been blocked from an action
+-- only available to the Blizzard UI: PurchaseBankTab()` and the Purchase button dies.
+--
+-- The cost is that the client's own bank window stays on screen at the banker, which is also
+-- where the Purchase button lives. That is the honest trade: one extra window, and a bank you
+-- can actually enlarge.
 local function TuckBankFrame()
-	local bank = BankFrame()
-	if not bank then return false end
-	local open = bankOpen
-	if bank.IsShown then
-		local ok, shown = pcall(function() return bank:IsShown() end)
-		if ok then open = shown and true or false end
-	end
-	if WR.allowBankFrame then
-		if bank.SetAlpha then pcall(function() bank:SetAlpha(1) end) end
-		if bank.EnableMouse then pcall(function() bank:EnableMouse(true) end) end
-		return true
-	end
-	if not open then
-		-- closed: put it back the way the client expects to find it next time
-		if bank.SetAlpha then pcall(function() bank:SetAlpha(1) end) end
-		if bank.EnableMouse then pcall(function() bank:EnableMouse(true) end) end
-		return false
-	end
-	if bank.SetAlpha then pcall(function() bank:SetAlpha(0) end) end
-	if bank.EnableMouse then pcall(function() bank:EnableMouse(false) end) end
-	return true
+	return false
 end
 WR.TuckBankFrame = function(self) return TuckBankFrame() end
 
--- Our window is the one on screen, or the client's is: never neither. When our bags close
--- while the bank is open, the client's own bank comes back — invisible would mean unusable.
 function WR:RestoreBankFrame()
-	local bank = BankFrame()
-	if not bank then return false end
-	if bank.SetAlpha then pcall(function() bank:SetAlpha(1) end) end
-	if bank.EnableMouse then pcall(function() bank:EnableMouse(true) end) end
 	WR.bankFrameTucked = false
-	return true
+	return false
 end
 
 -- What the bank holds, as a cheap signature: the count of readable items and the total
@@ -2072,8 +2300,8 @@ function WR:HookBlizzardFrames()
 		pcall(function()
 			bank:HookScript("OnShow", function()
 				bankOpen = true
-				if WR.allowBankFrame then return end
-				if WR.TuckBankFrame then pcall(function() WR:TuckBankFrame() end) end
+				-- the window is *not* touched: our pane opens beside it, so the Purchase button
+				-- in it stays usable (a tainted bank window cannot buy slots)
 				if WR.OpenBags then pcall(function() WR:OpenBags("bank") end) end
 			end)
 			bank:HookScript("OnHide", function()

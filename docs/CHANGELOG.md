@@ -9,6 +9,36 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-11-27 — v0.7.27 — WarRoom 0.5.18: the client does the use, and never touch the bank window
+
+The player's 0.5.17 log was blunt: `this client protects UseContainerItem()` and
+`this client protects fn()` — the client blocks *insecure* use outright, whatever arguments are
+passed, so no amount of API shape-fixing could ever work. It also named the bank bug:
+`this client protects PurchaseBankTab()` — WarRoom had tainted Blizzard's bank window by fading it,
+and a tainted bank window cannot buy slots.
+
+- `[fix]` **the slot button is a secure action button, and the client performs the use.** Armed
+  `type2="item"` with `item = "<bag> <slot>"` — the only container-slot form `SecureCmdItemParse`
+  understands — because an `item` link or `item:<id>` makes the client look the item up *by name*
+  (`UseItemByName`, missing here), which is why 0.5.15's secure button did nothing. No overlay: one
+  button per slot, so the left click and the drag stay on it.
+- `[fix]` **the secure click is verified, not assumed**: the stack is noted on `OnMouseUp` and checked
+  a frame later; if it did not move, the cascade takes the item and says which mechanism it tried.
+- `[fix]` **Blizzard's bank window is never touched again** — no alpha, no mouse, no hide, no show, no
+  move. That is what tainted it. The cost is that the client's own bank window stays on screen at the
+  banker, which is also where the Purchase button lives; the "Bank slots…" row no longer opens it.
+- `[fix]` **a bank bag is only real when a bag is really equipped there**: `GetInventoryItemLink` is the
+  evidence (`GetInventoryItemTexture` alone answered for empty bank slots), and a container whose
+  contents are identical to the bank or to a personal bag is a mirror, not a bank bag.
+  `BANK 80 slots` for 32 slots and no bank bag is the bug this closes.
+- `[new]` **a view per bag kind, the way Bagnon keeps one per frame**: `/wr bagviews` reports the
+  columns, scale and place of `bags`, `bank` and `guild`; `/wr bagviews bank columns 16`,
+  `/wr bagviews scale 1.1`, `/wr bagviews reset`. Each kind remembers its own.
+- `[tooling]` the stub models a secure slot button the client actually clicks, a client that ignores
+  the secure action (`Harness.ignoreSecureItem`), and GetScale. 433 checks.
+
+---
+
 ## 2026-11-27 — v0.7.26 — WarRoom 0.5.17: the branch that kills the handler, muted
 
 The player's log named the failure outright:

@@ -8,7 +8,7 @@ if type(WR) ~= "table" then
 end
 _G.WarRoom = WR
 
-WR.version = "0.5.17"
+WR.version = "0.5.18"
 WR.displayName = "|cffffd200War|r|cffffffffRoom|r"
 
 local Data = _G.WarRoomData
@@ -699,6 +699,8 @@ function WR:Help()
 	self:Config("/wr reload (re-reads every addon, like /reload)")
 	self:Config("/wr bags — one window for every bag (also the B key) · bank")
 	self:Config("/wr bankslots <n> — pin the bank grid size when the client lies · bankslots auto")
+	self:Config("/wr bagviews — columns, scale and place for each kind (bags · bank · guild) · " ..
+		"bagviews columns 14 · bagviews bank columns 16 · bagviews reset")
 	self:Config("/wr scanchar — read this character and fit the panel to it")
 	self:Config("/wr shop [rare|epic|helm|all] — the shopping filter chips, in chat")
 	self:Config("/wr price <itemID|link> — what the scan knows about one item")
@@ -763,6 +765,7 @@ local COMMANDS = {
 	end,
 	scan = function(self) self:StartScan() end,
 	stopscan = function(self) self:FinishScan("stopped by command") end,
+	bagviews = function(self, rest) self:BagViewCommand(rest) end,
 	bankslots = function(self, rest) self:BankSlotsCommand(rest) end,
 	banksize = function(self, rest) self:BankSlotsCommand(rest) end,
 	diag = function(self) self:Diag() end,
