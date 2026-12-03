@@ -5,9 +5,25 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.33 — 2026-11-27 — "WarRoom 0.5.24: the secure action was armed into a replaced script"
+
+**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.24**
+**Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.5.24.zip`
+
+### Fixed
+- **The secure action finally runs.** `SecureActionButtonTemplate` executes its attributes from its
+  *own* OnClick script; WarRoom had been setting its handler over that script since 0.5.16, which
+  left every armed action inert (`type2 = "item"`, then `type2 = "macro"`). The click is hooked now,
+  so the client performs `/use <item link>` and our handler only reads the result afterwards.
+- **`/wr use` no longer re-raises a block** the client has already popped: the mechanism is reported
+  as skipped with the action it was blocked on.
+- `/wr diag` reports whether the slot buttons are secure and how our click is attached.
+
+---
+
 ## v0.7.32 — 2026-11-27 — "WarRoom 0.5.23: the client's own macro wording"
 
-**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.23**
+**Status:** shipped · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.23**
 **Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.5.23.zip`
 
 ### Fixed

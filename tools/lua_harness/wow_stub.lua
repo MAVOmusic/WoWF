@@ -329,7 +329,12 @@ local function NewFrame(frameType, name, parent)
 	function frame:RegisterForDrag() end
 	function frame:SetAlpha(value) self.alpha = value end
 	function frame:GetAlpha() if self.alpha == nil then return 1 end return self.alpha end
-	function frame:SetScript(key, fn) self.scripts[key] = fn end
+	function frame:SetScript(key, fn)
+		self.scripts[key] = fn
+		-- `SecureActionButtonTemplate` runs its action from its *own* OnClick script: replacing
+		-- that script is exactly how an armed secure action becomes inert
+		if key == "OnClick" and self.secure then self.templateOnClick = false end
+	end
 	function frame:GetScript(key) return self.scripts[key] end
 	function frame:StartMoving() end
 	function frame:StopMovingOrSizing() end
@@ -425,6 +430,8 @@ function CreateFrame(frameType, name, parent, template)
 		local frame = NewFrame("Button", name, parent)
 		frame.secure = true
 		frame.attributes = {}
+		-- the template's own OnClick, which is what executes the attributes
+		frame.templateOnClick = true
 		function frame:SetAttribute(key, value) self.attributes[key] = value end
 		function frame:GetAttribute(key) return self.attributes[key] end
 		-- The client runs the macro the button is armed with and then our OnClick fires.
@@ -432,6 +439,16 @@ function CreateFrame(frameType, name, parent, template)
 		function frame:Click(mouseButton)
 			mouseButton = mouseButton or "LeftButton"
 			Harness.secureClicks = (Harness.secureClicks or 0) + 1
+			-- no template script, no secure action: this is what 0.5.16–0.5.23 did by setting
+			-- their own OnClick handler over the template's
+			if self.templateOnClick == false then
+				local blocked = self.scripts and self.scripts["OnClick"]
+				if blocked then blocked(self, mouseButton) end
+				for _, fn in ipairs((self.hooks and self.hooks["OnClick"]) or {}) do
+					fn(self, mouseButton)
+				end
+				return
+			end
 			-- attributes may be per mouse button ("type2" is the right button), which is how
 			-- a slot button says "right click drinks what is in me"
 			local suffix = (mouseButton == "RightButton") and "2" or "1"

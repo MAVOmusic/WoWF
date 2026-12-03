@@ -914,6 +914,10 @@ WR.BagCall = function(self, what, bag, slot, verb) return BagCall(what, bag, slo
 local USE_ORDER = { "namespace", "global", "clientbutton", "byname", "blizzard" }
 local useFailed = {}
 local useNoted = {}
+-- Mechanisms this client has *popped a block over*. A block is the client talking, and asking a
+-- second time pops the same window on the player's screen: `/wr use` is a report, not a reason to
+-- raise it again.
+local useBlocked = {}
 
 local useButton
 local function SecureButton()
@@ -957,6 +961,7 @@ end
 function WR:ResetUseMemory()
 	useFailed = {}
 	useNoted = {}
+	useBlocked = {}
 	self.useWinner, self.usedCount, self.pendingUse = nil, nil, nil
 	self.useWarned, self.pendingForced = nil, nil
 	return true
@@ -1387,6 +1392,10 @@ function WR:UseItemStatus()
 		if button and button.secureMacro then armed = armed + 1 end
 	end
 	parts[#parts + 1] = "right click " .. GREY .. "the client's own /use item:<id>|r"
+	parts[#parts + 1] = "slot buttons " .. GREY ..
+		(self.slotButtonsSecure and "secure, our click " .. tostring(self.slotHandler) ..
+			"|r" or ("not secure · " .. tostring(WR.secureCreateError or
+			"this client has no SecureActionButtonTemplate") .. "|r"))
 	if armed > 0 then
 		parts[#parts + 1] = tostring(armed) .. " slot buttons armed"
 		local sample
@@ -1474,8 +1483,16 @@ function WR:UseTrialCommand(rest)
 		local beforeCount = before and (tonumber(before.stackCount) or 1) or 0
 		local blockedBefore = {}
 		for key in pairs(self.actionBlocked or {}) do blockedBefore[key] = true end
-		local ok, err, verified = TryMechanism(mechanism, { bag = bag, slot = slot,
-			itemLink = item.itemLink, itemID = item.itemID })
+		local mechanismBlocked = useBlocked[mechanism]
+		local ok, err, verified
+		if mechanismBlocked then
+			ok, err = false, "skipped · the client already blocked " .. tostring(mechanismBlocked)
+		else
+			self.currentMechanism = mechanism
+			ok, err, verified = TryMechanism(mechanism, { bag = bag, slot = slot,
+				itemLink = item.itemLink, itemID = item.itemID })
+			self.currentMechanism = nil
+		end
 		local after = BagItem(bag, slot)
 		local afterCount = after and (tonumber(after.stackCount) or 1) or 0
 		local moved = (not after) or afterCount < beforeCount or
@@ -1655,9 +1672,11 @@ function WR:UseSlot(button, tried)
 		if name ~= self.useWinner then order[#order + 1] = name end
 	end
 	for _, name in ipairs(order) do
-		if not tried[name] and not useFailed[name] then
+		if not tried[name] and not useFailed[name] and not useBlocked[name] then
 			tried[name] = true
+			self.currentMechanism = name
 			local ok, err, verified = TryMechanism(name, button)
+			self.currentMechanism = nil
 			if ok then
 				if name == "blizzard" or verified then
 					-- the client's own handler already did it, or the stack was seen to move:
@@ -1780,6 +1799,9 @@ function WR:TakeOverBlockedActions()
 		self.actionBlocked = self.actionBlocked or {}
 		local first = not self.actionBlocked[action]
 		self.actionBlocked[action] = true
+		-- the mechanism that was running when the block arrived is not tried again, by a click
+		-- or by `/wr use`
+		if self.currentMechanism then useBlocked[self.currentMechanism] = action end
 		if string.find(action, "Gossip") or string.find(action, "gossip") then
 			self.gossipBlocked = true
 			local db = self.DB and self:DB()
@@ -1912,13 +1934,21 @@ local function BuildBags()
 	-- why `use item: secure click · 0 used` never worked. Button 2 (right) is told to use
 	-- the item; button 1 (left, pick up) is left to our own script.
 	local secureTemplate = SecureButton() and "SecureActionButtonTemplate" or nil
+	local secureSlots = false
 	for index = 1, MAX_SLOT_BUTTONS do
 		local button
 		if secureTemplate then
 			local ok, created = pcall(function()
 				return CreateFrame("Button", "WarRoomBagSlot" .. index, frame, secureTemplate)
 			end)
-			if ok then button = created end
+			if ok and created then
+				button = created
+				secureSlots = true
+			elseif not ok then
+				-- the template does not exist on this client: a plain button it is, and the
+				-- reason goes into /wr diag instead of being swallowed
+				WR.secureCreateError = tostring(created)
+			end
 		end
 		if not button then
 			button = CreateFrame("Button", "WarRoomBagSlot" .. index, frame)
@@ -2042,9 +2072,19 @@ local function BuildBags()
 			end
 			WR:BagsUpdate()
 		end
-		-- the click handler is ours on every client, secure template or not: the template used
-		-- to run a secure `item` action for us and this client performed nothing with it
-		button:SetScript("OnClick", onClick)
+		-- The click handler.
+		--
+		-- `SecureActionButtonTemplate` works by installing its **own** OnClick script, and that
+		-- script is what runs the attributes (`type2`/`macrotext2`). `SetScript("OnClick", …)`
+		-- *replaces* it, which left every armed secure action in this addon inert: `type2 = "item"`
+		-- in 0.5.16–0.5.18, `type2 = "macro"` in 0.5.22 and 0.5.23 — armed, printed by /wr diag,
+		-- and never executed. Our handler is hooked *after* the client's, so the client performs
+		-- the action first and we only look at the result.
+		if secureSlots then
+			button:HookScript("OnClick", onClick)
+		else
+			button:SetScript("OnClick", onClick)
+		end
 		button:SetScript("OnDragStart", function(self)
 			if self.bag == nil or self.readonly then return end
 			self.dragged = true
@@ -2077,6 +2117,9 @@ local function BuildBags()
 		button:Hide()
 		slotButtons[index] = button
 	end
+	-- what the pane can tell `/wr diag` about the buttons themselves
+	WR.slotButtonsSecure = secureSlots
+	WR.slotHandler = secureSlots and "hooked after the client's secure OnClick" or "set (plain button)"
 
 	-- Buying a bank slot is the one thing Blizzard's bank window still does better, so
 	-- our pane keeps a door back to it instead of pretending the feature does not exist.
