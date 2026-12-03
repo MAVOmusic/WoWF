@@ -278,6 +278,16 @@ Rule from now on: **panel construction is staged, and a stage failure must destr
 Corollary: every optional client feature (minimap button, textures, tooltips) is `pcall`-wrapped and
 degrades to "not created", never to "addon broken".
 
+## D33 — One name per icon, and the tooltip is not a second copy (2026-12-02)
+
+*"Now name appeared twice again, both inside the box. Fix this."*
+
+- The name box on the icon is the **only** place a tab's name is written. The old `OnEnter` tooltip
+  printed the same word in the same `UI-Tooltip-Border` frame, which reads as two boxes.
+- Hover means **brighten the icon and move the one box**; leaving restores the active tab's name.
+- `Build` hides any stale `WarRoomTabLabel*` before it creates the current one, so a partial rebuild
+  can never leave a second box behind.
+
 ## D32 — Prices belong on the tooltip, upgrades belong in a tab (2026-12-02)
 
 *"I need you to have what Auctionator has… always fetch and update info on all items i have in
