@@ -4,7 +4,7 @@
 > It is not a summary of the code — it is the memory of *why* the repo exists.
 > Never delete entries. Append, then correct.
 
-Last updated: **2026-12-03** · Repo version: **v0.7.38**
+Last updated: **2026-12-03** · Repo version: **v0.7.39**
 
 ---
 
@@ -1312,3 +1312,27 @@ curtain the size of the screen.
 - **Do not undo the working paths.** Food consumption is live-confirmed in 0.5.28, X-close is
   live-confirmed, the 108-slot bank layout (including the real empty 12-slot bank bag) must stay,
   and `PurchaseBankTab()` remains protected and uncalled.
+
+
+## D90 — Hide the bank, leave the bag bar, eat on click one (2026-12-03)
+
+The 0.5.29 live report included the requested `/wr windows` and `/wr curtains` output. It made
+the three remaining failures concrete:
+
+- **The bottom-right black cover was the bag bar and micro menu.** `BagsBar` and
+  `MicroButtonAndBagsBar` are not the backpack; they are now never curtain candidates.
+  `ContainerFrameBagsBar` is excluded too, and `ContainerFrame` discovery is numeric-only so
+  `UIWidgetTopCenterContainerFrame` is not mistaken for a bag.
+- **A curtain beside the bank is not a hidden bank.** `BankFrame` is hidden directly while our
+  bank pane is open, and restored on pane close, `Bank slots…`, and logout. `BANKFRAME_CLOSED`
+  does not show it again. The visit still comes from the bank events, and the snapshot is saved
+  before restore. This is the player's explicit live request; it replaces the old
+  curtain-only rule for the bank.
+- **The first food click was the macro form, not a missing assignment.** The live client printed
+  `Unknown macro option` for the item-link form and ate on the next click with `/use bag slot`.
+  Fresh sessions now arm the slot form first; `item:<id>` and link remain fallbacks. The addon
+  arms the secure button itself; no manual macro assignment is needed.
+
+545/545 WarRoom checks and 47/47 general checks are simulated only. Live acceptance is still the
+player's test: bags without the bottom-right cover, bank with only WarRoom's pane, and food eaten
+on the first right click.

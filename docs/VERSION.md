@@ -5,9 +5,33 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
-## v0.7.38 — 2026-12-03 — "WarRoom 0.5.29: the black screen was one rectangle too many"
+## v0.7.39 — 2026-12-03 — "WarRoom 0.5.30: hide the bank, leave the bag bar, eat on click one"
 
 **Status:** live candidate (not live-accepted) · **Addons:** ForeverCompanion 0.2.2 +
+**WarRoom 0.5.30**
+**Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.5.30.zip`
+**WarRoom sha256:** `83d013fe28b390726536c33ba57fe3bae605705f6dfde1d0aadbfc6feaa264c0`
+
+### Fixed
+- **The bottom-right black cover.** `BagsBar`, `MicroButtonAndBagsBar`, and
+  `ContainerFrameBagsBar` are no longer curtain candidates; they are not the backpack. Numeric
+  `ContainerFrame` matching also stops `UIWidgetTopCenterContainerFrame` from being covered.
+- **The Blizzard bank window and its black side block.** `BankFrame` is now hidden directly while
+  WarRoom's bank pane is open, instead of being left visible beside a curtain. It is restored on
+  pane close, `Bank slots…`, and logout; `BANKFRAME_CLOSED` does not show it again.
+- **The first-click food failure.** The live client rejected `/use <item link>` as an unknown
+  macro option, then ate with `/use bag slot`. The slot form is now first, with `item:<id>` and
+  link as fallbacks, so the first right click is the one that eats.
+
+### Verified
+- 545/545 WarRoom checks + 47/47 general checks (simulated; **not** live acceptance).
+- Bank snapshots, the 108-slot layout, and the protected-purchase limitation are unchanged.
+
+---
+
+## v0.7.38 — 2026-12-03 — "WarRoom 0.5.29: the black screen was one rectangle too many"
+
+**Status:** live-rejected presentation · **Addons:** ForeverCompanion 0.2.2 +
 **WarRoom 0.5.29**
 **Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.5.29.zip`
 **WarRoom sha256:** `115e34b38ce6f455b0a56e65d20a2831f5525ad82c977656c89a0037dc436132`

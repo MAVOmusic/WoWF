@@ -9,6 +9,30 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — v0.7.39 — WarRoom 0.5.30: hide the bank, leave the bag bar, eat on click one
+
+0.5.29 was live-tested. Bags now open on their own without the old full-screen black layer, but
+three failures remained: a black cover over the bottom-right bag bar, Blizzard's bank window
+beside WarRoom with a black block on its side, and a first food click that only armed the macro
+before a second click ate.
+
+- `[fix]` **the bag bar and micro menu are not covered.** `BagsBar`, `MicroButtonAndBagsBar`, and
+  `ContainerFrameBagsBar` are excluded, and `ContainerFrame` discovery is restricted to the
+  numeric bag frames so `UIWidgetTopCenterContainerFrame` is not painted.
+- `[fix]` **the bank window itself is hidden.** `BankFrame` is hidden while WarRoom's bank pane is
+  open and restored on pane close, `Bank slots…`, and logout. `BANKFRAME_CLOSED` does not show it
+  again. The curtain remains for bag/bank windows that are genuinely separate, with the region
+  bounds from 0.5.29.
+- `[fix]` **the first right click eats.** The live client rejected `/use <item link>` with
+  `Unknown macro option`, then accepted `/use bag slot` on the next click. The slot form is now
+  the default; `item:<id>` and link are fallbacks. The addon arms the secure button itself — no
+  manual macro assignment is needed.
+- `[tooling]` harness 545/545 + 47/47. New regressions cover the bag-bar exclusion, the widget
+  false positive, BankFrame hide/restore/logout, and the first-click slot form.
+- `[release]` `release/WarRoom-0.5.30.zip` · sha256 `83d013fe28b390726536c33ba57fe3bae605705f6dfde1d0aadbfc6feaa264c0`.
+
+---
+
 ## 2026-12-03 — v0.7.38 — WarRoom 0.5.29: the black screen was one rectangle too many
 
 0.5.28 was live-tested: eating from WarRoom works and the red X closes correctly, but `/wr bags`
