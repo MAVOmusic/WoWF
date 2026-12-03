@@ -8,7 +8,7 @@ if type(WR) ~= "table" then
 end
 _G.WarRoom = WR
 
-WR.version = "0.5.7"
+WR.version = "0.5.8"
 WR.displayName = "|cffffd200War|r|cffffffffRoom|r"
 
 local Data = _G.WarRoomData
@@ -632,6 +632,15 @@ function WR:Diag()
 	end
 	self:Config("containers: " .. actionWhere("PickupContainerItem") .. " · " ..
 		actionWhere("UseContainerItem"))
+	if self.UseItemStatus then self:Config("use item: " .. self:UseItemStatus()) end
+	if self.GossipStatus then self:Config("banker gossip: " .. self:GossipStatus()) end
+	if self.BankStatus then self:Config("bank: " .. self:BankStatus()) end
+	if type(self.actionBlocked) == "table" then
+		local names = {}
+		for name in pairs(self.actionBlocked) do names[#names + 1] = tostring(name) end
+		table.sort(names)
+		self:Config("blocked by client: " .. (#names > 0 and table.concat(names, " · ") or "none"))
+	end
 	self:Config("shopping filter: " .. self:ShopFilterSummary() .. " · " ..
 		(#(self.QUALITY_FILTERS or {}) + #(self.CATEGORY_FILTERS or {})) .. " chips")
 	self:Config("panel position: " .. (self:DB().position and "saved" or "default centre"))

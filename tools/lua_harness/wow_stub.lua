@@ -396,8 +396,42 @@ local function NewFrame(frameType, name, parent)
 	return frame
 end
 
-function CreateFrame(frameType, name, parent)
+-- SecureActionButtonTemplate: a button the client executes for us. "type = item"
+-- consumes the item named in the attribute, which is how an addon uses a potion on a
+-- client where UseContainerItem is protected.
+Harness.secureUsed = {}
+Harness.secureTemplateAvailable = true
+function CreateFrame(frameType, name, parent, template)
+	if template == "SecureActionButtonTemplate" then
+		if not Harness.secureTemplateAvailable then
+			error("SecureActionButtonTemplate is not available on this client", 2)
+		end
+		local frame = NewFrame("Button", name, parent)
+		frame.secure = true
+		frame.attributes = {}
+		function frame:SetAttribute(key, value) self.attributes[key] = value end
+		function frame:GetAttribute(key) return self.attributes[key] end
+		function frame:Click()
+			Harness.secureClicks = (Harness.secureClicks or 0) + 1
+			if self.attributes.type == "item" and self.attributes.item then
+				-- what the client would consume: the item, from the slot named
+				table.insert(Harness.secureUsed, { item = self.attributes.item,
+					bag = self.attributes.bag, slot = self.attributes.slot })
+			end
+			local script = self.scripts and self.scripts["OnClick"]
+			if script then script(self, "LeftButton") end
+		end
+		return frame
+	end
 	return NewFrame(frameType, name, parent)
+end
+
+Harness.inCombat = false
+function InCombatLockdown() return Harness.inCombat and true or false end
+
+-- Fire ADDON_ACTION_BLOCKED the way the client does: (addon, action)
+function Harness:FireBlocked(action, addon)
+	self:FireEvent("ADDON_ACTION_BLOCKED", addon or "WarRoom", action)
 end
 
 -- The gossip window a banker puts up, and the one option that matters.
@@ -453,26 +487,26 @@ function Harness.countNamed(name)
 	return total
 end
 
-function Harness:FireEvent(event, arg1)
+function Harness:FireEvent(event, arg1, arg2)
 	local fired = 0
 	for _, frame in ipairs(frames) do
 		local script = frame.scripts and frame.scripts["OnEvent"]
 		if script then
-			script(frame, event, arg1)
+			script(frame, event, arg1, arg2)
 			fired = fired + 1
 		end
 	end
 	return fired
 end
 
-function Harness:FireEventOn(name, event, arg1)
+function Harness:FireEventOn(name, event, arg1, arg2)
 	local frame = _G[name]
 	if not frame then
 		return false
 	end
 	local script = frame.scripts["OnEvent"]
 	if script then
-		script(frame, event, arg1)
+		script(frame, event, arg1, arg2)
 		return true
 	end
 	return false

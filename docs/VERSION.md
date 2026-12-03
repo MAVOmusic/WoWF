@@ -5,6 +5,22 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.17 — 2026-12-03 — "WarRoom 0.5.8: items that can be drunk, a banker that opens the bank"
+
+**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.8**
+**Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.5.8.zip`
+
+### Fixed
+- **Right click drinks, eats and uses**: the use is a hidden secure `type="item"` click (with `bag`
+  and `slot`) instead of the protected `UseContainerItem` call that triggered the Blizzard pop-up.
+- **The banker opens the bank**: gossip selection is protected on modern clients, so the player's
+  click is what opens it — WarRoom names the option, never re-tries after a refusal, and its own bank
+  window takes over on `BANKFRAME_OPENED`.
+- **Bank slots withdraw, they are never consumed.**
+- **`/wr diag`** prints `use item:`, `banker gossip:`, `bank:` and `blocked by client:`.
+
+---
+
 ## v0.7.16 — 2026-12-03 — "WarRoom 0.5.7: the bags move again"
 
 **Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.7**

@@ -9,6 +9,39 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — v0.7.17 — WarRoom 0.5.8: items that can be drunk, a banker that opens the bank
+
+Three reports. The first two were the same discovery made twice: this initiative client protects
+more than it documents.
+
+- `[fix]` **right click drinks and eats again.** `UseContainerItem` is protected here: calling it put
+  *"WarRoom has been blocked from an action only available to the Blizzard UI"* on screen and the
+  potion was never drunk. The use now goes through a hidden 1×1 `SecureActionButtonTemplate`
+  (`type="item"`, plus `bag`/`slot` so it is the exact copy the player pointed at), clicked from
+  inside the player's own right click. The raw call survives only as a fallback for clients with no
+  secure template, and never again after a refusal.
+- `[fix]` **the banker opens the bank again.** Gossip selection is protected on modern clients — it
+  needs a hardware event, which an add-on answering `GOSSIP_SHOW` is not. WarRoom now auto-picks
+  only where the client allows it (the classic shape), and on a modern client names the option to
+  click; the player's click is the hardware event, and our bank window takes the screen the moment
+  `BANKFRAME_OPENED` fires. If the client ever refuses, the refusal is remembered in
+  `WarRoomDB.gossipBlocked` and the pop-up never returns.
+- `[fix]` **a bank slot is never drunk.** Right clicking a bank slot now withdraws it (the same
+  pick-up a left click uses) instead of trying to consume a banked potion.
+- `[fix]` **a blocked action is data, not a mystery.** `ADDON_ACTION_BLOCKED`/`ADDON_ACTION_FORBIDDEN`
+  are recorded (action name), printed once in words, and listed in `/wr diag` — so the pop-up stops
+  repeating and the next report names itself.
+- `[diag]` **`/wr diag` grew the three lines every bag report needs**: `use item:` (secure click, and
+  how many times it was used), `banker gossip:` (auto-picked · player click · blocked), `bank:`
+  (open · closed with snapshot age · no snapshot yet), and `blocked by client:` (nothing, or the
+  names the client refused).
+- `[tooling]` the stub grew a secure button (`Click()` records what would be consumed, with bag and
+  slot), `InCombatLockdown`, and `Harness:FireBlocked`. The gossip tests now assert both shapes: a
+  modern window is *not touched* and the player is told the option, a classic window is picked, and a
+  refusal is recorded once and never repeated.
+
+---
+
 ## 2026-12-03 — v0.7.16 — WarRoom 0.5.7: the bags move again, tooltips that stay in their box
 
 Five reports and five screenshots. The chat log said it plainly: `WarRoom: this client has no

@@ -74,3 +74,42 @@ a 62 px footer.
 A snapshot stores each item's icon alongside its link. A bank item that is not in the client's
 item cache has no texture to look up later — that is why `/wr bank` showed empty squares for
 items it could name.
+
+## Using an item is a secure click, not an API call (0.5.8)
+
+`UseContainerItem` is protected on this client. Calling it put *"WarRoom has been blocked from
+an action only available to the Blizzard UI"* on screen and the potion was never drunk — while
+moving the same item worked, because `PickupContainerItem` is not protected.
+
+- **The legal use is a hidden secure button.** `WarRoomUseItem` is a 1×1
+  `SecureActionButtonTemplate` at `type="item"`, invisible and mouse-transparent, shown (a
+  hidden secure button can refuse the click the client is about to invent). The player's own
+  right click sets `item` (link or `item:<id>`), `bag` and `slot`, then clicks it: the client
+  performs the use itself, out of the exact slot the player pointed at.
+- **`bag`/`slot` matter.** A link alone says *which item*; the pair says *which copy*, which is
+  what charged, unique and stacked items need.
+- **The old call is a fallback, not a plan.** It only runs when the client has no secure
+  template at all, or in combat lockdown, and never again once the client has refused it.
+- **`/wr diag` answers it**: `use item: secure click · 12 used`.
+
+## A bank slot is a shelf, not a potion (0.5.8)
+
+Right clicking a slot that belongs to the bank now *withdraws* the item (the same
+`PickupContainerItem` left click uses) instead of trying to consume it. Nothing in a bank is
+ever drunk or eaten.
+
+## The banker: the player's click IS the hardware event (0.5.8)
+
+Gossip selection is protected on modern clients: it must come from a hardware event, and an
+add-on answering `GOSSIP_SHOW` is not one. WarRoom therefore:
+
+- **auto-picks the deposit option only where the client allows it** (no `C_GossipInfo`), which
+  is the classic shape it was written for;
+- **on a modern client it reads the options and names the one to click** — one click, the bank
+  opens, and our window takes the screen the instant `BANKFRAME_OPENED` fires;
+- **stops for good if the client ever refuses**, remembering it in `WarRoomDB.gossipBlocked`,
+  and says so once instead of showing the pop-up on every banker.
+
+`/wr diag` prints `banker gossip:` (auto-picked · player click · blocked) and `bank:` (open ·
+closed with snapshot age · no snapshot yet), so "the banker does nothing" and "the bank is a
+photograph" are one-line diagnoses.
