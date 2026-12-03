@@ -1200,3 +1200,70 @@ the rule is: hide only what was actually on screen, remember exactly that, and g
 - **The harness models the client's secure template and click routing**: `type`/`macrotext` runs,
   `type2` is ignored, `RegisterForClicks` gates the click, and `/click` presses a plain button.
 
+
+## D84 — The secure action is armed on the edge the client delivers (2026-12-03)
+
+0.5.26 was rejected live: the probe did not fire, B showed the original backpack, the red X did not
+stay closed, and the bank UI stayed on screen. The first cause is the secure edge. A secure action
+button performs its action on the edge chosen by `useOnKeyDown` — the `ActionButtonUseKeyDown` cvar
+unless the button says otherwise. Registering only `RightButtonUp` while the client fires on
+key-down means the click arrives and the macro does not run.
+
+- **Both attribute pairs are set**: `type`/`macrotext` and `type2`/`macrotext2`, with
+  `useOnKeyDown = false`, so a right-button release is the action edge on either secure template.
+- **Both right edges are registered** (`RightButtonDown`, `RightButtonUp`). A client that honours
+  `useOnKeyDown = false` runs the action on release; one that ignores it has the down edge
+  registered as well. The cvar chooses the edge, never whether the macro runs. The left stays an
+  insecure `OnMouseUp` pick-up; `SetScript("OnClick")` is still forbidden.
+- **One `/use` per click.** The macro is the probe plus one `/use`. Three `/use` lines would eat
+  three food. The spelling rotates only when the probe proves the macro ran and the slot did not
+  move: `link` → `slot` → `id`. If the probe did not fire, the answer is "the client did not run
+  the armed action", not another macro form.
+- `secure action:` in `/wr diag` prints the live attributes, the registered edge, the cvar and the
+  last verdict; the verdict is evidence, not a claim of success.
+
+## D85 — B is a toggle, and the red X is a decision (2026-12-03)
+
+The client's bag key functions call each other through globals. WarRoom took those globals, so a
+saved client `CloseAllBags` called our wrapper, reopened our pane and left the client window up.
+
+- **Save the client functions once, and restore them while they run.** `CloseClientBags` puts the
+  saved originals back (a no-op for a name that has none), calls every close path, then restores
+  the wrappers. A client `CloseAllBags` that calls `CloseBag` cannot re-enter WarRoom.
+- **A client window the close functions cannot put away is covered, not left there.** The curtain
+  is ours; the client frame is only read. `client:Show()` is never used as a restore because it
+  would reopen a window the player deliberately closed.
+- **`CloseBags` is the player's dismissal.** The ticker closes a client bag window that appears, but
+  it never reopens our pane behind the red X. `OpenBags` is the deliberate way back.
+- **`CloseBackpack` does not call `CloseBags` when the key is ours.** It hides Blizzard's backpack
+  and returns; on login it no longer turns the saved-open pane off.
+
+## D86 — A curtain covers what is named and what is drawn (2026-12-03)
+
+A curtain fixed at `HIGH + 100` is not enough for a client that puts its bank in `DIALOG` or
+higher, and a frame rectangle does not include tabs or bag bars that stick out of it.
+
+- **Strata is read, not assumed.** The curtain takes the target's strata and the highest strata/
+  level among its descendants, plus one step; the ticker re-checks the target's own strata.
+- **The covered rectangle is the union of the target and its visible descendants.** Anchoring two
+  points to the client frame can lose the tabs; the curtain uses the measured union on `UIParent`.
+- **Windows are discovered by name as well as from the known lists.** `Bank*`, `ContainerFrame*`,
+  `Backpack*`, `Bags*` top-level windows are covered when shown; the explicit list still covers the
+  known shapes. `BankFrame` is never hidden, faded, moved, written to, or hooked.
+- **The curtain is ours**, so showing, moving and hiding it is safe. Its `OnUpdate` hides it when
+  the target is gone; position is refreshed ten times a second, strata every tick.
+
+## D87 — A protected purchase is reported, not disguised (2026-12-03)
+
+`PurchaseBankTab()` is protected on this client, and every path to it from an addon ends in the
+block window. D49/D68 already rule out the tricks that would make it callable (hiding the bank
+window ends the session; fading it taints the button).
+
+- **WarRoom never calls `PurchaseBankTab()`, never clicks the client's Purchase button, and never
+  prints the protected-call-in-chat workaround.**
+- **The supported route is the player's own click.** `Bank slots…` reveals the client's bank
+  window; the player clicks its Purchase button and then the confirmation's Yes. The dialog is the
+  client's, on a hardware click, and that is the one path this client permits.
+- **`bank purchase:` reports the state**: protected/callable, whether the client window is covered
+  or visible, and — if the client blocked its own button this session — that this client does not
+  allow bank-slot purchases. No claim of a fix without that evidence.

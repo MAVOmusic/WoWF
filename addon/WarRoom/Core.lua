@@ -8,7 +8,7 @@ if type(WR) ~= "table" then
 end
 _G.WarRoom = WR
 
-WR.version = "0.5.26"
+WR.version = "0.5.27"
 WR.displayName = "|cffffd200War|r|cffffffffRoom|r"
 
 local Data = _G.WarRoomData
@@ -639,6 +639,12 @@ function WR:Diag()
 	if self.ClientBankUIStatus then
 		self:Config("bank window: " .. self:ClientBankUIStatus())
 	end
+	if self.BagKeyStatus then
+		self:Config("bag keys: " .. self:BagKeyStatus())
+	end
+	if self.BankPurchaseStatus then
+		self:Config("bank purchase: " .. self:BankPurchaseStatus())
+	end
 	if self.TooltipStatus then self:Config("tooltip: " .. self:TooltipStatus()) end
 	if self.BankSlotsReport then self:Config("bank slots: " .. self:BankSlotsReport()) end
 	if self.BankProbeReport then
@@ -706,8 +712,8 @@ function WR:Help()
 		"whether the client ran it, and what this client has said so far · use force tries every " ..
 		"API mechanism (each one pops the client's block window, once) · use openbag keeps the " ..
 		"client's bag window open")
-	self:Config("/wr bags client — let the client's own bag window open again beside our pane " ..
-		"· bags to open WarRoom's pane")
+	self:Config("/wr bags client — use the client's own bag window instead of WarRoom's " ..
+		"(never both) · /wr bags returns to WarRoom's pane")
 	self:Config("/wr bagviews — columns, scale and place for each kind (bags · bank · guild) · " ..
 		"bagviews columns 14 · bagviews bank columns 16 · bagviews reset")
 	self:Config("/wr scanchar — read this character and fit the panel to it")
@@ -752,18 +758,16 @@ local COMMANDS = {
 	bags = function(self, rest)
 		rest = string.lower(tostring(rest or "")):gsub("%s+$", "")
 		if rest == "client" or rest == "blizzard" then
-			-- leave the client's own bag window alone: our pane opens beside it instead of
-			-- replacing it (our right click is our own secure slot button either way)
+			-- One bag window at a time. In client mode B opens the client's own bags and
+			-- WarRoom's bag pane stays out of the way; it never opens beside it.
 			local db = self:DB()
 			db.leaveClientBags = not db.leaveClientBags
 			if db.leaveClientBags then
 				self:TakeOverBagKeys()
 				self:HookBlizzardFrames()
-				self:HideBlizzardBags()
+				self:CloseBags()
 				self:Print("the client's own bag window is back: " .. GREY ..
-					"press B (or click a bag) — WarRoom's pane opens with it. Its four bag " ..
-					"frames come back with it; right click in our pane is WarRoom's own secure " ..
-					"slot button either way|r")
+					"press B (or click a bag). WarRoom's pane will not open beside it.|r")
 			else
 				self:Print("WarRoom takes the bag window again " .. GREY ..
 					"— press B to open it|r")

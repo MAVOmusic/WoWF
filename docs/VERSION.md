@@ -5,9 +5,49 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.36 — 2026-12-03 — "WarRoom 0.5.27: the macro runs on the right edge, and the
+client's windows stay away"
+
+**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.27**
+**Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.5.27.zip`
+**WarRoom sha256:** `6dc575d061d983a4c6be636a355bc6b401c50482813cf4e5568de323c7cfe95a`
+
+### Fixed
+- **The right-click macro is armed for both attribute pairs and both right edges.** Both
+  `type`/`macrotext` and `type2`/`macrotext2` carry it, `RightButtonDown` and `RightButtonUp` are
+  registered, and `useOnKeyDown = false`. The cvar can choose which edge runs it; it cannot skip
+  the macro. The left button remains unregistered.
+- **The macro is one `/use`, not three**: the item's link, then the exact bag/slot, then the next
+  spelling only if the previous one ran and did not consume. The probe is the second line, so the
+  diagnostic can distinguish "the client did not run the macro" from "the macro ran and `/use` did
+  nothing".
+- **B toggles and the red X stays closed.** Client globals are restored while the client's own
+  close functions run (every path: `CloseAllBags`, `CloseBackpack`, `CloseBag`), and a dismissed
+  pane is never reopened by the ticker. A client window the close functions cannot put away is
+  covered instead.
+- **The original bank UI is covered, not written to.** The curtain takes the client's own strata,
+  goes above the highest child, covers tabs/bag bars outside the window rectangle, and follows it.
+  `BankFrame` is never hidden, shown, faded, moved or hooked — which is what ends the bank session
+  or taints its Purchase button.
+
+### Added
+- **`bank purchase:` in `/wr diag`** — `PurchaseBankTab()` is protected, WarRoom never calls it,
+  and the supported route is the client's own Purchase button after `Bank slots…`. A client that
+  blocks its own button is reported as not allowing bank-slot purchases.
+- **`bag keys:` in `/wr diag`** — how many bag-key globals are WarRoom's, how many client
+  originals are saved, whether the pane was dismissed, and whether a client bag window is still on
+  screen.
+
+### Verified
+- 531/531 WarRoom checks + 47/47 general checks (simulated client; **not** live acceptance).
+- Bank layout unchanged: 108 slots = 48 carried + 48 bank + the bought empty 12-slot bag; `-1`
+  stays hidden.
+
+---
+
 ## v0.7.35 — 2026-12-03 — "WarRoom 0.5.26: the right click is our own secure button"
 
-**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.26**
+**Status:** shipped · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.26**
 **Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.5.26.zip`
 **WarRoom sha256:** `9271bfed36a0de288b5557f97e43c710ebfa9a1f2fab0afc56c825ae4e65c05a`
 

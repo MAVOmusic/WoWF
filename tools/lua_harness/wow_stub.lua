@@ -123,10 +123,11 @@ SlashCmdList = {}
 UIPanelCloseButton = true
 BackdropTemplateMixin = true
 UIParent = {
-	width = 1024, height = 768,
+	width = 1024, height = 768, children = {},
 	GetWidth = function() return 1024 end,
 	GetHeight = function() return 768 end,
 	GetEffectiveScale = function() return 1 end,
+	GetChildren = function(self) return self.children end,
 }
 STANDARD_TEXT_FONT = "Fonts\\FRIZQT__.TTF"
 GameFontHighlightSmall = {}
@@ -312,7 +313,8 @@ local function NewFrame(frameType, name, parent)
 	frame.events = {}
 
 	function frame:SetSize(width, height) self.width, self.height = width, height end
-	function frame:SetFrameStrata() end
+	function frame:SetFrameStrata(strata) self.strata = strata end
+	function frame:GetFrameStrata() return self.strata or "MEDIUM" end
 	function frame:EnableMouse() end
 	function frame:SetMovable()
 		self.movable = true
@@ -434,9 +436,14 @@ end
 -- client where UseContainerItem is protected.
 Harness.secureUsed = {}
 Harness.secureTemplateAvailable = true
--- 0.5.25 armed `type2`; the probe proved the client never ran the macro. This client's
--- secure template executes `type`/`macrotext` only.
-Harness.secureType2Works = false
+-- The live client's secure template executes the per-button attribute for the button that
+-- was clicked: `type2`/`macrotext2` on a right click. 0.5.26 armed only `type` and the probe
+-- proved the macro never ran. Set this false to model a client that uses the plain name.
+Harness.secureType2Works = true
+-- Retail's SecureActionButton_OnClick picks the mouse edge with ActionButtonUseKeyDown
+-- unless the button has its own useOnKeyDown attribute. It defaults on, which is why a
+-- button registered only for RightButtonUp is clicked but never runs its action.
+Harness.actionBarUseKeyDown = true
 function CreateFrame(frameType, name, parent, template)
 	if template == "SecureActionButtonTemplate" then
 		if not Harness.secureTemplateAvailable then
@@ -476,9 +483,8 @@ function CreateFrame(frameType, name, parent, template)
 				end
 				return
 			end
-			-- On this client the secure template executes `type`/`macrotext`; the per-button
-			-- `type2` attribute is ignored (0.5.25 armed it and the client never ran the
-			-- macro). Set Harness.secureType2Works to model a client that honours it.
+			-- The live client executes the per-button attribute (`type2` on the right button).
+			-- Set Harness.secureType2Works false for a client that uses the plain name.
 			local suffix = (mouseButton == "RightButton") and "2" or "1"
 			local kind, text
 			if Harness.secureType2Works then
@@ -487,6 +493,26 @@ function CreateFrame(frameType, name, parent, template)
 			else
 				kind = self.attributes.type
 				text = self.attributes.macrotext
+			end
+			-- A `:Click()` is a whole press-and-release. The secure action only runs on
+			-- the edge its useOnKeyDown selects: down when the cvar is on and the down
+			-- edge is registered, up when the button opted into up-edge activation.
+			local useOnKeyDown = self.attributes.useOnKeyDown
+			if useOnKeyDown == nil then useOnKeyDown = Harness.actionBarUseKeyDown end
+			local downName = mouseButton .. "Down"
+			local upName = mouseButton .. "Up"
+			local hasDown, hasUp = false, false
+			if type(registered) == "table" then
+				for _, name in ipairs(registered) do
+					if name == downName or name == "AnyDown" then hasDown = true end
+					if name == upName or name == "AnyUp" then hasUp = true end
+				end
+			else
+				hasUp = true -- Button default
+			end
+			local actionEdge = (useOnKeyDown and hasDown) or ((not useOnKeyDown) and hasUp)
+			if not actionEdge then
+				kind, text = nil, nil
 			end
 			if kind == "item" and not Harness.ignoreSecureItem then
 				-- "type = item" with the plain bag/slot attributes: the client uses that copy
@@ -531,11 +557,13 @@ function CreateFrame(frameType, name, parent, template)
 											tonumber(slotText) == slot
 										if isSeat or shown == wanted or
 											name == ("item:" .. tostring(item.itemID)) then
-											table.insert(Harness.secureUsed,
-												{ item = name, bag = bag, slot = slot })
-											local count = (tonumber(item.count) or 1) - 1
-											if count <= 0 then items[slot] = nil else item.count = count end
-											done = true
+											if not Harness.secureUseDoesNothing then
+												table.insert(Harness.secureUsed,
+													{ item = name, bag = bag, slot = slot })
+												local count = (tonumber(item.count) or 1) - 1
+												if count <= 0 then items[slot] = nil else item.count = count end
+												done = true
+											end
 										end
 									end
 								end
@@ -948,19 +976,68 @@ UISpecialFrames = {}
 -- The client's bag key functions, replaced by the addon under test.
 Harness.blizzardBagCalls = 0
 Harness.blizzardBagCloseCalls = 0
-function ToggleBackpack() Harness.blizzardBagCalls = Harness.blizzardBagCalls + 1 end
-function OpenBackpack() Harness.blizzardBagCalls = Harness.blizzardBagCalls + 1 end
-function CloseBackpack() Harness.blizzardBagCloseCalls = Harness.blizzardBagCloseCalls + 1 end
-function OpenAllBags() Harness.blizzardBagCalls = Harness.blizzardBagCalls + 1 end
-function CloseAllBags() Harness.blizzardBagCloseCalls = Harness.blizzardBagCloseCalls + 1 end
-function ToggleBag() Harness.blizzardBagCalls = Harness.blizzardBagCalls + 1 end
-function OpenBag() Harness.blizzardBagCalls = Harness.blizzardBagCalls + 1 end
-function CloseBag() Harness.blizzardBagCloseCalls = Harness.blizzardBagCloseCalls + 1 end
+-- The client's bag functions call each other through globals, exactly like the live
+-- FrameXML: CloseAllBags calls CloseBackpack and CloseBag. That is why WarRoom must put
+-- the saved originals back while it calls them; otherwise the client's close path calls
+-- WarRoom's wrappers.
+function ToggleBackpack()
+	Harness.blizzardBagCalls = Harness.blizzardBagCalls + 1
+	if ContainerFrame1 and ContainerFrame1:IsShown() then CloseBackpack() else OpenBackpack() end
+end
+function OpenBackpack()
+	Harness.blizzardBagCalls = Harness.blizzardBagCalls + 1
+	if ContainerFrame1 then ContainerFrame1:Show() end
+end
+function CloseBackpack()
+	Harness.blizzardBagCloseCalls = Harness.blizzardBagCloseCalls + 1
+	if ContainerFrame1 then ContainerFrame1:Hide() end
+	if ContainerFrameCombinedBags then ContainerFrameCombinedBags:Hide() end
+end
+function OpenAllBags()
+	Harness.blizzardBagCalls = Harness.blizzardBagCalls + 1
+	if ContainerFrame1 then ContainerFrame1:Show() end
+	if ContainerFrameCombinedBags then ContainerFrameCombinedBags:Show() end
+end
+function CloseAllBags()
+	Harness.blizzardBagCloseCalls = Harness.blizzardBagCloseCalls + 1
+	CloseBackpack()
+	for index = 0, 13 do CloseBag(index) end
+	if ContainerFrameCombinedBags then ContainerFrameCombinedBags:Hide() end
+end
+function ToggleBag()
+	Harness.blizzardBagCalls = Harness.blizzardBagCalls + 1
+	if ContainerFrame1 and ContainerFrame1:IsShown() then CloseBackpack() else OpenBackpack() end
+end
+function OpenBag()
+	Harness.blizzardBagCalls = Harness.blizzardBagCalls + 1
+	if ContainerFrame1 then ContainerFrame1:Show() end
+end
+function CloseBag()
+	Harness.blizzardBagCloseCalls = Harness.blizzardBagCloseCalls + 1
+	if ContainerFrame1 then ContainerFrame1:Hide() end
+end
 
 -- The client's bank frame starts hidden, as it does in game: the bank is open exactly
 -- when this frame is shown, and WarRoom takes its word for it.
 BankFrame = CreateFrame("Frame", "BankFrame", UIParent)
+BankFrame:SetFrameStrata("DIALOG")
+BankFrame:SetFrameLevel(5)
 BankFrame:Hide()
+
+-- A tainted bank is a bank whose Purchase button is protected. Count every Hide/Show the
+-- addon makes on the client's bank frame so the harness can prove there are none; the test
+-- itself calls these to play the client, and resets the counters afterwards.
+Harness.bankFrameHideCalls = 0
+Harness.bankFrameShowCalls = 0
+local bankFrameHide, bankFrameShow = BankFrame.Hide, BankFrame.Show
+function BankFrame:Hide(...)
+	Harness.bankFrameHideCalls = Harness.bankFrameHideCalls + 1
+	return bankFrameHide(self, ...)
+end
+function BankFrame:Show(...)
+	Harness.bankFrameShowCalls = Harness.bankFrameShowCalls + 1
+	return bankFrameShow(self, ...)
+end
 
 NUM_BAG_SLOTS = 4
 
@@ -992,6 +1069,18 @@ function Harness.removeUseApi(remove)
 	end
 	Harness.setContainerApi(Harness.containerApi or "modern")
 end
+
+-- C_Bank.PurchaseBankTab is restricted on the live client. It is modelled so the tests
+-- can prove WarRoom never calls it; the only supported route is the player's own click on
+-- the client's Purchase button and confirmation.
+Harness.bankPurchaseCalls = 0
+C_Bank = {
+	PurchaseBankTab = function()
+		Harness.bankPurchaseCalls = Harness.bankPurchaseCalls + 1
+		error("C_Bank.PurchaseBankTab is protected")
+	end,
+	CanPurchaseBankTab = function() return true end,
+}
 
 -- The client's own item button for a bag slot: `ContainerFrame1Item1` is the backpack's first
 -- slot, `ContainerFrame2Item1` bag 1's, and so on. Pressing it is what a bag addon does on a
