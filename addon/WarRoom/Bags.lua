@@ -1031,6 +1031,7 @@ function WR:ResetUseMemory()
 	self.useWarned, self.pendingForced = nil, nil
 	self.secureUseForm = "slot"
 	self.secureNoEffect, self.secureLastNoEffect = nil, nil
+	self.bankTransferCount, self.bankTransferLast = nil, nil
 	return true
 end
 
@@ -1080,10 +1081,19 @@ function WR:SecureUseEdgeStatus()
 end
 
 -- the item as this slot sees it right now, so a use can be checked against it
+local TransferDestinationCount
 local function SlotItem(bag, slot)
 	local item = BagItem(bag, slot)
 	if type(item) ~= "table" then return nil end
 	return item
+end
+
+local function SecureTransferMoved(bag, slot, itemID, count, destinationCount)
+	local item = SlotItem(bag, slot)
+	local sourceChanged = (not item) or (item.itemID ~= itemID) or
+		((count or 1) > (Num(item.stackCount) or 1))
+	local afterDestination = TransferDestinationCount({ bag = bag, slot = slot }, itemID, true)
+	return sourceChanged and afterDestination > (destinationCount or 0), afterDestination
 end
 
 -- What a right click on a bag slot is, and who performs it.
@@ -1126,6 +1136,57 @@ local function ProbeButton()
 	return button
 end
 
+local cachedBankContainerIDs
+local cachedTransferCounts = {}
+local function BankContainerIDs()
+	if cachedBankContainerIDs then return cachedBankContainerIDs end
+	local ids = {}
+	local main = WR.BankContainer and WR:BankContainer() or -1
+	ids[main] = true
+	if WR.BankHolders then
+		local ok, holders = pcall(WR.BankHolders, WR)
+		if ok and type(holders) == "table" then
+			for _, holder in ipairs(holders) do
+				if holder and holder.bag ~= nil then ids[holder.bag] = true end
+			end
+		end
+	end
+	cachedBankContainerIDs = ids
+	return ids
+end
+
+local function ItemCountInContainers(itemID, containers)
+	local total = 0
+	for bag in pairs(containers or {}) do
+		for slot = 1, math.min(BagSlots(bag) or 0, BANK_SCAN_LIMIT) do
+			local item = BagItem(bag, slot)
+			if item and tonumber(item.itemID) == tonumber(itemID) then
+				total = total + (Num(item.stackCount) or 1)
+			end
+		end
+	end
+	return total
+end
+
+TransferDestinationCount = function(button, itemID, refresh)
+	local bankIDs = BankContainerIDs()
+	local destination, side = {}, "bank"
+	if bankIDs[button.bag] then
+		side = "bags"
+		local personal = Num(_G.NUM_BAG_SLOTS) or 4
+		for bag = 0, personal do destination[bag] = true end
+	else
+		destination = bankIDs
+	end
+	local cacheKey = side .. ":" .. tostring(itemID)
+	if not refresh and cachedTransferCounts[cacheKey] ~= nil then
+		return cachedTransferCounts[cacheKey]
+	end
+	local count = ItemCountInContainers(itemID, destination)
+	if not refresh then cachedTransferCounts[cacheKey] = count end
+	return count
+end
+
 -- The live client rejected item-name macro options and link/id variants in its own chat.
 -- Use only the exact bag/slot spelling, which is also the food form live-confirmed in 0.5.31.
 -- This is an item-use action, not a bank transfer; bank slots are never armed with it.
@@ -1141,17 +1202,27 @@ end
 local function ArmSecure(button, item, readonly, transfer)
 	if not button then return false end
 	local want, form
-	if item and not readonly and not transfer then
+	if item and not readonly then
 		if not ProbeButton() then
 			want = nil
+		elseif transfer then
+			-- Route through the client's own ContainerFrame item-button handler. The macro
+			-- /click originates from the player's secure right-click, so this is the same
+			-- hardware-driven path as the native bank button, not an addon call to a protected
+			-- transfer API. The bank frame stays shown (WarRoom only fades it), preserving the
+			-- live bank context that the handler reads.
+			local proxy = WR.BlizzardClickButton and
+				WR.BlizzardClickButton(button.bag, button.slot, "ContainerFrameItemButtonTemplate")
+			local name = proxy and type(proxy.GetName) == "function" and proxy:GetName()
+			if name then
+				want = "/click " .. name .. " RightButton\n/click WarRoomSecureProbe"
+				form = "client-transfer"
+				button.secureProbeAtArm = WR.secureProbeCount or 0
+			end
 		else
-			-- Outside a bank visit the exact bag/slot is the secure /use form. Bank
-			-- transfers are deliberately not armed as item use: on this client that would
-			-- activate a writ or lure instead of moving it.
+			-- Away from a bank, the exact bag/slot is the client's secure item-use path.
 			local useLine, usedForm = SecureUseLine(button)
 			if useLine then
-				-- use first, probe second: the probe must never be able to interfere with
-				-- the use, and its click is what proves the macro ran at all.
 				want = useLine .. "\n/click WarRoomSecureProbe"
 				form = usedForm
 				button.secureProbeAtArm = WR.secureProbeCount or 0
@@ -1161,7 +1232,8 @@ local function ArmSecure(button, item, readonly, transfer)
 	button.secureTransfer = transfer and true or nil
 	-- the state of the slot *before* the click: the click itself may consume it
 	if item then
-		button.secureItem = { itemID = tonumber(item.itemID), count = Num(item.stackCount) or 1 }
+		button.secureItem = { itemID = tonumber(item.itemID), count = Num(item.stackCount) or 1,
+			destinationCount = transfer and TransferDestinationCount(button, item.itemID) or nil }
 	else
 		button.secureItem = nil
 	end
@@ -1245,10 +1317,27 @@ local function ClickButton(bag, slot, template)
 	if type(button.GetSlotID) ~= "function" then
 		button.GetSlotID = function() return slot end
 	end
+	if template then
+		-- A secure /click can invoke the client's item-button handler without the proxy
+		-- covering WarRoom's visible slot. Keep this addon-owned proxy shown, transparent,
+		-- and offscreen; its parent/ID pair matches the native container-button convention.
+		pcall(function()
+			button.bagID, button.slotIndex = bag, slot
+			parent:SetSize(1, 1)
+			parent:SetPoint("TOPLEFT", UIParent, "TOPLEFT", -300, -300)
+			parent:SetAlpha(0)
+			parent:Show()
+			button:SetSize(1, 1)
+			button:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, 0)
+			button:SetAlpha(0)
+			button:EnableMouse(true)
+			button:Show()
+		end)
+	end
 	return button
 end
 
-WR.BlizzardClickButton = function(bag, slot) return ClickButton(bag, slot) end
+WR.BlizzardClickButton = function(bag, slot, template) return ClickButton(bag, slot, template) end
 
 -- `C_Container.UseContainerItem(bag, slot, unit, bankType, reagentBank)` reads the bank type from
 -- the bank window, and the bank window is *read*: the value is taken when the client offers it
@@ -1603,8 +1692,21 @@ function WR:UseItemStatus()
 			" · unchanged is expected for quest items, lures and full-health potions|r"
 	end
 	if self.BankIsOpen and self:BankIsOpen() then
-		parts[#parts + 1] = RED .. "bank right-click transfer unavailable: the client transfer API is protected; " ..
-			"use drag/drop or left-pickup until a supported route is found|r"
+		if self.bankTransferUnavailable or not self.slotButtonsSecure then
+			parts[#parts + 1] = RED .. "bank transfer secure route unavailable on this button; use the native bank UI or drag/drop|r"
+		else
+			parts[#parts + 1] = GOLD .. "bank right-click uses a secure /click into the client's native item-button handler|r"
+		end
+		if self.bankTransferLast then
+			parts[#parts + 1] = (self.bankTransferLast.moved and GREEN or RED) ..
+				"last bank click " .. (self.bankTransferLast.moved and "verified at destination" or
+				"not verified: source/destination did not both change") .. " · bag " ..
+				tostring(self.bankTransferLast.bag) .. " slot " .. tostring(self.bankTransferLast.slot) ..
+				" · macro " .. (self.bankTransferLast.macroRan and "ran" or "did not run") .. "|r"
+		end
+		if (self.bankTransferCount or 0) > 0 then
+			parts[#parts + 1] = tostring(self.bankTransferCount) .. " destination-verified bank transfer(s) this session"
+		end
 	end
 	if self.secureProbeMissed then
 		parts[#parts + 1] = GREY .. "the item moved, but the probe line did not run|r"
@@ -1872,8 +1974,18 @@ function WR:BankStatus()
 	if self.BankIsOpen and self:BankIsOpen() then
 		local items, total = 0, 0
 		if self.BankSignature then items, total = self:BankSignature() end
+		local transfer = (self.bankTransferUnavailable or not self.slotButtonsSecure) and
+			"right-click transfer secure route unavailable; use native bank UI or drag/drop" or
+			"right-click transfer uses the secure native item-button route"
+		if self.bankTransferLast then
+			transfer = transfer .. (self.bankTransferLast.moved and " · last transfer verified at destination" or
+				" · last click not verified (source/destination unchanged)")
+		end
+		if (self.bankTransferCount or 0) > 0 then
+			transfer = transfer .. " · " .. tostring(self.bankTransferCount) .. " verified this session"
+		end
 		return "open · " .. tostring(items) .. " items readable in " .. tostring(total) ..
-			" slots · right-click transfers unavailable on this client (protected API); drag/drop remains"
+			" slots · " .. transfer
 	end
 	local snapshot = self:BankSnapshot()
 	if not snapshot then return "closed · no snapshot yet (stand at a banker once)" end
@@ -2099,6 +2211,30 @@ function WR:NoteSecureUse(button)
 	return false
 end
 
+function WR:NoteSecureTransfer(button)
+	if not button then return false end
+	local armed = button.secureItem or {}
+	local probeCount = self.secureProbeCount or 0
+	local probeFired = probeCount > (self.secureProbeSeen or 0)
+	self.secureProbeSeen = probeCount
+	self.secureClicked = true
+	self.secureClickedAt = (_G.GetTime and GetTime()) or 0
+	self.secureMacroRan = probeFired and true or false
+	local moved, destinationCount = SecureTransferMoved(button.bag, button.slot,
+		armed.itemID, armed.count, armed.destinationCount)
+	if moved then
+		self.bankTransferCount = (self.bankTransferCount or 0) + 1
+		self.bankTransferLast = { bag = button.bag, slot = button.slot, moved = true,
+			macroRan = probeFired, destinationCount = destinationCount, at = self.secureClickedAt }
+		self.pendingUse = nil
+		return true
+	end
+	self.pendingUse = { bag = button.bag, slot = button.slot, itemID = armed.itemID,
+		count = armed.count, destinationCount = armed.destinationCount,
+		winner = "banktransfer", at = self.secureClickedAt, macroRan = probeFired }
+	return false
+end
+
 -- Did the use actually happen? Called from the ticker a moment after the click. A stack that is
 -- still sitting there in the same size means the client ignored the call — and since every
 -- mechanism was already tried *inside* the click, the answer is "no" and a plain report, not a
@@ -2114,6 +2250,19 @@ function WR:CheckPendingUse(now)
 	local item = SlotItem(pending.bag, pending.slot)
 	local gone = (not item) or (item.itemID ~= pending.itemID) or
 		((pending.count or 0) > 1 and (tonumber(item.stackCount) or 1) < pending.count)
+	if pending.winner == "banktransfer" then
+		local moved, destinationCount = SecureTransferMoved(pending.bag, pending.slot,
+			pending.itemID, pending.count, pending.destinationCount)
+		if moved then
+			self.bankTransferCount = (self.bankTransferCount or 0) + 1
+			self.bankTransferLast = { bag = pending.bag, slot = pending.slot, moved = true,
+				macroRan = pending.macroRan, destinationCount = destinationCount, at = now }
+			return true
+		end
+		self.bankTransferLast = { bag = pending.bag, slot = pending.slot, moved = false,
+			macroRan = pending.macroRan, destinationCount = destinationCount, at = now }
+		return false
+	end
 	if gone then
 		self:CountUse(pending.winner)
 		return true
@@ -2419,10 +2568,8 @@ local function BuildBags()
 				WR:BagsUpdate()
 				return
 			end
-			-- Right-click transfer is a protected client operation on this client. Do not
-			-- emulate it with PickupContainerItem (which only leaves the item on the cursor)
-			-- or `/use` (which activates quest items and lures). Drag/drop and left-pickup
-			-- remain available until a client-supported transfer route exists.
+			-- Only the secure action button can invoke the native transfer handler. A plain
+			-- button never falls back to pickup or /use, because those are not transfers.
 			if mouseButton == "RightButton" and self.secureTransfer then
 				WR.bankTransferUnavailable = true
 			elseif mouseButton == "LeftButton" then
@@ -2471,11 +2618,12 @@ local function BuildBags()
 				WR:BagsUpdate()
 				return
 			end
-			-- Bank right-click is not item use. This client exposes no safe transfer action
-			-- to addon code: do not run `/use` on a writ/lure and do not pick it up as if
-			-- that were a transfer. Keep this limitation visible in /wr use and /wr bank.
+			-- The secure slot macro has already invoked the hidden native item-button proxy.
+			-- Verify both a source decrease and an increase on the destination side; a cursor
+			-- pickup, consumed item, or no-op is never reported as a transfer.
 			if self.secureTransfer then
-				WR.bankTransferUnavailable = true
+				if self.secureMacro then WR:NoteSecureTransfer(self)
+				else WR.bankTransferUnavailable = true end
 			elseif self.secureMacro then
 				WR:NoteSecureUse(self)
 			else
@@ -2685,6 +2833,8 @@ local function Matches(entry, search)
 end
 
 function WR:BagsUpdate()
+	cachedBankContainerIDs = nil
+	cachedTransferCounts = {}
 	local built = BuildBags()
 	if not built then return end
 	local layout = self:BagLayout()
@@ -2728,7 +2878,7 @@ function WR:BagsUpdate()
 					bankCaption = bankCaption .. GREY .. " · " .. tostring(mainSlots) .. " + " ..
 						tostring(bagSlots) .. "|r"
 				end
-				bankCaption = bankCaption .. RED .. " · right-click transfer unavailable (client API protected); drag/drop works|r"
+				bankCaption = bankCaption .. GREY .. " · right-click uses secure native item-button handler|r"
 			end
 			bankHeader:SetText(bankCaption)
 			y = y - (SLOT_SIZE * 0.9)

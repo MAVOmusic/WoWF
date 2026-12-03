@@ -39,7 +39,7 @@ def main() -> int:
     lua = lupa.LuaRuntime(unpack_returned_tuples=True)
     lua.execute(STUB.read_text(encoding="utf-8"))
     harness = lua.globals().Harness
-    harness.addonVersion = "0.5.32"
+    harness.addonVersion = "0.5.33"
 
     def slot_click(name, button="RightButton"):
         """Click a slot button the way the client does: the mouse event first, then the click.
@@ -53,6 +53,18 @@ def main() -> int:
             lua.execute(f"{name}:Click('{button}')")
         elif lua.eval(f"{name}.GetScript and {name}:GetScript('OnClick') ~= nil"):
             harness.FireScript(harness, name, "OnClick", button)
+
+    def bag_slot_index(bag, slot):
+        return int(lua.eval(f"""(function()
+            local index = 0
+            for _, group in ipairs(WarRoom:BagLayout()) do
+                for _, item in ipairs(group.entries) do
+                    index = index + 1
+                    if item.bag == {bag} and item.slot == {slot} then return index end
+                end
+            end
+            return 0
+        end)()"""))
     # Real clients pass ("<AddonName>", privateTable) as varargs to every addon file.
     loader = lua.eval("function(source, name, ns) local chunk = assert(load(source, '@' .. name))"
                       " return chunk(ns, nil) end")
@@ -255,7 +267,7 @@ def main() -> int:
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("diag")')
     text = harness.GetChatText(harness)
-    check("/wr diag reports the version", "0.5.32" in text, text[:80])
+    check("/wr diag reports the version", "0.5.33" in text, text[:80])
     check("/wr diag reports the panel state", "panel" in text.lower())
     # three questions every "it does not work" report turns into: can the addon use an
     # item at all, is the banker a click or automatic, and has the client refused anything
@@ -737,13 +749,20 @@ def main() -> int:
           "BANK" in caption.upper() and "SNAPSHOT" not in caption.upper(), caption)
     harness.ResetChat(harness)
     slot_click(f"WarRoomBagSlot{bank_index}", "RightButton")
+    lua.execute("WarRoom:CheckPendingUse((WarRoom.pendingUse and WarRoom.pendingUse.at or 0) + 1)")
     picked = lua.globals().Harness.picked
-    check("right-click on bank items never leaves them picked up or activates them",
+    check("an unchanged native-handler click is not reported as a transfer or item use",
           (picked is None or len(picked) == 0) and
-          lua.eval("WarRoom.bankTransferUnavailable") is True and
-          len(lua.globals().Harness.secureUsed) == 0,
+          lua.eval("WarRoom.bankTransferLast and WarRoom.bankTransferLast.moved == false") is True and
+          len(lua.globals().Harness.secureUsed) == 0 and
+          len(lua.globals().Harness.used) == 0,
           f"picked={list(picked.values()) if picked else []} "
-          f"unsupported={lua.eval('WarRoom.bankTransferUnavailable')}")
+          f"last={lua.eval('WarRoom.bankTransferLast and WarRoom.bankTransferLast.moved')} "
+          f"armed={lua.eval(f'WarRoomBagSlot{bank_index}.secureTransfer')} "
+          f"macro={str(lua.eval(f'WarRoomBagSlot{bank_index}.secureMacro')).splitlines()[0]} "
+          f"probe={lua.eval('WarRoom.secureProbeCount')} clicks={lua.eval('Harness.macroClicks')} "
+          f"hook={lua.eval(f'#(WarRoomBagSlot{bank_index}.hooks.OnClick)')} "
+          f"pending={lua.eval('WarRoom.pendingUse and WarRoom.pendingUse.winner')}")
     check("bank transfer limitation does not emit chat on every slot click",
           harness.GetChatText(harness) == "", harness.GetChatText(harness)[-120:])
     check("with the bank open, diag says it is the live bank",
@@ -752,6 +771,107 @@ def main() -> int:
           len(lua.globals().Harness.secureUsed) == 0 and
           (lua.globals().Harness.used is None or len(lua.globals().Harness.used) == 0),
           str(lua.globals().Harness.secureUsed))
+
+    # The secure `/click` must produce a real destination-side increase, not just a source
+    # pickup/decrease. Exercise bag→bank, bank→bag, partial-stack merge, and a full destination.
+    lua.execute("""
+        Harness.bankTransferSnapshot = {}
+        for bag, items in pairs(Harness.bags) do
+            Harness.bankTransferSnapshot[bag] = {}
+            for slot, item in pairs(items) do
+                local copy = {}
+                for key, value in pairs(item) do copy[key] = value end
+                Harness.bankTransferSnapshot[bag][slot] = copy
+            end
+        end
+        Harness.bankTransferWorks = true
+        Harness.bankTransferBlocked = false
+        Harness.transferSlots[0], Harness.transferSlots[-1] = 4, 48
+        Harness.transferMaxStack = 20
+        Harness.bags[0] = {
+            [1] = { itemID = 880001, count = 10 },
+        }
+        Harness.bags[-1] = {
+            [1] = { itemID = 880001, count = 15 },
+            [2] = { itemID = 880002, count = 7 },
+        }
+        WarRoom.bankContainerID = -1
+        WarRoom:ResetUseMemory()
+        WarRoom:BagsUpdate()
+    """)
+    deposit_index = bag_slot_index(0, 1)
+    check("bag-to-bank source slot is visible", deposit_index > 0, str(deposit_index))
+    slot_click(f"WarRoomBagSlot{deposit_index}", "RightButton")
+    if lua.eval("WarRoom.pendingUse ~= nil"):
+        lua.execute("WarRoom:CheckPendingUse((WarRoom.pendingUse and WarRoom.pendingUse.at or 0) + 1)")
+    check("bag-to-bank right-click merges a stack and changes the bank destination",
+          int(lua.eval("Harness.bags[-1][1].count")) == 20 and
+          int(lua.eval("Harness.bags[0][1].count")) == 5 and
+          lua.eval("WarRoom.bankTransferLast and WarRoom.bankTransferLast.moved") is True,
+          f"bank={lua.eval('Harness.bags[-1][1].count')} bag={lua.eval('Harness.bags[0][1].count')} "
+          f"last={lua.eval('WarRoom.bankTransferLast and WarRoom.bankTransferLast.moved')}")
+    withdraw_index = bag_slot_index(-1, 2)
+    check("bank-to-bag source slot is visible", withdraw_index > 0, str(withdraw_index))
+    slot_click(f"WarRoomBagSlot{withdraw_index}", "RightButton")
+    if lua.eval("WarRoom.pendingUse ~= nil"):
+        lua.execute("WarRoom:CheckPendingUse((WarRoom.pendingUse and WarRoom.pendingUse.at or 0) + 1)")
+    check("bank-to-bag right-click deposits the item in the backpack destination",
+          lua.eval("Harness.bags[-1][2] == nil and Harness.bags[0][2] and "
+                   "Harness.bags[0][2].itemID == 880002 and Harness.bags[0][2].count == 7") is True and
+          int(lua.eval("WarRoom.bankTransferCount")) == 2,
+          f"bank={lua.eval('Harness.bags[-1][2]')} "
+          f"bagID={lua.eval('Harness.bags[0][2] and Harness.bags[0][2].itemID')} "
+          f"bagCount={lua.eval('Harness.bags[0][2] and Harness.bags[0][2].count')} "
+          f"count={lua.eval('WarRoom.bankTransferCount')} "
+          f"last={lua.eval('WarRoom.bankTransferLast and WarRoom.bankTransferLast.moved')}")
+    lua.execute("""
+        Harness.bags[0] = {
+            [1] = { itemID = 880010, count = 1 }, [2] = { itemID = 880011, count = 1 },
+            [3] = { itemID = 880012, count = 1 }, [4] = { itemID = 880013, count = 1 },
+        }
+        Harness.bags[-1][2] = { itemID = 880014, count = 3 }
+        WarRoom:BagsUpdate()
+    """)
+    full_index = bag_slot_index(-1, 2)
+    slot_click(f"WarRoomBagSlot{full_index}", "RightButton")
+    if lua.eval("WarRoom.pendingUse ~= nil"):
+        lua.execute("WarRoom:CheckPendingUse((WarRoom.pendingUse and WarRoom.pendingUse.at or 0) + 1)")
+    check("a full bag destination stays unchanged and is not reported as a transfer",
+          lua.eval("Harness.bags[-1][2].itemID == 880014 and Harness.bags[-1][2].count == 3 and "
+                   "WarRoom.bankTransferLast and WarRoom.bankTransferLast.moved == false") is True and
+          int(lua.eval("WarRoom.bankTransferCount")) == 2,
+          f"source={lua.eval('Harness.bags[-1][2].itemID')} "
+          f"last={lua.eval('WarRoom.bankTransferLast and WarRoom.bankTransferLast.moved')}")
+    lua.execute("""
+        Harness.transferSlots[-1] = 1
+        Harness.bags[-1] = { [1] = { itemID = 880020, count = 1 } }
+        Harness.bags[0] = { [1] = { itemID = 880021, count = 2 } }
+        WarRoom:BagsUpdate()
+    """)
+    deposit_full_index = bag_slot_index(0, 1)
+    slot_click(f"WarRoomBagSlot{deposit_full_index}", "RightButton")
+    if lua.eval("WarRoom.pendingUse ~= nil"):
+        lua.execute("WarRoom:CheckPendingUse((WarRoom.pendingUse and WarRoom.pendingUse.at or 0) + 1)")
+    check("a full bank destination leaves the bag source unchanged and unverified",
+          lua.eval("Harness.bags[0][1].itemID == 880021 and Harness.bags[0][1].count == 2 and "
+                   "Harness.bags[-1][1].itemID == 880020 and "
+                   "WarRoom.bankTransferLast and WarRoom.bankTransferLast.moved == false") is True and
+          int(lua.eval("WarRoom.bankTransferCount")) == 2,
+          f"bag={lua.eval('Harness.bags[0][1].count')} bank={lua.eval('Harness.bags[-1][1].itemID')} "
+          f"last={lua.eval('WarRoom.bankTransferLast and WarRoom.bankTransferLast.moved')}")
+    check("bank transfers do not enter item-use or cursor-pickup paths",
+          len(lua.globals().Harness.secureUsed) == 0 and len(lua.globals().Harness.used) == 0 and
+          len(lua.globals().Harness.picked) == 0,
+          f"secureUse={len(lua.globals().Harness.secureUsed)} use={len(lua.globals().Harness.used)} "
+          f"pickup={len(lua.globals().Harness.picked)}")
+    lua.execute("""
+        Harness.bags = Harness.bankTransferSnapshot
+        Harness.bankTransferSnapshot = nil
+        Harness.bankTransferWorks = false
+        Harness.transferSlots[0], Harness.transferSlots[-1] = 8, 48
+        WarRoom:ResetUseMemory()
+        WarRoom:BagsUpdate()
+    """)
 
     # ---- our pane is the only bank window: the client's bank/bag windows are covered by
     # our curtain, never hidden or shown by us. Hiding BankFrame is what taints it and makes
@@ -2776,9 +2896,8 @@ def main() -> int:
     quiet = harness.GetChatText(harness).lower()
     check("/wr use does not raise the client's block window any more",
           "this client protects" not in quiet and "force" in quiet, quiet[-400:])
-    check("and it reports that no secure action is armed on the current bank slot",
-          "no secure action armed" in quiet.lower() or
-          "right-click transfer unavailable" in quiet.lower(), quiet[-400:])
+    check("and it reports the secure right-click click-through to the native handler",
+          "/click warroomclickbag" in quiet.lower() and "rightbutton" in quiet.lower(), quiet[-400:])
     lua.execute("WarRoom:ResetUseMemory()")
 
     # ---- a mechanism the client has already popped a block over is not tried again: asking
@@ -3121,7 +3240,8 @@ def main() -> int:
           f"before={before_bank_map} after={bank_map()}")
     check("bank diag totals only the verified 48 + 12 containers",
           "60 slots" in lua.eval("WarRoom:BankStatus()") and
-          "right-click transfers unavailable" in lua.eval("WarRoom:BankStatus()"),
+          "right-click transfer uses the secure native item-button route" in
+              lua.eval("WarRoom:BankStatus()"),
           lua.eval("WarRoom:BankStatus()"))
     lua.execute("""
         Harness.bags[5] = nil

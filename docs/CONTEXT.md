@@ -4,15 +4,15 @@
 > It is not a summary of the code — it is the memory of *why* the repo exists.
 > Never delete entries. Append, then correct.
 
-Last updated: **2026-12-03** · Repo version: **v0.7.41** · WarRoom 0.5.32 is partially live-verified; bank right-click transfer remains unresolved.
+Last updated: **2026-12-03** · Repo version: **v0.7.42 candidate** · WarRoom 0.5.33 adds a secure native-item-button bank transfer route; WarRoom's route is not yet live-verified.
 
-### Current WarRoom acceptance state (0.5.32)
+### Current WarRoom acceptance state (0.5.33 candidate)
 
-- Candidate: `release/WarRoom-0.5.32.zip` · sha256 `1cd59b9d6809ca99238ff461da60d7de8b73e6cba93d5b59aac214146247007a`.
+- Candidate artifact: `release/WarRoom-0.5.33.zip` · SHA-256 `6c2dc911b62caae8a307286b97f4ea61d2f941145103cfeab6e6033c36b6ff9a`.
 - Latest live report confirms: scrolls are used; Craftsman's Writ right-click behavior is now working; food is consumed; Bright Baubles right-click works; switching the item after a bad attempt works; no extra black spaces; no error/chat spam or visible macro behavior. Bank placements now work properly.
-- **Still unresolved:** the user says bank right-click is still in question. Do not mark right-click bank↔bag transfer accepted until the item is shown moving to the correct destination (not picked up, used, or merely cursor-armed).
-- This validates the listed item-use, visual, and placement behaviors on the user's live client. It does not validate every item class, bank transfer direction, or bank-slot purchase. `PurchaseBankTab()` remains protected and uncalled.
-- Harnesses (549/549 WarRoom, 47/47 general) are simulated regression checks, separate from the live report.
+- The user confirms native client bank UI right-click transfers work both ways. This validates the native action, not WarRoom's `/click` proxy.
+- **Live acceptance still needed:** in WarRoom's bank pane, verify one bag→bank and one bank→bag transfer, including a stack, by checking the destination. Do not infer success from source pickup, item use, cursor state, or unchanged contents.
+- The harness tests (556/556 WarRoom, 47/47 general) simulate both directions, stack merging, and full destinations; they are not live confirmation. `PurchaseBankTab()` remains protected and uncalled.
 
 ---
 

@@ -16,7 +16,7 @@ on the go), an **in-game addon** (the same plan inside the client), and canonica
 
 ## Download the addon
 
-**[WarRoom-0.5.32.zip](https://github.com/MAVOmusic/WoWF/raw/main/release/WarRoom-0.5.32.zip)** (sha256 `1cd59b9d6809ca99238ff461da60d7de8b73e6cba93d5b59aac214146247007a`) — partially live-verified. The latest live report confirms scroll and food use, Craftsman's Writ and Bright Baubles right-click behavior, item switching, no macro/error/chat spam or extra black spaces, and correct bank placements. **Bank right-click transfer remains in question** and needs confirmation of the actual move and destination. See [`docs/BAGS.md`](docs/BAGS.md).
+**[WarRoom-0.5.33.zip](https://github.com/MAVOmusic/WoWF/raw/main/release/WarRoom-0.5.33.zip)** (sha256 `6c2dc911b62caae8a307286b97f4ea61d2f941145103cfeab6e6033c36b6ff9a`) — candidate for live testing. Native Blizzard bank-window right-click transfers are confirmed by the user in both directions. WarRoom now routes bank right-click through a secure click to the client's item-button handler and only reports a transfer after both source and destination contents change. Harness covers both directions, partial stacks, and full destinations; **the WarRoom proxy still needs live destination verification**. Existing item-use, visual, and bank-placement checks remain positive. See [`docs/BAGS.md`](docs/BAGS.md).
 
 **[ForeverCompanion-0.2.2.zip](https://github.com/MAVOmusic/WoWF/raw/main/release/ForeverCompanion-0.2.2.zip)** — the reference panel, contains the `ForeverCompanion/` folder. Both install side by side.
 

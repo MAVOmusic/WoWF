@@ -9,6 +9,23 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — v0.7.42 — WarRoom 0.5.33 secure bank-transfer candidate
+
+- `[fix]` **Bank right-click now routes through a secure `/click` to an addon-owned
+  `ContainerFrameItemButtonTemplate` proxy**, allowing the client handler to use the live bank
+  context. WarRoom does not call `UseContainerItem`, `/use`, or pickup as a substitute.
+- `[safety]` **A transfer is reported only when the source stack decreases/disappears and the
+  intended destination-side item total increases.** An unchanged click is diagnosed as unverified;
+  cursor pickup or item use cannot count as success.
+- `[test]` The harness now models the native handler and verifies bag→bank partial-stack merge,
+  bank→bag, and full destinations in both directions: **556/556 WarRoom + 47/47 general**.
+- `[live]` The user confirms the native Blizzard bank UI transfers by right-click in both directions.
+  WarRoom's offscreen secure proxy still needs a live test; do not mark the implementation accepted
+  until destination changes are confirmed in WarRoom itself.
+- `[release]` Candidate package: `release/WarRoom-0.5.33.zip` · SHA-256 `6c2dc911b62caae8a307286b97f4ea61d2f941145103cfeab6e6033c36b6ff9a`.
+
+---
+
 ## 2026-12-03 — live report — WarRoom 0.5.32 partially verified
 
 The user's latest live test reports: scroll use, Craftsman's Writ right-click behavior, food consumption,
