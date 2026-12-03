@@ -918,6 +918,24 @@ function Harness.removeUseApi(remove)
 	Harness.setContainerApi(Harness.containerApi or "modern")
 end
 
+-- The client's own item button for a bag slot: `ContainerFrame1Item1` is the backpack's first
+-- slot, `ContainerFrame2Item1` bag 1's, and so on. Pressing it is what a bag addon does on a
+-- client that refuses the use API — the client runs its own button, in its own state.
+Harness.clientButtonClicks = {}
+function Harness.addClientButton(bag, slot, works)
+	local frameName = "ContainerFrame" .. tostring(bag + 1)
+	local parent = _G[frameName] or CreateFrame("Frame", frameName, UIParent)
+	local button = CreateFrame("Button", frameName .. "Item" .. tostring(slot), parent)
+	button:SetID(slot)
+	function button:Click(mouseButton)
+		Harness.clientButtonClicks = Harness.clientButtonClicks or {}
+		table.insert(Harness.clientButtonClicks,
+			{ bag = bag, slot = slot, mouse = mouseButton or "LeftButton" })
+		if works then Harness.containerUse(bag, slot) end
+	end
+	return button
+end
+
 function Harness.setContainerApi(mode)
 	Harness.containerApi = mode
 	if mode == "modern" then

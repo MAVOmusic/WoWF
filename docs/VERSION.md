@@ -5,6 +5,27 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.29 — 2026-11-27 — "WarRoom 0.5.20: the client's own button, and a trial that answers"
+
+**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.20**
+**Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.5.20.zip`
+
+### Fixed
+- **`BANK 80 slots` is gone**: a bank *visit* starts at `BANKFRAME_OPENED`, not at `IsShown()`. The
+  pane used to be laid out in the gap between them, where the client still claims 80 slots for a bank
+  of 32. The drawn row count is also part of the bank signature now, so a stale caption corrects
+  itself within half a second instead of standing.
+- **A fourth way in**: press the client's own item button (`ContainerFrame<bag+1>Item<slot>`)
+  instead of guessing an API's shape.
+
+### Added
+- `/wr use` — one item, every way in, what this client answers to each (and what
+  `C_Container.UseContainerItem` returns).
+- `/wr use openbag` — keep the client's own bag window open, for clients that only accept a use
+  while it is.
+
+---
+
 ## v0.7.28 — 2026-11-27 — "WarRoom 0.5.19: the API first, from the click itself"
 
 **Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.19**

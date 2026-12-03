@@ -39,7 +39,7 @@ def main() -> int:
     lua = lupa.LuaRuntime(unpack_returned_tuples=True)
     lua.execute(STUB.read_text(encoding="utf-8"))
     harness = lua.globals().Harness
-    harness.addonVersion = "0.5.19"
+    harness.addonVersion = "0.5.20"
 
     def slot_click(name, button="RightButton"):
         """Click a slot button the way the client does: the mouse event first, then the click.
@@ -255,7 +255,7 @@ def main() -> int:
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("diag")')
     text = harness.GetChatText(harness)
-    check("/wr diag reports the version", "0.5.19" in text, text[:80])
+    check("/wr diag reports the version", "0.5.20" in text, text[:80])
     check("/wr diag reports the panel state", "panel" in text.lower())
     # three questions every "it does not work" report turns into: can the addon use an
     # item at all, is the banker a click or automatic, and has the client refused anything
@@ -2611,6 +2611,153 @@ def main() -> int:
     lua.execute("WarRoom:Show()")
     current = lua.globals().WarRoomFrame
     check("show re-opens it", current.IsShown(current) is True)
+
+    print("\nUsing an item on a locked-down client: the client's own button, and the trial report")
+
+    def use_stack():
+        return int(lua.eval("(function() local i = Harness.bags[0] and Harness.bags[0][2]; "
+                            "return i and i.count or 0 end)()"))
+
+    # ---- the client's own item button is pressed when no API will do
+    lua.execute("""
+        Harness.clientButtonClicks = {}
+        Harness.addClientButton(0, 2, true)
+        Harness.removeUseApi(true)
+        Harness.blizzardUseWorks = false
+        Harness.useEffect = function(bag, slot)
+            local items = Harness.bags[bag]
+            local item = items and items[slot]
+            if not item then return end
+            local left = (tonumber(item.count) or 1) - 1
+            if left <= 0 then items[slot] = nil else item.count = left end
+        end
+        WarRoom:ResetUseMemory()
+        Harness.bags[0][2] = { itemID = 24680, count = 3 }
+        WarRoom:BagsUpdate()
+    """)
+    harness.ResetChat(harness)
+    slot_click("WarRoomBagSlot2", "RightButton")
+    clicks = lua.globals().Harness.clientButtonClicks
+    check("with no use API, the client's own item button is pressed",
+          len(clicks) == 1 and int(clicks[1]["slot"]) == 2 and str(clicks[1]["mouse"]) == "RightButton",
+          str([(clicks[i]["bag"], clicks[i]["slot"], clicks[i]["mouse"])
+               for i in range(1, len(clicks) + 1)]) if clicks else "none")
+    check("and the item really went", use_stack() == 2, str(use_stack()))
+    check("and /wr diag says which way worked",
+          "using clientbutton" in lua.eval("WarRoom:UseItemStatus()"),
+          lua.eval("WarRoom:UseItemStatus()"))
+
+    # ---- /wr use: one item, every way in, what the client says to each
+    lua.execute("""
+        Harness.removeUseApi(false)
+        Harness.clientButtonClicks = {}
+        WarRoom:ResetUseMemory()
+        Harness.bags[0][2] = { itemID = 24680, count = 1 }
+        WarRoom:BagsUpdate()
+    """)
+    harness.ResetChat(harness)
+    lua.execute('SlashCmdList["WARROOM"]("use")')
+    trial = harness.GetChatText(harness)
+    check("/wr use names the item it is trying", "use trial:" in trial, trial[-300:])
+    check("/wr use walks every way in, one per line",
+          all(name in trial for name in ("namespace", "global", "clientbutton", "byname", "blizzard")),
+          trial[-400:])
+    check("/wr use says which one worked", "that one worked" in trial, trial[-300:])
+
+    # ---- and when nothing works, it says exactly that
+    lua.execute("""
+        Harness.removeUseApi(true)
+        Harness.blizzardUseWorks = false
+        Harness.auctionBranchBroken = true
+        -- one item, in the first slot, and every way in refused
+        for slot = 2, 16 do Harness.bags[0][slot] = nil end
+        Harness.bags[0][1] = { itemID = 24680, count = 1 }
+        WarRoom:ResetUseMemory()
+        WarRoom:BagsUpdate()
+    """)
+    harness.ResetChat(harness)
+    lua.execute('SlashCmdList["WARROOM"]("use")')
+    failed_trial = harness.GetChatText(harness)
+    check("/wr use says when not one way in worked",
+          "not one of them used it" in failed_trial, failed_trial[-300:])
+    check("and it prints what each one answered, not just 'not used'",
+          "attempt to call a nil value" in failed_trial or "no button" in failed_trial,
+          failed_trial[-400:])
+    lua.execute("""
+        Harness.auctionBranchBroken = false
+        Harness.removeUseApi(false)
+        WarRoom:ResetUseMemory()
+        WarRoom:BagsUpdate()
+    """)
+
+    # ---- /wr use openbag: an experiment that is also a fix, if the client needs its window open
+    harness.ResetChat(harness)
+    lua.execute('SlashCmdList["WARROOM"]("use openbag")')
+    check("/wr use openbag turns the client's bag window back on",
+          lua.eval("WarRoomDB.keepBagOpen") is True or lua.eval("WarRoomDB.keepBagOpen") == True,
+          str(lua.eval("tostring(WarRoomDB.keepBagOpen)")))
+    lua.execute("WarRoom:HideBlizzardBags()")
+    check("and the client's own bag frame is left alone",
+          lua.eval("ContainerFrame1:IsShown()") is True,
+          str(lua.eval("tostring(ContainerFrame1:IsShown())")))
+    harness.ResetChat(harness)
+    lua.execute('SlashCmdList["WARROOM"]("use openbag")')
+    lua.execute("WarRoom:HideBlizzardBags()")
+    check("/wr use openbag again puts it back",
+          lua.eval("WarRoomDB.keepBagOpen") is not True and
+          lua.eval("ContainerFrame1:IsShown()") is False,
+          f"{lua.eval('tostring(WarRoomDB.keepBagOpen)')}/{lua.eval('tostring(ContainerFrame1:IsShown())')}")
+
+    # ---- the trial says what the namespace call answered, not just that it failed
+    lua.execute("""
+        Harness.removeUseApi(true)
+        Harness.blizzardUseWorks = false
+        Harness.auctionBranchBroken = true
+        Harness.bags[0][1] = { itemID = 24680, count = 1 }
+        for slot = 2, 16 do Harness.bags[0][slot] = nil end
+        WarRoom:ResetUseMemory()
+        WarRoom:BagsUpdate()
+    """)
+    harness.ResetChat(harness)
+    lua.execute('SlashCmdList["WARROOM"]("use")')
+    detailed = harness.GetChatText(harness)
+    check("/wr use also tries the use with the client's bag window open",
+          "open bag first" in detailed, detailed[-400:])
+    lua.execute("""
+        Harness.auctionBranchBroken = false
+        Harness.removeUseApi(false)
+        WarRoom:ResetUseMemory()
+        WarRoom:BagsUpdate()
+    """)
+
+    # ---- the bank pane does not trust the client's first answer
+    lua.execute("""
+        for bag = 5, 11 do Harness.bags[bag] = nil end
+        Harness.bags[-1] = {}
+        Harness.slotClaims = {}
+        Harness.cSlotClaims = { [-1] = 80 }
+        Harness.globalSlotClaims = { [-1] = 80 }
+        Harness.freeSlots = { [-1] = { free = 32 } }
+        Harness.bankBagTextures = {}
+        Harness.bankBagLinks = {}
+        WarRoom.bankHonest = nil
+        WarRoom.bankDrawn = nil
+        WarRoom.bankVisit = false
+        -- the gap this client really has: the event has arrived, IsShown() has not answered yet
+        BankFrame:Hide()
+        Harness:FireEventOn('WarRoomBags', 'BANKFRAME_OPENED')
+    """)
+    early_bank = lua.eval("""(function()
+        for _, group in ipairs(WarRoom:BagLayout()) do
+            if group.key == 'bank' then return #group.entries end
+        end
+        return -1
+    end)()""")
+    check("the pane does not trust the client's first answer at the bank",
+          int(early_bank) == 32, str(early_bank))
+    lua.execute("WarRoom.bankVisit = false BankFrame:Hide() WarRoom.bankHonest = nil"
+                " Harness.cSlotClaims = {} Harness.globalSlotClaims = {} Harness.freeSlots = {}"
+                " Harness.bags[-1] = nil WarRoom.bankDrawn = nil")
 
     print(f"\n{count - len(failures)}/{count} checks passed")
     return 1 if failures else 0

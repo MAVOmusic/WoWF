@@ -94,6 +94,11 @@ local bankSnapshotMode = false
 local bankShopButton
 local slotButtons = {}
 local bankOpen = false
+-- A bank *visit* starts when the client says the bank opened, not when `IsShown()` starts
+-- answering true: the event arrives first, and between the two this client answers
+-- `GetContainerNumSlots(-1)` with whatever it feels like (80 on the player's client). Treating
+-- that gap as "not at the bank" made the pane trust that first answer and draw 80 rows.
+WR.bankVisit = false
 local bankHeader = nil
 local lastState = nil
 
@@ -246,7 +251,7 @@ local function RealSlots(bag, reported)
 	local pinned = BankPin(bag)
 	if pinned then return pinned, BagFree(bag) end
 	if reported <= 0 then return 0, nil end
-	if not (WR.BankIsOpen and WR:BankIsOpen()) then
+	if not ((WR.BankIsOpen and WR:BankIsOpen()) or WR.bankVisit) then
 		local remembered = WR.bankHonest and WR.bankHonest[bag]
 		if remembered then return remembered, nil end
 		-- nothing measured yet: the smallest answer any source gave, never a maximum
@@ -683,10 +688,11 @@ WR.BagCall = function(self, what, bag, slot, verb) return BagCall(what, bag, slo
 -- everywhere, so every mechanism the clients in the wild offer is tried, in order, and the
 -- one that works is remembered:
 --
---   namespace  C_Container.UseContainerItem   (retail, and the shims that copy it)
---   global     _G.UseContainerItem            (clients that still expose it)
---   byname     _G.UseItemByName               (vanilla: the first match in the bags)
---   blizzard   ContainerFrameItemButton_OnClick  (last, because it stands in for the client)
+--   namespace    C_Container.UseContainerItem   (retail, and the shims that copy it)
+--   global       _G.UseContainerItem            (clients that still expose it)
+--   clientbutton the client's own item button for that slot, pressed (`:Click`)
+--   byname       _G.UseItemByName               (vanilla: the first match in the bags)
+--   blizzard     ContainerFrameItemButton_OnClick  (last, because it stands in for the client)
 --
 -- The order is the fix, and 0.5.18 had it exactly backwards. `blizzard` means running Blizzard's
 -- own handler, which reaches for globals and windows a shimmed client does not have — and
@@ -701,7 +707,7 @@ WR.BagCall = function(self, what, bag, slot, verb) return BagCall(what, bag, slo
 -- "blocked" and did nothing) is dropped when the stack is still there a moment later. Either way
 -- it is never tried again this session, because the pop-up is the client talking and repeating
 -- it is the bug.
-local USE_ORDER = { "namespace", "global", "byname", "blizzard" }
+local USE_ORDER = { "namespace", "global", "clientbutton", "byname", "blizzard" }
 local useFailed = {}
 local useNoted = {}
 
@@ -862,6 +868,34 @@ local function BankTypeValue()
 	return nil
 end
 
+-- The client's own item button, pressed the way an addon presses anything. This is what a bag
+-- addon that works on a locked-down client actually does: it never calls the use API at all — it
+-- presses the button Blizzard made, on the frame Blizzard made it on, so the client is running its
+-- own code with its own state. Our synthetic button is only ever as good as our guess of the
+-- handler's shape; this one is the real thing.
+local function ClientButtonUse(bag, slot)
+	local personal = Num(_G.NUM_BAG_SLOTS) or 4
+	if bag < 0 or bag > personal then return false, "unavailable" end
+	-- ContainerFrame1 is the backpack, ContainerFrame2 is bag 1, and so on
+	local name = "ContainerFrame" .. tostring(bag + 1) .. "Item" .. tostring(slot)
+	local button = _G[name]
+	if type(button) ~= "table" or type(button.Click) ~= "function" then
+		return false, "no button " .. name
+	end
+	local before = SlotItem(bag, slot)
+	local beforeCount = before and (tonumber(before.stackCount) or 1) or 0
+	local ok, err = pcall(function() button:Click("RightButton") end)
+	if not ok then return false, tostring(err) end
+	-- the button is the client's, so the same rule as everywhere else: believe it only when the
+	-- stack moved
+	local after = SlotItem(bag, slot)
+	local afterCount = after and (tonumber(after.stackCount) or 1) or 0
+	if not after or afterCount < beforeCount or (before and after and after.itemID ~= before.itemID) then
+		return true, nil, true
+	end
+	return true
+end
+
 -- Blizzard's own bag-slot click handler, as the *last* resort: it is what Bagnon calls, and it
 -- is the client acting with every protection the client has.
 --
@@ -932,6 +966,9 @@ local function TryMechanism(name, button)
 		local fn = _G.UseContainerItem
 		if type(fn) ~= "function" then return false, "missing" end
 		return pcall(fn, bag, slot)
+	end
+	if name == "clientbutton" then
+		return ClientButtonUse(bag, slot)
 	end
 	if name == "namespace" then
 		local api = _G.C_Container
@@ -1023,7 +1060,8 @@ function WR:UseItemStatus()
 	-- the right click is ours, and it calls the plain API inside the click: the order is the
 	-- whole story, because whatever runs *before* the API taints the addon and gets refused
 	parts[#parts + 1] = "right click " .. GREY ..
-		"C.UseContainerItem → UseContainerItem → UseItemByName → Blizzard's handler|r"
+		"C.UseContainerItem → UseContainerItem → client item button → UseItemByName → " ..
+		"Blizzard's handler|r"
 	if winner then
 		parts[#parts + 1] = "using " .. tostring(winner)
 	else
@@ -1037,6 +1075,125 @@ function WR:UseItemStatus()
 	end
 	if #failed > 0 then parts[#parts + 1] = RED .. "refused: " .. table.concat(failed, ", ") .. "|r" end
 	return table.concat(parts, " · ")
+end
+
+-- `/wr use` — the whole truth about using an item on this client, in one report.
+--
+-- `/wr diag` says "not used yet", which is not an answer: the answer is *which* call this client
+-- refuses, and whether it refuses it loudly or silently. So: take the first item in the bags, try
+-- every way in on it one at a time, and print what each one did — used it, did nothing, refused
+-- with this message, and whether the client popped a block over it. Nothing is remembered between
+-- attempts here, so a mechanism cannot be excused by an earlier failure.
+function WR:UseTrialCommand(rest)
+	rest = string.lower(tostring(rest or "")):gsub("%s+$", "")
+	local db = self:DB()
+	if rest == "openbag" then
+		db.keepBagOpen = not db.keepBagOpen
+		self:Print("keep the client's bag window open: " .. (db.keepBagOpen and "on" or "off") ..
+			GREY .. (db.keepBagOpen and " — right click an item and see if it goes" or "") .. "|r")
+		if self.bagsShown and self.BagsUpdate then pcall(function() self:BagsUpdate() end) end
+		return db.keepBagOpen
+	end
+	local bag, slot, item
+	local personal = Num(_G.NUM_BAG_SLOTS) or 4
+	for b = 0, personal do
+		local slots = BagSlots(b)
+		for index = 1, slots do
+			local found = BagItem(b, index)
+			if found then bag, slot, item = b, index, found break end
+		end
+		if item then break end
+	end
+	if not item then
+		self:Print("use trial: there is nothing in the bags to try")
+		return false
+	end
+	self:Print("use trial: " .. GREY .. (NameFromLink(item.itemLink) or ("item " .. tostring(item.itemID))) ..
+		" at bag " .. tostring(bag) .. " slot " .. tostring(slot) .. "|r")
+	local previousWinner, previousFailed = self.useWinner, useFailed
+	self.useWinner, useFailed = nil, {}
+	local won
+	for _, mechanism in ipairs(USE_ORDER) do
+		local before = BagItem(bag, slot)
+		local beforeCount = before and (tonumber(before.stackCount) or 1) or 0
+		local blockedBefore = {}
+		for key in pairs(self.actionBlocked or {}) do blockedBefore[key] = true end
+		local ok, err, verified = TryMechanism(mechanism, { bag = bag, slot = slot,
+			itemLink = item.itemLink, itemID = item.itemID })
+		local after = BagItem(bag, slot)
+		local afterCount = after and (tonumber(after.stackCount) or 1) or 0
+		local moved = (not after) or afterCount < beforeCount or
+			(after and before and after.itemID ~= before.itemID)
+		local newly = {}
+		for key in pairs(self.actionBlocked or {}) do
+			if not blockedBefore[key] then newly[#newly + 1] = tostring(key) end
+		end
+		local line
+		if moved or (ok and verified) then
+			line = GREEN .. "used it|r"
+		elseif ok then
+			line = RED .. "did nothing|r" .. GREY .. " (no error, stack unchanged)|r"
+		else
+			line = RED .. tostring(err) .. "|r"
+		end
+		if #newly > 0 then
+			line = line .. GREY .. " · the client popped a block: " .. table.concat(newly, ", ") .. "|r"
+		end
+		self:Print("  " .. GOLD .. mechanism .. "|r · " .. line)
+		if moved and not won then won = mechanism end
+	end
+	self.useWinner, useFailed = previousWinner, previousFailed
+	if won then
+		self:Print(GREEN .. "that one worked|r " .. GREY .. "— right click is switched to it|r")
+		self.useWinner = won
+		return true
+	end
+	-- What the namespace call *answers*, which `/wr use` can only show by calling it: a client
+	-- that refuses a use often says so in its return values rather than in an error.
+	local api = _G.C_Container
+	if api and type(api.UseContainerItem) == "function" then
+		local ok, a, b = pcall(api.UseContainerItem, bag, slot)
+		self:Print("  " .. GOLD .. "namespace (return values)|r · " ..
+			(ok and ("returned " .. tostring(a) .. " · " .. tostring(b)) or ("raised: " .. tostring(a))))
+	end
+	-- The last theory worth testing without a round trip: some clients only accept a use while
+	-- the bag is open in *their* window. Ours hides those frames, so this one opens the client's
+	-- frame for the call and closes it again. Nothing is kept: if it works, it becomes a
+	-- mechanism next time, with the window shown before the click rather than during it.
+	local frame = _G["ContainerFrame" .. tostring(bag + 1)]
+	if type(frame) == "table" and type(frame.Show) == "function" and not InCombat() then
+		local wasShown = frame.IsShown and frame:IsShown()
+		local before = BagItem(bag, slot)
+		local beforeCount = before and (tonumber(before.stackCount) or 1) or 0
+		pcall(function() frame:Show() end)
+		local ok, err = pcall(function()
+			if api and type(api.UseContainerItem) == "function" then
+				api.UseContainerItem(bag, slot)
+			end
+		end)
+		if not wasShown then pcall(function() frame:Hide() end) end
+		local after = BagItem(bag, slot)
+		local afterCount = after and (tonumber(after.stackCount) or 1) or 0
+		local moved = (not after) or afterCount < beforeCount
+		self:Print("  " .. GOLD .. "open bag first|r · " ..
+			(moved and (GREEN .. "used it|r") or
+				(RED .. "did nothing|r" .. GREY .. " (client frame opened for the call)|r")) ..
+			(moved and "" or (GREY .. " · " .. tostring(err) .. "|r")))
+		if moved then won = won or "openbag" end
+	end
+	if won == "openbag" then
+		self:Print(GREEN .. "the use worked once the client's own bag window was open|r " .. GREY ..
+			"— that is the missing piece: right click should keep the window open behind the pane|r")
+		return true
+	end
+	if won then
+		self:Print(GREEN .. "that one worked|r " .. GREY .. "— right click uses " .. won ..
+			" from now on|r")
+		self.useWinner = won
+		return true
+	end
+	self:Print(GREY .. "not one of them used it — this report is the whole picture|r")
+	return false
 end
 
 -- Whether the bank pane is the live bank or the saved picture of it: the difference
@@ -1088,8 +1245,20 @@ function WR:UseApiReport()
 		local found = where("C_Container", name) or where("_G", name)
 		out[#out + 1] = found or (RED .. name .. " missing|r")
 	end
-	-- nothing is armed on the slot buttons: this client ignored the secure `item` action, and a
-	-- secure action is not worth arming if the click can call the API itself
+	-- is the client's own item button reachable? That is the one way that does not depend on us
+	-- guessing an API's shape, so its presence is worth a line of its own
+	local personal = Num(_G.NUM_BAG_SLOTS) or 4
+	local found
+	for bag = 0, personal do
+		for slot = 1, 4 do
+			if type(_G["ContainerFrame" .. tostring(bag + 1) .. "Item" .. tostring(slot)]) == "table" then
+				found = "ContainerFrame" .. tostring(bag + 1) .. "Item" .. tostring(slot)
+				break
+			end
+		end
+		if found then break end
+	end
+	out[#out + 1] = found and ("client button " .. found) or (RED .. "no client item button|r")
 	return table.concat(out, " · ")
 end
 
@@ -1131,7 +1300,10 @@ function WR:UseSlot(button, tried)
 			-- cost nothing to re-check, and must not poison the session's memory
 			local absent = (err == "missing" or err == "unavailable" or err == "no name" or
 				err == "did nothing" or
-				(err and string.find(tostring(err), "no item", 1, true)))
+				(err and string.find(tostring(err), "no item", 1, true)) or
+				-- "no button ContainerFrame2Item1" says the client has no such button, which
+				-- is a fact about the client, not a refusal by it
+				(err and string.find(tostring(err), "no button", 1, true)))
 			if not absent then
 				useFailed[name] = true
 				self:Config("use: " .. name .. " refused (" .. tostring(err) ..
@@ -1542,11 +1714,14 @@ local function BuildBags()
 	frame:SetScript("OnEvent", function(_, event)
 		if event == "BANKFRAME_OPENED" then
 			bankOpen = true
+			WR.bankVisit = true
 			-- the client has opened its bank: ours takes the screen instead
 			pcall(function() WR:OpenBags("bank") end)
 		elseif event == "BANKFRAME_CLOSED" then
 			WR:SaveBankSnapshot()
 			bankOpen = false
+			WR.bankVisit = false
+			WR.bankDrawn = nil
 			WR.allowBankFrame = false
 			if frame and frame:IsShown() then WR:BagsUpdate() end
 		end
@@ -1792,10 +1967,31 @@ end
 
 -- ---------------------------------------------------------------- open/close
 
+-- Is the client's own bag window meant to stay on screen? (`/wr use openbag`)
+function WR:KeepBagFramesOpen()
+	local db = WR.DB and WR:DB()
+	return (db and db.keepBagOpen) and true or false
+end
+
 function WR:HideBlizzardBags()
+	-- `/wr use openbag` leaves the client's own bag frames alone. Some clients only accept a use
+	-- while the bag is open in *their* window; ours hides those frames, so the theory is "the use
+	-- needs the window" rather than "the use is refused". Off by default: the window is the thing
+	-- the pane replaces, and the trial in `/wr use` says whether it makes a difference.
+	local keepOpen = WR:KeepBagFramesOpen()
+	local personal = Num(_G.NUM_BAG_SLOTS) or 4
 	for index = 1, 13 do
+		local mine = keepOpen and index <= (personal + 1)
 		local blizzard = _G["ContainerFrame" .. index]
-		if blizzard and blizzard.Hide then pcall(function() blizzard:Hide() end) end
+		if blizzard then
+			if mine then
+				-- the client's own window for a bag we are drawing: left open, because some
+				-- clients only accept a use while it is
+				if blizzard.Show then pcall(function() blizzard:Show() end) end
+			elseif blizzard.Hide then
+				pcall(function() blizzard:Hide() end)
+			end
+		end
 	end
 	-- the bank frame is made invisible, never hidden: hiding it ends the bank session on
 	-- this client, and an ended session is an empty pane that never closes
@@ -1915,12 +2111,15 @@ function WR:BankTick()
 	local open = self:BankIsOpen()
 	if open and not bankOpen then
 		bankOpen = true
+		self.bankVisit = true
 		-- which container the bank really is (the items are not always in -1)
 		pcall(function() WR:ProbeBanks() end)
 		self.bankProbeAt = (_G.GetTime and GetTime()) or 0
 		if self.bagsShown and frame then pcall(function() WR:OpenBags("bank") end) end
 	end
 	if not open and bankOpen then
+		self.bankVisit = false
+		self.bankDrawn = nil
 		WR.allowBankFrame = false
 		pcall(function() WR:SaveBankSnapshot() end)
 		bankOpen = false
@@ -1947,8 +2146,10 @@ function WR:BankTick()
 	-- the *rows* belong in the signature: on this client the honest size settles a moment after
 	-- the window opens (80 → 32), and a pane laid out from the first answer kept saying 80
 	-- because only the items were watched
+	-- and the *drawn* count belongs in it too: the truth can settle while the caption stays
+	-- behind, and a signature built only from the truth would never notice the difference
 	local signature = tostring(items) .. "/" .. tostring(total) .. "/" ..
-		tostring(WR:BankRowCount())
+		tostring(WR:BankRowCount()) .. "/" .. tostring(WR.bankDrawn or -1)
 	if signature ~= self.bankSignature then
 		self.bankSignature = signature
 		pcall(function() WR:BagsUpdate() end)
@@ -2156,6 +2357,8 @@ function WR:HookBlizzardFrames()
 			pcall(function()
 				container:HookScript("OnShow", function(self)
 					if WR.allowBankFrame then return end
+					-- `/wr use openbag`: the client's window is meant to be there
+					if WR.KeepBagFramesOpen and WR:KeepBagFramesOpen() then return end
 					pcall(function() self:Hide() end)
 					if WR.OpenBags then WR:OpenBags() end
 				end)
