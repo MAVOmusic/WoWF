@@ -21,12 +21,57 @@ NUM_BAG_SLOTS = 4
 REAGENT_BAG = -3
 GameFontNormal = {}
 GameFontHighlightSmall = {}
+-- A tooltip that records the lines it is given and can fire OnTooltipSetItem,
+-- so the Auctionator-style price lines are testable.
+Harness.tooltipLines = {}
+Harness.shiftDown = false
+
 GameTooltip = {
-	SetOwner = function() end,
-	AddLine = function() end,
+	lines = {},
+	SetOwner = function(self) self.lines = {} Harness.tooltipLines = self.lines end,
+	ClearLines = function(self) self.lines = {} end,
+	AddLine = function(self, text)
+		local line = { text = text }
+		table.insert(self.lines, line)
+		Harness.tooltipLines = self.lines
+	end,
+	AddDoubleLine = function(self, left, right)
+		local line = { text = tostring(left) .. "|" .. tostring(right), left = left, right = right }
+		table.insert(self.lines, line)
+		Harness.tooltipLines = self.lines
+	end,
 	Show = function() end,
 	Hide = function() end,
+	GetItem = function(self) return self.itemName, self.itemLink end,
+	SetHyperlink = function(self, link)
+		self.itemLink = link
+		self.itemName = link
+		if self.scripts and self.scripts["OnTooltipSetItem"] then
+			self.scripts["OnTooltipSetItem"](self)
+		end
+	end,
+	SetBagItem = function(self, bag, slot)
+		local entry = Harness.bags[bag] and Harness.bags[bag][slot]
+		if not entry then return end
+		self.itemLink = Harness.MakeLink(entry.itemID,
+			(Harness.items[entry.itemID] or {}).name or "item")
+		self.itemName = self.itemLink
+		if self.scripts and self.scripts["OnTooltipSetItem"] then
+			self.scripts["OnTooltipSetItem"](self)
+		end
+	end,
+	HookScript = function(self, name, fn)
+		self.scripts = self.scripts or {}
+		self.scripts[name] = fn
+	end,
+	SetScript = function(self, name, fn)
+		self.scripts = self.scripts or {}
+		self.scripts[name] = fn
+	end,
+	GetScript = function(self, name) return self.scripts and self.scripts[name] end,
 }
+
+function IsShiftKeyDown() return Harness.shiftDown and true or false end
 Minimap = {
 	GetFrameLevel = function() return 1 end,
 	GetWidth = function() return 140 end,
@@ -369,6 +414,8 @@ local function MakeLink(itemID, name)
 	return "|cff1eff00|Hitem:" .. tostring(itemID) .. ":0:0:0|h[" .. tostring(shown) .. "]|h|r"
 end
 
+Harness.MakeLink = MakeLink
+
 -- Container shapes. The retail client wraps everything in C_Container and calls the
 -- link `hyperlink`; the classic client only has the global functions and returns the
 -- link from GetContainerItemLink. Both are modelled so a shim that only reads one of
@@ -519,8 +566,10 @@ AuctionHouseFrame.CommoditiesSellFrame = { CachePendingPost = function() end }
 function GetItemInfo(itemID)
 	local meta = Harness.items[itemID]
 	if not meta then return nil end
-	return meta.name, MakeLink(itemID, meta.name), meta.quality or 1, 1, 1,
-		"Trade Goods", "Reagent", meta.maxStack or 20, "", 134939, meta.sellPrice or 0
+	return meta.name, MakeLink(itemID, meta.name), meta.quality or 1,
+		meta.iLevel or 1, meta.reqLevel or 1,
+		meta.class or "Trade Goods", meta.subclass or "Reagent",
+		meta.maxStack or 20, meta.equipLoc or "", 134939, meta.sellPrice or 0
 end
 function GetInventoryItemLink(_, slot) return Harness.links[slot] end
 Harness.reloads = 0

@@ -18,7 +18,8 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 ADDON = ROOT / "addon" / "WarRoom"
 STUB = HERE / "wow_stub.lua"
-FILES = ["Data.lua", "Core.lua", "Auction.lua", "Scan.lua", "UI.lua", "Minimap.lua"]
+FILES = ["Data.lua", "Core.lua", "Auction.lua", "Tooltip.lua", "Scan.lua", "UI.lua",
+         "Minimap.lua"]
 
 failures: list[str] = []
 count = 0
@@ -38,7 +39,7 @@ def main() -> int:
     lua = lupa.LuaRuntime(unpack_returned_tuples=True)
     lua.execute(STUB.read_text(encoding="utf-8"))
     harness = lua.globals().Harness
-    harness.addonVersion = "0.4.5"
+    harness.addonVersion = "0.4.6"
     # Real clients pass ("<AddonName>", privateTable) as varargs to every addon file.
     loader = lua.eval("function(source, name, ns) local chunk = assert(load(source, '@' .. name))"
                       " return chunk(ns, nil) end")
@@ -223,7 +224,7 @@ def main() -> int:
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("diag")')
     text = harness.GetChatText(harness)
-    check("/wr diag reports the version", "0.4.5" in text, text[:80])
+    check("/wr diag reports the version", "0.4.6" in text, text[:80])
     check("/wr diag reports the panel state", "panel" in text.lower())
 
     harness.ResetChat(harness)
@@ -233,9 +234,9 @@ def main() -> int:
     print("\nTabs")
     # Default state: auction only, everything else switchable back on.
     lua.execute('SlashCmdList["WARROOM"]("tabs reset")')
-    shown = [index for index in range(1, 7)
+    shown = [index for index in range(1, 8)
              if lua.globals()[f"WarRoomTab{index}"].IsShown(lua.globals()[f"WarRoomTab{index}"])]
-    check("only the auction tab is on by default", shown == [6], str(shown))
+    check("auction and shopping are on by default", shown == [6, 7], str(shown))
     auction_tab = lua.globals().WarRoomTab6
     check("the only tab sits at the top, under the header",
           auction_tab.y == -48 and auction_tab.point == "TOPLEFT",
@@ -264,14 +265,14 @@ def main() -> int:
     gear_title = lua.globals().WarRoomRow1Title
     # Side tabs: icon buttons with the tab name floating next to the active one.
     icons, points = [], set()
-    for index in range(1, 7):
+    for index in range(1, 8):
         tab = lua.globals()[f"WarRoomTab{index}"]
         icon = lua.globals()[f"WarRoomTab{index}Icon"]
         icons.append(bool(icon and icon.texture))
         points.add(tab.point)
     check("every tab is an icon", all(icons), str(icons))
     check("tabs hang off the left border, outside the panel",
-          points == {"TOPLEFT"} and all(lua.globals()[f"WarRoomTab{i}"].x == -22 for i in range(1, 7)),
+          points == {"TOPLEFT"} and all(lua.globals()[f"WarRoomTab{i}"].x == -22 for i in range(1, 8)),
           str(points))
 
     def tab_label():
@@ -282,8 +283,12 @@ def main() -> int:
     check("the name lives in a black box beside the tab",
           label_frame is not None and label_frame.IsShown(label_frame) is True and
           label_frame.backdrop is not None, str(label_frame and label_frame.backdrop))
-    check("the box is outside the panel border",
-          label_frame.relTo is not None and lua.eval("WarRoomTabLabel.relTo == WarRoomTab3") is True)
+    check("the box sits on top of the icon, centred",
+          label_frame.point == "BOTTOM" and label_frame.relPoint == "TOP" and
+          label_frame.x == 0 and label_frame.y == -10,
+          f"{label_frame.point}/{label_frame.relPoint} {label_frame.x},{label_frame.y}")
+    alpha = lua.eval("function() local c = WarRoomTabLabel.backdropColor; return c and c[4] or 1 end")()
+    check("the box is see-through", 0.3 <= alpha <= 0.7, str(alpha))
     check("the active tab shows its name in the box", "Gear" in tab_label(), tab_label())
     harness.FireScript(harness, "WarRoomTab5", "OnEnter")
     check("hovering a tab floats its name", "Money" in tab_label(), tab_label())
@@ -400,6 +405,91 @@ def main() -> int:
           [1] = { [1] = { itemID = 24680, count = 7 } },
         }
     """)
+
+    print("\nTooltips (Auctionator style)")
+    lua.execute("""
+        Harness.items[5555] = { name = "Greater Healing Potion", quality = 1, sellPrice = 125, maxStack = 5 }
+        Harness.bags = { [0] = { [1] = { itemID = 5555, count = 5 } } }
+        WarRoom:SetPrice(5555, 399, "scan")
+        WarRoom:AttachTooltip()
+    """)
+
+    def tooltip_text():
+        return lua.eval("""function()
+            local out = {}
+            for _, line in ipairs(Harness.tooltipLines or {}) do
+                out[#out + 1] = tostring(line.text)
+            end
+            return table.concat(out, " || ")
+        end""")()
+
+    lua.execute("Harness.shiftDown = false"
+                " GameTooltip:SetOwner(UIParent, 'ANCHOR_CURSOR')"
+                " GameTooltip:ClearLines()"
+                " GameTooltip:SetBagItem(0, 1)")
+    text = tooltip_text()
+    check("tooltip shows the vendor price", "Vendor" in text and "1s 25c" in text, text)
+    check("tooltip shows the auction price", "Auction" in text and "3s 99c" in text, text)
+    lua.execute("Harness.shiftDown = true"
+                " GameTooltip:ClearLines()"
+                " GameTooltip:SetBagItem(0, 1)")
+    text = tooltip_text()
+    check("shift shows the whole-stack vendor total", "Vendor x5" in text and "6s 25c" in text, text)
+    check("shift shows the whole-stack auction total", "Auction x5" in text and "19s 95c" in text, text)
+    lua.execute("Harness.shiftDown = false")
+    lua.execute("""
+        Harness.bags = {
+          [0] = {
+            [1] = { itemID = 12345, count = 12 },
+            [2] = { itemID = 12345, count = 13 },
+            [3] = { itemID = 24680, count = 3 },
+            [4] = { itemID = 99999, count = 1, bound = true },
+            [5] = { itemID = 11111, count = 1 },
+          },
+          [1] = { [1] = { itemID = 24680, count = 7 } },
+        }
+        Harness.unitLevel = 27
+    """)
+
+    print("\nShopping")
+    lua.execute("""
+        Harness.items[61001] = { name = "Bloodspattered Mail Helm", quality = 2, iLevel = 30,
+            reqLevel = 26, class = "Armor", subclass = "Mail", equipLoc = "INVTYPE_HEAD",
+            sellPrice = 1000 }
+        Harness.items[61002] = { name = "Out of Reach Plate Helm", quality = 3, iLevel = 50,
+            reqLevel = 40, class = "Armor", subclass = "Plate", equipLoc = "INVTYPE_HEAD",
+            sellPrice = 900000 }
+        Harness.items[61003] = { name = "Cheap Leather Helm", quality = 1, iLevel = 25,
+            reqLevel = 27, class = "Armor", subclass = "Leather", equipLoc = "INVTYPE_HEAD",
+            sellPrice = 500 }
+        Harness.items[5000] = { name = "Old Helm", quality = 1, iLevel = 20, reqLevel = 20,
+            class = "Armor", subclass = "Mail", equipLoc = "INVTYPE_HEAD", sellPrice = 100 }
+        Harness.links[1] = Harness.MakeLink(5000, "Old Helm")
+        WarRoom:SetPrice(61001, 2000, "scan")
+        WarRoom:SetPrice(61002, 900000, "scan")
+        WarRoom:SetPrice(61003, 500, "scan")
+        WarRoom.shopCache = nil
+    """)
+    shop_rows = wr.ShoppingRows(wr)
+    shop = [shop_rows[i + 1] for i in range(len(shop_rows))]
+    titles = " | ".join(str(row["title"]) for row in shop)
+    check("the shopping list is built from the scan", "upgrades for level" in titles.lower(), titles[:120])
+    check("an affordable upgrade is listed",
+          any("Bloodspattered" in str(row["title"]) for row in shop), titles[:160])
+    check("a cheap small upgrade is listed",
+          any("Cheap Leather" in str(row["title"]) for row in shop), titles[:160])
+    check("items above the level window are left out",
+          not any("Out of Reach" in str(row["title"]) for row in shop), titles[:200])
+    head_row = next((row for row in shop if "Bloodspattered" in str(row["title"])), None)
+    check("the upgrade says how much item level it adds",
+          head_row is not None and "+10 item level" in str(head_row["detail"]),
+          str(head_row and head_row["detail"]))
+    lua.execute('SlashCmdList["WARROOM"]("tabs all")')
+    harness.FireScript(harness, "WarRoomTab7", "OnClick")
+    check("the shopping tab renders", "upgrades for level" in
+          (lua.globals().WarRoomRow1Title.GetText(lua.globals().WarRoomRow1Title) or "").lower(),
+          str(lua.globals().WarRoomRow1Title.GetText(lua.globals().WarRoomRow1Title))[:80])
+    lua.execute('WarRoom:SetTab("ah") WarRoom.shopCache = nil')
 
     print("\nAuction: prices")
     # the real Auctionator v357 shape: realm -> itemID -> {m=..., l/h/a per day}

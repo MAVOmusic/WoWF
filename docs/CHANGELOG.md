@@ -9,6 +9,27 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-02 — v0.7.6 — WarRoom 0.4.6: Auctionator tooltips and a Shopping tab
+
+Seventh report: the tab name should sit on top of its icon, tooltips should show vendor **and**
+auction prices (with stack totals on Shift, like Auctionator), and a Shopping tab that turns the scan
+into "what should I buy for this level".
+
+- `[new]` **`Tooltip.lua`** — every item tooltip gets two Auctionator-style lines: `Vendor` (unit sell
+  price) and `Auction` (our price book). Holding **Shift** swaps them for whole-stack totals
+  (`Vendor x5 6s 25c`, `Auction x5 17s 25c`) using the count of that item across all bags. Hooking is
+  `GameTooltip:HookScript("OnTooltipSetItem")`, with a wrapper fallback for clients without HookScript.
+- `[new]` **Shopping tab** (`Auction.lua:ShoppingRows`) — from the scan, gear a level-27 warrior can
+  wear within **±2 levels**, that beats the equipped item in its slot, ranked by **item level per
+  copper**. Rows read `Bloodspattered Mail Helm L26 / 20s · +10 item level (yours: 20) · req 26`.
+  On by default next to Auction; click a row to echo the item link into chat and search for it.
+- `[fix]` **item names**: `ItemInfo` falls back to `C_Item.GetItemInfo`/`GetItemInfoInstant`, so
+  scanned items show real names instead of `item:7422` on clients that hide the global.
+- `[ui]` **tab names sit on top of their icons**, centred, on a 55%-transparent black box with a gold
+  edge — the sketch layout, and it frees the panel's left column.
+- `[tooling]` harness 189 -> **201 checks** (tooltip lines, Shift totals, shopping filters and ranking,
+  label placement + transparency).
+
 ## 2026-12-02 — v0.7.5 — WarRoom 0.4.5: reload the UI (or just the panel) without the AddOns menu
 
 Reported: applying a new build meant Menu → AddOns → deselect → reload → reselect → reload.

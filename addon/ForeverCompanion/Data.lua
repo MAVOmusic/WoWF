@@ -1,9 +1,9 @@
 -- Data.lua — GENERATED FILE, do not edit by hand.
 -- Source: data/characters + data/catalog  →  scripts/build_addon_data.py
--- Generated: 2026-12-02
+-- Generated: 2026-12-03
 
 ForeverCompanionData = {
-  generatedAt = "2026-12-02",
+  generatedAt = "2026-12-03",
   characterKey = "us/mavo-music",
   snapshotFetchedAt = "2026-12-02T00:00:00Z",
   character = {

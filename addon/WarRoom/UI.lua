@@ -36,6 +36,7 @@ local TABS = {
 	{ key = "profs", label = "Profs", icon = "Interface\\Icons\\Trade_BlackSmithing" },
 	{ key = "money", label = "Money", icon = "Interface\\Icons\\INV_Misc_Coin_01" },
 	{ key = "ah", label = "Auction", icon = "Interface\\Icons\\INV_Misc_Coin_02" },
+	{ key = "shopping", label = "Shopping", icon = "Interface\\Icons\\INV_Misc_Bag_08" },
 }
 
 local frame, rows, tabs, statusText, headerText, hintText, tabLabel, selected
@@ -247,9 +248,18 @@ local function AuctionRows()
 	return { InfoRow(RED .. "Auction module missing|r", "Auction.lua did not load") }
 end
 
+local function ShoppingRows()
+	if WR.ShoppingRows then
+		local ok, list = pcall(WR.ShoppingRows, WR)
+		if ok and type(list) == "table" then return list end
+		return { InfoRow(RED .. "The shopping tab failed to build|r", tostring(list)) }
+	end
+	return { InfoRow(RED .. "Shopping module missing|r", "Auction.lua did not load") }
+end
+
 local BUILDERS = {
 	level = LevelRows, next = NextRows, gear = GearRows, profs = ProfRows, money = MoneyRows,
-	ah = AuctionRows,
+	ah = AuctionRows, shopping = ShoppingRows,
 }
 
 local function RowsForTab(key)
@@ -372,6 +382,16 @@ function WR:RowClicked(row, button)
 		self.selected = entry.itemID
 		if self.PreparePost then
 			self:PreparePost(entry.itemID)
+		end
+		return
+	end
+	-- shopping rows: say what it is and how to get it, no posting
+	if entry.kind == "shopping" and entry.itemID then
+		local name, link = GetItemInfo and GetItemInfo(entry.itemID) or nil
+		self:Print(GOLD .. tostring(name or ("item:" .. tostring(entry.itemID))) .. "|r " ..
+			GREY .. tostring(entry.detail) .. "|r")
+		if link and _G.DEFAULT_CHAT_FRAME then
+			self:Config("search the auction for: " .. tostring(link))
 		end
 		return
 	end
@@ -501,9 +521,12 @@ local function ShowTabName(tab)
 			local ok, measured = pcall(function() return tabLabel.text:GetStringWidth() end)
 			if ok and type(measured) == "number" and measured > 0 then textWidth = measured end
 		end
-		tabLabel:SetSize(textWidth + 18, 26)
+		tabLabel:SetSize(textWidth + 18, 24)
 		tabLabel:ClearAllPoints()
-		tabLabel:SetPoint("RIGHT", tab.button, "LEFT", -8, 0)
+		-- on top of the icon, centred: the label belongs to the icon, not to the
+		-- panel border, so nothing can spill out of the icon's column
+		-- sits on the top edge of the icon, the way the sketch has it
+		tabLabel:SetPoint("BOTTOM", tab.button, "TOP", 0, -10)
 		tabLabel:Show()
 	end)
 end
@@ -818,10 +841,11 @@ function WR:Build(force)
 				tile = true, tileSize = 16, edgeSize = 12,
 				insets = { left = 3, right = 3, top = 3, bottom = 3 },
 			})
-			tabLabel:SetBackdropColor(0, 0, 0, 0.95)
-			tabLabel:SetBackdropBorderColor(0.55, 0.45, 0.15, 1)
+			-- mostly transparent: the icon behind it must still read as an icon
+			tabLabel:SetBackdropColor(0, 0, 0, 0.55)
+			tabLabel:SetBackdropBorderColor(0.55, 0.45, 0.15, 0.9)
 		end
-		tabLabel.text = FontString(tabLabel, "WarRoomTabLabelText", "GameFontNormal", 15)
+		tabLabel.text = FontString(tabLabel, "WarRoomTabLabelText", "GameFontNormal", 14)
 		tabLabel.text:SetPoint("CENTER", tabLabel, "CENTER", 0, 0)
 		tabLabel:Hide()
 
