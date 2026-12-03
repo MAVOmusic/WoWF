@@ -934,3 +934,47 @@ isReagentBankOpen)` — and the short calls are a silent no-op.
 - A mechanism that was *seen* to work is remembered immediately (third return value), so no frame of
   waiting and no chance for the external-use tracker to claim the use for `the game itself`. Counting a
   use forgets the bag baseline for exactly that reason.
+
+## D67 — Insecure code can never use an item on this client; the secure button can (2026-11-27)
+
+The 0.5.17 log settled it: `this client protects UseContainerItem()`. Not "the arguments were wrong"
+— the function is protected from insecure code, so every shape of the call, every wrapper, every
+guard, is refused. The only path left is the one Blizzard designed for addons: a
+`SecureActionButtonTemplate` button, clicked by the player, where the **client** performs the action.
+
+- **One button, not an overlay.** The slot button *is* the secure action button. A separate secure
+  overlay (0.5.15) sits on top and takes the left click and the drag with it; one button cannot.
+- **The arming is the whole trick.** `SECURE_ACTIONS.item` reads the `item` attribute first and parses
+  it with `SecureCmdItemParse`, whose only container-slot form is `"<bag> <slot>"`. A link or
+  `item:<id>` sends the client to `UseItemByName`, which this client does not have — that is why
+  0.5.15's overlay did nothing. Arm `type2="item"` + `item="0 5"`, and set `bag`/`slot` too.
+- **`type1` stays empty**: a left click is a pick-up, and no secure action picks anything up. The
+  left click is handled on `OnMouseUp`, which the secure click path does not use.
+- **Verify, never assume**: the stack is noted in `OnMouseUp` (which runs before the client's secure
+  click) and checked a frame later; if it did not move, the cascade runs and the player is told.
+
+## D68 — A tainted bank window is a bank you cannot enlarge (2026-11-27)
+
+`this client protects PurchaseBankTab()` was WarRoom's doing: fading Blizzard's bank window
+(`SetAlpha(0)`, `EnableMouse(false)`) tainted it, so its own Purchase button became an addon action
+and the client blocked it.
+
+- **Blizzard's bank window is never touched**: no alpha, no mouse, no hide, no show, no move, no
+  `CloseBank()`. The pane opens beside it instead.
+- The cost is one extra window at the banker. That window is where the Purchase button lives, so it is
+  the price of being able to buy slots at all. `/wr` no longer closes the bank either.
+- The same rule applies to the shop row: it explains where the Purchase button is, and touches nothing.
+
+## D69 — A view per bag kind, and a bank bag has to prove itself twice (2026-11-27)
+
+Bagnon keeps a separate frame — and separate settings — for the backpack, the bank and the guild
+bank. This pane is one frame but three views: `db.bagViews[kind]` holds `columns`, `scale` and
+`position` for `bags`, `bank` and `guild`, and the pane takes the shape of the kind it is showing.
+`/wr bagviews` reports them, `/wr bagviews bank columns 16` changes one, `/wr bagviews reset` puts
+them all back.
+
+The same round turned up a second bank-bag lie: `BANK 80 slots` for a 32-slot bank, from one container
+claiming 48 slots. The texture test was not enough (this client answers with a bag texture for empty
+bank slots), so a bank bag now needs **an item link** (`GetInventoryItemLink`) — and, failing that, a
+container whose contents are not simply a copy of the bank's or a personal bag's. Two independent
+tests, because the client lies in two independent ways.

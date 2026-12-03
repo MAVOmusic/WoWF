@@ -286,7 +286,8 @@ local function NewRegion(kind, template)
 		self.fontFile, self.fontSize, self.fontFlags = font, size, flags
 	end
 	function region:SetAlpha() end
-	function region:SetScale() end
+	function region:SetScale(value) self.scale = value end
+	function region:GetScale() return self.scale or 1 end
 	function region:SetTexCoord() end
 	function region:SetVertexColor(r, g, b, a) self.vertexColor = { r, g, b, a } end
 	function region:SetJustifyV() end
@@ -845,6 +846,13 @@ function ContainerIDToInventoryID(bag)
 	return 38 + index
 end
 
+-- A bag that is really equipped also has an item link: the link is the evidence this client
+-- needs, because its texture API answers for bank slots that hold nothing.
+Harness.bankBagLinks = {}
+for slot = 39, 45 do
+	Harness.bankBagLinks[slot] = "|cff1eff00|Hitem:4496|h[Bag]|h|r"
+end
+
 Harness.bankBagTextures = { [39] = "Interface\\Icons\\INV_Misc_Bag_08",
 	[40] = "Interface\\Icons\\INV_Misc_Bag_08", [41] = "Interface\\Icons\\INV_Misc_Bag_08",
 	[42] = "Interface\\Icons\\INV_Misc_Bag_08", [43] = "Interface\\Icons\\INV_Misc_Bag_08",
@@ -989,7 +997,12 @@ function GetItemInfo(itemID)
 		meta.class or "Trade Goods", meta.subclass or "Reagent",
 		meta.maxStack or 20, meta.equipLoc or "", 134939, meta.sellPrice or 0
 end
-function GetInventoryItemLink(_, slot) return Harness.links[slot] end
+function GetInventoryItemLink(_, slot)
+	if slot and slot >= 39 and slot <= 45 and Harness.bankBagLinks ~= nil then
+		return Harness.bankBagLinks[slot]
+	end
+	return Harness.links[slot]
+end
 Harness.reloads = 0
 
 function ReloadUI() Harness.reloads = (Harness.reloads or 0) + 1 end

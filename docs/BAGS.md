@@ -428,3 +428,66 @@ so the namespace stage walks both shapes and checks the slot between them:
 
 A shape that returns cleanly and leaves the stack alone is a no-op and the next one is tried **in the
 same click**; a shape that moves the stack wins the click and is remembered immediately.
+
+## The client performs the use, and the arming is the whole trick (0.5.18)
+
+```
+WarRoom: this client protects UseContainerItem(). WarRoom stops trying it (that is what the pop-up was)
+```
+
+Protected from insecure code means *every* argument shape is refused — the five-argument call, the
+short call, Blizzard's handler, all of it. What is left is the mechanism Blizzard provides for addons:
+a `SecureActionButtonTemplate` button, clicked by the player, where the client runs the action itself.
+
+- **The slot button is that button.** Not an overlay: an overlay sits on top of the icon and takes the
+  left click and the drag with it (that is what 0.5.15 did). One button per slot, armed per slot.
+- **Arm it as a container slot**: `type2="item"`, `item = "<bag> <slot>"`, plus `bag` and `slot`.
+  `SECURE_ACTIONS.item` parses the `item` attribute with `SecureCmdItemParse`, and the only
+  container-slot form it knows is the two numbers. A link or `item:<id>` makes the client call
+  `UseItemByName`, which this client does not have — a secure click that does nothing at all.
+- **`type1` stays empty**, because a left click is a pick-up and no secure action picks anything up.
+  Left click, drag, drop and the tooltip stay ours; the right click is the client's.
+- **Check it, do not believe it**: `OnMouseUp` runs before the client's secure click, so the stack is
+  noted there and compared a frame later. Unchanged means the client ignored its own action: the
+  cascade runs, and the player is told once which mechanism took over.
+
+## Blizzard's bank window is never touched (0.5.18)
+
+```
+WarRoom: this client protects PurchaseBankTab(). WarRoom stops trying it (that is what the pop-up was)
+```
+
+That one was ours: fading the client's bank window (`SetAlpha(0)`, `EnableMouse(false)`) tainted it,
+and a tainted bank window turns its own Purchase button into an addon action — which the client blocks.
+The window is now left exactly as the client made it, which also means it stays on screen at the
+banker. That is the window with the Purchase button in it, so it is the price of being able to buy
+slots at all.
+
+## A bank bag has to prove itself twice (0.5.18)
+
+`BANK 80 slots` for a bank of 32 with no bank bag in it: one container claimed 48 slots and answered
+`GetInventoryItemTexture` with a bag texture. Two independent tests now, because the client lies in
+two independent ways:
+
+| test | what it catches |
+| --- | --- |
+| `GetInventoryItemLink("player", invID)` | a bank slot with no bag in it that still answers with a texture |
+| contents identical to the bank or a personal bag | a container that is just another container's items under a new number |
+
+A bank bag that passes both is drawn with its own size; one that fails either is not drawn, not
+snapshotted, and not counted in `/wr diag`.
+
+## A view per bag kind (0.5.18)
+
+Bagnon keeps a frame — and settings — per bag kind; this pane keeps a *view* per kind:
+
+```
+/wr bagviews                       columns, scale and place for bags · bank · guild
+/wr bagviews bank columns 16       the bank is wider than the backpack
+/wr bagviews scale 1.1             the current kind
+/wr bagviews guild scale 0.9
+/wr bagviews reset                 all three back to 12 columns, scale 1, default place
+```
+
+The pane takes the shape of the kind it is showing, so opening the bank at the banker is a bank-shaped
+pane, and the wallet on the road is a backpack-shaped one.

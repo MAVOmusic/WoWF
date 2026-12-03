@@ -5,9 +5,31 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.27 — 2026-11-27 — "WarRoom 0.5.18: the client does the use, and never touch the bank window"
+
+**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.18**
+**Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.5.18.zip`
+
+### Fixed
+- **The client performs the use**: the slot button is a secure action button armed
+  `type2="item"` / `item="<bag> <slot>"`. Insecure `UseContainerItem` is blocked outright on this
+  client (`this client protects UseContainerItem()`), so this is the only door.
+- **The secure click is verified**: the stack is noted on `OnMouseUp` and checked a frame later; if it
+  did not move, the cascade takes the item.
+- **Blizzard's bank window is never touched** (no alpha, no hide, no show) — that taint was why
+  `PurchaseBankTab()` was blocked and slots could not be bought.
+- **A bank bag needs a real equipped bag** (an item link, not just a texture), and a container that
+  repeats another container's items is a mirror: no more `BANK 80 slots` for a 32-slot bank.
+
+### Added
+- **A view per bag kind** (`bags`, `bank`, `guild`): columns, scale and place, all separate.
+  `/wr bagviews`, `/wr bagviews bank columns 16`, `/wr bagviews reset`.
+
+---
+
 ## v0.7.26 — 2026-11-27 — "WarRoom 0.5.17: the branch that kills the handler, muted"
 
-**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.17**
+**Status:** superseded · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.17**
 **Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.5.17.zip`
 
 ### Fixed
