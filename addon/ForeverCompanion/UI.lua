@@ -278,6 +278,25 @@ local function FishRows()
 	return rows
 end
 
+local function ForeverFishingRows()
+	local pages = Data and Data.foreverFishing and Data.foreverFishing.pages or {}
+	local selected = FC.fishingPage or (pages[1] and pages[1].id)
+	local page
+	for _, candidate in ipairs(pages) do
+		if candidate.id == selected then page = candidate; break end
+	end
+	if not page then return {} end
+	if page.id == "zone-data" then return FishRows() end
+	local rows = {}
+	for _, entry in ipairs(page.rows or {}) do
+		table.insert(rows, {
+			title = WHITE .. tostring(entry.title or "") .. "|r",
+			detail = GREY .. tostring(entry.detail or "") .. "|r",
+		})
+	end
+	return rows
+end
+
 -- ------------------------------------------------------------------ panel
 
 local function BuildPanel()
@@ -338,7 +357,7 @@ local function BuildPanel()
 	end
 
 	local tabs = { { key = "next", label = "Next" }, { key = "gear", label = "Gear" },
-		{ key = "farm", label = "Farm" }, { key = "fish", label = "Fish" },
+		{ key = "farm", label = "Farm" }, { key = "fish", label = "Fishing" },
 		{ key = "profs", label = "Profs" } }
 	frame.tabButtons = {}
 	local last
@@ -369,6 +388,34 @@ local function BuildPanel()
 		last = button
 	end
 
+	-- The Fishing page has its own compact, three-column topic navigation.
+	-- Content is stored in the generated data snapshot, not copied addon code.
+	frame.fishingButtons = {}
+	local fishingPages = Data and Data.foreverFishing and Data.foreverFishing.pages or {}
+	frame.fishingNavHeight = 80 + math.ceil(#fishingPages / 3) * 22 + 6
+	for index, page in ipairs(fishingPages) do
+		local pageID, pageLabel = page.id, page.label
+		local button = CreateFrame("Button", nil, frame)
+		button:SetSize(132, 20)
+		local column = (index - 1) % 3
+		local row = math.floor((index - 1) / 3)
+		button:SetPoint("TOPLEFT", 14 + column * 138, -80 - row * 22)
+		local label = button:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+		label:SetAllPoints()
+		label:SetText(pageLabel)
+		button.label = label
+		button:SetScript("OnClick", function()
+			FC.fishingPage = pageID
+			FC.tab = "fish"
+			frame:Refresh()
+		end)
+		pcall(function()
+			button:SetHighlightTexture(
+				"Interface\\PaperDollInfoFrame\\UI-Character-Tab-Highlight")
+		end)
+		frame.fishingButtons[pageID] = button
+	end
+
 	local scroll = CreateFrame("ScrollFrame", nil, frame)
 	scroll:SetPoint("TOPLEFT", 14, -84)
 	scroll:SetPoint("BOTTOMRIGHT", -32, 40)
@@ -396,10 +443,15 @@ local function BuildPanel()
 
 	frame.rows = {}
 
-	local function Row(index)
+	local function Row(index, rowHeight)
 		local row = frame.rows[index]
-		if row then return row end
-		local y = -6 - ((index - 1) * ROW_HEIGHT)
+		if row then
+			local y = -6 - ((index - 1) * rowHeight)
+			row.title:ClearAllPoints()
+			row.title:SetPoint("TOPLEFT", child, "TOPLEFT", ROW_INDENT, y)
+			return row
+		end
+		local y = -6 - ((index - 1) * rowHeight)
 		local titleFs = child:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
 		titleFs:SetPoint("TOPLEFT", child, "TOPLEFT", ROW_INDENT, y)
 		titleFs:SetWidth(WIDTH - 80)
@@ -415,8 +467,21 @@ local function BuildPanel()
 
 	function frame:Refresh()
 		local builders = { next = NextRows, gear = GearRows, farm = FarmRows,
-			fish = FishRows, profs = ProfRows }
+			fish = ForeverFishingRows, profs = ProfRows }
 		local rows = (builders[FC.tab] or NextRows)()
+		local rowHeight = FC.tab == "fish" and FC.fishingPage ~= "zone-data" and 54 or ROW_HEIGHT
+		self.scroll:ClearAllPoints()
+		self.scroll:SetPoint("TOPLEFT", 14,
+			FC.tab == "fish" and -self.fishingNavHeight or -84)
+		self.scroll:SetPoint("BOTTOMRIGHT", -32, 40)
+		for pageID, button in pairs(self.fishingButtons) do
+			if FC.tab == "fish" then button:Show() else button:Hide() end
+			if pageID == (FC.fishingPage or "cast") then
+				button.label:SetTextColor(1, 0.82, 0)
+			else
+				button.label:SetTextColor(0.68, 0.68, 0.68)
+			end
+		end
 		local used = #rows
 		for index, row in pairs(self.rows) do
 			if index > used then
@@ -425,13 +490,13 @@ local function BuildPanel()
 			end
 		end
 		for index, data in ipairs(rows) do
-			local row = Row(index)
+			local row = Row(index, rowHeight)
 			row.title:SetText(data.title or "")
 			row.detail:SetText(data.detail or "")
 			row.title:Show()
 			row.detail:Show()
 		end
-		self.child:SetHeight(math.max(10, used * ROW_HEIGHT + 12))
+		self.child:SetHeight(math.max(10, used * rowHeight + 12))
 		self.scroll:SetVerticalScroll(0)
 		for key, button in pairs(self.tabButtons) do
 			if key == FC.tab then
@@ -441,10 +506,21 @@ local function BuildPanel()
 			end
 		end
 		if self.subtitle and Data then
-			local done, open = FC:PlanCounts()
-			self.subtitle:SetText(GREY .. tostring(Data.character.name)
-				.. " · level " .. tostring(FC:PlayerLevel()) .. " · "
-				.. open .. " open, " .. done .. " done|r")
+			if FC.tab == "fish" then
+				local source = Data.foreverFishing and Data.foreverFishing.source or {}
+				local selected = FC.fishingPage or "cast"
+				local label = "Fishing reference"
+				for _, page in ipairs(Data.foreverFishing and Data.foreverFishing.pages or {}) do
+					if page.id == selected then label = page.label; break end
+				end
+				self.subtitle:SetText(GREY .. label .. " · Forever Fishing "
+					.. tostring(source.version or "reference") .. "|r")
+			else
+				local done, open = FC:PlanCounts()
+				self.subtitle:SetText(GREY .. tostring(Data.character.name)
+					.. " · level " .. tostring(FC:PlayerLevel()) .. " · "
+					.. open .. " open, " .. done .. " done|r")
+			end
 		end
 	end
 

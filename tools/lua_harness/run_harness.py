@@ -61,6 +61,17 @@ def main() -> int:
     equipment = data.equipment
     check("Data.lua exposes a plan", len(plan) > 0, f"{len(plan)} entries")
     check("Data.lua exposes equipment", len(equipment) == 18, f"{len(equipment)} slots")
+    fishing_pages = data.foreverFishing.pages
+    check("Data.lua exposes Forever Fishing reference pages", len(fishing_pages) == 10,
+          f"{len(fishing_pages)} pages")
+    fishing_page_ids = {str(fishing_pages[i].id) for i in range(1, len(fishing_pages) + 1)}
+    required_fishing_pages = {"cast", "gear", "chef", "journal", "stats", "guide",
+                              "audio", "masteries", "zone-data", "extras"}
+    check("all requested Fishing topics are represented",
+          required_fishing_pages.issubset(fishing_page_ids), str(sorted(fishing_page_ids)))
+    check("Forever Fishing source version is recorded",
+          str(data.foreverFishing.source.version) == "0.9.300",
+          str(data.foreverFishing.source.version))
     check("character name is set", bool(data.character.name), str(data.character.name))
 
     print("\nEvents")
@@ -136,15 +147,37 @@ def main() -> int:
 
     lua.globals().ForeverCompanion.tab = "fish"
     panel.Refresh(panel)
+    fishing_page_count = len(data.foreverFishing.pages)
+    page_rendered = True
+    for page_index in range(1, fishing_page_count + 1):
+        page = data.foreverFishing.pages[page_index]
+        lua.globals().ForeverCompanion.fishingPage = page.id
+        panel.Refresh(panel)
+        page_titles = " ".join((panel.rows[i].title.text or "")
+                               for i in range(1, len(panel.rows) + 1))
+        button = panel.fishingButtons[page.id]
+        page_rendered = page_rendered and bool(page_titles) and bool(button.IsShown(button))
+    check("all Forever Fishing subtabs render and show navigation", page_rendered)
+
+    lua.globals().ForeverCompanion.fishingPage = "zone-data"
+    panel.Refresh(panel)
     fish_titles = " ".join((panel.rows[i].title.text or "")
                            for i in range(1, len(panel.rows) + 1))
-    check("Fish tab renders trunk routes", "Trunk routes" in fish_titles, fish_titles[:90])
-    check("Fish tab lists Stranglethorn first", "Stranglethorn" in fish_titles)
-    check("Fish tab names a pool source", "Pools" in fish_titles)
-    check("Fish tab lists trunk contents", "Inside the trunks" in fish_titles)
-    check("Fish tab names the backpack", "Journeyman" in fish_titles)
-    check("Fish tab no longer claims pools never drop boxes",
+    check("Zone Data subtab retains measured trunk routes", "Trunk routes" in fish_titles,
+          fish_titles[:90])
+    check("Zone Data subtab lists Stranglethorn first", "Stranglethorn" in fish_titles)
+    check("Zone Data subtab names a pool source", "Pools" in fish_titles)
+    check("Zone Data subtab lists trunk contents", "Inside the trunks" in fish_titles)
+    check("Zone Data subtab names the backpack", "Journeyman" in fish_titles)
+    check("Zone Data subtab no longer claims pools never drop boxes",
           "not pools" not in fish_titles.lower(), fish_titles[:90])
+
+    lua.globals().ForeverCompanion.tab = "next"
+    panel.Refresh(panel)
+    hidden_subtabs = all(not bool(panel.fishingButtons[data.foreverFishing.pages[i].id]
+                                 .IsShown(panel.fishingButtons[data.foreverFishing.pages[i].id]))
+                         for i in range(1, fishing_page_count + 1))
+    check("Fishing subtabs hide outside the Fishing tab", hidden_subtabs)
 
     harness.ResetChat(harness)
     slash("diag")

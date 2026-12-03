@@ -5,11 +5,15 @@ One small panel that answers the questions you actually have while levelling:
 - **Next** — what to equip next, in priority order, with how and where to get it
 - **Gear** — every slot, live from your character, with the gap flagged
 - **Farm** — zones in your level band, what ore/drops they hold
+- **Fishing** — fishing-zone data plus independent reference subtabs for casting/recast, gear/lures, Master Chef, journal/mastery, stats/goals, field guide, audio/loot, places, and related features
 - **Profs** — the exact next step for each profession
 
 It ships with a **snapshot of your plan** compiled from this repo, so it works with
 no data source, no imports, and no auction-house database. When the plan changes,
-the data changes with `scripts/build_addon_data.py`.
+the data changes with `scripts/build_addon_data.py`. The Fishing subtabs are generated from
+`data/catalog/forever_fishing.json`, with the separate Zone Data subtab retaining the
+existing WoWF fishing and wreckage data. Feature notes are original factual summaries;
+they do not include the source addon's implementation, artwork, documentation, or UI.
 
 ## Install
 
