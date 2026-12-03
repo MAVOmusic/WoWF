@@ -281,6 +281,7 @@ local function NewRegion(kind, template)
 		self.highlightRegion = TextureHandle(self, "highlightTexture", "highlightCoords")
 	end
 	function region:SetTexture(value) self.texture = value end
+	function region:SetColorTexture(r, g, b, a) self.color = { r, g, b, a } end
 	function region:SetTextHeight() end
 	function region:SetFontObject(object) if object ~= nil then self.font = true end end
 	function region:SetFont(font, size, flags)

@@ -5,6 +5,21 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.46 — 2026-12-03 — "WarRoom 0.5.36: compact Fishing control and catch tracking"
+
+**Status:** candidate; 594/594 WarRoom and 52/52 Forever Companion simulation checks pass; not verified in the live WoW client · **Addon:** WarRoom 0.5.36
+**Package:** `release/WarRoom-0.5.36.zip` · SHA-256 `2999fc1a3860935d76e66f491c38bf99f89297e6e422e671ef90e7753fae7e48`
+
+### Added / changed
+- Add an always-on compact, draggable control with Fishing skill/progress, zone, session counters, pending-bite timer, equipped pole and best-known lure status.
+- Add native secure cast and lure buttons plus configurable hotkeys. Ctrl+F is assigned only if it is free. WoW's protected-action model still requires player clicks; applying a lure may require the follow-up target click on the pole.
+- Count Fishing cast events from SENT/START/CHANNEL_START/SUCCEEDED and extend linked self-loot attribution to 90 seconds. Keep generic item-link tracking, including unfamiliar fish IDs, one catch per cast.
+
+### Verification
+- WarRoom harness: **594/594**; Forever Companion harness: **52/52**. Simulated only. The reported in-client missed catch requires a client-side retest; no client is available in this workspace.
+
+---
+
 ## v0.7.45 — 2026-12-03 — "WarRoom 0.5.35: first live Fishing HUD"
 
 **Status:** candidate; event tracking, gear/lure actions and panel rendering simulated, not live-client verified · **Addon:** WarRoom 0.5.35

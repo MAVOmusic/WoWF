@@ -39,7 +39,7 @@ def main() -> int:
     lua = lupa.LuaRuntime(unpack_returned_tuples=True)
     lua.execute(STUB.read_text(encoding="utf-8"))
     harness = lua.globals().Harness
-    harness.addonVersion = "0.5.35"
+    harness.addonVersion = "0.5.36"
 
     def slot_click(name, button="RightButton"):
         """Click a slot button the way the client does: the mouse event first, then the click.
@@ -101,6 +101,17 @@ def main() -> int:
     harness.FireEvent(harness, "ADDON_LOADED", "WarRoom")
     check("ADDON_LOADED initialises the saved variables",
           lua.eval("type(WarRoomDB)") == "table")
+    lua.execute("""
+        Harness.bindings = {}
+        SetBindingClick = function(key, button, mouse)
+            Harness.bindings[key] = "CLICK " .. button .. ":" .. (mouse or "LeftButton")
+            return true
+        end
+        SetBinding = function(key) Harness.bindings[key] = nil; return true end
+        GetBindingAction = function(key) return Harness.bindings[key] or "" end
+        GetCurrentBindingSet = function() return 2 end
+        SaveBindings = function() Harness.bindingsSaved = true end
+    """)
     harness.ResetChat(harness)
     harness.FireEvent(harness, "PLAYER_LOGIN")
     text = harness.GetChatText(harness)
@@ -108,6 +119,17 @@ def main() -> int:
     frame = lua.globals().WarRoomFrame
     check("panel is built on login", frame is not None)
     check("panel starts hidden", frame.IsShown(frame) is False)
+    lua.execute("WarRoom:UpdateFishingHUD()")
+    cast_button = lua.globals().WarRoomFishingCastButton
+    compact_hud = lua.globals().WarRoomFishingHUD
+    check("compact fishing HUD is immediately visible on login",
+          compact_hud is not None and compact_hud.IsShown(compact_hud) is True)
+    check("cast control is a native secure spell button",
+          cast_button.secure is True and cast_button.GetAttribute(cast_button, "type") == "spell" and
+          cast_button.GetAttribute(cast_button, "spell") == "Fishing",
+          f"secure={cast_button.secure} type={cast_button.GetAttribute(cast_button, 'type')} spell={cast_button.GetAttribute(cast_button, 'spell')}")
+    check("default hotkey binds to the secure cast button",
+          lua.eval("Harness.bindings['CTRL-F']") == "CLICK WarRoomFishingCastButton:LeftButton")
 
     print("\nPanel")
     lua.execute("WarRoom:Toggle()")
@@ -267,7 +289,7 @@ def main() -> int:
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("diag")')
     text = harness.GetChatText(harness)
-    check("/wr diag reports the version", "0.5.35" in text, text[:80])
+    check("/wr diag reports the version", "0.5.36" in text, text[:80])
     check("/wr diag reports the panel state", "panel" in text.lower())
     # three questions every "it does not work" report turns into: can the addon use an
     # item at all, is the banker a click or automatic, and has the client refused anything
@@ -462,6 +484,7 @@ def main() -> int:
           lua.eval("WarRoom:FishingProfession('cooking').skill") == 80)
     harness.FireEvent(harness, "UNIT_SPELLCAST_START", "target", "other-cast", 7620)
     check("non-player fishing casts are ignored", lua.eval("WarRoomDB.fishing.session.casts") == 0)
+    harness.FireEvent(harness, "UNIT_SPELLCAST_SENT", "player", "pool", "fish-cast-1", 7620)
     harness.FireEvent(harness, "UNIT_SPELLCAST_START", "player", "fish-cast-1", 7620)
     harness.FireEvent(harness, "UNIT_SPELLCAST_CHANNEL_START", "player", "fish-cast-1", 7620)
     check("start/channel notifications count one fishing attempt",
@@ -479,6 +502,22 @@ def main() -> int:
           lua.eval("WarRoomDB.fishing.byItem['6358'].catches") == 1)
     check("other players' loot is excluded",
           lua.eval("WarRoomDB.fishing.byItem['6358'].catches") == 1)
+    lua.execute("Harness.time = 140")
+    harness.FireEvent(harness, "UNIT_SPELLCAST_SUCCEEDED", "player", "fish-cast-2", 7620)
+    lua.execute("Harness.time = 170")  # 30 seconds after the cast, beyond the previous timeout
+    harness.FireEvent(harness, "CHAT_MSG_LOOT",
+                      "You receive loot: |cff1eff00|Hitem:6362:0:0:0:0:0:0|h[Raw Rockscale Cod]|h|r.",
+                      "Mavo Music")
+    check("successful-cast event plus delayed loot records Raw Rockscale Cod",
+          lua.eval("WarRoomDB.fishing.session.catches") == 2 and
+          lua.eval("WarRoomDB.fishing.byItem['6362'].name") == "Raw Rockscale Cod")
+    lua.execute('SlashCmdList["WARROOM"]("fishing bind ALT-F")')
+    check("fishing hotkey can be reassigned by slash command",
+          lua.eval("Harness.bindings['ALT-F']") == "CLICK WarRoomFishingCastButton:LeftButton" and
+          lua.eval("Harness.bindings['CTRL-F']") is None)
+    lua.execute('SlashCmdList["WARROOM"]("fishing bind off")')
+    check("fishing hotkey can be unbound",
+          lua.eval("Harness.bindings['ALT-F']") is None)
     lua.execute("""
         Harness.items = {
           [6533] = { name = "Aquadynamic Fish Attractor", quality = 1, sellPrice = 1, maxStack = 20 },
@@ -505,6 +544,12 @@ def main() -> int:
     lua.execute('SlashCmdList["WARROOM"]("fishing lure auto")')
     auto_lure, manual_lure = wr.BestFishingLure(wr, inventory)
     check("automatic lure mode can be restored", auto_lure.itemID == 6533 and not manual_lure)
+    wr.UpdateFishingHUD(wr)
+    lure_button = lua.globals().WarRoomFishingLureButton
+    check("compact HUD securely stages the best available lure in its Use Lure button",
+          lure_button.GetAttribute(lure_button, "type") == "item" and
+          lure_button.GetAttribute(lure_button, "bag") == 0 and
+          lure_button.GetAttribute(lure_button, "slot") == 2)
     check("lure action uses the selected bag slot from a user action",
           wr.UseFishingLure(wr, auto_lure) and lua.eval("Harness.used[#Harness.used].slot == 2"))
     wr.ChooseFishingLure(wr, 6532)
@@ -543,8 +588,8 @@ def main() -> int:
     lua.execute('SlashCmdList["WARROOM"]("fishing reset")')
     check("session reset archives its summary and preserves lifetime counters",
           lua.eval("WarRoomDB.fishing.session.catches") == 0 and
-          lua.eval("WarRoomDB.fishing.lifetime.catches") == 1 and
-          lua.eval("WarRoomDB.fishing.history[#WarRoomDB.fishing.history].catches") == 1)
+          lua.eval("WarRoomDB.fishing.lifetime.catches") == 2 and
+          lua.eval("WarRoomDB.fishing.history[#WarRoomDB.fishing.history].catches") == 2)
 
     print("\nSecret values (Midnight client)")
     harness.returnSecret = True

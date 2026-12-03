@@ -27,14 +27,9 @@ next open milestone, plus `Next`, `Reset` and `Help`. Progress is saved per char
 On Fishing pages, the five actions become Refresh, Alerts, New Session, Goal + and Help; lure rows use
 left-click to pin a choice and right-click to activate it.
 
-The Fishing journal counts a cast when the client reports Fishing spell 7620 for the player. A
-successful catch is recorded only when a self-loot message with item links follows that cast; one
-cast remains one catch even when separate loot messages arrive. The Catch Journal is local to the
-character and is not imported from another addon. Fishing gear values are shown only for known
-item IDs; other candidates remain unscored. Lure/pole actions run only from a click, and equipping
-is blocked in combat. Cooking and Field Guide content is currently reference/status information:
-WarRoom does not craft recipes, place camps, alter the global auto-loot setting, or bundle voice
-recordings. Session/lifetime and guide coverage will grow in later increments.
+A separate compact fishing control appears on login (drag to move; close it or use `/wr fishing widget` to hide/show). It shows skill and progress, zone, cast/catch totals, a pending-bite timer, equipped pole and the automatically selected best-known lure. The native secure **Cast** button can be double-clicked; **Ctrl+F** is assigned only if free, and `/wr fishing bind ALT-F` or `/wr fishing bind off` changes it. A secure **Use lure** button is armed with the best available lure; after clicking it, follow the game's target cursor and click the pole if prompted. WoW's protected-action rules prevent addons from applying a lure or casting in the background. Equipping gear and changing bindings are blocked in combat.
+
+The Fishing journal recognizes player Fishing cast events (`SENT`, `START`, `CHANNEL_START`, and `SUCCEEDED`) and records linked self-loot received within 90 seconds; one cast remains one catch even when separate loot messages arrive. This improves compatibility with clients that omit one cast event and with delayed bobber loot. The Catch Journal is local to the character and is not imported from another addon. Loot without an item link, a self-loot event, or a recognized cast cannot be safely attributed; the live client still needs to confirm the reported catch case. Fishing gear values are shown only for known item IDs; other candidates remain unscored. Cooking and Field Guide content is currently reference/status information: WarRoom does not craft recipes, place camps, alter the global auto-loot setting, or bundle voice recordings.
 
 ## Commands
 
@@ -47,6 +42,8 @@ recordings. Session/lifetime and guide coverage will grow in later increments.
 | `/wr fishing goal casts\|catches\|unique <n>` | set a saved per-character Fishing goal |
 | `/wr fishing lure auto\|<itemID>` | choose the best known lure automatically or pin one item |
 | `/wr fishing alerts on\|off` · `fishing reset` | toggle catch chime · archive/reset the current session |
+| `/wr fishing widget` | show/hide the compact always-on fishing control |
+| `/wr fishing bind CTRL-F` · `fishing bind off` | assign/remove a secure cast hotkey (default Ctrl+F only when free) |
 | `/wr done <n\|key>` · `skip <n\|key>` | tick something off without the panel |
 | `/wr reset` | clear done/skipped |
 | `/wr scan` | scan the whole auction house into the price book |
