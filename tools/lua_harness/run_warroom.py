@@ -39,7 +39,7 @@ def main() -> int:
     lua = lupa.LuaRuntime(unpack_returned_tuples=True)
     lua.execute(STUB.read_text(encoding="utf-8"))
     harness = lua.globals().Harness
-    harness.addonVersion = "0.5.28"
+    harness.addonVersion = "0.5.29"
 
     def slot_click(name, button="RightButton"):
         """Click a slot button the way the client does: the mouse event first, then the click.
@@ -255,7 +255,7 @@ def main() -> int:
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("diag")')
     text = harness.GetChatText(harness)
-    check("/wr diag reports the version", "0.5.28" in text, text[:80])
+    check("/wr diag reports the version", "0.5.29" in text, text[:80])
     check("/wr diag reports the panel state", "panel" in text.lower())
     # three questions every "it does not work" report turns into: can the addon use an
     # item at all, is the banker a click or automatic, and has the client refused anything
@@ -823,6 +823,109 @@ def main() -> int:
           lua.eval("WarRoom.clientUIHidden.BankFrameExtraHarness == nil") is True,
           str(lua.eval("WarRoom.clientUIHidden.BankFrameExtraHarness")))
     lua.execute("_G.BankFrameExtraHarness = nil")
+    lua.execute("""
+        local full = CreateFrame('Frame', 'BankFrameFullHarness', UIParent)
+        full:SetSize(1024, 768)
+        full:SetPoint('BOTTOMLEFT', UIParent, 'BOTTOMLEFT', 0, 0)
+        full:Show()
+        local child = CreateFrame('Frame', 'BankFrameFullHarnessChild', full)
+        child:SetSize(120, 80)
+        child:SetPoint('BOTTOMLEFT', full, 'BOTTOMLEFT', 10, 10)
+        child:Show()
+        WarRoom:BankTick()
+    """)
+    full_curtain = lua.globals().WarRoomClientCurtainBankFrameFullHarness
+    check("a screen-sized client container is covered from its children, not full-screen",
+          full_curtain is not None and full_curtain.IsShown(full_curtain) is True and
+          float(full_curtain.x or 9999) <= 200 and float(full_curtain.y or 9999) <= 200,
+          f"x={full_curtain.x if full_curtain is not None else None} "
+          f"y={full_curtain.y if full_curtain is not None else None}")
+    lua.execute("""
+        BankFrameFullHarness:Hide()
+        BankFrameFullHarnessChild:Hide()
+        WarRoom:BankTick()
+    """)
+    check("the curtain goes when that container is hidden",
+          full_curtain.IsShown(full_curtain) is False,
+          str(full_curtain.IsShown(full_curtain)))
+    lua.execute("_G.BankFrameFullHarness = nil _G.BankFrameFullHarnessChild = nil")
+    lua.execute("""
+        local full = CreateFrame('Frame', 'BankFrameCornersHarness', UIParent)
+        full:SetSize(1024, 768)
+        full:SetPoint('BOTTOMLEFT', UIParent, 'BOTTOMLEFT', 0, 0)
+        full:Show()
+        local bank = CreateFrame('Frame', 'BankFrameCornersHarnessBank', full)
+        bank:SetSize(300, 220)
+        bank:SetPoint('TOPLEFT', full, 'TOPLEFT', 8, -8)
+        bank:Show()
+        local bags = CreateFrame('Frame', 'BankFrameCornersHarnessBags', full)
+        bags:SetSize(260, 180)
+        bags:SetPoint('BOTTOMRIGHT', full, 'BOTTOMRIGHT', -8, 8)
+        bags:Show()
+        local giant = CreateFrame('Frame', 'BankFrameCornersHarnessGiant', bank)
+        giant:SetSize(1024, 768)
+        giant:SetPoint('BOTTOMLEFT', full, 'BOTTOMLEFT', 0, 0)
+        giant:Show()
+        WarRoom:BankTick()
+    """)
+    corner_one = lua.globals().WarRoomClientCurtainBankFrameCornersHarness
+    corner_two = lua.globals()["WarRoomClientCurtainBankFrameCornersHarness#2"]
+    check("opposite corners of a screen-sized container get separate curtains",
+          corner_one is not None and corner_one.IsShown(corner_one) is True and
+          corner_two is not None and corner_two.IsShown(corner_two) is True,
+          f"one={corner_one is not None} two={corner_two is not None}")
+    check("and no curtain becomes the black screen from the live report",
+          corner_one is not None and corner_two is not None and
+          float(corner_one.GetRight(corner_one)) - float(corner_one.GetLeft(corner_one)) <= 320 and
+          float(corner_two.GetRight(corner_two)) - float(corner_two.GetLeft(corner_two)) <= 320,
+          f"one={corner_one.GetLeft(corner_one) if corner_one is not None else None},"
+          f"{corner_one.GetRight(corner_one) if corner_one is not None else None} "
+          f"two={corner_two.GetLeft(corner_two) if corner_two is not None else None},"
+          f"{corner_two.GetRight(corner_two) if corner_two is not None else None}")
+    lua.execute("""
+        BankFrameCornersHarness:Hide()
+        BankFrameCornersHarnessBank:Hide()
+        BankFrameCornersHarnessBags:Hide()
+        BankFrameCornersHarnessGiant:Hide()
+        WarRoom:BankTick()
+    """)
+    check("both corner curtains go when the client window goes",
+          corner_one.IsShown(corner_one) is False and corner_two.IsShown(corner_two) is False,
+          f"one={corner_one.IsShown(corner_one)} two={corner_two.IsShown(corner_two)}")
+    lua.execute("""
+        _G.BankFrameCornersHarness = nil _G.BankFrameCornersHarnessBank = nil
+        _G.BankFrameCornersHarnessBags = nil _G.BankFrameCornersHarnessGiant = nil
+        local panel = CreateFrame('Frame', 'BlizzardBankPanelHarness', UIParent)
+        panel:SetSize(420, 360)
+        panel:SetPoint('TOPLEFT', UIParent, 'TOPLEFT', 12, -40)
+        panel:Show()
+        WarRoom:BankTick()
+    """)
+    panel_curtain = lua.globals().WarRoomClientCurtainBlizzardBankPanelHarness
+    check("a bank window whose name starts with Blizzard is still covered",
+          panel_curtain is not None and panel_curtain.IsShown(panel_curtain) is True and
+          lua.eval("WarRoom.clientUIHidden.BlizzardBankPanelHarness ~= nil") is True,
+          str(lua.eval("WarRoom.clientUIHidden.BlizzardBankPanelHarness")))
+    lua.execute("""
+        BlizzardBankPanelHarness:Hide()
+        WarRoom:BankTick()
+        _G.BlizzardBankPanelHarness = nil
+    """)
+    check("WarRoom's own pane is never a cover candidate",
+          lua.eval("WarRoom.clientUIHidden.WarRoomBags == nil") is True,
+          str(lua.eval("WarRoom.clientUIHidden.WarRoomBags")))
+    lua.execute('SlashCmdList["WARROOM"]("curtains")')
+    curtain_text = harness.GetChatText(harness)
+    check("/wr curtains prints the live curtain geometry",
+          "state:" in curtain_text and "curtainRect=" in curtain_text,
+          curtain_text[-300:])
+    harness.ResetChat(harness)
+    lua.execute('SlashCmdList["WARROOM"]("windows")')
+    window_text = harness.GetChatText(harness)
+    check("/wr windows lists the visible top-level client windows",
+          "rect=" in window_text and "strata=" in window_text,
+          window_text[-300:])
+    harness.ResetChat(harness)
     check("and our pane is above the curtain, so the two never fight for pixels",
           lua.globals().WarRoomBags.GetFrameStrata(lua.globals().WarRoomBags) ==
           curtain.GetFrameStrata(curtain) and

@@ -8,7 +8,7 @@ if type(WR) ~= "table" then
 end
 _G.WarRoom = WR
 
-WR.version = "0.5.28"
+WR.version = "0.5.29"
 WR.displayName = "|cffffd200War|r|cffffffffRoom|r"
 
 local Data = _G.WarRoomData
@@ -713,6 +713,8 @@ function WR:Help()
 	self:Config("/wr ah postall <itemID> · ah postbag · ah duration 12|24|48")
 	self:Config("/wr tabs — list tabs · tabs <name> on|off · tabs all · tabs reset")
 	self:Config("/wr status · diag · help")
+	self:Config("/wr curtains · windows — live bag/bank cover geometry and top-level windows " ..
+		"(the two screenshots of text to send with a black-screen report)")
 	self:Config("/wr button · buttonpos · angle <degrees> · resetpos (panel)")
 	self:Config("/wr size · size reset · size <width> <height>")
 	self:Config("/wr reload (re-reads every addon, like /reload)")
@@ -828,6 +830,14 @@ local COMMANDS = {
 	end,
 	scan = function(self) self:StartScan() end,
 	stopscan = function(self) self:FinishScan("stopped by command") end,
+	curtains = function(self)
+		if not self.CurtainReport then self:Print("no curtain report") return end
+		for _, line in ipairs(self:CurtainReport()) do self:Config(line) end
+	end,
+	windows = function(self)
+		if not self.WindowReport then self:Print("no window report") return end
+		for _, line in ipairs(self:WindowReport()) do self:Config(line) end
+	end,
 	bagviews = function(self, rest) self:BagViewCommand(rest) end,
 	bankslots = function(self, rest) self:BankSlotsCommand(rest) end,
 	banksize = function(self, rest) self:BankSlotsCommand(rest) end,

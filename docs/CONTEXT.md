@@ -4,7 +4,7 @@
 > It is not a summary of the code — it is the memory of *why* the repo exists.
 > Never delete entries. Append, then correct.
 
-Last updated: **2026-12-03** · Repo version: **v0.7.16**
+Last updated: **2026-12-03** · Repo version: **v0.7.38**
 
 ---
 
@@ -1289,3 +1289,26 @@ the third was a different one.
 - **A secure-template failure keeps its own error.** `CreateFrame` and `SetAttribute` errors are
   recorded, and `secure templates` in `/wr diag` probes the likely templates with the combat
   state. Missing, refused, and attribute-less are three different diagnoses.
+
+
+## D89 — A curtain is a region, not the bounding box of everything (2026-12-03)
+
+0.5.28 was live-tested: food use and the red X work. The bag and bank panes do not: both put a
+black layer over the game, and Blizzard's main bank window remained visible. The black layer was
+D86's recursive union. A screen-sized child, or small children in opposite corners, made one
+curtain the size of the screen.
+
+- **A curtain is bounded and regional.** A screen-sized target is covered from its visible
+  children; nearby children merge; panels in different corners get separate curtains; no single
+  curtain exceeds 60% of the screen. The client frame is still only read.
+- **Bank window discovery is not prefix-only.** `bank`, `bag`, `backpack`, and `containerframe`
+  match anywhere in a top-level name, so `BlizzardBank...` is covered. `WarRoom...` is always
+  excluded. Matching is still name-based so chat, action bars, and unrelated windows are not
+  blacked out.
+- **`/wr curtains` and `/wr windows` are the live evidence.** They print cover geometry and
+  top-level window names/geometry, which turns the next black-screen report into a measurement
+  rather than a guess. This is simulated-harness work until the player confirms it in the
+  client.
+- **Do not undo the working paths.** Food consumption is live-confirmed in 0.5.28, X-close is
+  live-confirmed, the 108-slot bank layout (including the real empty 12-slot bank bag) must stay,
+  and `PurchaseBankTab()` remains protected and uncalled.
