@@ -4,15 +4,15 @@
 > It is not a summary of the code — it is the memory of *why* the repo exists.
 > Never delete entries. Append, then correct.
 
-Last updated: **2026-12-03** · Repo version: **v0.7.41** · WarRoom 0.5.32 is a live candidate, not accepted.
+Last updated: **2026-12-03** · Repo version: **v0.7.41** · WarRoom 0.5.32 is partially live-verified; bank right-click transfer remains unresolved.
 
 ### Current WarRoom acceptance state (0.5.32)
 
-- Current candidate: `release/WarRoom-0.5.32.zip` · sha256 `1cd59b9d6809ca99238ff461da60d7de8b73e6cba93d5b59aac214146247007a`; harnesses are simulated and not live proof.
-- Live screenshot evidence for 0.5.31: bank-to-bag right-click picked up or activated items; Craftsman's Writ opened its quest; Bright Baubles emitted `Unknown macro option`; bank pane drew 48+16 instead of the required 48+12; closing the pane exposed Blizzard's bank.
-- 0.5.32 fixes the unstable filled-first bank ordering, locks the verified client layout to main 48 + bank bag #7/12, excludes `-1`/phantom 16 slots, holds Blizzard's BankFrame transparent until the actual close event, and uses one fixed exact-slot `/use` without fallback chat.
-- **Not accepted:** right-click bank transfers have no client-supported implementation found; 0.5.32 intentionally refuses to pretend `/use` or cursor pickup is a transfer and reports the limitation. Drag/drop and left-pickup remain. Bright Baubles targeting, potions, scrolls, bank purchases and the fixed bank mapping still need live verification.
-- Do not publish a live-success claim from harness results. Keep the bank purchase restriction explicit; never call protected `PurchaseBankTab()`.
+- Candidate: `release/WarRoom-0.5.32.zip` · sha256 `1cd59b9d6809ca99238ff461da60d7de8b73e6cba93d5b59aac214146247007a`.
+- Latest live report confirms: scrolls are used; Craftsman's Writ right-click behavior is now working; food is consumed; Bright Baubles right-click works; switching the item after a bad attempt works; no extra black spaces; no error/chat spam or visible macro behavior. Bank placements now work properly.
+- **Still unresolved:** the user says bank right-click is still in question. Do not mark right-click bank↔bag transfer accepted until the item is shown moving to the correct destination (not picked up, used, or merely cursor-armed).
+- This validates the listed item-use, visual, and placement behaviors on the user's live client. It does not validate every item class, bank transfer direction, or bank-slot purchase. `PurchaseBankTab()` remains protected and uncalled.
+- Harnesses (549/549 WarRoom, 47/47 general) are simulated regression checks, separate from the live report.
 
 ---
 
