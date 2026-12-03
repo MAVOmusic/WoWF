@@ -140,9 +140,36 @@ function WR:EnhanceTooltip(tooltip, link)
 	end
 end
 
--- Hook the tooltip once. HookScript is the safe path; if the client has no
--- HookScript we wrap the Set*Item methods instead (and restore nothing: it is
--- our own wrapper and it only appends lines).
+-- Every setter the client uses to put an item on a tooltip. We wrap them (not to
+-- change them, but to remember what is on show) so a Shift press can redraw the SAME
+-- tooltip. Without this, Shift only counted if it was held *before* the item was
+-- hovered — the player had to hover another item and come back.
+local SETTERS = { "SetBagItem", "SetInventoryItem", "SetHyperlink", "SetAuctionItem",
+	"SetMerchantItem", "SetTradeSkillItem", "SetLootItem", "SetQuestItem", "SetQuestLogItem",
+	"SetCraftItem", "SetCraftSpell", "SetItemRef" }
+
+local unpack = unpack or table.unpack
+
+-- Redraw whatever the tooltip is showing: the setter clears the old lines, the client
+-- adds its own again, and our hook appends prices for the shift state we are in now.
+function WR:RefreshTooltip(tooltip)
+	tooltip = tooltip or _G.GameTooltip
+	if not tooltip then return false end
+	if tooltip.IsShown and not tooltip:IsShown() then return false end
+	local source = tooltip.warRoomSource
+	if type(source) ~= "table" or type(source.args) ~= "table" then return false end
+	if self.refreshingTooltip then return false end
+	local setter = tooltip[source.name]
+	if type(setter) ~= "function" then return false end
+	self.refreshingTooltip = true
+	local ok = pcall(function() setter(tooltip, unpack(source.args)) end)
+	self.refreshingTooltip = false
+	return ok
+end
+
+-- Hook the tooltip once. HookScript is the safe path; if the client has no HookScript
+-- we wrap the Set*Item methods instead (and restore nothing: it is our own wrapper and
+-- it only appends lines).
 function WR:AttachTooltip()
 	if self.tooltipHooked then return true end
 	local tooltip = _G.GameTooltip
@@ -151,22 +178,44 @@ function WR:AttachTooltip()
 	local hooked = pcall(function()
 		tooltip:HookScript("OnTooltipSetItem", function(self) WR:EnhanceTooltip(self) end)
 	end)
-	if not hooked then
-		for _, name in ipairs({ "SetBagItem", "SetInventoryItem", "SetHyperlink", "SetAuctionItem",
-			"SetMerchantItem", "SetTradeSkillItem" }) do
-			local original = tooltip[name]
-			if type(original) == "function" and not tooltip[name .. "WarRoom"] then
-				tooltip[name .. "WarRoom"] = true
-				tooltip[name] = function(self, ...)
-					original(self, ...)
+
+	for _, name in ipairs(SETTERS) do
+		local original = tooltip[name]
+		if type(original) == "function" and not tooltip[name .. "WarRoomWrapped"] then
+			tooltip[name .. "WarRoomWrapped"] = true
+			tooltip[name] = function(self, ...)
+				local args = { ... }
+				self.warRoomSource = { name = name, args = args }
+				local results = { original(self, ...) }
+				if not hooked then
 					pcall(function() WR:EnhanceTooltip(self) end)
 				end
+				return unpack(results)
 			end
 		end
-		hooked = true
 	end
+
 	self.tooltipHooked = hooked and true or false
-	return self.tooltipHooked
+	self.tooltipSettersWrapped = true
+	return true
+end
+
+-- Shift can be pressed while the tooltip is already open: watch the key and redraw.
+function WR:WatchShift()
+	if self.shiftWatched then return true end
+	local watcher = CreateFrame("Frame", "WarRoomTooltipWatch", UIParent)
+	if not watcher then return false end
+	local last = (IsShiftKeyDown and IsShiftKeyDown()) and true or false
+	watcher:SetScript("OnUpdate", function()
+		local shift = (IsShiftKeyDown and IsShiftKeyDown()) and true or false
+		if shift == last then return end
+		last = shift
+		pcall(function() WR:RefreshTooltip() end)
+	end)
+	self.shiftWatched = true
+	self.shiftWatcher = watcher
+	return true
 end
 
 WR:AttachTooltip()
+WR:WatchShift()

@@ -39,7 +39,7 @@ def main() -> int:
     lua = lupa.LuaRuntime(unpack_returned_tuples=True)
     lua.execute(STUB.read_text(encoding="utf-8"))
     harness = lua.globals().Harness
-    harness.addonVersion = "0.5.1"
+    harness.addonVersion = "0.5.2"
     # Real clients pass ("<AddonName>", privateTable) as varargs to every addon file.
     loader = lua.eval("function(source, name, ns) local chunk = assert(load(source, '@' .. name))"
                       " return chunk(ns, nil) end")
@@ -224,7 +224,7 @@ def main() -> int:
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("diag")')
     text = harness.GetChatText(harness)
-    check("/wr diag reports the version", "0.5.1" in text, text[:80])
+    check("/wr diag reports the version", "0.5.2" in text, text[:80])
     check("/wr diag reports the panel state", "panel" in text.lower())
 
     harness.ResetChat(harness)
@@ -517,6 +517,86 @@ def main() -> int:
           "auction:" in report and "on the auction house" in report and
           ("scan" in report or "manual" in report), repr(report)[-220:])
     check("/wr price reports the vendor price", "vendor:" in report, repr(report)[-220:])
+    # ---- the Blizzard bag windows must never win
+    lua.execute("WarRoom:CloseBags() WarRoom:HookBlizzardFrames() BankFrame:Show() ContainerFrame1:Show()")
+    check("a Blizzard container frame cannot stay on screen",
+          lua.globals().ContainerFrame1.IsShown(lua.globals().ContainerFrame1) is False)
+    check("and showing one opens ours instead",
+          lua.globals().WarRoomBags.IsShown(lua.globals().WarRoomBags) is True)
+    check("Blizzard's bank window is taken over as well",
+          lua.globals().BankFrame.IsShown(lua.globals().BankFrame) is False and
+          int(lua.globals().WarRoom.bagsState["groups"]) == 2,
+          str(lua.globals().WarRoom.bagsState["groups"]))
+    lua.execute("Harness:FireEventOn('WarRoomBags', 'BANKFRAME_CLOSED') WarRoom:CloseBags()")
+    harness.blizzardBagCalls = 0
+    lua.execute("ToggleBag(1)")
+    check("clicking a bag-slot button opens our window, not Blizzard's",
+          lua.globals().WarRoomBags.IsShown(lua.globals().WarRoomBags) is True and
+          int(harness.blizzardBagCalls) == 0, str(harness.blizzardBagCalls))
+    lua.execute("WarRoom:CloseBags()")
+
+    # ---- no slot numbers, drag and drop works
+    check("the slots carry no numbers",
+          lua.globals().WarRoomBagSlot1Key is None and lua.globals().WarRoomBagSlot2Key is None)
+    lua.execute("""
+        Harness.bags = {
+          [0] = { [1] = { itemID = 12345, count = 5 }, [2] = { itemID = 24680, count = 3 } },
+          [1] = { [1] = { itemID = 77777, count = 1 } },
+        }
+        WarRoom:OpenBags()
+        Harness.picked = {}
+    """)
+    harness.FireScript(harness, "WarRoomBagSlot2", "OnDragStart", "LeftButton")
+    check("dragging out of a slot picks the stack up",
+          len(lua.globals().Harness.picked) == 1, str(len(lua.globals().Harness.picked)))
+    harness.FireScript(harness, "WarRoomBagSlot3", "OnReceiveDrag", "LeftButton")
+    check("dropping onto a slot moves the stack there",
+          len(lua.globals().Harness.picked) == 2, str(len(lua.globals().Harness.picked)))
+
+    # ---- bank snapshot: seen at the bank, readable anywhere
+    lua.execute("""
+        Harness.bags[-1] = { [1] = { itemID = 12345, count = 20 }, [2] = { itemID = 24680, count = 4 } }
+        Harness.bags[5] = { [1] = { itemID = 77777, count = 1 } }
+        Harness:FireEventOn('WarRoomBags', 'BANKFRAME_OPENED')
+        WarRoom:SaveBankSnapshot()
+        Harness:FireEventOn('WarRoomBags', 'BANKFRAME_CLOSED')
+        Harness.bags[-1] = nil
+        Harness.bags[5] = nil
+        WarRoom:CloseBags()
+        WarRoomDB.bankSnapshot.at = (time and time() or 0) - 7200
+        WarRoom:OpenBags('bank')
+    """)
+    state = lua.globals().WarRoom.bagsState
+    check("/wr bank outside the bank shows the saved snapshot",
+          int(state["groups"]) == 2, str(state["groups"]))
+    check("the snapshot kept what the bank held", int(state["used"]) >= 3, str(state["used"]))
+    caption = lua.globals().WarRoomBagsBankLabel.GetText(lua.globals().WarRoomBagsBankLabel) or ""
+    check("the snapshot says it is a snapshot, and how old", "SNAPSHOT" in caption and "ago" in caption,
+          caption)
+    lua.execute("Harness.picked = {}")
+    harness.FireScript(harness, "WarRoomBagSlot5", "OnClick", "LeftButton")
+    check("nothing can be picked up from a snapshot",
+          len(lua.globals().Harness.picked) == 0, str(len(lua.globals().Harness.picked)))
+    lua.execute("WarRoom:CloseBags() WarRoom:OpenBags()")
+
+    # ---- Shift pressed while the tooltip is already open
+    harness.shiftDown = False
+    lua.execute("GameTooltip:SetOwner(UIParent, 'ANCHOR_CURSOR') GameTooltip:ClearLines()"
+                " GameTooltip:SetBagItem(0, 1) GameTooltip:Show()")
+    plain = tooltip_text()
+    check("a tooltip opens without the stack lines", "Vendor x" not in plain, plain[:80])
+    harness.shiftDown = True
+    lua.execute("Harness:FireScript('WarRoomTooltipWatch', 'OnUpdate')")
+    shifted = tooltip_text()
+    check("pressing Shift redraws the open tooltip with stack totals",
+          "Vendor x" in shifted and "Auction x" in shifted, shifted[-120:])
+    harness.shiftDown = False
+    lua.execute("Harness:FireScript('WarRoomTooltipWatch', 'OnUpdate')")
+    check("releasing Shift puts the single prices back", "Vendor x" not in tooltip_text())
+
+    # leave the world as the next section expects it
+    lua.execute("WarRoom:CloseBags() WarRoomDB.bankSnapshot = nil Harness.picked = {} Harness.used = {}")
+
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("price")')
     check("/wr price without an item explains itself",
@@ -977,6 +1057,15 @@ def main() -> int:
           lua.globals().WarRoomFrame.IsShown(lua.globals().WarRoomFrame) is True)
 
     print("\nBags (Bagnon-style)")
+    print("   debug bags:", lua.eval("""function()
+        local out = {}
+        for bag = -1, 11 do
+            local n = 0
+            for _ in pairs(Harness.bags[bag] or {}) do n = n + 1 end
+            if n > 0 then out[#out + 1] = bag .. ":" .. n end
+        end
+        return table.concat(out, " ")
+    end""")())
     lua.execute("""
         Harness.bags = {
           [0] = {

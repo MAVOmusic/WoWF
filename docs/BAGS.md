@@ -1,6 +1,6 @@
 # Bags — one window, the way Bagnon does it
 
-**Status: 0.5.0.** Opened with **B**, the panel's **Bags** button, or `/wr bags`.
+**Status: 0.5.2.** Opened with **B**, the panel's **Bags** button, or `/wr bags`.
 
 Bagnon's `.toc` says `## X-License: All Rights Reserved` (Bagnon, BagBrother, Bagnon_Bank,
 Bagnon_Config, Bagnon_GuildBank — every one of them). So nothing of Bagnon's is inside WarRoom: this is
@@ -17,7 +17,9 @@ data stay theirs (the standing third-party rule, D22).
 | Search box that dims what does not match | **yes** |
 | Money and free-slot count on the frame | **yes** |
 | Bag bar with the equipped bags | **yes** (icons from the player's bag slots) |
-| Replaces Blizzard's bag frames, B opens it | **yes** — `ToggleBackpack`/`OpenBackpack`/`CloseBackpack`/`OpenAllBags`/`CloseAllBags` are taken over, and any `ContainerFrame1..13` is hidden while ours is up |
+| Replaces Blizzard's bag frames, B opens it | **yes** — `ToggleBackpack`/`OpenBackpack`/`CloseBackpack`/`OpenAllBags`/`CloseAllBags`/`ToggleBag`/`OpenBag`/`CloseBag` are taken over, and every `ContainerFrame1..13` **and `BankFrame`** hides itself and opens ours |
+| Bank window | **yes**, replacing Blizzard's (a `Bank slots…` button reopens theirs for purchases only) |
+| Remembers the bank while you are away | **yes** — snapshot on every bank visit, `/wr bank` anywhere shows it read-only with its age |
 | Remembers position | **yes** — `WarRoomDB.bagsPosition` |
 | Sort / Clean Up | **no** — a vanilla 1.12 client has no server-side sort; moving items by hand would be a bot, not a UI |
 | Offline data for other characters (BagBrother) | **no** — that needs a bank of saved variables from characters we have not added yet |
@@ -28,6 +30,7 @@ data stay theirs (the standing third-party rule, D22).
 | input | result |
 |---|---|
 | Left click a slot | pick the stack up (`PickupContainerItem`) |
+| Drag out / drop on a slot | same call on both ends — this is how items move |
 | Right click a slot | use one (`UseContainerItem`) |
 | Hover a slot | normal item tooltip **plus** Vendor / Auction prices, Shift for stack totals |
 | Type in the search box | everything that does not match fades out |

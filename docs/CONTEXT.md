@@ -278,6 +278,26 @@ Rule from now on: **panel construction is staged, and a stage failure must destr
 Corollary: every optional client feature (minimap button, textures, tooltips) is `pcall`-wrapped and
 degrades to "not created", never to "addon broken".
 
+## D37 — If the client draws it, we hide it; and the bank is data, not a place (2026-12-03)
+
+*"Main bag menu still exist when I click on the bag… Bank has the main screen and the new bag
+screen… cannot drag anything… pressing shift on an item inside the bag not giving info."*
+
+- **Overriding the key functions is not enough.** The bag-slot buttons call `ToggleBag`, the bank has
+  its own `BankFrame`, and anything can `Show()` a `ContainerFrame`. So: take over the functions
+  (`ToggleBackpack`, `OpenBackpack`, `CloseBackpack`, `OpenAllBags`, `CloseAllBags`, `ToggleBag`,
+  `OpenBag`, `CloseBag`) **and** hook `OnShow` on every `ContainerFrame` and on `BankFrame` to hide it
+  and open ours. Two windows is the bug.
+- **Buying bank slots stays Blizzard's job** — our bank pane carries a `Bank slots…` button rather
+  than pretending `BuyBankSlot` belongs to us.
+- **Moving items is `PickupContainerItem` on both ends**: `OnDragStart` to pick up, `OnReceiveDrag` to
+  drop. A grid that only handles clicks is not a bag window.
+- **Shift has to work on the tooltip already on screen**, so the `Set*Item` setters are wrapped to
+  remember their arguments and a watcher redraws the tooltip when the key changes.
+- **The bank is also data.** Its contents are snapshotted while it is open, so `/wr bank` on the road
+  shows the last known bank, clearly labelled `BANK SNAPSHOT` with its age and read-only — a stale
+  picture of a real bank, never a fake live one.
+
 ## D36 — A price the player cannot read is not a price (2026-12-02)
 
 *"It not fetching the scanned price info from the auctionator… I need to know real time from scanned
