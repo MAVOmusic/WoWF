@@ -5,6 +5,27 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.43 — 2026-12-03 — "WarRoom 0.5.34: open character panel for target items"
+
+**Status:** candidate; bank transfers live-confirmed, CharacterFrame behavior awaits live test · **Addon:** WarRoom 0.5.34
+**Package:** `release/WarRoom-0.5.34.zip` · SHA-256 `a2db0b7e29b859db5b53b2d003c466b18d6937ef23fdec3e8b510a4a3b784a45`
+
+### Fixed / changed
+- After secure `/use`, inspect the client's enchanting/item-targeting state. If active and out of combat,
+  show `CharacterFrame` with `ShowUIPanel` so the equipped weapon/gear can be selected.
+- Do not toggle an already-open CharacterFrame. Ordinary consumables do not open it; no item IDs are
+  hard-coded. Fall back to the older `SpellCanTargetItem` predicate if needed.
+- Preserve the existing secure item-use and live-accepted bank transfer routes.
+
+### Evidence and acceptance gate
+- The user confirmed all existing behavior, including bank right-click transfers, works correctly.
+- The harness tests Bright Baubles, a sharpening stone, already-open menu behavior, and a normal
+  consumable: **560/560 WarRoom + 47/47 general** (simulated only).
+- Verify in the live client that Baubles and a sharpening stone open CharacterFrame, and that normal
+  consumables do not unexpectedly open it.
+
+---
+
 ## v0.7.42 — 2026-12-03 — "WarRoom 0.5.33: secure native bank-transfer candidate"
 
 **Status:** candidate; native Blizzard transfer behavior confirmed by user, WarRoom proxy not live-verified · **Addon:** WarRoom 0.5.33

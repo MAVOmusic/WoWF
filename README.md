@@ -16,7 +16,7 @@ on the go), an **in-game addon** (the same plan inside the client), and canonica
 
 ## Download the addon
 
-**[WarRoom-0.5.33.zip](https://github.com/MAVOmusic/WoWF/raw/main/release/WarRoom-0.5.33.zip)** (sha256 `6c2dc911b62caae8a307286b97f4ea61d2f941145103cfeab6e6033c36b6ff9a`) — candidate for live testing. Native Blizzard bank-window right-click transfers are confirmed by the user in both directions. WarRoom now routes bank right-click through a secure click to the client's item-button handler and only reports a transfer after both source and destination contents change. Harness covers both directions, partial stacks, and full destinations; **the WarRoom proxy still needs live destination verification**. Existing item-use, visual, and bank-placement checks remain positive. See [`docs/BAGS.md`](docs/BAGS.md).
+**[WarRoom-0.5.34.zip](https://github.com/MAVOmusic/WoWF/raw/main/release/WarRoom-0.5.34.zip)** — candidate for live testing. WarRoom bank right-click transfers are now confirmed working by the user. This build also opens CharacterFrame when the client reports that a right-clicked item is targeting an enchantment, supporting Bright Baubles and sharpening stones without toggling an already-open panel. Harness covers both item types and ordinary consumables; **the new character-menu behavior still needs live confirmation**. See [`docs/BAGS.md`](docs/BAGS.md).
 
 **[ForeverCompanion-0.2.2.zip](https://github.com/MAVOmusic/WoWF/raw/main/release/ForeverCompanion-0.2.2.zip)** — the reference panel, contains the `ForeverCompanion/` folder. Both install side by side.
 

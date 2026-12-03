@@ -875,6 +875,10 @@ end
 -- A use that the client actually performs changes the bag. Tests set `Harness.useEffect`
 -- to model that (a potion stack going down); left nil, the call records the attempt and
 -- nothing happens — which is exactly the "blocked, silently ignored" case.
+Harness.targetEnchanting = false
+C_Spell = {
+	TargetSpellIsEnchanting = function() return Harness.targetEnchanting and true or false end,
+}
 function Harness.containerUse(bag, slot)
 	table.insert(Harness.used, { bag = bag, slot = slot })
 	if Harness.useEffect then Harness.useEffect(bag, slot) end
@@ -1087,6 +1091,17 @@ end
 function BankFrame:Show(...)
 	Harness.bankFrameShowCalls = Harness.bankFrameShowCalls + 1
 	return bankFrameShow(self, ...)
+end
+
+CharacterFrame = CreateFrame("Frame", "CharacterFrame", UIParent)
+CharacterFrame:Hide()
+Harness.characterPanelOpenCalls = 0
+function ShowUIPanel(panel)
+	Harness.characterPanelOpenCalls = Harness.characterPanelOpenCalls + 1
+	panel:Show()
+end
+function ToggleCharacter()
+	if CharacterFrame:IsShown() then CharacterFrame:Hide() else ShowUIPanel(CharacterFrame) end
 end
 
 NUM_BAG_SLOTS = 4

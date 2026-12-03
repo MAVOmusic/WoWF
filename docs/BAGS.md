@@ -1,21 +1,21 @@
 # Bags — one window, the way Bagnon does it
 
-**Status: 0.5.33 candidate; the WarRoom transfer route still needs live confirmation.** Opened with
-**B**, the panel's **Bags** button, or `/wr bags`. Harness: **556/556 + 47/47** (simulated only).
-The user confirmed that right-clicking in the native client bank UI transfers items in both directions.
-WarRoom 0.5.33 routes its secure right-click through a hidden Blizzard item-button template and checks
-for both a source decrease and a destination increase. The simulated tests cover bag→bank, bank→bag,
-partial stack merging, and full destinations. **Those tests do not prove the proxy route works in the
-live client; don't call it accepted until the user verifies a destination change in WarRoom itself.**
+**Status: 0.5.34 candidate; bauble/sharpening-stone character-panel behavior needs live confirmation.**
+Opened with **B**, the panel's **Bags** button, or `/wr bags`. Harness: **560/560 + 47/47** (simulated).
+The user confirmed bank right-click transfers now work in both directions. The 0.5.33 secure
+item-button transfer route is live-accepted; it records success only after both source and destination
+contents change.
 
-> **Right click, 0.5.33 candidate.** Away from banking, a slot keeps its fixed secure
-> `/use <bag> <slot>` macro. At the bank, the secure macro `/click`s an addon-owned proxy created from
-> `ContainerFrameItemButtonTemplate`, asking the client's own handler to transfer the exact source.
-> WarRoom does not call a protected transfer API, use `/use`, or pick up an item as a substitute.
-> A transfer is counted only after the source changes and the destination-side total for that item
-> increases; unchanged source/destination is reported as unverified. If no secure slot action is
-> available, use the native bank UI or drag/drop. B is a toggle, the red X stays closed until reopened,
-> and BankFrame remains shown but transparent/mouse-disabled until `BANKFRAME_CLOSED` or logout.
+> **Right click, 0.5.34 candidate.** Away from banking, the fixed secure `/use <bag> <slot>` path is
+> preserved. After the client reports an enchantment/item-targeting state, WarRoom opens the
+> CharacterFrame with `ShowUIPanel` (idempotently, not by toggling the Character Micro Button) so the
+> player can select equipped gear. It does not open the panel for ordinary consumables and skips the
+> helper in combat. The harness covers Bright Baubles, a sharpening stone, keeping an already-open
+> panel open, and not opening it for a normal consumable. This new behavior still needs live testing.
+> The accepted bank `/click` route remains unchanged: it uses the client's item-button template and
+> verifies both source decrease and destination increase. If no secure slot action is available, use
+> the native bank UI or drag/drop. BankFrame stays shown but transparent/mouse-disabled until
+> `BANKFRAME_CLOSED` or logout.
 
 Bagnon's `.toc` says `## X-License: All Rights Reserved` (Bagnon, BagBrother, Bagnon_Bank,
 Bagnon_Config, Bagnon_GuildBank — every one of them). So nothing of Bagnon's is inside WarRoom: this is

@@ -2235,6 +2235,49 @@ function WR:NoteSecureTransfer(button)
 	return false
 end
 
+local function SpellIsEnchantTargeting()
+	local api = _G.C_Spell
+	if type(api) == "table" and type(api.TargetSpellIsEnchanting) == "function" then
+		local ok, targeting = pcall(api.TargetSpellIsEnchanting)
+		if ok and targeting then return true end
+	end
+	-- Older client builds may expose the broader item-targeting predicate instead.
+	if type(_G.SpellCanTargetItem) == "function" then
+		local ok, targeting = pcall(_G.SpellCanTargetItem)
+		if ok and targeting then return true end
+	end
+	return false
+end
+
+local function OpenCharacterForEnchant(button)
+	if not button or button.secureTransfer or not button.secureMacro or InCombat() then return false end
+	if not SpellIsEnchantTargeting() then return false end
+	local characterFrame = _G.CharacterFrame
+	if type(characterFrame) ~= "table" then return false end
+	local okShown, shown = pcall(function() return characterFrame:IsShown() end)
+	if okShown and shown then return true end
+	-- ShowUIPanel is idempotent; do not click the CharacterMicroButton (a toggle would
+	-- close an already-open character panel). This runs after the secure /use action has
+	-- entered its item-targeting state, and only for enchant/lure targeting items.
+	if type(_G.ShowUIPanel) == "function" then
+		local ok = pcall(_G.ShowUIPanel, characterFrame)
+		if ok then
+			local checkOK, nowShown = pcall(function() return characterFrame:IsShown() end)
+			if checkOK and nowShown then return true end
+		end
+	end
+	-- Some older UI versions expose ToggleCharacter but not ShowUIPanel. Only call it
+	-- after confirming the frame is closed, so this fallback cannot toggle it shut.
+	if type(_G.ToggleCharacter) == "function" then
+		local ok = pcall(_G.ToggleCharacter, "PaperDollFrame")
+		if ok then
+			local checkOK, nowShown = pcall(function() return characterFrame:IsShown() end)
+			if checkOK and nowShown then return true end
+		end
+	end
+	return false
+end
+
 -- Did the use actually happen? Called from the ticker a moment after the click. A stack that is
 -- still sitting there in the same size means the client ignored the call — and since every
 -- mechanism was already tried *inside* the click, the answer is "no" and a plain report, not a
@@ -2626,6 +2669,7 @@ local function BuildBags()
 				else WR.bankTransferUnavailable = true end
 			elseif self.secureMacro then
 				WR:NoteSecureUse(self)
+				OpenCharacterForEnchant(self)
 			else
 				WR:NoSecureUse()
 			end
