@@ -93,6 +93,49 @@ end
 -- smaller than the last item you put in it.
 local BANK_SCAN_LIMIT = 200
 
+-- Which container the bank actually is. It is -1 on every client Blizzard ever shipped,
+-- but on a client whose bank is a custom window the items can live somewhere else: the
+-- player's diag said `main 32 slots · 0 items` while their bank window was full. So the
+-- candidates are probed and the one that actually holds items wins.
+local BANK_CANDIDATES = { -1, -3, -5, -6, -2 }
+
+function WR:BankContainer()
+	local id = self.bankContainerID
+	if type(id) == "number" then return id end
+	return -1
+end
+
+-- slots/items for each candidate, cheap enough to run once when the bank opens
+function WR:ProbeBanks()
+	local probe, best, bestItems = {}, -1, 0
+	for _, id in ipairs(BANK_CANDIDATES) do
+		local slots = BagSlots(id)
+		local items = 0
+		if slots > 0 then
+			local limit = math.min(slots, BANK_SCAN_LIMIT)
+			for slot = 1, limit do
+				if BagItem(id, slot) then items = items + 1 end
+			end
+		end
+		probe[#probe + 1] = { id = id, slots = slots, items = items }
+		if items > bestItems then best, bestItems = id, items end
+	end
+	self.bankProbe = probe
+	self.bankContainerID = best
+	return best
+end
+
+function WR:BankProbeReport()
+	local probe = self.bankProbe
+	if type(probe) ~= "table" or #probe == 0 then return nil end
+	local parts = {}
+	for _, entry in ipairs(probe) do
+		parts[#parts + 1] = tostring(entry.id) .. " " .. tostring(entry.slots) .. "/" ..
+			tostring(entry.items)
+	end
+	return table.concat(parts, " · ") .. " → using " .. tostring(self:BankContainer())
+end
+
 local function BankPin(bag)
 	local db = WR.DB and WR:DB()
 	local pinned = db and type(db.bankSlots) == "table" and tonumber(db.bankSlots[tostring(bag)])
@@ -151,7 +194,7 @@ end
 -- The honest size and why: what the sources claimed, what free+items said, and the last
 -- occupied slot. This is the line the next screenshot has to be able to explain.
 function WR:BankSizeReport(bag)
-	bag = bag or -1
+	bag = bag or WR:BankContainer()
 	local reported = BagSlots(bag)
 	local personal = Num(_G.NUM_BAG_SLOTS) or 4
 	local isBank = bag < 0 or bag > personal
@@ -278,7 +321,7 @@ function WR:SaveBankSnapshot()
 		end
 		bags[#bags + 1] = record_
 	end
-	record(-1)
+	record(WR:BankContainer())
 	local maxBag = Num(_G.NUM_BAG_SLOTS) or 4
 	for bag = maxBag + 1, maxBag + 7 do record(bag) end
 	if #bags == 0 then return false end
@@ -303,8 +346,9 @@ function WR:BagGroups()
 	if WR.BankIsOpen and WR:BankIsOpen() then
 		local bank = {}
 		-- the bank is the container that over-reports: ask what it can really hold
-		local bankSlots = RealSlots(-1)
-		if bankSlots > 0 then bank[#bank + 1] = { bag = -1, slots = bankSlots } end
+		local bankBag = WR:BankContainer()
+		local bankSlots = RealSlots(bankBag)
+		if bankSlots > 0 then bank[#bank + 1] = { bag = bankBag, slots = bankSlots } end
 		for bag = maxBag + 1, maxBag + 7 do
 			local slots = RealSlots(bag)
 			if slots > 0 then bank[#bank + 1] = { bag = bag, slots = slots } end
@@ -409,7 +453,7 @@ WR.BagCall = function(self, what, bag, slot, verb) return BagCall(what, bag, slo
 -- popped "blocked" and did nothing) is dropped the next frame, when the stack is still
 -- there. Either way it is never tried again this session, because the pop-up is the client
 -- talking and repeating it is the bug.
-local USE_ORDER = { "secure", "global", "namespace", "byname" }
+local USE_ORDER = { "blizzard", "secure", "global", "namespace", "byname" }
 local useFailed = {}
 local useNoted = {}
 
@@ -505,6 +549,7 @@ local function ArmSecure(button, item, readonly)
 	if readonly then
 		pcall(function()
 			button:SetAttribute("type2", nil)
+			button:SetAttribute("macrotext", nil)
 			button:SetAttribute("macrotext2", nil)
 			button:SetAttribute("bag2", nil)
 			button:SetAttribute("slot2", nil)
@@ -526,8 +571,11 @@ local function ArmSecure(button, item, readonly)
 	local key = tostring(bag) .. ":" .. tostring(button.slot) .. ":" .. text
 	if button.armedKey == key and button.secureUse then return true end
 	local ok = pcall(function()
-		-- the click the player makes is the one the client accepts
+		-- the click the player makes is the one the client accepts.
+		-- FrameXML reads `type` per mouse button but `macrotext` *unmodified*, so both forms
+		-- are set: with only macrotext2 the right click found a macro with no text
 		button:SetAttribute("type2", "macro")
+		button:SetAttribute("macrotext", text)
 		button:SetAttribute("macrotext2", text)
 		-- bag/slot stay for our own proof of what was armed
 		button:SetAttribute("bag2", bag)
@@ -538,6 +586,68 @@ local function ArmSecure(button, item, readonly)
 	return ok
 end
 
+-- Bagnon's answer, and the one that works on this client: Blizzard's own bag-slot click
+-- handler. It reads the bag from the parent frame's ID and the slot from the button's ID, and
+-- then does whatever the client does for a right click in the default bag window — use it,
+-- equip it, drink it — with every protection the client has, because it *is* the client.
+local clickBags = {}
+local function ClickButton(bag, slot)
+	local parent = clickBags[bag]
+	if not parent then
+		local ok, created = pcall(function()
+			local created = CreateFrame("Frame", "WarRoomClickBag" .. tostring(bag), UIParent)
+			created:SetID(bag)
+			return created
+		end)
+		if not ok or not created then return nil end
+		parent = created
+		clickBags[bag] = parent
+	end
+	local name = "WarRoomClickBag" .. tostring(bag) .. "Slot" .. tostring(slot)
+	local button = _G[name]
+	if not button then
+		local ok, created = pcall(function()
+			local created = CreateFrame("Button", name, parent)
+			created:SetID(slot)
+			return created
+		end)
+		if not ok or not created then return nil end
+		button = created
+	end
+	button:SetParent(parent)
+	button:SetID(slot)
+	return button
+end
+
+WR.BlizzardClickButton = function(bag, slot) return ClickButton(bag, slot) end
+
+-- `ContainerFrameItemButton_OnClick` is written against the global `this` on the clients
+-- this addon runs on, and against `self` on the newer ones: both shapes are tried.
+local function BlizzardUse(bag, slot)
+	local fn = _G.ContainerFrameItemButton_OnClick
+	if type(fn) ~= "function" then return false, "missing" end
+	local button = ClickButton(bag, slot)
+	if not button then return false, "unavailable" end
+	local before = BagItem(bag, slot)
+	local beforeCount = before and (tonumber(before.stackCount) or 1) or 0
+	local previous = _G["this"]
+	_G["this"] = button
+	local ok, err = pcall(fn, "RightButton")
+	_G["this"] = previous
+	if not ok then
+		local ok2, err2 = pcall(fn, button, "RightButton")
+		if not ok2 then return false, tostring(err2 or err) end
+	end
+	-- the handler runs *now*: the item either moved or it did not, so there is nothing to
+	-- wait for. An inert handler is answered in the same click.
+	local after = BagItem(bag, slot)
+	if not after then return true end
+	local afterCount = tonumber(after.stackCount) or 1
+	if beforeCount > 1 and afterCount < beforeCount then return true end
+	if before and after and after.itemID ~= before.itemID then return true end
+	return false, "did nothing"
+end
+
 local function NameFromLink(link)
 	if type(link) ~= "string" then return nil end
 	return string.match(link, "%[(.-)%]")
@@ -545,6 +655,10 @@ end
 
 local function TryMechanism(name, button)
 	local bag, slot = button.bag, button.slot
+	if name == "blizzard" then
+		local ok, err = BlizzardUse(bag, slot)
+		return ok, err
+	end
 	if name == "secure" then
 		local secure = SecureButton()
 		if not secure or InCombat() then return false, "unavailable" end
@@ -592,15 +706,16 @@ WR.TryUseMechanism = function(self, name, button) return TryMechanism(name, butt
 -- What the client claims the bank holds, against what it can actually hold. The difference
 -- is the phantom slots that answered "That item doesn't go in that container".
 function WR:BankSlotsReport()
-	local reported = BagSlots(-1)
-	local honest, free = RealSlots(-1)
+	local bagID = self:BankContainer()
+	local reported = BagSlots(bagID)
+	local honest, free = RealSlots(bagID)
 	local parts = { "main " .. tostring(reported) .. "→" .. tostring(honest) }
 	if self.SlotSources then
 		-- which source claimed what: the disagreement is the whole story
-		local sources = self:SlotSources(-1)
+		local sources = self:SlotSources(bagID)
 		if sources and sources ~= tostring(reported) then parts[#parts + 1] = "sources " .. sources end
 	end
-	if not (self.BankIsOpen and self:BankIsOpen()) and self.bankHonest and self.bankHonest[-1] then
+	if not (self.BankIsOpen and self:BankIsOpen()) and self.bankHonest and self.bankHonest[bagID] then
 		parts[#parts + 1] = "measured at the bank"
 	end
 	if free then parts[#parts + 1] = tostring(free) .. " free" end
@@ -705,6 +820,13 @@ function WR:UseSlot(button, tried)
 			tried[name] = true
 			local ok, err = TryMechanism(name, button)
 			if ok then
+				if name == "blizzard" then
+					-- the client's own handler already did it: no lag, no second guess
+					self.useWinner = name
+					self.usedCount = (self.usedCount or 0) + 1
+					self.pendingUse = nil
+					return name
+				end
 				local item = SlotItem(button.bag, button.slot)
 				local stackable = item and tonumber(item.stackCount) and item.stackCount > 1
 				if stackable then
@@ -722,6 +844,7 @@ function WR:UseSlot(button, tried)
 			-- "missing" and "unavailable" are facts about the client, not refusals: they
 			-- cost nothing to re-check, and must not poison the session's memory
 			local absent = (err == "missing" or err == "unavailable" or err == "no name" or
+				err == "did nothing" or
 				(err and string.find(tostring(err), "no item", 1, true)))
 			if not absent then
 				useFailed[name] = true
@@ -1493,7 +1616,7 @@ function WR:BankSignature()
 			if item then items = items + 1 end
 		end
 	end
-	scan(-1)
+	scan(WR:BankContainer())
 	for bag = maxBag + 1, maxBag + 7 do scan(bag) end
 	return items, total
 end
@@ -1505,6 +1628,9 @@ function WR:BankTick()
 	local open = self:BankIsOpen()
 	if open and not bankOpen then
 		bankOpen = true
+		-- which container the bank really is (the items are not always in -1)
+		pcall(function() WR:ProbeBanks() end)
+		self.bankProbeAt = (_G.GetTime and GetTime()) or 0
 		if self.bagsShown and frame then pcall(function() WR:OpenBags("bank") end) end
 	end
 	if not open and bankOpen then
@@ -1523,6 +1649,13 @@ function WR:BankTick()
 	end
 	pcall(function() TuckBankFrame() end)
 	WR.bankFrameTucked = true
+	-- the client can fill the bank a moment after the window opens, and on a custom client
+	-- the items can appear in a different container than the one probed at open
+	local now = (_G.GetTime and GetTime()) or 0
+	if not self.bankProbeAt or (now - self.bankProbeAt) > 3 then
+		pcall(function() WR:ProbeBanks() end)
+		self.bankProbeAt = now
+	end
 	local items, total = self:BankSignature()
 	local signature = tostring(items) .. "/" .. tostring(total)
 	if signature ~= self.bankSignature then

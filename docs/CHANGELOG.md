@@ -9,6 +9,26 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — v0.7.23 — WarRoom 0.5.14: use an item the way Bagnon does
+
+The player said it plainly — *"Check bagnon config files. They made it work so you can too"* — and
+Bagnon's vanilla source is the answer: it calls `ContainerFrameItemButton_OnClick`, Blizzard's own
+bag-slot click handler, instead of guessing at a use API.
+
+- `[fix]` **right click now goes through the client's own handler.** A hidden parent frame per bag
+  (`SetID(bag)`) plus a hidden button per slot (`SetID(slot)`), and the handler is called with `this`
+  pointing at it (both call shapes tried). Whatever the client does for a right click in the default
+  bag window — use, equip, drink — happens, because it is the client's own code.
+- `[fix]` **it is synchronous**: the slot is checked immediately, and an inert handler falls through
+  to the secure button and the API cascade in the same click.
+- `[fix]` **`macrotext` is set alongside `macrotext2`**: FrameXML reads `type` per mouse button but
+  `macrotext` unmodified, so a right-click macro armed with only `macrotext2` had no text to run.
+- `[fix]` **the bank is not always container -1**: the diag showed `32 free + 0 items` while the bank
+  window was full, so the containers `-1/-3/-5/-6/-2` are probed and the one holding items is used.
+- `[diag]` `bank probe: -1 32/0 · -3 58/23 → using -3`.
+
+---
+
 ## 2026-12-03 — v0.7.22 — WarRoom 0.5.13: the bank cannot be smaller than its last item
 
 Three numbers from one bank in one session: `90` when the window opened, `32` a moment later, and 58

@@ -8,7 +8,7 @@ if type(WR) ~= "table" then
 end
 _G.WarRoom = WR
 
-WR.version = "0.5.13"
+WR.version = "0.5.14"
 WR.displayName = "|cffffd200War|r|cffffffffRoom|r"
 
 local Data = _G.WarRoomData
@@ -638,6 +638,10 @@ function WR:Diag()
 	if self.BankStatus then self:Config("bank: " .. self:BankStatus()) end
 	if self.TooltipStatus then self:Config("tooltip: " .. self:TooltipStatus()) end
 	if self.BankSlotsReport then self:Config("bank slots: " .. self:BankSlotsReport()) end
+	if self.BankProbeReport then
+		local probe = self:BankProbeReport()
+		if probe then self:Config("bank probe: " .. probe) end
+	end
 	if self.BankSizeReport then
 		local size = self:BankSizeReport(-1)
 		if size and size ~= "" then self:Config("bank size: " .. size) end

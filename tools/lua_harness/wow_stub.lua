@@ -356,6 +356,8 @@ local function NewFrame(frameType, name, parent)
 		self.hooks[name] = self.hooks[name] or {}
 		table.insert(self.hooks[name], fn)
 	end
+	function frame:GetID() return self.id or 0 end
+	function frame:SetID(value) self.id = value end
 	function frame:IsShown() return self.shown and true or false end
 	local baseShow, baseHide = frame.Show, frame.Hide
 	function frame:Show()
@@ -742,6 +744,22 @@ function UseItemByName(name)
 	Harness.usedByName = (Harness.usedByName or 0) + 1
 	Harness.lastUsedName = name
 	if Harness.useEffectByName then Harness.useEffectByName(name) end
+end
+
+-- Blizzard's own bag-slot click handler, the one Bagnon calls. It reads the bag from the
+-- parent frame's ID and the slot from the button's ID, and uses whatever is there.
+Harness.blizzardClicks = {}
+-- the handler exists on every client with a bag window; whether a click on it *does*
+-- anything is what the tests switch per client
+Harness.blizzardUseWorks = false
+function ContainerFrameItemButton_OnClick(mouseButton)
+	local button = _G["this"]
+	if not button then return end
+	local bag = button:GetParent():GetID()
+	local slot = button:GetID()
+	table.insert(Harness.blizzardClicks, { bag = bag, slot = slot, mouse = mouseButton })
+	if mouseButton ~= "RightButton" or not Harness.blizzardUseWorks then return end
+	Harness.containerUse(bag, slot)
 end
 
 function GetMoney() return Harness.money end
