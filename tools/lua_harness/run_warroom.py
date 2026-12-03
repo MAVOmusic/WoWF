@@ -39,7 +39,7 @@ def main() -> int:
     lua = lupa.LuaRuntime(unpack_returned_tuples=True)
     lua.execute(STUB.read_text(encoding="utf-8"))
     harness = lua.globals().Harness
-    harness.addonVersion = "0.4.6"
+    harness.addonVersion = "0.4.7"
     # Real clients pass ("<AddonName>", privateTable) as varargs to every addon file.
     loader = lua.eval("function(source, name, ns) local chunk = assert(load(source, '@' .. name))"
                       " return chunk(ns, nil) end")
@@ -224,7 +224,7 @@ def main() -> int:
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("diag")')
     text = harness.GetChatText(harness)
-    check("/wr diag reports the version", "0.4.6" in text, text[:80])
+    check("/wr diag reports the version", "0.4.7" in text, text[:80])
     check("/wr diag reports the panel state", "panel" in text.lower())
 
     harness.ResetChat(harness)
@@ -292,8 +292,21 @@ def main() -> int:
     check("the active tab shows its name in the box", "Gear" in tab_label(), tab_label())
     harness.FireScript(harness, "WarRoomTab5", "OnEnter")
     check("hovering a tab floats its name", "Money" in tab_label(), tab_label())
+    check("hovering a tab does not pop a second copy of the name in a tooltip",
+          not any("Money" in line for line in harness.tooltipLines),
+          str(harness.tooltipLines))
     harness.FireScript(harness, "WarRoomTab5", "OnLeave")
     check("leaving a tab restores the active name", "Gear" in tab_label(), tab_label())
+
+    def label_frames():
+        names = []
+        for key in list(lua.globals().keys()):
+            if key.startswith("WarRoomTabLabel") and not key.endswith("Text"):
+                names.append(key)
+        return names
+
+    check("exactly one name box exists for the whole strip",
+          label_frames() == ["WarRoomTabLabel"], str(label_frames()))
 
     check("gear tab renders", "wearing" in (gear_title.GetText(gear_title) or "").lower(),
           str(gear_title.GetText(gear_title))[:60])
@@ -872,6 +885,10 @@ def main() -> int:
     lua.execute("WarRoom:Rebuild()")
     check("a rebuild keeps one panel frame", harness.countNamed("WarRoomFrame") == 1,
           str(harness.countNamed("WarRoomFrame")))
+    check("a rebuild leaves exactly one name box",
+          label_frames() == ["WarRoomTabLabel"], str(label_frames()))
+    check("the surviving name box is the one on screen",
+          lua.globals().WarRoomTabLabel.IsShown(lua.globals().WarRoomTabLabel) is True)
     check("a rebuild keeps the position",
           lua.globals().WarRoomFrame.GetLeft(lua.globals().WarRoomFrame) == 44,
           str(lua.globals().WarRoomFrame.GetLeft(lua.globals().WarRoomFrame)))

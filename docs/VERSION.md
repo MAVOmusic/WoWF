@@ -5,9 +5,26 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.7 — 2026-12-02 — "WarRoom 0.4.7: one name per icon"
+
+**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.4.7**
+**Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.4.7.zip`
+
+### Fixed
+- **The tab name is drawn once.** Hovering a tab used to pop a tooltip with the same word in the same
+  border texture as the name box, so the icon showed "Auction" twice. Tab tooltips are gone; hovering
+  brightens the icon and moves the single name box.
+- **No stale name box can survive a build** — `Build` hides any leftover `WarRoomTabLabel*` frame
+  before creating the new one.
+
+### Tooling
+- Harness 201 → **205 checks**.
+
+---
+
 ## v0.7.6 — 2026-12-02 — "WarRoom 0.4.6: prices in the tooltip, a shopping list from the scan"
 
-**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.4.6**
+**Status:** superseded · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.4.6**
 **Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.4.6.zip`
 
 ### New

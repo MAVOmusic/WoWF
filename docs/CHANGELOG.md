@@ -9,6 +9,19 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-02 — v0.7.7 — WarRoom 0.4.7: one name per icon
+
+The name was drawn twice — once in the box on the icon, once in the tooltip that the tab button
+popped on hover, because the tooltip was showing `tab.label` (the same word) in the same border
+texture. Report: "name appeared twice again, both inside the box."
+
+- `[fix]` **tab hover no longer opens a tooltip**. The icon brightens and the name box moves to the
+  hovered tab; nothing else duplicates the word. Leaving restores the active tab's name.
+- `[fix]` **stale name boxes are killed on every build**: `Build` hides any leftover
+  `WarRoomTabLabel*` frame first, so a half-failed rebuild can never leave two boxes on screen.
+- `[tooling]` harness 201 -> **205 checks** (no tooltip copy of the name, exactly one name-box frame
+  after hovering and after a rebuild).
+
 ## 2026-12-02 — v0.7.6 — WarRoom 0.4.6: Auctionator tooltips and a Shopping tab
 
 Seventh report: the tab name should sit on top of its icon, tooltips should show vendor **and**

@@ -770,6 +770,17 @@ function WR:Build(force)
 
 	-- Each stage runs on its own: if the client rejects one call, the error names the
 	-- stage and the panel is torn down instead of being left half-alive.
+	-- A rebuild that half-failed could leave a name box behind, and two name boxes
+	-- over the icons is exactly the bug the player reported. One box, always.
+	do
+		local stale = { _G.WarRoomTabLabel, _G.WarRoomTabLabel1, _G.WarRoomTabLabel2,
+			_G.WarRoomTabLabel3, _G.WarRoomTabLabel4 }
+		for _, old in ipairs(stale) do
+			if old then pcall(function() old:Hide() end) end
+		end
+		tabLabel = nil
+	end
+
 	local function stage(name, fn)
 		local ok, err = pcall(fn)
 		if not ok then
@@ -913,17 +924,15 @@ function WR:Build(force)
 			if button.SetHighlightTexture then
 				button:SetHighlightTexture("Interface\\Buttons\\UI-Panel-Button-Highlight")
 			end
+			-- The name lives on the icon, so hovering must NOT pop a second copy of it
+			-- in a tooltip: the icon brightens and the name box follows the pointer.
 			button:SetScript("OnEnter", function()
 				ShowTabName(tab)
-				if _G.GameTooltip and GameTooltip.SetOwner then
-					GameTooltip:SetOwner(button, "ANCHOR_LEFT")
-					GameTooltip:AddLine(tab.label, 1, 0.82, 0)
-					GameTooltip:Show()
-				end
+				if icon and icon.SetVertexColor then icon:SetVertexColor(1, 1, 1) end
+				if button.border then button.border:Show() end
 			end)
 			button:SetScript("OnLeave", function()
-				WR:StyleTabs(WR:DB().tab or "level")
-				if _G.GameTooltip and GameTooltip.Hide then GameTooltip:Hide() end
+				WR:StyleTabs(WR:ActiveTab())
 			end)
 			button:SetScript("OnClick", function() WR:SetTab(tab.key) end)
 			tab.button = button
