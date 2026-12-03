@@ -8,7 +8,7 @@ if type(WR) ~= "table" then
 end
 _G.WarRoom = WR
 
-WR.version = "0.5.9"
+WR.version = "0.5.10"
 WR.displayName = "|cffffd200War|r|cffffffffRoom|r"
 
 local Data = _G.WarRoomData
@@ -636,6 +636,8 @@ function WR:Diag()
 	if self.UseApiReport then self:Config("use api: " .. self:UseApiReport()) end
 	if self.GossipStatus then self:Config("banker gossip: " .. self:GossipStatus()) end
 	if self.BankStatus then self:Config("bank: " .. self:BankStatus()) end
+	if self.TooltipStatus then self:Config("tooltip: " .. self:TooltipStatus()) end
+	if self.BankSlotsReport then self:Config("bank slots: " .. self:BankSlotsReport()) end
 	if type(self.actionBlocked) == "table" then
 		local names = {}
 		for name in pairs(self.actionBlocked) do names[#names + 1] = tostring(name) end

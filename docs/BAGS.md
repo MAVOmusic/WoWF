@@ -171,3 +171,51 @@ still written outside the border.
 The Rebuild button did nothing anyone could see, so it was removed and the Bags button took its
 place next to Reload. `/wr rebuild` still exists as a repair path for support, but the panel no
 longer offers it.
+
+## The slot button is the secure button (0.5.10)
+
+*"Still cannot consume food"*, with a chat log that named every step: `secure refused (no item)`,
+`global refused (missing)`, `namespace did nothing`, `byname refused (missing)`.
+
+- **A `:Click()` on a hidden secure button is not a hardware event.** The client ignored it and the
+  use never happened, which is why `use item: secure click · 0 used` appeared for two releases.
+- **The button the player clicks is now the secure button.** Every slot is created with
+  `SecureActionButtonTemplate`; a filled personal slot is armed with `type2="item"`, `item2`,
+  `bag2`, `slot2` (button 2 is the right button) so the client performs the use from a real click.
+  The arming is skipped in combat lockdown, where attributes are frozen, and for bank slots, which
+  withdraw rather than use.
+- **The template's `OnClick` must be hooked, never replaced.** `SecureActionButtonTemplate`
+  installs the handler that performs the action; `SetScript` would throw it away. Our handler is
+  added with `HookScript`, and it only *checks* the result.
+- **Cross-checked on the next tick**: a stack that stays the same size means even the secure click
+  was ignored, and the cascade (global, namespace, byname) takes over.
+
+## The bank's slot count is what the player owns (0.5.10)
+
+*"I have 58 slots not 90 in bank… it generates more slots on open"* — and dragging into the extra
+ones answered *That item doesn't go in that container.*
+
+- **`GetContainerNumSlots` can report the maximum the client supports**, not what was bought.
+  `GetContainerNumFreeSlots` does not: free slots plus the items actually readable is the honest
+  total, and a bank container is **only ever shrunk to it**, never grown.
+- The snapshot uses the same count, so a saved bank no longer stores phantom slots either.
+- `/wr diag` prints `bank slots: main 90→58 · 40 free · 0 bank bags · 0 slots` — the claim and the
+  truth side by side.
+
+## Closing the bags at the bank closes the bank (0.5.10)
+
+*"Closing bag with x while in bank opens the original bank UI upon close."* Handing the client's
+window back was the wrong courtesy: `CloseBank` saves the snapshot, restores the frame's alpha and
+hides it, so the window the player closed is the window that closes — and `OnHide` covers Escape
+and the X button, not just `CloseBags`.
+
+## Tooltip text is measured even when the client will not measure (0.5.10)
+
+*"The text on pressing shift still falls off until hovering to other item then back."* The ruler
+that wraps our price lines was created **hidden**, and a hidden font string measures as zero on this
+client — so nothing wrapped, the frame grew, and the box stayed where it was until the next hover.
+
+- The ruler is now shown, transparent and out of the way.
+- If it still cannot measure, a per-character estimate takes over.
+- The box width falls back to the widest line the client has already drawn, and `/wr diag` prints
+  `tooltip: ruler 84px · box 200px · wrapped 3 lines`.

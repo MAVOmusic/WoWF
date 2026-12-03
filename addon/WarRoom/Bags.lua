@@ -69,6 +69,43 @@ local function BagItem(bag, slot)
 	return nil
 end
 
+-- How many free slots the client says a container has. This is the only number that knows
+-- which bank slots the player has actually *bought*: a client that reports the maximum from
+-- GetContainerNumSlots still reports the truth here, and an unbought bank bag reports none.
+local function BagFree(bag)
+	local api = _G.C_Container
+	local fn = api and api.GetContainerNumFreeSlots
+	if type(fn) ~= "function" then fn = _G.GetContainerNumFreeSlots end
+	if type(fn) ~= "function" then return nil end
+	local ok, free = pcall(fn, bag)
+	if not ok then return nil end
+	free = Num(free)
+	if not free or free < 0 then return nil end
+	return free
+end
+
+-- The bank over-reports its slots on this client: `BANK 90 slots` while the player owns 58,
+-- and dragging into the extra ones answers "That item doesn't go in that container". Free
+-- slots plus the items we can actually see is the honest total, so a container is only ever
+-- *shrunk* to that — never grown.
+local function RealSlots(bag, reported)
+	reported = reported or BagSlots(bag)
+	if reported <= 0 then return 0, nil end
+	-- only the bank over-reports (personal bags matched the client exactly)
+	local personal = Num(_G.NUM_BAG_SLOTS) or 4
+	if bag >= 0 and bag <= personal then return reported, BagFree(bag) end
+	local free = BagFree(bag)
+	if not free then return reported, nil end
+	local used = 0
+	for slot = 1, reported do
+		if BagItem(bag, slot) then used = used + 1 end
+	end
+	local honest = free + used
+	if honest < reported then return honest, free end
+	return reported, free
+end
+
+
 function WR:BagSlots(bag)
 	return BagSlots(bag)
 end
@@ -124,7 +161,8 @@ function WR:SaveBankSnapshot()
 	if not bankOpen then return false end
 	local bags, items = {}, 0
 	local function record(bag)
-		local total = BagSlots(bag)
+		-- the honest count: a snapshot of 90 phantom slots is a picture of nothing
+		local total = RealSlots(bag)
 		if total <= 0 then return end
 		local record_ = { bag = bag, slots = total, items = {} }
 		for slot = 1, total do
@@ -167,10 +205,11 @@ function WR:BagGroups()
 
 	if WR.BankIsOpen and WR:BankIsOpen() then
 		local bank = {}
-		local bankSlots = BagSlots(-1)
+		-- the bank is the container that over-reports: ask what it can really hold
+		local bankSlots = RealSlots(-1)
 		if bankSlots > 0 then bank[#bank + 1] = { bag = -1, slots = bankSlots } end
 		for bag = maxBag + 1, maxBag + 7 do
-			local slots = BagSlots(bag)
+			local slots = RealSlots(bag)
 			if slots > 0 then bank[#bank + 1] = { bag = bag, slots = slots } end
 		end
 		groups[#groups + 1] = { key = "bank", label = "Bank", bags = bank }
@@ -275,6 +314,7 @@ WR.BagCall = function(self, what, bag, slot, verb) return BagCall(what, bag, slo
 -- talking and repeating it is the bug.
 local USE_ORDER = { "secure", "global", "namespace", "byname" }
 local useFailed = {}
+local useNoted = {}
 
 local useButton
 local function SecureButton()
@@ -317,6 +357,7 @@ end
 -- this client and try every mechanism again from the top.
 function WR:ResetUseMemory()
 	useFailed = {}
+	useNoted = {}
 	self.useWinner, self.usedCount, self.pendingUse = nil, nil, nil
 	self.useWarned, self.pendingForced = nil, nil
 	return true
@@ -343,6 +384,56 @@ local function SlotItem(bag, slot)
 	return item
 end
 
+-- Telling a slot button "right click uses this item" is what makes the client perform the
+-- use itself. The attributes are per mouse button: 2 is the right button.
+local function ArmSecure(button, item, readonly)
+	if not button or not button.secureSlot or not button.SetAttribute then return false end
+	if WR.secureTemplateMissing then
+		-- the client turned out to have no secure templates: forget the arming
+		button.secureUse = nil
+		return false
+	end
+	if readonly then
+		pcall(function()
+			button:SetAttribute("type2", nil)
+			button:SetAttribute("item2", nil)
+			button:SetAttribute("bag2", nil)
+			button:SetAttribute("slot2", nil)
+		end)
+		button.secureUse = nil
+		return false
+	end
+	-- in combat lockdown attributes are frozen; the previous arming stays, which is right
+	if InCombat() then return button.secureUse and true or false end
+	-- a bank slot is never "used": right click there withdraws
+	local personal = Num(_G.NUM_BAG_SLOTS) or 4
+	local bag = button.bag
+	if bag == nil or bag < 0 or bag > personal then
+		pcall(function() button:SetAttribute("type2", nil) end)
+		button.secureUse, button.armedKey = nil, nil
+		return false
+	end
+	local itemID = item and item.itemID
+	local link = item and item.itemLink
+	local value = itemID and ("item:" .. tostring(itemID)) or link
+	if not value then
+		pcall(function() button:SetAttribute("type2", nil) end)
+		button.secureUse = nil
+		return false
+	end
+	local key = tostring(bag) .. ":" .. tostring(button.slot) .. ":" .. tostring(value)
+	if button.armedKey == key and button.secureUse then return true end
+	local ok = pcall(function()
+		button:SetAttribute("type2", "item")
+		button:SetAttribute("item2", value)
+		button:SetAttribute("bag2", bag)
+		button:SetAttribute("slot2", button.slot)
+	end)
+	button.armedKey = ok and key or nil
+	button.secureUse = ok and true or nil
+	return ok
+end
+
 local function NameFromLink(link)
 	if type(link) ~= "string" then return nil end
 	return string.match(link, "%[(.-)%]")
@@ -356,7 +447,9 @@ local function TryMechanism(name, button)
 		local item = SlotItem(bag, slot)
 		local link = (item and item.itemLink) or button.itemLink
 		local itemID = (item and item.itemID) or button.itemID
-		if not link and not itemID then return false, "no item" end
+		if not link and not itemID then
+			return false, "no item in bag " .. tostring(bag) .. " slot " .. tostring(slot)
+		end
 		-- `item:<id>` is the form every client parses; the link is the readable fallback.
 		-- bag/slot say *which* copy, which is what charged and unique items need.
 		local value = itemID and ("item:" .. tostring(itemID)) or link
@@ -392,14 +485,35 @@ local function TryMechanism(name, button)
 end
 WR.TryUseMechanism = function(self, name, button) return TryMechanism(name, button) end
 
+-- What the client claims the bank holds, against what it can actually hold. The difference
+-- is the phantom slots that answered "That item doesn't go in that container".
+function WR:BankSlotsReport()
+	local reported = BagSlots(-1)
+	local honest, free = RealSlots(-1)
+	local parts = { "main " .. tostring(reported) .. "→" .. tostring(honest) }
+	if free then parts[#parts + 1] = tostring(free) .. " free" end
+	local maxBag = Num(_G.NUM_BAG_SLOTS) or 4
+	local bags, slots = 0, 0
+	for bag = maxBag + 1, maxBag + 7 do
+		local count = RealSlots(bag)
+		if count > 0 then
+			bags = bags + 1
+			slots = slots + count
+		end
+	end
+	parts[#parts + 1] = bags .. " bank bags · " .. slots .. " slots"
+	return table.concat(parts, " · ")
+end
+
 -- What /wr diag says about using items, in the player's words.
 function WR:UseItemStatus()
 	local winner = self.useWinner
 	local parts = {}
 	if self.secureTemplateMissing then
-		parts[#parts + 1] = "no secure template"
-	elseif SecureButton() then
-		parts[#parts + 1] = "secure click"
+		parts[#parts + 1] = RED .. "no secure template|r"
+	elseif self.secureSlots or SecureButton() then
+		-- the button the player clicks is the secure button: the good path
+		parts[#parts + 1] = "secure slot buttons"
 	else
 		parts[#parts + 1] = RED .. "no secure click|r"
 	end
@@ -493,12 +607,19 @@ function WR:UseSlot(button, tried)
 				end
 				return name
 			end
-			useFailed[name] = true
-			self:Config("use: " .. name .. " refused (" .. tostring(err) ..
-				") — falling back to the next mechanism")
-			if err ~= "missing" and err ~= "unavailable" and err ~= "no item" and err ~= "no name" then
-				self:Print(GREY .. "this client refused " .. name .. " for using an item — " ..
-					"WarRoom will use a different way|r")
+			-- "missing" and "unavailable" are facts about the client, not refusals: they
+			-- cost nothing to re-check, and must not poison the session's memory
+			local absent = (err == "missing" or err == "unavailable" or err == "no name" or
+				(err and string.find(tostring(err), "no item", 1, true)))
+			if not absent then
+				useFailed[name] = true
+				self:Config("use: " .. name .. " refused (" .. tostring(err) ..
+					") — falling back to the next mechanism")
+				if not useNoted[name] then
+					useNoted[name] = true
+					self:Print(GREY .. "this client refused " .. name .. " for using an item — " ..
+						"WarRoom will use a different way|r")
+				end
 			end
 		end
 	end
@@ -508,6 +629,24 @@ function WR:UseSlot(button, tried)
 			"— open the bag in Blizzard's own window for now, and send /wr diag|r")
 	end
 	return nil
+end
+
+-- The secure click on the slot button already happened — the client performed it. All
+-- that is left is to see whether the item really went (a stack that stays the same size
+-- means the client ignored even that, so the cascade takes over).
+function WR:VerifySecureUse(button)
+	local item = SlotItem(button.bag, button.slot)
+	local count = item and (tonumber(item.stackCount) or 1) or 0
+	if not item or count <= 1 then
+		self.useWinner = "secure slot"
+		self.usedCount = (self.usedCount or 0) + 1
+		self.pendingUse = nil
+		return true
+	end
+	self.pendingUse = { bag = button.bag, slot = button.slot, itemID = item.itemID,
+		count = count, winner = "secure slot", tried = { ["secure slot"] = true },
+		at = (_G.GetTime and GetTime()) or 0 }
+	return true
 end
 
 -- Did the use actually happen? Called from the ticker a frame or two later. A stack that
@@ -530,8 +669,10 @@ function WR:CheckPendingUse(now)
 	useFailed[pending.winner] = true
 	self:Config("use: " .. tostring(pending.winner) .. " did nothing (stack unchanged)")
 	self:Print(GREY .. tostring(pending.winner) .. " did not use the item — trying another way|r")
+	local tried = pending.tried or {}
+	if pending.winner == "secure slot" then tried.secure = true end
 	return self:UseSlot({ bag = pending.bag, slot = pending.slot,
-		itemLink = item and item.itemLink, itemID = item and item.itemID }, pending.tried)
+		itemLink = item and item.itemLink, itemID = item and item.itemID }, tried)
 end
 
 -- When the client says we are blocked, believe it: remember which action, stop trying it,
@@ -670,8 +811,38 @@ local function BuildBags()
 	if freeText.SetJustifyH then freeText:SetJustifyH("RIGHT") end
 
 	-- one button per bag slot, created once and reused: no growing frame on every update
+	--
+	-- The button itself is a secure action button. Using an item is a protected action on
+	-- this client, and a click the *client* delivers to a secure button is the one thing it
+	-- always accepts: our `:Click()` on a hidden button is not a hardware event, which is
+	-- why `use item: secure click · 0 used` never worked. Button 2 (right) is told to use
+	-- the item; button 1 (left, pick up) is left to our own script.
+	local secureSlots = type(_G.CreateFrame) == "function" and WR.secureTemplateMissing ~= true
 	for index = 1, MAX_SLOT_BUTTONS do
-		local button = CreateFrame("Button", "WarRoomBagSlot" .. index, frame)
+		local button
+		if secureSlots then
+			local ok = pcall(function()
+				button = CreateFrame("Button", "WarRoomBagSlot" .. index, frame,
+					"SecureActionButtonTemplate")
+				if not button or type(button.SetAttribute) ~= "function" then button = nil end
+			end)
+			if not ok then button = nil end
+			if not button then
+				-- the client has no secure templates after all: fall back for every slot
+				WR.secureTemplateMissing = true
+				secureSlots = false
+			else
+				button.secureSlot = true
+				-- the template installs its own OnClick (the one that performs the action),
+				-- so ours must be a hook: SetScript would replace it and the click would do
+				-- nothing at all
+				pcall(function() button:RegisterForClicks("AnyUp") end)
+			end
+		end
+		if not button then
+			button = CreateFrame("Button", "WarRoomBagSlot" .. index, frame)
+		end
+		WR.secureSlots = (WR.secureSlots ~= false) and button.secureSlot and true or false
 		button:SetSize(SLOT_SIZE, SLOT_SIZE)
 		local bg = button:CreateTexture("WarRoomBagSlot" .. index .. "Bg", "BACKGROUND")
 		bg:SetTexture("Interface\\Buttons\\WHITE8X8")
@@ -749,7 +920,7 @@ local function BuildBags()
 		-- here is doing the pick-up twice: a drag lifts the item on OnDragStart, and the
 		-- OnClick that follows would then put it straight back. So a drag marks the
 		-- button, and the click that comes with it is ignored.
-		button:SetScript("OnClick", function(self, mouseButton)
+		local onClick = function(self, mouseButton)
 			if self.bag == nil then return end
 			if self.readonly then
 				WR:Print("that is the saved bank snapshot: nothing is really there to move")
@@ -766,13 +937,23 @@ local function BuildBags()
 			local inBank = (self.bag < 0) or (self.bag > personal)
 			if mouseButton == "RightButton" and inBank then
 				BagCall("PickupContainerItem", self.bag, self.slot, "withdraw")
+			elseif mouseButton == "RightButton" and self.secureUse then
+				-- the client has already performed the use from the secure click: all that
+				-- is left is to check that it really happened
+				WR:VerifySecureUse(self)
 			elseif mouseButton == "RightButton" then
+				-- no secure template here: try the mechanisms the client might accept
 				WR:UseSlot(self)
 			elseif mouseButton == "LeftButton" then
 				BagCall("PickupContainerItem", self.bag, self.slot, "pick up")
 			end
 			WR:BagsUpdate()
-		end)
+		end
+		if button.secureSlot and button.HookScript then
+			pcall(function() button:HookScript("OnClick", onClick) end)
+		else
+			button:SetScript("OnClick", onClick)
+		end
 		button:SetScript("OnDragStart", function(self)
 			if self.bag == nil or self.readonly then return end
 			self.dragged = true
@@ -847,6 +1028,16 @@ local function BuildBags()
 		end
 	end)
 	if okSpecial then WR.bagsEscapable = true end
+
+	-- Escape and the close button hide the frame without going through CloseBags, and the
+	-- bank must close with the window however it was closed
+	pcall(function()
+		frame:HookScript("OnHide", function()
+			if WR.BankIsOpen and WR:BankIsOpen() then
+				if WR.CloseBank then pcall(function() WR:CloseBank() end) end
+			end
+		end)
+	end)
 
 	frame:RegisterEvent("BAG_UPDATE")
 	frame:RegisterEvent("PLAYER_MONEY")
@@ -947,6 +1138,7 @@ function WR:BagsUpdate()
 					button.link = item.itemLink
 					button.itemLink, button.itemID = item.itemLink, item.itemID
 					button.count_value = Num(item.stackCount) or 1
+					ArmSecure(button, item, entry.readonly)
 					button.icon:SetTexture(IconFor(item) or "Interface\\Icons\\INV_Misc_QuestionMark")
 					button.icon:Show()
 					if Matches(entry, search) then
@@ -978,6 +1170,7 @@ function WR:BagsUpdate()
 					button.icon:Hide()
 					button.count:SetText("")
 					button.link = nil
+					ArmSecure(button, nil)
 					if button.bg and button.bg.SetVertexColor then
 						button.bg:SetVertexColor(1, 1, 1, 0.12)
 					end
@@ -1077,14 +1270,33 @@ function WR:OpenBags(mode)
 	return true
 end
 
+-- Closing the bags at the bank closes the bank. Leaving the client's bank frame behind
+-- meant the player closed one window and got another ("the original bank UI opens upon
+-- close"), and an invisible bank frame they could not see or use.
+function WR:CloseBank()
+	local bank = _G.BankFrame
+	local open = self.BankIsOpen and self:BankIsOpen()
+	if open then pcall(function() WR:SaveBankSnapshot() end) end
+	self.allowBankFrame = false
+	bankOpen = false
+	WR.bankFrameTucked = false
+	WR.bankSignature = nil
+	if type(bank) == "table" then
+		if bank.SetAlpha then pcall(function() bank:SetAlpha(1) end) end
+		if bank.EnableMouse then pcall(function() bank:EnableMouse(true) end) end
+		if bank.Hide then pcall(function() bank:Hide() end) end
+	end
+	return open and true or false
+end
+
 function WR:CloseBags()
 	if not frame then return true end
 	bankSnapshotMode = false
 	frame:Hide()
 	self.bagsShown = false
-	-- the bank stays open underneath: give the player the client's window back
+	-- the window going away takes the bank with it (OnHide calls CloseBank)
 	if self.BankIsOpen and self:BankIsOpen() then
-		pcall(function() self:RestoreBankFrame() end)
+		pcall(function() self:CloseBank() end)
 	end
 	return true
 end
@@ -1161,7 +1373,7 @@ function WR:BankSignature()
 	local total, items = 0, 0
 	local maxBag = Num(_G.NUM_BAG_SLOTS) or 4
 	local function scan(bag)
-		local slots = BagSlots(bag)
+		local slots = RealSlots(bag)
 		if slots <= 0 then return end
 		total = total + slots
 		for slot = 1, slots do

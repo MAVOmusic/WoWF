@@ -69,6 +69,7 @@ end
 -- be wider than the box already is: our lines are measured with a font string of our own
 -- and wrapped to that width, and the box never has to change.
 local ruler
+local rulerSize = 12
 local function Ruler()
 	if ruler then return ruler end
 	local created
@@ -81,28 +82,50 @@ local function Ruler()
 		local source = _G.GameTooltipTextLeft1
 		if source and source.GetFont and created.SetFont then
 			local font, size, flags = source:GetFont()
-			if font then created:SetFont(font, size, flags) end
+			if font then
+				created:SetFont(font, size, flags)
+				rulerSize = tonumber(size) or rulerSize
+			end
 		end
-		created:Hide()
+		-- shown but invisible and out of the way: a hidden string measures as zero on
+		-- clients that only lay out what is on screen (which is why wrapping never ran)
+		if created.SetAlpha then created:SetAlpha(0) end
+		pcall(function()
+			created:SetPoint("TOPLEFT", UIParent, "TOPLEFT", -400, 400)
+		end)
+		created:Show()
 	end)
 	ruler = created
+	WR.tooltipRulerSized = true
 	return ruler
 end
 WR.TooltipRuler = function() return Ruler() end
 
--- Width of a piece of text, colour codes ignored, in the tooltip's own font.
-function WR:MeasureText(text)
-	local r = Ruler()
-	if not r then return nil end
-	local ok = pcall(function() r:SetText(tostring(text or "")) end)
-	if not ok then return nil end
-	local okWidth, width = pcall(function() return r:GetStringWidth() end)
-	pcall(function() r:SetText("") end)
-	if okWidth and type(width) == "number" and width > 0 then return width end
-	return nil
+-- Roughly how wide a string is, when the client will not measure it for us. Friz Quadrata
+-- averages about half the font size per character; erring wide is the safe direction,
+-- because a line too narrow is wrapped one word earlier than it had to be.
+local function EstimateWidth(text)
+	local plain = tostring(text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+	return #plain * rulerSize * 0.5
 end
 
--- How much room there is inside the box the client drew.
+-- Width of a piece of text, colour codes ignored, in the tooltip's own font. Falls back to
+-- an estimate rather than to nil: "cannot measure" must never mean "do not wrap".
+function WR:MeasureText(text)
+	local r = Ruler()
+	if r then
+		local ok = pcall(function() r:SetText(tostring(text or "")) end)
+		if ok then
+			local okWidth, width = pcall(function() return r:GetStringWidth() end)
+			pcall(function() r:SetText("") end)
+			if okWidth and type(width) == "number" and width > 0 then return width end
+		end
+	end
+	return EstimateWidth(text)
+end
+
+-- How much room there is inside the box the client drew. If the frame will not say, the
+-- widest line the client has *drawn* is the honest answer; failing that, a default.
 function WR:TooltipWidth(tooltip)
 	tooltip = tooltip or _G.GameTooltip
 	local width = 0
@@ -110,7 +133,23 @@ function WR:TooltipWidth(tooltip)
 		local ok, value = pcall(tooltip.GetWidth, tooltip)
 		if ok then width = tonumber(value) or 0 end
 	end
+	if width <= 0 and tooltip and tooltip.GetName then
+		local okName, name = pcall(tooltip.GetName, tooltip)
+		if okName and type(name) == "string" then
+			for index = 1, 20 do
+				local region = _G[name .. "TextLeft" .. index]
+				if region and region.GetStringWidth then
+					local ok, lineWidth = pcall(region.GetStringWidth, region)
+					if ok and type(lineWidth) == "number" and lineWidth > width then
+						width = lineWidth
+					end
+				end
+			end
+			if width > 0 then width = width + 28 end
+		end
+	end
 	if width <= 0 then width = 200 end
+	WR.tooltipBoxWidth = width
 	return math.max(60, width - 28) -- the border, the insets and a little air
 end
 
@@ -152,6 +191,7 @@ function WR:AddWrappedLine(tooltip, pieces)
 		end
 	end
 	flush()
+	WR.tooltipWrappedLines = added
 	return added
 end
 
@@ -247,6 +287,16 @@ function WR:RelayoutTooltip(tooltip)
 		return true
 	end
 	return false
+end
+
+-- What /wr diag says about the tooltip: whether text can be measured at all, how wide the
+-- box is, and how many drawn lines our wrapping produced last time. "Shift does not fit" is
+-- answerable in one line with these three numbers.
+function WR:TooltipStatus()
+	local measured = self.MeasureText and self:MeasureText("Auction 1g 50s") or 0
+	local box = self.tooltipBoxWidth or (self.TooltipWidth and self:TooltipWidth()) or 0
+	local wrapped = self.tooltipWrappedLines or 0
+	return string.format("ruler %.0fpx · box %.0fpx · wrapped %d lines", measured, box, wrapped)
 end
 
 -- Back to the width the client gave it, before the next item goes on the tooltip.
