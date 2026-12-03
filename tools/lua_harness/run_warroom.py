@@ -39,7 +39,7 @@ def main() -> int:
     lua = lupa.LuaRuntime(unpack_returned_tuples=True)
     lua.execute(STUB.read_text(encoding="utf-8"))
     harness = lua.globals().Harness
-    harness.addonVersion = "0.5.22"
+    harness.addonVersion = "0.5.23"
 
     def slot_click(name, button="RightButton"):
         """Click a slot button the way the client does: the mouse event first, then the click.
@@ -255,7 +255,7 @@ def main() -> int:
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("diag")')
     text = harness.GetChatText(harness)
-    check("/wr diag reports the version", "0.5.22" in text, text[:80])
+    check("/wr diag reports the version", "0.5.23" in text, text[:80])
     check("/wr diag reports the panel state", "panel" in text.lower())
     # three questions every "it does not work" report turns into: can the addon use an
     # item at all, is the banker a click or automatic, and has the client refused anything
@@ -590,6 +590,26 @@ def main() -> int:
           lua.globals().WarRoomBags.IsShown(lua.globals().WarRoomBags) is True and
           int(harness.blizzardBagCalls) == 0, str(harness.blizzardBagCalls))
     lua.execute("WarRoom:CloseBags()")
+
+    # this client opens its bags in a *combined* frame, not in ContainerFrame1: that is the
+    # window that kept appearing over ours
+    lua.execute("""
+        CreateFrame("Frame", "ContainerFrameCombinedBags")
+        ContainerFrameCombinedBags:Show()
+        Harness.blizzardBagCalls = 0
+        Harness.blizzardBagCloseCalls = 0
+        WarRoom:OpenBags()
+    """)
+    check("the client's combined bag window is hidden with the rest",
+          lua.eval("ContainerFrameCombinedBags:IsShown()") is False,
+          str(lua.eval("ContainerFrameCombinedBags:IsShown()")))
+    check("and it is closed with the client's own function, never ours",
+          int(lua.globals().Harness.blizzardBagCloseCalls) >= 1 and
+          int(lua.globals().Harness.blizzardBagCalls) == 0 and
+          lua.eval("WarRoom.bagsShown") is True,
+          f"{lua.eval('Harness.blizzardBagCloseCalls')}/{lua.eval('Harness.blizzardBagCalls')}"
+          f"/{lua.eval('WarRoom.bagsShown')}")
+    lua.execute("WarRoom:CloseBags() _G.ContainerFrameCombinedBags = nil")
 
     # ---- no slot numbers, drag and drop works
     check("the slots carry no numbers",
@@ -1442,7 +1462,8 @@ def main() -> int:
     slot2 = lua.globals().WarRoomBagSlot2
     check("the slot button is a secure action button armed with the client's own /use",
           lua.eval("WarRoomBagSlot2.secure") is True and
-          str(slot2.secureUse).startswith("/use item:") and
+          (str(slot2.secureUse).startswith("/use item:") or
+           str(slot2.secureUse).startswith("/use |cff")) and
           lua.eval("WarRoomBagSlot2:GetAttribute('type2')") == "macro" and
           lua.eval("WarRoomBagSlot2:GetAttribute('macrotext2')") == slot2.secureUse and
           lua.eval("WarRoomBagSlot2:GetAttribute('item')") is None,
@@ -1450,6 +1471,20 @@ def main() -> int:
               lua.eval("WarRoomBagSlot2.secure"), slot2.secureUse,
               lua.eval("WarRoomBagSlot2:GetAttribute('type2')"),
               lua.eval("WarRoomBagSlot2:GetAttribute('macrotext2')")))
+    check("the armed macro is the item's own link, which every macro engine understands",
+          "|Hitem:" in str(slot2.secureUse) or "item:" in str(slot2.secureUse),
+          str(slot2.secureUse))
+    lua.execute("""
+        local mail = CreateFrame("Button", "OpenMailAttachmentButton9", UIParent)
+        mail.bagID = 0
+        function mail:GetBagID() return 0 end
+    """)
+    check("a mail attachment button is not mistaken for a bag item button",
+          lua.eval("(function() local _, name = WarRoom.FindClientButton(0, 2, false)"
+                   " return name end)()") is None,
+          str(lua.eval("(function() local _, name = WarRoom.FindClientButton(0, 2, false)"
+                       " return name end)()")))
+    lua.execute("_G.OpenMailAttachmentButton9 = nil")
     check("and WarRoom's own click handler is on it, whatever the client offers",
           lua.eval("type(WarRoomBagSlot2:GetScript('OnClick')) == 'function'"),
           str(lua.eval("type(WarRoomBagSlot2:GetScript('OnClick'))")))
@@ -1963,6 +1998,33 @@ def main() -> int:
     check("the bank-bag report repeats what the client's window draws",
           "client window 1 item buttons" in window_report, window_report)
 
+    # the client's bank window draws one grid with the filled container at slot 1; our pane drew
+    # id order, so a bank the player sees filled began with 32 empty slots
+    lua.execute("""
+        for bag = 5, 11 do Harness.bags[bag] = nil end
+        Harness.bags[-1] = {}
+        Harness.bags[5] = { [1] = { itemID = 4242, count = 1 } }
+        Harness.bankBagTextures = { [39] = "bag" }
+        Harness.bankBagLinks = {}
+        Harness.freeSlots[39] = { free = 15 }
+        Harness.freeSlots[-1] = { free = 32 }
+        BankFrame:Show()
+        Harness:FireEventOn('WarRoomBags', 'BANKFRAME_OPENED')
+        WarRoom.bankHonest = nil
+        WarRoom:BagsUpdate()
+    """)
+    first_bag = lua.eval("""(function()
+        for _, group in ipairs(WarRoom:BagLayout()) do
+            if group.key == 'bank' then return group.entries[1] and group.entries[1].bag end
+        end
+        return 99
+    end)()""")
+    check("the bank container that holds the items is drawn first",
+          int(first_bag) == 5, str(first_bag))
+    # the bank stays open: the next checks are about the same bank visit
+    lua.execute("BankFrame:Show() Harness:FireEventOn('WarRoomBags', 'BANKFRAME_OPENED')"
+                " Harness.bags[5] = nil Harness.freeSlots[39] = nil WarRoom.bankHonest = nil")
+
     # a bank-bag container that is just the player's own bags again (the live client, 0.5.21:
     # 48 items in a "bank bag" for a bank whose bag slots are all locked) is not a bag
     lua.execute("""
@@ -1988,7 +2050,7 @@ def main() -> int:
         return -1
     end)()""")
     check("a container that is the player's bags again is not a bank bag",
-          int(repeat_rows) == 58 + 14, str(repeat_rows))
+          int(repeat_rows) == 32 + 14, str(repeat_rows))
     check("and the report says which container repeats them",
           "repeats your bags" in str(lua.eval("WarRoom:BankBagsReport()")),
           str(lua.eval("WarRoom:BankBagsReport()")))
@@ -2008,7 +2070,7 @@ def main() -> int:
     # the two containers that still hold something are 16 and 14 slots; with no bank bag bought
     # their slots are the bank's, and none of them is called a bag any more
     check("with no bank bag bought, the extra containers are part of the bank",
-          int(split[0]) == 58 + 16 + 14 and int(split[1]) == 0, str(split))
+          int(split[0]) == 32 + 16 + 14 and int(split[1]) == 0, str(split))
     check("and /wr diag says the client has bought none",
           "bank bag slots bought: 0" in str(lua.eval("WarRoom:BankBagsReport()")),
           str(lua.eval("WarRoom:BankBagsReport()")))

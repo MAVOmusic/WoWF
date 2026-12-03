@@ -9,6 +9,36 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-11-27 — v0.7.32 — WarRoom 0.5.23: the client's own macro wording, the window it really
+opens, and the bank drawn in the client's order
+
+0.5.22's secure action was armed and silent: `2 slot buttons armed`, a right click, and
+`the client's own /use did nothing`. Two things were wrong and neither was the client. The macro
+text was `/use item:<id>` — a *modern* macro form; this client's macro engine is older than that
+one and does not resolve it. And the stock bag window that kept opening over ours was never
+`ContainerFrame1` at all: this client opens a **combined** bag frame, which our hide loop never
+touched.
+
+- `[fix]` **the armed macro is the item's own link** — `/use |cff…|Hitem:…|h[Name]|h|r` — which every
+  version of the game's macro engine understands, and which is what a player gets when they
+  shift-click an item into a macro.
+- `[fix]` **the client's combined bag window is hidden with the rest** (`ContainerFrameCombinedBags`,
+  `BackpackFrame`, …), and closed with the client's *own* `CloseAllBags`/`CloseBackpack`, as they
+  were before we replaced them.
+- `[fix]` **the bag key originals are saved once.** Saving them on every takeover saved our own
+  wrapper the second time, and "close the client's bags" called straight back into us — which closed
+  our own pane the moment it opened.
+- `[fix]` **the bank is drawn in the client's order**: the container that holds the items first.
+  `BANK 80 slots · 32 + 48` put 32 empty slots at the top of a bank the player's own window draws
+  filled from slot 1; it is now `80 slots · 48 + 32`, the same bank in the order it is seen.
+- `[fix]` **a mail attachment button is not a bag item button**: `FindClientButton` only accepts
+  buttons inside a container or bank window, so `/wr diag` no longer reports
+  `client button OpenMailAttachmentButton1`.
+- `[docs]` `/wr diag` prints the armed macro text verbatim and any refusal of the attributes.
+- `[tooling]` harness 469/469 + 47/47.
+
+---
+
 ## 2026-11-27 — v0.7.31 — WarRoom 0.5.22: the right click is the player's, and the bank bag that
 was the bags again
 
