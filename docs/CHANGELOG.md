@@ -9,6 +9,16 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — v0.7.46 — WarRoom 0.5.36 compact Fishing control and catch tracking
+
+- `[ui]` Added an always-on compact, draggable Fishing HUD with skill/progress, cast/catch counters, location, pending-bite timer, pole and best-lure indicators; the large Fishing reference/journal page remains available.
+- `[actions]` Added native secure click/double-click casting, a Ctrl+F default only when the key is free, configurable `/wr fishing bind <key|off>`, and a secure Use Lure button armed with the best known bagged lure. Protected actions remain player-driven; lure targeting may require clicking the pole.
+- `[tracking]` Cast attribution now listens for SENT, START, CHANNEL_START and SUCCEEDED, allows 90 seconds for linked self-loot, and keeps one catch per cast. The generic item-link path records item IDs/names without a hard-coded fish list.
+- `[test]` WarRoom harness **594/594** and Forever Companion harness **52/52** passed. Simulation only; user-client verification remains outstanding.
+- `[release]` `release/WarRoom-0.5.36.zip` · SHA-256 `2999fc1a3860935d76e66f491c38bf99f89297e6e422e671ef90e7753fae7e48`.
+
+---
+
 ## 2026-12-03 — v0.7.45 — WarRoom 0.5.35 first live Fishing HUD
 
 - `[ui]` Added a default Fishing panel tab with nine subtabs for HUD, Smart Gear, Master Chef, Catch Journal, Stats & Goals, Field Guide, Audio & Loot, Masteries/Places and More.
