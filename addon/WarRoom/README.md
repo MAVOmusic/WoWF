@@ -27,7 +27,9 @@ next open milestone, plus `Next`, `Reset` and `Help`. Progress is saved per char
 On Fishing pages, the five actions become Refresh, Alerts, New Session, Goal + and Help; lure rows use
 left-click to pin a choice and right-click to activate it.
 
-A separate compact fishing control appears on login (drag to move; close it or use `/wr fishing widget` to hide/show). It shows skill and progress, zone, cast/catch totals, a pending-bite timer, equipped pole and the automatically selected best-known lure. The native secure **Cast** button can be double-clicked; **Ctrl+F** is assigned only if free, and `/wr fishing bind ALT-F` or `/wr fishing bind off` changes it. A secure **Use lure** button is armed with the best available lure; after clicking it, follow the game's target cursor and click the pole if prompted. WoW's protected-action rules prevent addons from applying a lure or casting in the background. Equipping gear and changing bindings are blocked in combat.
+A resizable compact fishing control appears on login. Drag it to move; drag its lower-right grip or use `/wr fishing size 620 190` to resize. `/wr fishing size reset` restores the default; `/wr fishing widget` hides/shows it. The HUD shows skill/progress, zone, cast/catch totals, bobber status/timer, pole and lure-applied state, with clearly labelled **Cast / Auto-lure** and **Apply Best Lure** buttons. If no main-hand lure enchant is active, Cast's secure macro applies the highest-ranked available lure to slot 16 before casting. The other button applies that lure on demand.
+
+The key cycles **Cast → catch → Cast**: after a Fishing cast, the key temporarily becomes WoW's built-in **Interact With Mouseover** action. Move the pointer over the splashing bobber and press the same key to interact; the loot event/window close restores the key to casting. This replaces the right-click with the same hotkey when the bobber is under the pointer. The on-screen Cast button can cast (and auto-apply a lure) but cannot click a world bobber because its mouse position is over the HUD. Ctrl+F is assigned only when free; configure with `/wr fishing bind ALT-F`, or remove it with `/wr fishing bind off`. Secure actions and resizing are unavailable in combat.
 
 The Fishing journal recognizes player Fishing cast events (`SENT`, `START`, `CHANNEL_START`, and `SUCCEEDED`) and records linked self-loot received within 90 seconds; one cast remains one catch even when separate loot messages arrive. This improves compatibility with clients that omit one cast event and with delayed bobber loot. The Catch Journal is local to the character and is not imported from another addon. Loot without an item link, a self-loot event, or a recognized cast cannot be safely attributed; the live client still needs to confirm the reported catch case. Fishing gear values are shown only for known item IDs; other candidates remain unscored. Cooking and Field Guide content is currently reference/status information: WarRoom does not craft recipes, place camps, alter the global auto-loot setting, or bundle voice recordings.
 
@@ -43,7 +45,8 @@ The Fishing journal recognizes player Fishing cast events (`SENT`, `START`, `CHA
 | `/wr fishing lure auto\|<itemID>` | choose the best known lure automatically or pin one item |
 | `/wr fishing alerts on\|off` · `fishing reset` | toggle catch chime · archive/reset the current session |
 | `/wr fishing widget` | show/hide the compact always-on fishing control |
-| `/wr fishing bind CTRL-F` · `fishing bind off` | assign/remove a secure cast hotkey (default Ctrl+F only when free) |
+| `/wr fishing size <w> <h>` · `fishing size reset` | resize the compact HUD (also drag the lower-right grip) |
+| `/wr fishing bind CTRL-F` · `fishing bind off` | assign/remove the cast/catch cycling hotkey (default Ctrl+F only when free) |
 | `/wr done <n\|key>` · `skip <n\|key>` | tick something off without the panel |
 | `/wr reset` | clear done/skipped |
 | `/wr scan` | scan the whole auction house into the price book |

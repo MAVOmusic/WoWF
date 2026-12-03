@@ -8,7 +8,7 @@ if type(WR) ~= "table" then
 end
 _G.WarRoom = WR
 
-WR.version = "0.5.36"
+WR.version = "0.5.37"
 WR.displayName = "|cffffd200War|r|cffffffffRoom|r"
 
 local Data = _G.WarRoomData
@@ -715,7 +715,7 @@ function WR:Help()
 	self:Config("/wr fishing goal casts|catches|unique <number> · fishing lure auto|<itemID>")
 	self:Config("/wr fishing alerts on|off · fishing reset")
 	self:Config("/wr fishing widget · toggle compact on-screen controls")
-	self:Config("/wr fishing bind CTRL-F|off · assign a cast hotkey")
+	self:Config("/wr fishing bind CTRL-F|off · cast/catch hotkey; /wr fishing size <w> <h>|reset")
 	self:Config("/wr tabs — list tabs · tabs <name> on|off · tabs all · tabs reset")
 	self:Config("/wr status · diag · help")
 	self:Config("/wr curtains · windows — live bag/bank cover geometry and top-level windows " ..

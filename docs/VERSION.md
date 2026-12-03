@@ -5,6 +5,22 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.47 — 2026-12-03 — "WarRoom 0.5.37: resizable Cast/Catch Fishing HUD"
+
+**Status:** candidate; 600/600 WarRoom and 52/52 Forever Companion simulation checks pass; live-client action/binding behavior still needs testing · **Addon:** WarRoom 0.5.37
+**Package:** `release/WarRoom-0.5.37.zip` · SHA-256 `9ee5ec1556ae8365383ccdcf74b8afd02ab8a7dec4aa2f345d5f040eb500c51a`
+
+### Added / changed
+- Enlarge the compact HUD, make it user-resizable with a saved size and slash command, remove decorative item icons, and label the two buttons as Cast / Auto Lure.
+- When no main-hand temporary enchant is active, have the secure Cast macro apply the best available lure to slot 16 before casting; expose a separate Apply Best Lure action.
+- After cast, temporarily bind the chosen hotkey to WoW's Interact With Mouseover action. Hover the bobber and press the same key to catch; loot, failure, loot-window close or timeout restores casting.
+- Keep WoW protected-action limits: the on-screen button casts but cannot click a world bobber; the catch part is done by the key while the bobber is under the pointer.
+
+### Verification
+- WarRoom harness: **600/600**; Forever Companion harness: **52/52**. Simulated only. Live-client confirmation remains outstanding.
+
+---
+
 ## v0.7.46 — 2026-12-03 — "WarRoom 0.5.36: compact Fishing control and catch tracking"
 
 **Status:** candidate; 594/594 WarRoom and 52/52 Forever Companion simulation checks pass; not verified in the live WoW client · **Addon:** WarRoom 0.5.36

@@ -438,6 +438,17 @@ end
 -- client where UseContainerItem is protected.
 Harness.secureUsed = {}
 Harness.secureTemplateAvailable = true
+Harness.overrideBindings = {}
+function SetOverrideBinding(owner, priority, key, action)
+	Harness.overrideBindings[key] = { owner = owner, priority = priority, action = action }
+	return true
+end
+function ClearOverrideBindings(owner)
+	for key, binding in pairs(Harness.overrideBindings) do
+		if binding.owner == owner then Harness.overrideBindings[key] = nil end
+	end
+end
+function GetWeaponEnchantInfo() return Harness.mainHandEnchant and true or false end
 -- The live client's secure template executes the per-button attribute for the button that
 -- was clicked: `type2`/`macrotext2` on a right click. 0.5.26 armed only `type` and the probe
 -- proved the macro never ran. Set this false to model a client that uses the plain name.
