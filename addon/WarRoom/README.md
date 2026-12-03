@@ -1,6 +1,6 @@
 # War Room
 
-Warrior war room — what to do next, in what order, with buttons that act.
+WarRoom — planning, auction and shopping tools, now with a live fishing journal/HUD and feature guide.
 
 ## Install
 
@@ -19,9 +19,22 @@ Warrior war room — what to do next, in what order, with buttons that act.
 | **Profs** | Skill / cap, capped skills flagged, the next step |
 | **Money** | Trunk routes by boxes/hour, and what trunks are worth |
 | **Auction** | Bag sync, sell sheet, Auctionator price import, real posting |
+| **Shopping** | Searchable item upgrade list with quality/category filters |
+| **Fishing** | Live cast/catch session counters; Catch Journal; session history and goals; live Fishing/Cooking skill; recognized pole/lure scan with click-to-equip/use; guide subtabs for Master Chef/camps, field guide, audio/loot, mastery/locations and related topics |
 
 **Left-click a row** = mark it done. **Right-click** = skip it. The action bar does the same for the
 next open milestone, plus `Next`, `Reset` and `Help`. Progress is saved per character in `WarRoomDB`.
+On Fishing pages, the five actions become Refresh, Alerts, New Session, Goal + and Help; lure rows use
+left-click to pin a choice and right-click to activate it.
+
+The Fishing journal counts a cast when the client reports Fishing spell 7620 for the player. A
+successful catch is recorded only when a self-loot message with item links follows that cast; one
+cast remains one catch even when separate loot messages arrive. The Catch Journal is local to the
+character and is not imported from another addon. Fishing gear values are shown only for known
+item IDs; other candidates remain unscored. Lure/pole actions run only from a click, and equipping
+is blocked in combat. Cooking and Field Guide content is currently reference/status information:
+WarRoom does not craft recipes, place camps, alter the global auto-loot setting, or bundle voice
+recordings. Session/lifetime and guide coverage will grow in later increments.
 
 ## Commands
 
@@ -30,6 +43,10 @@ next open milestone, plus `Next`, `Reset` and `Help`. Progress is saved per char
 | `/wr` | open / close the panel |
 | `/wr next` | print the single next move |
 | `/wr level` · `gear` · `profs` · `money` | the same content in chat |
+| `/wr fishing [hud\|gear\|chef\|journal\|stats\|guide\|audio\|masteries\|more]` | open the Fishing HUD page |
+| `/wr fishing goal casts\|catches\|unique <n>` | set a saved per-character Fishing goal |
+| `/wr fishing lure auto\|<itemID>` | choose the best known lure automatically or pin one item |
+| `/wr fishing alerts on\|off` · `fishing reset` | toggle catch chime · archive/reset the current session |
 | `/wr done <n\|key>` · `skip <n\|key>` | tick something off without the panel |
 | `/wr reset` | clear done/skipped |
 | `/wr scan` | scan the whole auction house into the price book |
@@ -47,9 +64,10 @@ next open milestone, plus `Next`, `Reset` and `Help`. Progress is saved per char
 
 ## Files
 
-- `WarRoom.toc` — load order: Data → Core → UI, `## Interface: 16001`
+- `WarRoom.toc` — load order: Data → Core → fishing and inventory modules → UI, `## Interface: 16001`
 - `Core.lua` — saved state, plan logic, slash commands, events (every handler in `pcall`)
-- `UI.lua` — the panel: icon tabs outside the left border with black-boxed names, 16-row list
+- `Fishing.lua` — cast/loot event attribution, session journal, goals, live skills and click-guarded pole/lure helpers
+- `UI.lua` — the panel: icon tabs outside the left border with black-boxed names, 16-row list and Fishing subtabs
   with a scroll bar, action bar; drag it anywhere (`/wr resetpos`)
 - `Auction.lua` — bag sync, price book, sell sheet, posting
 - `Scan.lua` — the auction house scanner + the War Room tab on the AH frame

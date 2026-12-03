@@ -1,0 +1,767 @@
+-- WarRoom / Fishing.lua — live fishing HUD state and safe item helpers.
+-- All reference copy is generated from the independent WoWF fishing catalog.
+-- No source-addon code, art, or voice assets are included.
+
+local ADDON, WR = ...
+if type(WR) ~= "table" then WR = _G.WarRoom or {} end
+_G.WarRoom = WR
+
+local Data = _G.WarRoomData
+local GOLD, WHITE, GREY = "|cffffd200", "|cffffffff", "|cffb8b8b8"
+local GREEN, RED = "|cff20ff20", "|cffff4040"
+local FISHING_SPELL_ID = 7620
+local SESSION_HISTORY_LIMIT = 12
+
+WR.FISHING_SUBTABS = {
+    { id="hud", label="HUD" },
+    { id="gear", label="Smart Gear" },
+    { id="chef", label="Master Chef" },
+    { id="journal", label="Catch Journal" },
+    { id="stats", label="Stats & Goals" },
+    { id="guide", label="Field Guide" },
+    { id="audio", label="Audio & Loot" },
+    { id="masteries", label="Masteries/Places" },
+    { id="more", label="More" },
+}
+
+-- Bonuses are used only for these recognized classic item IDs. Unknown items remain
+-- visible as candidates without a guessed Fishing value.
+WR.FISHING_POLE_BONUS = {
+    [12225]=3, [6365]=5, [285094]=15, [6367]=20,
+    [19022]=25, [19970]=35, [6366]=15,
+}
+WR.FISHING_GEAR_BONUS = {
+    [19972]=5, [19969]=5, [19971]=5,
+}
+WR.FISHING_LURE_BONUS = {
+    [6529]=25, [6530]=50, [6811]=50, [291005]=60,
+    [6532]=75, [7307]=75, [6533]=100,
+}
+
+local function Num(value)
+    local ok, number = pcall(tonumber, value)
+    return ok and number or nil
+end
+
+local function NameFromLink(link)
+    if type(link) ~= "string" then return nil end
+    return link:match("|h%[(.-)%]|h")
+end
+
+local function FishingDB(self)
+    local db = self:DB()
+    db.fishing = type(db.fishing) == "table" and db.fishing or {}
+    local f = db.fishing
+    f.lifetime = type(f.lifetime) == "table" and f.lifetime or { casts=0, catches=0 }
+    f.lifetime.casts = math.max(0, Num(f.lifetime.casts) or 0)
+    f.lifetime.catches = math.max(0, Num(f.lifetime.catches) or 0)
+    f.byItem = type(f.byItem) == "table" and f.byItem or {}
+    f.history = type(f.history) == "table" and f.history or {}
+    f.goals = type(f.goals) == "table" and f.goals or {}
+    f.goals.casts = math.max(1, Num(f.goals.casts) or 100)
+    f.goals.catches = math.max(1, Num(f.goals.catches) or 50)
+    f.goals.uniqueFish = math.max(1, Num(f.goals.uniqueFish) or 10)
+    if f.alerts == nil then f.alerts = true end
+    return f
+end
+
+function WR:ActiveFishingSubtab()
+    local f = FishingDB(self)
+    local id = f.subtab or "hud"
+    for _, tab in ipairs(self.FISHING_SUBTABS) do
+        if tab.id == id then return id end
+    end
+    f.subtab = "hud"
+    return "hud"
+end
+
+function WR:SetFishingSubtab(id)
+    for _, tab in ipairs(self.FISHING_SUBTABS) do
+        if tab.id == id then
+            FishingDB(self).subtab = id
+            if self.Refresh then self:Refresh() end
+            return true
+        end
+    end
+    return false
+end
+
+local function NewSession()
+    local now = time and time() or 0
+    local zone
+    if _G.GetRealZoneText then
+        local ok, value = pcall(GetRealZoneText)
+        if ok and type(value) == "string" then zone = value end
+    end
+    if not zone and _G.GetZoneText then
+        local ok, value = pcall(GetZoneText)
+        if ok and type(value) == "string" then zone = value end
+    end
+    return { startedAt=now, casts=0, catches=0, byZone={}, lastCastAt=nil,
+        currentZone=zone or "Unknown", fish={} }
+end
+
+local function ArchiveSession(f, reason)
+    local current = f.session
+    if type(current) ~= "table" or (current.casts or 0) + (current.catches or 0) == 0 then
+        f.session = nil
+        return false
+    end
+    f.history[#f.history + 1] = {
+        startedAt=current.startedAt, endedAt=time and time() or current.startedAt,
+        casts=current.casts or 0, catches=current.catches or 0,
+        zones=current.byZone or {}, reason=reason or "session ended",
+    }
+    while #f.history > SESSION_HISTORY_LIMIT do table.remove(f.history, 1) end
+    f.session = nil
+    return true
+end
+
+function WR:StartFishingSession(reason)
+    local f = FishingDB(self)
+    if f.session then ArchiveSession(f, reason or "reloaded") end
+    f.session = NewSession()
+    self.fishingPendingCast = nil
+    self.fishingActiveCastGUID = nil
+    return f.session
+end
+
+function WR:EnsureFishingSession()
+    local f = FishingDB(self)
+    if type(f.session) ~= "table" then f.session = NewSession() end
+    f.session.casts = math.max(0, Num(f.session.casts) or 0)
+    f.session.catches = math.max(0, Num(f.session.catches) or 0)
+    f.session.byZone = type(f.session.byZone) == "table" and f.session.byZone or {}
+    f.session.fish = type(f.session.fish) == "table" and f.session.fish or {}
+    return f, f.session
+end
+
+local function CurrentTime()
+    if _G.GetTime then
+        local ok, value = pcall(GetTime)
+        if ok and type(value) == "number" then return value end
+    end
+    return time and time() or 0
+end
+
+function WR:RecordFishingCast(castGUID)
+    local f, session = self:EnsureFishingSession()
+    local now = CurrentTime()
+    if castGUID and self.fishingActiveCastGUID == castGUID then return false end
+    if session.lastCastAt and now - session.lastCastAt < 1.25 then return false end
+    self.fishingActiveCastGUID = castGUID
+    session.lastCastAt = now
+    session.casts = session.casts + 1
+    f.lifetime.casts = f.lifetime.casts + 1
+    local zone = session.currentZone or "Unknown"
+    session.byZone[zone] = session.byZone[zone] or { casts=0, catches=0 }
+    session.byZone[zone].casts = session.byZone[zone].casts + 1
+    self.fishingPendingCast = { startedAt=now, castGUID=castGUID, recorded=false }
+    return true
+end
+
+local function IsSelfLoot(message, sender)
+    local player
+    if _G.UnitName then
+        local ok, value = pcall(UnitName, "player")
+        if ok and type(value) == "string" then player = value end
+    end
+    if type(sender) == "string" and sender ~= "" then
+        local shortSender = sender:match("^([^%-]+)") or sender
+        return player and shortSender == player
+    end
+    -- Use localized client templates when the event omits its sender. Only accept
+    -- the self-loot message forms; do not attribute party members' loot to the player.
+    if type(message) ~= "string" then return false end
+    for _, key in ipairs({ "LOOT_ITEM_SELF", "LOOT_ITEM_PUSHED_SELF" }) do
+        local template = _G[key]
+        if type(template) == "string" then
+            local prefix = template:match("^(.-)%%")
+            if prefix and prefix ~= "" and message:sub(1, #prefix) == prefix then return true end
+        end
+    end
+    return false
+end
+
+function WR:RecordFishingLoot(message, sender)
+    local pending = self.fishingPendingCast
+    if type(pending) ~= "table" then return false end
+    if not IsSelfLoot(message, sender) then return false end
+    if CurrentTime() - (pending.startedAt or 0) > 25 then
+        self.fishingPendingCast = nil
+        return false
+    end
+    if type(message) ~= "string" then return false end
+    local ids, names = {}, {}
+    pending.itemIDs = type(pending.itemIDs) == "table" and pending.itemIDs or {}
+    for rawID in message:gmatch("|Hitem:(%d+)") do
+        local itemID = tonumber(rawID)
+        if itemID and not pending.itemIDs[itemID] and not ids[itemID] then
+            ids[itemID] = true
+            local name = NameFromLink(message:match("(|Hitem:" .. tostring(itemID) .. "[^|]*|h%[[^%]]-%]|h)"))
+            if not name and self.ItemInfo then
+                local ok, meta = pcall(function() return self:ItemInfo(itemID) end)
+                if ok and type(meta) == "table" then name = meta.name end
+            end
+            names[itemID] = name or ("item:" .. tostring(itemID))
+        end
+    end
+    if next(ids) == nil then return false end
+
+    local f, session = self:EnsureFishingSession()
+    local zone = session.currentZone or "Unknown"
+    if not pending.recorded then
+        pending.recorded = true
+        session.catches = session.catches + 1
+        f.lifetime.catches = f.lifetime.catches + 1
+        session.byZone[zone] = session.byZone[zone] or { casts=0, catches=0 }
+        session.byZone[zone].catches = session.byZone[zone].catches + 1
+    end
+    for id in pairs(ids) do
+        pending.itemIDs[id] = true
+        local key = tostring(id)
+        local record = f.byItem[key]
+        if type(record) ~= "table" then
+            record = { name=names[id], catches=0, zones={} }
+            f.byItem[key] = record
+        end
+        record.name = record.name or names[id]
+        record.catches = (Num(record.catches) or 0) + 1
+        record.zones = type(record.zones) == "table" and record.zones or {}
+        record.zones[zone] = (Num(record.zones[zone]) or 0) + 1
+        record.lastCaughtAt = time and time() or 0
+        session.fish[key] = (Num(session.fish[key]) or 0) + 1
+    end
+    if f.alerts and _G.PlaySound then
+        pcall(function()
+            local sound = _G.SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON
+            if sound then PlaySound(sound, "Master") end
+        end)
+    end
+    if self.GetTab and self:GetTab() == "fishing" and _G.WarRoomFrame and WarRoomFrame:IsShown() then
+        self:Refresh()
+    end
+    return true
+end
+
+function WR:FishingProfession(name)
+    local wanted = string.lower(name)
+    if _G.GetProfessions and _G.GetProfessionInfo then
+        local ok, professions = pcall(function() return { GetProfessions() } end)
+        if ok then
+            for _, index in ipairs(professions) do
+                if index then
+                    local values = { pcall(GetProfessionInfo, index) }
+                    if values[1] then
+                        local profName = values[2]
+                        local skill = Num(values[4])
+                        local cap = Num(values[5])
+                        if type(profName) == "string" and string.lower(profName) == wanted then
+                            return { name=profName, skill=skill, cap=cap }
+                        end
+                    end
+                end
+            end
+        end
+    end
+    -- Some Classic clients expose profession ranks through the skill-line API.
+    if _G.GetNumSkillLines and _G.GetSkillLineInfo then
+        local ok, count = pcall(GetNumSkillLines)
+        if ok and type(count) == "number" then
+            for index = 1, count do
+                local values = { pcall(GetSkillLineInfo, index) }
+                if values[1] and type(values[2]) == "string" and
+                    string.lower(values[2]) == wanted then
+                    return { name=values[2], skill=Num(values[4]), cap=Num(values[7]) }
+                end
+            end
+        end
+    end
+    return nil
+end
+
+function WR:FishingInventory()
+    local items = {}
+    if not self.ScanBags then return items end
+    local ok, bagItems = pcall(function() return self:ScanBags() end)
+    if not ok or type(bagItems) ~= "table" then return items end
+    for _, item in ipairs(bagItems) do
+        local id, name = Num(item.itemID), string.lower(tostring(item.name or ""))
+        local lureBonus = id and self.FISHING_LURE_BONUS[id]
+        local poleBonus = id and self.FISHING_POLE_BONUS[id]
+        local gearBonus = id and self.FISHING_GEAR_BONUS[id]
+        local isLure = lureBonus or name:find("lure", 1, true) or name:find("bauble", 1, true)
+            or name:find("nightcrawler", 1, true) or name:find("fish attractor", 1, true)
+            or name:find("fish lens", 1, true)
+        local isPole = poleBonus or (name:find("fishing", 1, true)
+            and (name:find("pole", 1, true) or name:find("rod", 1, true)))
+        local isGear = gearBonus or (name:find("fishing", 1, true) and not isLure and not isPole)
+        if isLure or isPole or isGear then
+            items[#items + 1] = {
+                itemID=id, name=item.name, link=item.link, count=item.count,
+                bagID=item.bagID, slotID=item.slotID,
+                lureBonus=lureBonus, poleBonus=poleBonus, gearBonus=gearBonus,
+                isLure=isLure and true or false, isPole=isPole and true or false,
+                isGear=isGear and true or false,
+            }
+        end
+    end
+    table.sort(items, function(a, b)
+        local av = a.lureBonus or a.poleBonus or a.gearBonus or 0
+        local bv = b.lureBonus or b.poleBonus or b.gearBonus or 0
+        if av ~= bv then return av > bv end
+        return tostring(a.name) < tostring(b.name)
+    end)
+    return items
+end
+
+function WR:BestFishingLure(items)
+    local f = FishingDB(self)
+    items = items or self:FishingInventory()
+    local manual = Num(f.selectedLure)
+    if manual then
+        for _, item in ipairs(items) do
+            if item.itemID == manual and item.isLure then return item, true end
+        end
+        f.selectedLure = nil
+    end
+    local best
+    for _, item in ipairs(items) do
+        if item.isLure and (not best or (item.lureBonus or 0) > (best.lureBonus or 0)) then
+            best = item
+        end
+    end
+    return best, false
+end
+
+function WR:ChooseFishingLure(itemID)
+    local f = FishingDB(self)
+    f.selectedLure = Num(itemID)
+    if f.selectedLure then
+        local name = "item:" .. tostring(f.selectedLure)
+        for _, item in ipairs(self:FishingInventory()) do
+            if item.itemID == f.selectedLure then name = item.name; break end
+        end
+        self:Print("selected lure: " .. tostring(name) .. " (right-click its row to use it)")
+    else
+        self:Print("lure choice set to automatic highest-known bonus")
+    end
+    if self.Refresh then self:Refresh() end
+end
+
+function WR:EquipFishingRod(item)
+    if not item or not item.link then return false end
+    if _G.InCombatLockdown and InCombatLockdown() then
+        self:Print("equip fishing poles after combat")
+        return false
+    end
+    if not _G.EquipItemByName then
+        self:Print("this client has no EquipItemByName; equip the pole from your bags")
+        return false
+    end
+    local ok, err = pcall(EquipItemByName, item.link)
+    if not ok then
+        self:Print("could not equip " .. tostring(item.name) .. ": " .. tostring(err))
+        return false
+    end
+    self:Print("equip requested: " .. tostring(item.name))
+    return true
+end
+
+function WR:EquipFishingGear(item)
+    if not item or not item.link then return false end
+    if _G.InCombatLockdown and InCombatLockdown() then
+        self:Print("equip fishing gear after combat")
+        return false
+    end
+    if not _G.EquipItemByName then
+        self:Print("this client has no EquipItemByName; equip the item from your bags")
+        return false
+    end
+    local ok, err = pcall(EquipItemByName, item.link)
+    if not ok then
+        self:Print("could not equip " .. tostring(item.name) .. ": " .. tostring(err))
+        return false
+    end
+    self:Print("equip requested: " .. tostring(item.name))
+    return true
+end
+
+function WR:UseFishingLure(item)
+    if not item or not item.bagID or not item.slotID then return false end
+    if _G.InCombatLockdown and InCombatLockdown() then
+        self:Print("apply fishing lures after combat")
+        return false
+    end
+    local api = _G.C_Container
+    local use = api and api.UseContainerItem or _G.UseContainerItem
+    if type(use) ~= "function" then
+        self:Print("lure use is unavailable on this client; use it from your bags")
+        return false
+    end
+    local ok, err = pcall(use, item.bagID, item.slotID)
+    if not ok then
+        self:Print("could not use lure: " .. tostring(err))
+        return false
+    end
+    self:Print("lure used — click your equipped fishing pole if the client asks for a target")
+    return true
+end
+
+function WR:FishingBarAction(index)
+    local f = FishingDB(self)
+    if index == 1 then
+        self.lastBagScan = nil
+        self:FishingInventory()
+        self:Print("fishing gear and lure scan refreshed")
+    elseif index == 2 then
+        f.alerts = not f.alerts
+        self:Print("catch sound alerts " .. (f.alerts and "on" or "off"))
+    elseif index == 3 then
+        ArchiveSession(f, "manual reset")
+        f.session = NewSession()
+        self.fishingPendingCast = nil
+        self:Print("fishing session reset; lifetime journal preserved")
+    elseif index == 4 then
+        f.goals.catches = f.goals.catches + 25
+        self:Print("catch goal raised to " .. tostring(f.goals.catches))
+    else
+        self:Print("/wr fishing [hud|gear|chef|journal|stats|guide|audio|masteries|more]")
+        self:Print("Left-click a lure row to select; right-click to use. Fish loot is counted only when a fishing cast is pending.")
+    end
+    if self.Refresh then self:Refresh() end
+end
+
+local function DetailRows(page)
+    local result = {}
+    for _, entry in ipairs(page and page.rows or {}) do
+        result[#result + 1] = {
+            title=WHITE .. tostring(entry.title or "") .. "|r",
+            detail=GREY .. tostring(entry.detail or "") .. "|r",
+            kind="fishing-reference",
+        }
+    end
+    return result
+end
+
+local function Push(list, title, detail, kind, fields)
+    local row = { title=title, detail=detail or "", kind=kind or "info" }
+    if fields then for key, value in pairs(fields) do row[key] = value end end
+    list[#list + 1] = row
+end
+
+local function FindReference(id)
+    for _, page in ipairs(Data and Data.fishingReference and Data.fishingReference.pages or {}) do
+        if page.id == id then return page end
+    end
+end
+
+local function ZoneName()
+    if _G.GetRealZoneText then
+        local ok, value = pcall(GetRealZoneText)
+        if ok and type(value) == "string" and value ~= "" then return value end
+    end
+    if _G.GetZoneText then
+        local ok, value = pcall(GetZoneText)
+        if ok and type(value) == "string" and value ~= "" then return value end
+    end
+    return "Unknown"
+end
+
+function WR:FishingRows()
+    local subtab = self:ActiveFishingSubtab()
+    local f, session = self:EnsureFishingSession()
+    local rows = {}
+    local castPending = self.fishingPendingCast
+    if castPending and CurrentTime() - (castPending.startedAt or 0) > 25 then
+        self.fishingPendingCast = nil
+        castPending = nil
+    end
+    local pageID = subtab == "hud" and "cast" or (subtab == "more" and "extras" or subtab)
+    local page = FindReference(pageID)
+    local elapsed = math.max(0, (time and time() or session.startedAt or 0) - (session.startedAt or 0))
+    local zone = ZoneName()
+    session.currentZone = zone
+
+    if subtab == "hud" then
+        local fishing = self:FishingProfession("fishing")
+        local cooking = self:FishingProfession("cooking")
+        local poleLink
+        if _G.GetInventoryItemLink then
+            local ok, value = pcall(GetInventoryItemLink, "player", 16)
+            if ok and type(value) == "string" then poleLink = value end
+        end
+        local poleName = NameFromLink(poleLink) or "none equipped"
+        local state = castPending and (castPending.recorded and "catch recorded" or "cast awaiting loot message")
+            or "idle / no known active cast"
+        Push(rows, GOLD .. "Fishing HUD · " .. tostring(zone) .. "|r",
+            GREY .. "live client state; loot attribution requires a Fishing cast and self-loot message|r")
+        Push(rows, WHITE .. "Session: " .. tostring(session.casts) .. " casts · " ..
+            tostring(session.catches) .. " catches|r",
+            GREY .. string.format("%d min elapsed · lifetime %d casts / %d catches",
+                math.floor(elapsed / 60), f.lifetime.casts, f.lifetime.catches))
+        Push(rows, WHITE .. "Cast state: " .. state .. "|r",
+            GREY .. "attempts without a matching loot event are not classified as escaped fish")
+        Push(rows, WHITE .. "Fishing skill: " .. tostring(fishing and fishing.skill or "not available") ..
+            " / " .. tostring(fishing and fishing.cap or "?") .. "|r",
+            GREY .. "equipped pole: " .. tostring(poleName))
+        Push(rows, WHITE .. "Cooking skill: " .. tostring(cooking and cooking.skill or "not available") ..
+            " / " .. tostring(cooking and cooking.cap or "?") .. "|r",
+            GREY .. "use the Master Chef subtab for meal/camp references")
+        Push(rows, GOLD .. "Quick actions|r",
+            GREY .. "Refresh scans bags · Alerts toggles catch chime · New Session archives this session · Goal + raises catch target")
+    elseif subtab == "gear" then
+        local items = self:FishingInventory()
+        local lure, manual = self:BestFishingLure(items)
+        local bestPole, bestGear
+        for _, candidate in ipairs(items) do
+            if candidate.isPole and candidate.poleBonus and
+                (not bestPole or candidate.poleBonus > bestPole.poleBonus) then
+                bestPole = candidate
+            elseif candidate.isGear and candidate.gearBonus and
+                (not bestGear or candidate.gearBonus > bestGear.gearBonus) then
+                bestGear = candidate
+            end
+        end
+        local pole
+        if _G.GetInventoryItemLink then
+            local ok, link = pcall(GetInventoryItemLink, "player", 16)
+            if ok and type(link) == "string" then
+                local itemID = tonumber(link:match("item:(%d+)"))
+                local bonus = itemID and (self.FISHING_POLE_BONUS[itemID] or self.FISHING_GEAR_BONUS[itemID])
+                Push(rows, WHITE .. "Equipped pole: " .. tostring(NameFromLink(link) or "unknown") .. "|r",
+                    GREY .. (bonus and ("known bonus +" .. bonus .. " Fishing") or "bonus not catalogued"))
+            else
+                Push(rows, RED .. "No equipped fishing pole detected|r", GREY .. "equip a pole from the item list below")
+            end
+        end
+        if bestPole then
+            Push(rows, GOLD .. "Best known bagged pole: " .. tostring(bestPole.name) .. "|r",
+                GREEN .. "+" .. tostring(bestPole.poleBonus) .. " Fishing · click to equip out of combat",
+                "fishing-rod", { itemID=bestPole.itemID, link=bestPole.link,
+                    bagID=bestPole.bagID, slotID=bestPole.slotID })
+        end
+        if bestGear then
+            Push(rows, GOLD .. "Best known Fishing gear: " .. tostring(bestGear.name) .. "|r",
+                GREEN .. "+" .. tostring(bestGear.gearBonus) .. " Fishing · click to equip out of combat",
+                "fishing-gear", { itemID=bestGear.itemID, link=bestGear.link,
+                    bagID=bestGear.bagID, slotID=bestGear.slotID })
+        end
+        if lure then
+            Push(rows, GOLD .. "Best available lure: " .. tostring(lure.name) .. "|r",
+                GREEN .. "+" .. tostring(lure.lureBonus or "?") .. " Fishing · " .. tostring(lure.count) ..
+                    " in bags" .. (manual and " · manually selected" or " · automatic highest-known bonus") ..
+                    " · left-click for Auto, right-click to use",
+                "fishing-lure-best", { itemID=lure.itemID, link=lure.link,
+                    bagID=lure.bagID, slotID=lure.slotID })
+        else
+            Push(rows, RED .. "No recognized lure in bags|r", GREY .. "unknown items are not assigned a guessed bonus")
+        end
+        Push(rows, GOLD .. "Bag candidates · left-click selects / equips, right-click uses lure|r",
+            GREY .. "Known bonuses are shown only for catalogued items. Gear is never auto-swapped.")
+        for _, item in ipairs(items) do
+            local bonus = item.lureBonus or item.poleBonus or item.gearBonus
+            local typeName = item.isLure and "Lure" or item.isPole and "Pole" or "Fishing gear"
+            local detail = typeName .. (bonus and (" · +" .. tostring(bonus) .. " Fishing") or " · bonus unknown") ..
+                " · bag " .. tostring(item.bagID) .. ", slot " .. tostring(item.slotID) ..
+                " · count " .. tostring(item.count)
+            Push(rows, WHITE .. tostring(item.name) .. "|r", GREY .. detail,
+                item.isLure and "fishing-lure" or item.isPole and "fishing-rod" or "fishing-gear",
+                { itemID=item.itemID, link=item.link, bagID=item.bagID, slotID=item.slotID,
+                    selected=(f.selectedLure == item.itemID) })
+        end
+    elseif subtab == "chef" then
+        local cooking = self:FishingProfession("cooking")
+        Push(rows, GOLD .. "Master Chef · Cooking " .. tostring(cooking and cooking.skill or "not available") ..
+            " / " .. tostring(cooking and cooking.cap or "?") .. "|r",
+            GREY .. "This first WarRoom build is a live skill/read-only recipe and camp guide; it does not craft automatically.")
+        Push(rows, WHITE .. "Recipe goal: learn all fishing recipes in the curated meal set|r",
+            GREY .. "31 fish and fishable-clam recipes are referenced, with uncertain beta sources labelled.")
+    elseif subtab == "journal" then
+        local unique, records = 0, {}
+        for id, record in pairs(f.byItem) do
+            if type(record) == "table" then
+                unique = unique + 1
+                records[#records + 1] = { id=id, record=record }
+            end
+        end
+        table.sort(records, function(a, b)
+            local ac, bc = Num(a.record.catches) or 0, Num(b.record.catches) or 0
+            if ac ~= bc then return ac > bc end
+            return tostring(a.record.name) < tostring(b.record.name)
+        end)
+        Push(rows, GOLD .. "Catch Journal · " .. tostring(unique) .. " discovered item(s)|r",
+            GREY .. tostring(session.catches) .. " successful fishing casts recorded this session; lifetime " .. tostring(f.lifetime.catches))
+        for _, entry in ipairs(records) do
+            local zones = {}
+            for name, count in pairs(entry.record.zones or {}) do
+                zones[#zones + 1] = tostring(name) .. " " .. tostring(count)
+            end
+            table.sort(zones)
+            Push(rows, WHITE .. tostring(entry.record.name) .. " × " .. tostring(entry.record.catches) .. "|r",
+                GREY .. ("item " .. tostring(entry.id) .. " · ") .. table.concat(zones, ", "),
+                "fishing-catch", { itemID=tonumber(entry.id) })
+        end
+        if #records == 0 then Push(rows, GREY .. "No catches recorded yet|r", GREY .. "Open-water loot can be attributed only when the addon sees a Fishing cast first.") end
+    elseif subtab == "stats" then
+        local unique = 0
+        for _ in pairs(f.byItem) do unique = unique + 1 end
+        local goals = f.goals
+        Push(rows, GOLD .. "Session · " .. tostring(session.casts) .. " casts / " .. tostring(session.catches) .. " catches|r",
+            GREY .. "Lifetime · " .. tostring(f.lifetime.casts) .. " casts / " .. tostring(f.lifetime.catches) .. " catches · " .. unique .. " discovered item(s)")
+        Push(rows, WHITE .. "Catch goal: " .. tostring(session.catches) .. " / " .. tostring(goals.catches) .. "|r",
+            GREY .. "Use /wr fishing goal catches <number> to set a target")
+        Push(rows, WHITE .. "Cast goal: " .. tostring(session.casts) .. " / " .. tostring(goals.casts) .. "|r",
+            GREY .. "Goal targets are saved per character")
+        Push(rows, WHITE .. "Collection goal: " .. tostring(unique) .. " / " .. tostring(goals.uniqueFish) .. "|r",
+            GREY .. "Unknown and non-fish loot is recorded by item link, not reclassified as fish")
+        Push(rows, GOLD .. "Recent session history|r", GREY .. "Last 12 saved sessions · reload/logout creates a history entry")
+        for index = #f.history, math.max(1, #f.history - 5), -1 do
+            local old = f.history[index]
+            Push(rows, WHITE .. tostring(old.casts or 0) .. " casts · " .. tostring(old.catches or 0) ..
+                " catches|r", GREY .. tostring(old.reason or "session") .. " · " .. tostring(old.endedAt or "time unknown"))
+        end
+    elseif subtab == "audio" then
+        Push(rows, GOLD .. "Fishing sound alerts: " .. (f.alerts and GREEN .. "ON|r" or RED .. "OFF|r"),
+            GREY .. "A native WoW chime plays for an attributed catch; toggle it with the Alerts action button.")
+        Push(rows, WHITE .. "Voice alerts|r", GREY .. "No voice clips are bundled. Use game audio, or enable voice alerts in your separate fishing addon.")
+        Push(rows, WHITE .. "Loot|r", GREY .. "WarRoom records the self-loot event for the pending fishing cast; it does not change global Auto Loot settings or take items from the loot window.")
+    elseif subtab == "masteries" then
+        local fishing = self:FishingProfession("fishing")
+        local cooking = self:FishingProfession("cooking")
+        local unique = 0
+        for _ in pairs(f.byItem) do unique = unique + 1 end
+        Push(rows, GOLD .. "Fishing mastery · " .. tostring(fishing and fishing.skill or "not available") ..
+            " / " .. tostring(fishing and fishing.cap or "?") .. "|r",
+            GREY .. "Base skill 300 is the mastery milestone; gear and temporary lure bonuses do not replace base skill.")
+        Push(rows, GOLD .. "Cooking mastery · " .. tostring(cooking and cooking.skill or "not available") ..
+            " / " .. tostring(cooking and cooking.cap or "?") .. "|r",
+            GREY .. "Recipe collection goal: learn all 31 curated fish/fishable-clam recipes.")
+        Push(rows, WHITE .. "Recorded collection: " .. tostring(unique) .. " item kinds|r",
+            GREY .. "Catch every standard fish at least 10 times for the collection's first mastery tier.")
+        Push(rows, WHITE .. "Current water: " .. tostring(zone) .. "|r",
+            GREY .. "Trainer, cooking seller, camp blueprint and quest locations appear in the guide notes below.")
+    else
+        Push(rows, GOLD .. tostring((function()
+            for _, tab in ipairs(self.FISHING_SUBTABS) do if tab.id == subtab then return tab.label end end
+            return "Fishing"
+        end)()) .. "|r", GREY .. "Independent reference notes plus live skill/session information where available.")
+    end
+
+    local detail = DetailRows(page)
+    for _, entry in ipairs(detail) do rows[#rows + 1] = entry end
+    return rows
+end
+
+function WR:HandleFishingCommand(rest)
+    rest = string.lower(tostring(rest or "")):gsub("^%s+", ""):gsub("%s+$", "")
+    local action, arg1, arg2 = rest:match("^(%S*)%s*(%S*)%s*(.-)$")
+    action, arg1, arg2 = action or "", arg1 or "", arg2 or ""
+    if action == "" then
+        self:ShowTab("fishing")
+        return
+    elseif action == "goal" then
+        local goal = string.lower(arg1)
+        local value = Num(arg2)
+        local f = FishingDB(self)
+        if (goal == "casts" or goal == "catches" or goal == "uniquefish" or goal == "unique")
+            and value and value >= 1 then
+            if goal == "unique" then goal = "uniqueFish" end
+            f.goals[goal] = math.floor(value)
+            self:Print("fishing " .. goal .. " goal set to " .. tostring(f.goals[goal]))
+        else
+            self:Print("usage: /wr fishing goal casts|catches|unique <positive number>")
+        end
+        self:SetTab("fishing")
+        self:Show()
+        return
+    elseif action == "reset" then
+        local f = FishingDB(self)
+        ArchiveSession(f, "manual reset")
+        f.session = NewSession()
+        self.fishingPendingCast = nil
+        self:Print("session reset; lifetime journal preserved")
+        self:SetTab("fishing")
+        self:Show()
+        return
+    elseif action == "lure" then
+        if string.lower(arg1) == "auto" then
+            self:ChooseFishingLure(nil)
+        else
+            local itemID = Num(arg1)
+            if itemID then self:ChooseFishingLure(itemID)
+            else self:Print("usage: /wr fishing lure auto|<itemID>") end
+        end
+    elseif action == "alerts" then
+        local f = FishingDB(self)
+        if arg1 == "on" then f.alerts = true elseif arg1 == "off" then f.alerts = false
+        else f.alerts = not f.alerts end
+        self:Print("catch sound alerts " .. (f.alerts and "on" or "off"))
+    elseif action ~= "" then
+        local accepted = self:SetFishingSubtab(action)
+        if not accepted then
+            self:Print("unknown fishing subtab: " .. action)
+            return
+        end
+    end
+    self:SetTab("fishing")
+    self:Show()
+end
+
+local function IsFishingSpell(spellID)
+    if tonumber(spellID) == FISHING_SPELL_ID then return true end
+    local expected
+    if _G.GetSpellInfo then
+        local ok, name = pcall(GetSpellInfo, FISHING_SPELL_ID)
+        if ok and type(name) == "string" then expected = name end
+    elseif _G.C_Spell and C_Spell.GetSpellName then
+        local ok, name = pcall(C_Spell.GetSpellName, FISHING_SPELL_ID)
+        if ok and type(name) == "string" then expected = name end
+    end
+    return expected ~= nil and type(spellID) == "string" and spellID == expected
+end
+
+local events = CreateFrame("Frame", "WarRoomFishingEvents")
+for _, event in ipairs({ "ADDON_LOADED", "PLAYER_LOGIN", "PLAYER_LOGOUT", "BAG_UPDATE",
+    "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_STOP",
+    "UNIT_SPELLCAST_CHANNEL_STOP", "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_INTERRUPTED",
+    "CHAT_MSG_LOOT", "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED" }) do
+    pcall(function() events:RegisterEvent(event) end)
+end
+events:SetScript("OnEvent", function(_, event, ...)
+    local args = { ... }
+    pcall(function()
+        if event == "ADDON_LOADED" then
+            local addonName = args[1]
+            if addonName == ADDON then FishingDB(WR) end
+            return
+        elseif event == "PLAYER_LOGIN" then
+            WR:StartFishingSession("reload/login")
+            return
+        elseif event == "PLAYER_LOGOUT" then
+            local f = FishingDB(WR)
+            ArchiveSession(f, "logout")
+            return
+        elseif event == "BAG_UPDATE" then
+            WR.lastBagScan = nil
+            return
+        elseif event == "ZONE_CHANGED" or event == "ZONE_CHANGED_NEW_AREA" then
+            local _, session = WR:EnsureFishingSession()
+            session.currentZone = ZoneName()
+            return
+        elseif event == "CHAT_MSG_LOOT" then
+            WR:RecordFishingLoot(args[1], args[2])
+            return
+        end
+        local unit, castGUID, spellID = args[1], args[2], args[3]
+        if unit ~= "player" then return end
+        if event == "UNIT_SPELLCAST_START" or event == "UNIT_SPELLCAST_CHANNEL_START" then
+            if IsFishingSpell(spellID) then WR:RecordFishingCast(castGUID) end
+        elseif event == "UNIT_SPELLCAST_STOP" or event == "UNIT_SPELLCAST_CHANNEL_STOP"
+            or event == "UNIT_SPELLCAST_FAILED" or event == "UNIT_SPELLCAST_INTERRUPTED" then
+            if castGUID and WR.fishingActiveCastGUID == castGUID then WR.fishingActiveCastGUID = nil end
+        end
+    end)
+end)
+
+return WR

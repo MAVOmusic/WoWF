@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: War Room
-## Notes: Warrior war room - what to do next, gear, professions, money. Levels 27-40.
+## Notes: WarRoom planning, auction, shopping, bags, and a live Fishing HUD with journal, goals and reference pages.
 ## Author: Mavo Music
-## Version: 0.5.34
+## Version: 0.5.35
 ## SavedVariables: WarRoomDB
 ## X-Category: Combat
 
@@ -12,6 +12,7 @@ Auction.lua
 Tooltip.lua
 Bags.lua
 Scan.lua
+Fishing.lua
 UI.lua
 Minimap.lua
 Bindings.xml

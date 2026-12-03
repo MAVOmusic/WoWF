@@ -18,8 +18,8 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 ADDON = ROOT / "addon" / "WarRoom"
 STUB = HERE / "wow_stub.lua"
-FILES = ["Data.lua", "Core.lua", "Auction.lua", "Tooltip.lua", "Bags.lua", "Scan.lua", "UI.lua",
-         "Minimap.lua"]
+FILES = ["Data.lua", "Core.lua", "Auction.lua", "Tooltip.lua", "Bags.lua", "Scan.lua",
+         "Fishing.lua", "UI.lua", "Minimap.lua"]
 
 failures: list[str] = []
 count = 0
@@ -39,7 +39,7 @@ def main() -> int:
     lua = lupa.LuaRuntime(unpack_returned_tuples=True)
     lua.execute(STUB.read_text(encoding="utf-8"))
     harness = lua.globals().Harness
-    harness.addonVersion = "0.5.34"
+    harness.addonVersion = "0.5.35"
 
     def slot_click(name, button="RightButton"):
         """Click a slot button the way the client does: the mouse event first, then the click.
@@ -267,7 +267,7 @@ def main() -> int:
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("diag")')
     text = harness.GetChatText(harness)
-    check("/wr diag reports the version", "0.5.34" in text, text[:80])
+    check("/wr diag reports the version", "0.5.35" in text, text[:80])
     check("/wr diag reports the panel state", "panel" in text.lower())
     # three questions every "it does not work" report turns into: can the addon use an
     # item at all, is the banker a click or automatic, and has the client refused anything
@@ -320,11 +320,11 @@ def main() -> int:
     check("unknown command says so", "unknown command" in harness.GetChatText(harness).lower())
 
     print("\nTabs")
-    # Default state: auction only, everything else switchable back on.
+    # Default state: Auction, Shopping and the new Fishing HUD are immediately available.
     lua.execute('SlashCmdList["WARROOM"]("tabs reset")')
-    shown = [index for index in range(1, 8)
+    shown = [index for index in range(1, 9)
              if lua.globals()[f"WarRoomTab{index}"].IsShown(lua.globals()[f"WarRoomTab{index}"])]
-    check("auction and shopping are on by default", shown == [6, 7], str(shown))
+    check("auction, shopping and fishing are on by default", shown == [6, 7, 8], str(shown))
     auction_tab = lua.globals().WarRoomTab6
     check("the only tab sits at the top, under the header",
           auction_tab.y == -48 and auction_tab.point == "TOPLEFT",
@@ -345,7 +345,7 @@ def main() -> int:
     lua.execute('SlashCmdList["WARROOM"]("tabs all")')
     check("all tabs can be switched on at once",
           all(lua.globals()[f"WarRoomTab{i}"].IsShown(lua.globals()[f"WarRoomTab{i}"])
-              for i in range(1, 7)))
+              for i in range(1, 9)))
 
     fired = harness.FireScript(harness, "WarRoomTab3", "OnClick")
     check("tab click script fires", fired is True, str(fired))
@@ -353,14 +353,14 @@ def main() -> int:
     gear_title = lua.globals().WarRoomRow1Title
     # Side tabs: icon buttons with the tab name floating next to the active one.
     icons, points = [], set()
-    for index in range(1, 8):
+    for index in range(1, 9):
         tab = lua.globals()[f"WarRoomTab{index}"]
         icon = lua.globals()[f"WarRoomTab{index}Icon"]
         icons.append(bool(icon and icon.texture))
         points.add(tab.point)
     check("every tab is an icon", all(icons), str(icons))
     check("tabs hang off the left border, outside the panel",
-          points == {"TOPLEFT"} and all(lua.globals()[f"WarRoomTab{i}"].x == -22 for i in range(1, 8)),
+          points == {"TOPLEFT"} and all(lua.globals()[f"WarRoomTab{i}"].x == -22 for i in range(1, 9)),
           str(points))
 
     def tab_label():
@@ -381,7 +381,7 @@ def main() -> int:
           f"{label_frame.GetFrameLevel(label_frame)} vs {lua.globals().WarRoomTab1.GetFrameLevel(lua.globals().WarRoomTab1)}")
     check("the strip spaces the icons out when the panel is tall",
           abs((lua.globals().WarRoom.tabStep or 0) - 64) < 0.01, str(lua.globals().WarRoom.tabStep))
-    ys = sorted(b.y for b in (lua.globals()[f"WarRoomTab{i}"] for i in range(1, 8))
+    ys = sorted(b.y for b in (lua.globals()[f"WarRoomTab{i}"] for i in range(1, 9))
                 if b and b.IsShown(b) is True)
     step = lua.globals().WarRoom.tabStep
     gaps = [round(ys[i + 1] - ys[i], 2) for i in range(len(ys) - 1)]
@@ -428,6 +428,123 @@ def main() -> int:
     money_title = lua.globals().WarRoomRow1Title
     check("money tab renders", "trunk routes" in (money_title.GetText(money_title) or "").lower(),
           str(money_title.GetText(money_title))[:60])
+
+    print("\nFishing HUD")
+    check("generated WarRoom data contains fishing reference pages",
+          len(data.fishingReference.pages) >= 9, str(len(data.fishingReference.pages)))
+    lua.execute('WarRoom:SetTab("fishing")')
+    fishing_title = lua.globals().WarRoomRow1Title.GetText(lua.globals().WarRoomRow1Title) or ""
+    check("Fishing tab renders the live HUD", "Fishing HUD" in fishing_title, fishing_title[:90])
+    check("Fishing tab exposes nine subtabs", len(wr.FISHING_SUBTABS) == 9,
+          str(len(wr.FISHING_SUBTABS)))
+    check("Fishing subtab buttons are visible on the Fishing page",
+          all(lua.globals()[f"WarRoomFishingSubtab{i}"].IsShown(
+              lua.globals()[f"WarRoomFishingSubtab{i}"]) for i in range(1, 10)))
+    check("Fishing action bar is context-aware",
+          "Refresh" in (lua.globals().WarRoomBar1.label.GetText(
+              lua.globals().WarRoomBar1.label) or ""))
+    harness.FireScript(harness, "WarRoomFishingSubtab4", "OnClick")
+    check("Catch Journal subtab persists", lua.eval("WarRoomDB.fishing.subtab") == "journal")
+
+    lua.execute("""
+        GetProfessions = function() return 1, 2 end
+        GetProfessionInfo = function(index)
+            if index == 1 then return "Fishing", nil, 125, 225 end
+            if index == 2 then return "Cooking", nil, 80, 150 end
+        end
+        GetRealZoneText = function() return "Durotar" end
+        Harness.time = 100
+        WarRoom:StartFishingSession("harness")
+    """)
+    check("Fishing skill reads the live profession API",
+          lua.eval("WarRoom:FishingProfession('fishing').skill") == 125)
+    check("Cooking skill reads the live profession API",
+          lua.eval("WarRoom:FishingProfession('cooking').skill") == 80)
+    harness.FireEvent(harness, "UNIT_SPELLCAST_START", "target", "other-cast", 7620)
+    check("non-player fishing casts are ignored", lua.eval("WarRoomDB.fishing.session.casts") == 0)
+    harness.FireEvent(harness, "UNIT_SPELLCAST_START", "player", "fish-cast-1", 7620)
+    harness.FireEvent(harness, "UNIT_SPELLCAST_CHANNEL_START", "player", "fish-cast-1", 7620)
+    check("start/channel notifications count one fishing attempt",
+          lua.eval("WarRoomDB.fishing.session.casts") == 1)
+    loot1 = "You receive loot: |cff1eff00|Hitem:6303:0:0:0:0:0:0|h[Raw Slitherskin Mackerel]|h|r and |cff1eff00|Hitem:6291:0:0:0:0:0:0|h[Raw Brilliant Smallfish]|h|r."
+    harness.FireEvent(harness, "CHAT_MSG_LOOT", loot1, "Mavo Music")
+    loot2 = "You receive loot: |cff1eff00|Hitem:6358:0:0:0:0:0:0|h[Oily Blackmouth]|h|r."
+    harness.FireEvent(harness, "CHAT_MSG_LOOT", loot2, "Mavo Music")
+    harness.FireEvent(harness, "CHAT_MSG_LOOT", loot2, "PartyMember")
+    check("one cast with several loot events counts one successful catch",
+          lua.eval("WarRoomDB.fishing.session.catches") == 1)
+    check("Catch Journal records distinct item links from the cast",
+          lua.eval("WarRoomDB.fishing.byItem['6303'].catches") == 1 and
+          lua.eval("WarRoomDB.fishing.byItem['6291'].catches") == 1 and
+          lua.eval("WarRoomDB.fishing.byItem['6358'].catches") == 1)
+    check("other players' loot is excluded",
+          lua.eval("WarRoomDB.fishing.byItem['6358'].catches") == 1)
+    lua.execute("""
+        Harness.items = {
+          [6533] = { name = "Aquadynamic Fish Attractor", quality = 1, sellPrice = 1, maxStack = 20 },
+          [6532] = { name = "Bright Baubles", quality = 1, sellPrice = 1, maxStack = 20 },
+          [6365] = { name = "Strong Fishing Pole", quality = 1, sellPrice = 1, maxStack = 1 },
+        }
+        Harness.bags = { [0] = {
+          [1] = { itemID = 6532, count = 2 },
+          [2] = { itemID = 6533, count = 1 },
+          [3] = { itemID = 6365, count = 1 },
+        } }
+    """)
+    inventory = wr.FishingInventory(wr)
+    best_lure, _ = wr.BestFishingLure(wr, inventory)
+    check("gear scan recognizes known lures and fishing poles",
+          sum(1 for i in range(1, len(inventory) + 1) if inventory[i].isLure) == 2 and
+          sum(1 for i in range(1, len(inventory) + 1) if inventory[i].isPole) == 1)
+    check("automatic lure choice selects the highest known bonus",
+          best_lure.itemID == 6533 and best_lure.lureBonus == 100)
+    wr.ChooseFishingLure(wr, 6532)
+    pinned_lure, manual_lure = wr.BestFishingLure(wr, inventory)
+    check("manual lure selection persists over the automatic best",
+          pinned_lure.itemID == 6532 and manual_lure)
+    lua.execute('SlashCmdList["WARROOM"]("fishing lure auto")')
+    auto_lure, manual_lure = wr.BestFishingLure(wr, inventory)
+    check("automatic lure mode can be restored", auto_lure.itemID == 6533 and not manual_lure)
+    check("lure action uses the selected bag slot from a user action",
+          wr.UseFishingLure(wr, auto_lure) and lua.eval("Harness.used[#Harness.used].slot == 2"))
+    wr.ChooseFishingLure(wr, 6532)
+    lua.execute("""
+        Harness.lastEquipped = nil
+        EquipItemByName = function(link) Harness.lastEquipped = link end
+        Harness.inCombat = false
+    """)
+    pole = next(inventory[i] for i in range(1, len(inventory) + 1) if inventory[i].isPole)
+    check("click action can request a bagged fishing pole equip",
+          wr.EquipFishingRod(wr, pole) and lua.eval("Harness.lastEquipped ~= nil"))
+    lua.execute("Harness.lastEquipped = nil; Harness.inCombat = true")
+    check("fishing gear equip is blocked during combat",
+          wr.EquipFishingRod(wr, pole) is False and lua.eval("Harness.lastEquipped == nil"))
+    lua.execute("Harness.inCombat = false; EquipItemByName = nil")
+    pages_rendered = True
+    for page_index in range(1, len(wr.FISHING_SUBTABS) + 1):
+        page_id = wr.FISHING_SUBTABS[page_index].id
+        wr.SetFishingSubtab(wr, page_id)
+        page_title = lua.globals().WarRoomRow1Title.GetText(
+            lua.globals().WarRoomRow1Title) or ""
+        pages_rendered = pages_rendered and bool(page_title)
+    check("all nine Fishing pages render through the WarRoom UI", pages_rendered)
+    wr.SetFishingSubtab(wr, "journal")
+    journal_text = " ".join((lua.globals()[f"WarRoomRow{i}Title"].GetText(
+        lua.globals()[f"WarRoomRow{i}Title"]) or "") for i in range(1, 10))
+    check("Catch Journal UI shows recorded fish", "Raw Slitherskin Mackerel" in journal_text)
+    lua.execute('SlashCmdList["WARROOM"]("fishing goal catches 5")')
+    check("Fishing goal command saves the catch target",
+          lua.eval("WarRoomDB.fishing.goals.catches") == 5)
+    lua.execute('SlashCmdList["WARROOM"]("fishing alerts off")')
+    check("Fishing alert preference toggles", lua.eval("WarRoomDB.fishing.alerts") is False)
+    lua.execute('WarRoom:SetFishingSubtab("stats") WarRoom:Refresh()')
+    stats_title = lua.globals().WarRoomRow1Title.GetText(lua.globals().WarRoomRow1Title) or ""
+    check("Stats & Goals renders session and lifetime values", "Session" in stats_title)
+    lua.execute('SlashCmdList["WARROOM"]("fishing reset")')
+    check("session reset archives its summary and preserves lifetime counters",
+          lua.eval("WarRoomDB.fishing.session.catches") == 0 and
+          lua.eval("WarRoomDB.fishing.lifetime.catches") == 1 and
+          lua.eval("WarRoomDB.fishing.history[#WarRoomDB.fishing.history].catches") == 1)
 
     print("\nSecret values (Midnight client)")
     harness.returnSecret = True

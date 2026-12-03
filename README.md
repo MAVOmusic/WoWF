@@ -16,7 +16,7 @@ on the go), an **in-game addon** (the same plan inside the client), and canonica
 
 ## Download the addon
 
-**[WarRoom-0.5.34.zip](https://github.com/MAVOmusic/WoWF/raw/main/release/WarRoom-0.5.34.zip)** — candidate for live testing. WarRoom bank right-click transfers are now confirmed working by the user. This build also opens CharacterFrame when the client reports that a right-clicked item is targeting an enchantment, supporting Bright Baubles and sharpening stones without toggling an already-open panel. Harness covers both item types and ordinary consumables; **the new character-menu behavior still needs live confirmation**. See [`docs/BAGS.md`](docs/BAGS.md).
+**[WarRoom-0.5.35.zip](https://github.com/MAVOmusic/WoWF/raw/main/release/WarRoom-0.5.35.zip)** — candidate with a Fishing tab/HUD, catch journal, session goals, recognized gear/lure controls and guide subtabs. Simulated harness coverage is 584/584; the Fishing module still needs live-client verification. Existing bank transfer behavior remains user-confirmed. See [`addon/WarRoom/README.md`](addon/WarRoom/README.md) and [`docs/BAGS.md`](docs/BAGS.md).
 
 **[ForeverCompanion-0.2.3.zip](https://github.com/MAVOmusic/WoWF/raw/main/release/ForeverCompanion-0.2.3.zip)** — the reference panel, including Forever Fishing reference subtabs; contains the `ForeverCompanion/` folder. Both addons install side by side.
 
@@ -73,7 +73,7 @@ data/wowf.xlsx                     generated workbook (16 sheets)
 
 addon/ForeverCompanion/            reference panel: Next / Gear / Farm / Fishing / Profs  (/fw)
 data/catalog/forever_fishing.json  independent factual reference model for Fishing subtabs
-addon/WarRoom/                     warrior war room: Level / Next / Gear / Profs / Money  (/wr)
+addon/WarRoom/                     WarRoom: plans / Auction / Shopping / live Fishing HUD  (/wr)
 release/ForeverCompanion-*.zip     packaged addon, ready to drop into AddOns
 install-addon.bat                  Windows: extract the zip into the client
 tools/lua_harness/                 headless WoW API stub + addon smoke test

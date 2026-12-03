@@ -8,7 +8,7 @@ if type(WR) ~= "table" then
 end
 _G.WarRoom = WR
 
-WR.version = "0.5.34"
+WR.version = "0.5.35"
 WR.displayName = "|cffffd200War|r|cffffffffRoom|r"
 
 local Data = _G.WarRoomData
@@ -28,7 +28,7 @@ end
 
 -- ------------------------------------------------------------------ saved state
 
--- tab: only the Auction tab exists for now, so that is where the panel opens.
+-- tab: the saved tab opens when available; Fishing is now enabled by default.
 local DEFAULTS = { done = {}, skipped = {}, tab = "ah", minimap = true,
 	minimapAngle = 200, durationHours = 48, tabs = {} }
 
@@ -253,9 +253,9 @@ end
 -- ------------------------------------------------------------------ tabs
 
 -- Which tabs exist, in strip order (UI.lua fills the same list in tab order).
-WR.TabKeys = { "level", "next", "gear", "profs", "money", "ah", "shopping" }
--- Only the Auction tab is on out of the box: one tab at a time is the current plan.
-WR.DEFAULT_TABS = { ah = true, shopping = true }
+WR.TabKeys = { "level", "next", "gear", "profs", "money", "ah", "shopping", "fishing" }
+-- Auction, Shopping and the new Fishing HUD are available out of the box.
+WR.DEFAULT_TABS = { ah = true, shopping = true, fishing = true }
 
 function WR:TabEnabled(key)
 	local db = self:DB()
@@ -286,7 +286,7 @@ function WR:ActiveTab()
 end
 
 local TAB_ALIAS = { auction = "ah", ah = "ah", shop = "shopping", shopping = "shopping",
-	money = "money", profs = "profs",
+	money = "money", fishing = "fishing", fishhud = "fishing", profs = "profs",
 	prof = "profs", profession = "profs", professions = "profs", gear = "gear",
 	level = "level", next = "next" }
 
@@ -338,7 +338,7 @@ function WR:TabsCommand(rest)
 	if rest == "reset" or rest == "default" then
 		self:DB().tabs = {}
 		self:Refresh()
-		self:Config("tabs back to the default (auction only)")
+		self:Config("tabs back to the defaults (auction, shopping, fishing)")
 		return
 	end
 	local name, state = rest:match("^(%S+)%s*(%S*)$")
@@ -711,6 +711,9 @@ function WR:Help()
 	self:Config("/wr done <n|key> · skip <n|key> · reset")
 	self:Config("/wr ah — auction tab · ah list · ah import · ah probe · ah post <itemID>")
 	self:Config("/wr ah postall <itemID> · ah postbag · ah duration 12|24|48")
+	self:Config("/wr fishing [hud|gear|chef|journal|stats|guide|audio|masteries|more]")
+	self:Config("/wr fishing goal casts|catches|unique <number> · fishing lure auto|<itemID>")
+	self:Config("/wr fishing alerts on|off · fishing reset")
 	self:Config("/wr tabs — list tabs · tabs <name> on|off · tabs all · tabs reset")
 	self:Config("/wr status · diag · help")
 	self:Config("/wr curtains · windows — live bag/bank cover geometry and top-level windows " ..
@@ -767,6 +770,10 @@ local COMMANDS = {
 	prof = function(self) self:ChatProfs() end,
 	money = function(self) self:ChatMoney() end,
 	fish = function(self) self:ChatMoney() end,
+	fishing = function(self, rest)
+		if self.HandleFishingCommand then self:HandleFishingCommand(rest)
+		else self:Print("Fishing module missing") end
+	end,
 	status = function(self) self:ChatStatus() end,
 	size = function(self, rest) self:SizeCommand(rest) end,
 	reload = function(self) self:ReloadUI() end,
