@@ -9,6 +9,31 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — v0.7.19 — WarRoom 0.5.10: the button you click is the secure button
+
+Four screenshots, and a chat log that told us exactly where using an item died.
+
+- `[fix]` **right click uses items again — on the button itself.** A `:Click()` on a hidden secure
+  button is not a hardware event, so the client ignored it (`secure refused (no item)`). Every slot
+  button is now a `SecureActionButtonTemplate` and a filled personal slot is armed with
+  `type2/item2/bag2/slot2`, so the client performs the use from the player's real click. The
+  template's own `OnClick` is hooked rather than replaced, and the result is checked on the next
+  tick before the cascade takes over.
+- `[fix]` **the bank stops inventing slots.** `GetContainerNumSlots` reported 90 where the player
+  owns 58, so half the bank grid answered *That item doesn't go in that container*. Free slots plus
+  the readable items is the honest total; the pane and the saved snapshot both use it.
+- `[fix]` **closing the bags at the bank closes the bank.** No more "the original bank UI opens upon
+  close": the frame's alpha is restored and the frame hidden, and `OnHide` covers X and Escape.
+- `[fix]` **Shift prices are measured even when the client will not measure.** The ruler font string
+  was hidden and measured zero, so nothing wrapped and the text hung outside the box until the next
+  hover. It is shown (transparent, off-screen) with an estimate fallback.
+- `[diag]` `tooltip:` (ruler width, box width, wrapped lines), `bank slots:` (`main 90→58 · 40 free
+  · …`), and `use item:` now names the secure *slot* buttons.
+- `[tooling]` the stub models `GetContainerNumFreeSlots`, a client that claims more slots than it
+  grants, hooks after scripts, and a FontString that measures zero while hidden.
+
+---
+
 ## 2026-12-03 — v0.7.18 — WarRoom 0.5.9: a bank that stays open, four ways to drink a potion
 
 Five screenshots, four complaints, and one pattern: the addon was guessing at state the client

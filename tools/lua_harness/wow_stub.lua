@@ -426,13 +426,20 @@ function CreateFrame(frameType, name, parent, template)
 		function frame:GetAttribute(key) return self.attributes[key] end
 		function frame:Click()
 			Harness.secureClicks = (Harness.secureClicks or 0) + 1
-			if self.attributes.type == "item" and self.attributes.item then
-				-- what the client would consume: the item, from the slot named
-				table.insert(Harness.secureUsed, { item = self.attributes.item,
-					bag = self.attributes.bag, slot = self.attributes.slot })
+			-- attributes may be per mouse button ("item2" is the right button), which is how
+			-- a slot button says "right click drinks what is in me"
+			local kind = self.attributes.type2 or self.attributes.type
+			local item = self.attributes.item2 or self.attributes.item
+			if kind == "item" and item then
+				table.insert(Harness.secureUsed, { item = item,
+					bag = self.attributes.bag2 or self.attributes.bag,
+					slot = self.attributes.slot2 or self.attributes.slot })
 			end
 			local script = self.scripts and self.scripts["OnClick"]
 			if script then script(self, "LeftButton") end
+			for _, fn in ipairs((self.hooks and self.hooks["OnClick"]) or {}) do
+				fn(self, "LeftButton")
+			end
 		end
 		return frame
 	end
@@ -539,12 +546,19 @@ function Harness:FireScript(name, scriptName, ...)
 	if not frame then
 		return false
 	end
-	local script = frame.scripts[scriptName]
+	local ran = false
+	local script = frame.scripts and frame.scripts[scriptName]
 	if script then
 		script(frame, ...)
-		return true
+		ran = true
 	end
-	return false
+	-- hooks run after the script, as they do in the game (a secure template's OnClick is
+	-- the script; ours has to be a hook or it would replace it)
+	for _, fn in ipairs((frame.hooks and frame.hooks[scriptName]) or {}) do
+		fn(frame, ...)
+		ran = true
+	end
+	return ran
 end
 
 function Harness:ResetChat()
@@ -599,6 +613,8 @@ end
 
 local ModernContainer = {
 	GetContainerNumSlots = function(bag)
+		-- a client may claim the maximum it supports instead of what the player owns
+		if Harness.slotClaims and Harness.slotClaims[bag] then return Harness.slotClaims[bag] end
 		local slots = Harness.bags[bag]
 		if not slots then return 0 end
 		local count = 0
@@ -623,6 +639,17 @@ local ModernContainer = {
 			isBound = entry.bound or false,
 		}
 	end,
+	-- What the player can actually put in there. A client that reports the *maximum* from
+	-- GetContainerNumSlots still tells the truth here; tests set Harness.freeSlots to model
+	-- a bank that claims 90 slots while the player owns 58.
+	GetContainerNumFreeSlots = function(bag)
+		local override = Harness.freeSlots[bag]
+		if override then return override.free or 0, 0 end
+		local slots = Harness.bags[bag]
+		local used = 0
+		for _ in pairs(slots or {}) do used = used + 1 end
+		return math.max(0, used - used), 0
+	end,
 	GetContainerItemLink = function(bag, slot)
 		local entry = BagEntry(bag, slot)
 		if not entry then return nil end
@@ -637,6 +664,11 @@ C_Container = ModernContainer
 function GetContainerNumSlots(bag)
 	if Harness.containerApi == "modern" then return 0 end
 	return ModernContainer.GetContainerNumSlots(bag)
+end
+
+-- Free slots, in both shapes: the classic global and the C_Container one.
+function GetContainerNumFreeSlots(bag)
+	return ModernContainer.GetContainerNumFreeSlots(bag)
 end
 
 function GetContainerItemLink(bag, slot)
@@ -655,6 +687,8 @@ end
 -- Bag moving/using, money, and the Blizzard windows the bag frame has to replace.
 Harness.picked = {}
 Harness.used = {}
+Harness.freeSlots = {}
+Harness.slotClaims = {}
 Harness.money = 12345
 
 function ClassicPickup(bag, slot) Harness.containerPickup(bag, slot) end

@@ -5,6 +5,21 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.19 — 2026-12-03 — "WarRoom 0.5.10: the button you click is the secure button"
+
+**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.10**
+**Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.5.10.zip`
+
+### Fixed
+- **Using an item is a secure click on the slot the player clicked** (the template's OnClick hooked,
+  not replaced), verified on the next tick before the API cascade takes over.
+- **The bank grid and snapshot use the slots the player owns**, not the maximum the client claims.
+- **Closing the bags at the bank closes the bank**, including via Escape and the X button.
+- **Shift price lines are measured and wrapped** even on clients that measure hidden font strings
+  as zero; the tooltip never has to grow, so nothing is drawn outside it.
+
+---
+
 ## v0.7.18 — 2026-12-03 — "WarRoom 0.5.9: a bank that stays open, four ways to drink a potion"
 
 **Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.9**

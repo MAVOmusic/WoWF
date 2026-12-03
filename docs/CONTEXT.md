@@ -719,3 +719,45 @@ border however the frame was resized.
   has to change — only its height, which the client grows by itself.
 - **Colour survives the wrap**: the colour code is re-opened at the start of each drawn line, and the
   width is measured on the plain words so codes never count against the room.
+
+## D52 — The button the player clicks must be the secure button (2026-12-03)
+
+`secure refused (no item)` / `namespace did nothing` / `byname refused (missing)` — three mechanisms,
+three failures, one cause:
+
+- **A simulated `:Click()` is not a hardware event.** A hidden `SecureActionButtonTemplate` clicked
+  from our own code is *not* what the client accepts for a protected action; the player's own click
+  on a secure button is. So the slot buttons are created with the template, and the arming is per
+  mouse button (`type2`/`item2`/`bag2`/`slot2` for the right button).
+- **Never `SetScript("OnClick")` on a secure button.** The template installs the handler that
+  performs the action; replacing it silently disables the whole mechanism. Use `HookScript`.
+- **Verify anyway.** The secure click is checked on the next tick exactly like an API call: a stack
+  that did not shrink means this client ignored it too, and the cascade gets its turn.
+- **Attributes freeze in combat lockdown** — skip the arming rather than fight it.
+
+## D53 — A container that lies about its size gets shrunk, never trusted (2026-12-03)
+
+*"I have 58 slots not 90 in bank… it generates more slots on open"*, plus *That item doesn't go in
+that container* from the phantom half of the grid.
+
+- **`GetContainerNumSlots` can report a maximum**, not what was purchased. `GetContainerNumFreeSlots`
+  reports reality, so the honest total is `free + readable items` — and a container is only ever
+  **shrunk** to that, never grown, so a client that answers honestly is unaffected.
+- **Apply it to the container that lies.** Personal bags matched the client exactly; only the bank
+  needed it. Wholesale clamping would have hidden real slots somewhere else.
+- **Snapshots use the same count**, or the bug is saved to disk and comes back out of the bank.
+- **Say both numbers in `/wr diag`** (`main 90→58 · 40 free`): the claim and the truth, one line.
+
+## D54 — Measuring text needs a visible string (2026-12-03)
+
+*"The text on pressing shift still falls off until hovering to other item then back."*
+
+- **A hidden font string measures as zero on this client**, so every width check returned nil and
+  nothing wrapped — the price was added at full length, the frame grew, and the client's box did not
+  follow until the next hover redrew it.
+- **Show it, make it transparent, put it out of the way.** `SetAlpha(0)` and an off-screen point
+  keep it invisible while the client still lays it out and can measure it.
+- **Never let "cannot measure" mean "do not wrap"**: fall back to an estimate (`characters × size ×
+  0.5`), because a line wrapped one word early is readable and a line drawn outside the box is not.
+- **The box width has a fallback too** — the widest line the client has already drawn — so a tooltip
+  frame that reports no width still gets wrapped text.
