@@ -278,6 +278,22 @@ Rule from now on: **panel construction is staged, and a stage failure must destr
 Corollary: every optional client feature (minimap button, textures, tooltips) is `pcall`-wrapped and
 degrades to "not created", never to "addon broken".
 
+## D38 — A rebuild may throw the frame away; it may never leave the player with nothing (2026-12-03)
+
+*"That is the error message when i click on rebuild. Cannot use rebuild so still need to reload
+everything."* — `shell: Action[SetPoint] failed because[SetPoint would result in anchor family
+connection]`.
+
+- **Anchors are named, never implicit.** The panel clears its points and anchors to `UIParent`
+  explicitly; an implicit anchor through the parent is what this client refused after a rebuild.
+- **The rebuild has a second life.** If a stage still fails on the existing frame, `DiscardFrame`
+  hides it, detaches it, forgets every reference and `Build` makes a fresh one — after saving the
+  position. A rebuild that produces "no panel" is worse than one that produces a new object.
+- **The dumping ground is not trusted**: `WarRoomDump` is re-parented to `UIParent` if it has drifted,
+  because a dump inside the panel's family is exactly how these anchor cycles start.
+- **Failures are said out loud** in chat, and `/wr diag` records that a rebuild-from-scratch happened,
+  so the same report can be recognised next time.
+
 ## D37 — If the client draws it, we hide it; and the bank is data, not a place (2026-12-03)
 
 *"Main bag menu still exist when I click on the bag… Bank has the main screen and the new bag

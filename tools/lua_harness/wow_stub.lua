@@ -188,6 +188,12 @@ local function NewRegion(kind, template)
 	end
 	function region:GetFont() return self.fontFile, self.fontSize, self.fontFlags end
 	function region:SetPoint(point, relTo, relPoint, x, y)
+		-- a frame can be marked broken to model the client refusing to re-anchor an
+		-- existing frame ("SetPoint would result in anchor family connection")
+		if rawget(self, "broken") then
+			error("Action[SetPoint] failed because[SetPoint would result in anchor family " ..
+				"connection]: attempted from: " .. tostring(rawget(self, "name")) .. ":SetPoint.", 2)
+		end
 		self.point = point or "CENTER"
 		self.relTo = relTo
 		self.relPoint = relPoint or "CENTER"
@@ -362,6 +368,8 @@ end
 function Harness:GetChatText()
 	return table.concat(chat, "\n")
 end
+
+function Harness.sameObject(a, b) return rawequal(a, b) end
 
 function Harness.countNamed(name)
 	local total = 0

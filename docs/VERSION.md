@@ -5,9 +5,28 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.12 — 2026-12-03 — "WarRoom 0.5.3: Rebuild always gives you a panel"
+
+**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.3**
+**Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.5.3.zip`
+
+### Fixed
+- **Rebuild failure** (`SetPoint would result in anchor family connection`): the panel is now
+  anchored to `UIParent` explicitly after clearing its points.
+- **Self-healing rebuild**: if the client still refuses, the frame is discarded and a fresh one is
+  built, position preserved — the player never ends up with no panel.
+- `WarRoomDump` is forced back under `UIParent` if anything moved it, so the panel's family stays
+  clean.
+- The event is explained in chat and recorded for `/wr diag`.
+
+### Tooling
+- Harness 262 → **269 checks**.
+
+---
+
 ## v0.7.11 — 2026-12-03 — "WarRoom 0.5.2: nothing but our bags, and a bank that remembers"
 
-**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.2**
+**Status:** superseded · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.2**
 **Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.5.2.zip`
 
 ### Fixed

@@ -8,7 +8,7 @@ if type(WR) ~= "table" then
 end
 _G.WarRoom = WR
 
-WR.version = "0.5.2"
+WR.version = "0.5.3"
 WR.displayName = "|cffffd200War|r|cffffffffRoom|r"
 
 local Data = _G.WarRoomData
@@ -507,6 +507,9 @@ function WR:Diag()
 	end
 	self:Config("tabs on: " .. (#on > 0 and table.concat(on, ", ") or "none") ..
 		" · panel " .. tostring(_G.WarRoomFrame and _G.WarRoomFrame:GetWidth() or "?") .. "px wide")
+	if self.discardedAt then
+		self:Config("panel: rebuilt from scratch after a client anchor refusal")
+	end
 	self:Config("minimap button: " .. tostring(self:DB().minimap ~= false) ..
 		" · angle " .. tostring(self:DB().minimapAngle))
 end

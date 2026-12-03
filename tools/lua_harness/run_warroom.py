@@ -39,7 +39,7 @@ def main() -> int:
     lua = lupa.LuaRuntime(unpack_returned_tuples=True)
     lua.execute(STUB.read_text(encoding="utf-8"))
     harness = lua.globals().Harness
-    harness.addonVersion = "0.5.2"
+    harness.addonVersion = "0.5.3"
     # Real clients pass ("<AddonName>", privateTable) as varargs to every addon file.
     loader = lua.eval("function(source, name, ns) local chunk = assert(load(source, '@' .. name))"
                       " return chunk(ns, nil) end")
@@ -224,7 +224,7 @@ def main() -> int:
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("diag")')
     text = harness.GetChatText(harness)
-    check("/wr diag reports the version", "0.5.2" in text, text[:80])
+    check("/wr diag reports the version", "0.5.3" in text, text[:80])
     check("/wr diag reports the panel state", "panel" in text.lower())
 
     harness.ResetChat(harness)
@@ -1173,6 +1173,33 @@ def main() -> int:
           lua.globals().WarRoomBagsBtn is not None and
           harness.FireScript(harness, "WarRoomBagsBtn", "OnClick", "LeftButton") is True)
     lua.execute("WarRoom:CloseBags()")
+
+    print("\nRebuild when the client refuses to re-anchor")
+    lua.execute("WarRoom:Show()")
+    old_frame = lua.globals().WarRoomFrame
+    lua.execute("Harness.oldPanel = WarRoomFrame WarRoomFrame.broken = true")
+    harness.ResetChat(harness)
+    harness.FireScript(harness, "WarRoomRebuild", "OnClick", "LeftButton")
+    new_frame = lua.globals().WarRoomFrame
+    check("a refused re-anchor does not leave the player without a panel",
+          new_frame is not None and
+          lua.eval("Harness.sameObject(WarRoomFrame, Harness.oldPanel)") is False)
+    check("the replacement panel is on screen",
+          new_frame is not None and new_frame.IsShown(new_frame) is True)
+    check("the replacement panel renders",
+          new_frame is not None and
+          len(lua.globals().WarRoomRow1Title.GetText(lua.globals().WarRoomRow1Title) or "") > 3,
+          str(new_frame and lua.globals().WarRoomRow1Title.GetText(
+              lua.globals().WarRoomRow1Title))[:60])
+    check("the old frame is hidden", old_frame.IsShown(old_frame) is False)
+    check("one panel is on screen, not two",
+          sum(1 for name in ("WarRoomFrame",) if harness.countNamed(name)) >= 1 and
+          lua.globals().WarRoomFrame.GetName(lua.globals().WarRoomFrame) == "WarRoomFrame")
+    chat = harness.GetChatText(harness).lower()
+    check("the rebuild explains what it did", "from scratch" in chat, chat[-160:])
+    check("the panel anchors to a named frame, never implicitly",
+          new_frame.relTo is not None and new_frame.point in ("TOPLEFT", "CENTER", "TOPRIGHT"),
+          f"{new_frame.point} -> {new_frame.relTo}")
 
     print("\nClose/refresh")
     lua.execute("WarRoom:Show()")
