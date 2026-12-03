@@ -157,7 +157,9 @@ end
 
 -- slots/items for each candidate, cheap enough to run once when the bank opens
 function WR:ProbeBanks()
-	local probe, best, bestItems = {}, -1, 0
+	local probe, best, bestItems, exactMain = {}, -1, 0, nil
+	local previous = tonumber(self.bankContainerID)
+	local previousSlots = previous and BagSlots(previous) or 0
 	for _, id in ipairs(BANK_CANDIDATES) do
 		local slots = BagSlots(id)
 		local items = 0
@@ -168,8 +170,16 @@ function WR:ProbeBanks()
 			end
 		end
 		probe[#probe + 1] = { id = id, slots = slots, items = items }
-		if items > bestItems then best, bestItems = id, items end
+		-- The live-verified bank is 48 slots. Prefer that exact main-store capacity over
+		-- item counts (which change as the player moves things) and over the -1 decoy.
+		if slots == 48 and not exactMain then exactMain = id end
+		if slots > 0 and slots <= 48 and items > bestItems then best, bestItems = id, items end
 	end
+	-- A chosen 48-slot container stays chosen even if it is emptied. If the client does not
+	-- report that size, keep the prior live ID while it still exists; only then fall back to
+	-- the most populated plausible container. Never let changing contents reorder storage.
+	if exactMain then best = exactMain
+	elseif previous and previousSlots > 0 then best = previous end
 	self.bankProbe = probe
 	self.bankContainerID = best
 	return best
@@ -483,8 +493,12 @@ function WR:BankBagsReport()
 	end
 	local mainBag = self:BankContainer()
 	local mainSlots = RealSlots(mainBag)
-	if mainSlots > 0 and not BankBagHasItems(mainBag, mainSlots) then
+	local live48Bank = mainBag ~= -1 and mainSlots == 48
+	if mainSlots > 0 and not BankBagHasItems(mainBag, mainSlots) and not live48Bank then
 		parts[#parts + 1] = GREY .. "container " .. tostring(mainBag) .. " holds nothing: not drawn|r"
+	end
+	if live48Bank then
+		parts[#parts + 1] = "verified layout: main " .. tostring(mainBag) .. " 48 slots + bag #7 12 slots"
 	end
 	local bought = self:BankBagSlotsBought()
 	parts[#parts + 1] = (bought == nil) and "bank bag slots bought: the client does not say" or
@@ -500,7 +514,14 @@ function WR:BankBagsReport()
 			bits[#bits + 1] = BankBagLink(bag) and "link" or "no link"
 			if BankBagIsMirror(bag, slots) then bits[#bits + 1] = "mirror" end
 			if BankBagRepeatsBags(bag, slots) then bits[#bits + 1] = "repeats your bags" end
-			bits[#bits + 1] = BankBagExists(bag, slots) and "counted" or "skipped"
+			local counted
+			if live48Bank then
+				counted = (bag == 7 and slots == 12 and BankBagExists(bag, slots))
+				if not counted then bits[#bits + 1] = "excluded from verified 48+12 model" end
+			else
+				counted = BankBagExists(bag, slots)
+			end
+			bits[#bits + 1] = counted and "counted" or "skipped"
 			parts[#parts + 1] = table.concat(bits, " ")
 		end
 	end
@@ -703,12 +724,10 @@ function WR:SaveBankSnapshot()
 		end
 		bags[#bags + 1] = record_
 	end
-	record(WR:BankContainer())
-	local maxBag = Num(_G.NUM_BAG_SLOTS) or 4
-	for bag = maxBag + 1, maxBag + 7 do
-		-- a container the client invents is not part of the bank, so it is not photographed
-		if BankBagExists(bag) then record(bag) end
-	end
+	-- Snapshot exactly the containers shown in the live bank pane. This excludes the -1
+	-- decoy and any phantom 16-slot bank-bag response, while preserving the real empty 12-slot
+	-- bag #7 as a visible empty snapshot grid.
+	for _, holder in ipairs(self:BankHolders()) do record(holder.bag) end
 	if #bags == 0 then return false end
 	local db = self:DB()
 	db.bankSnapshot = { at = time and time() or 0, bags = bags, items = items }
@@ -790,25 +809,35 @@ function WR:BankHolders()
 	local holders = {}
 	local mainBag = self:BankContainer()
 	local mainSlots = RealSlots(mainBag)
-	-- On this client `-1` answers "32 slots, 32 free" and cannot be deposited into: the bank's
-	-- real storage is another container, and the player's own window never shows those 32. It is
-	-- drawn only when something is actually in it — the one claim an unused container cannot make.
-	if mainSlots > 0 and BankBagHasItems(mainBag, mainSlots) then
+	-- On this client's verified layout, -1 is the 32-slot deposit-refusing decoy; the
+	-- real 48-slot main store is another container and must remain present even when empty.
+	local live48Bank = mainBag ~= -1 and mainSlots == 48
+	if mainSlots > 0 and (live48Bank or BankBagHasItems(mainBag, mainSlots)) then
 		holders[#holders + 1] = { bag = mainBag, slots = mainSlots, main = true }
 	end
 	for bag = personal + 1, personal + 7 do
 		local slots = RealSlots(bag)
-		if slots > 0 and BankBagExists(bag, slots) then
+		local exists
+		if live48Bank then
+			-- Live diagnostics identify exactly one purchased empty container: bag #7, 12
+			-- slots, 12 free. Other bank-bag IDs that echo 16/48 slots are not real bags
+			-- on this client; allowing them made the grid 48 + 16 and remapped the bottom.
+			exists = (bag == 7 and slots == 12 and BankBagExists(bag, slots))
+		else
+			exists = BankBagExists(bag, slots)
+		end
+		if slots > 0 and exists then
 			holders[#holders + 1] = { bag = bag, slots = slots }
 		end
 	end
+	-- Keep physical containers in a fixed order. Sorting filled containers first made the
+	-- visual row order depend on current contents; the 48-slot main store and the purchased
+	-- 12-slot bag could swap places as deposits changed their item counts, so the extra rows
+	-- appeared to jump between destinations. The holder list already starts with the selected
+	-- main store and then walks bank-bag IDs in ascending order: never reorder it by contents.
 	for _, holder in ipairs(holders) do
 		holder.items = BankBagHasItems(holder.bag, holder.slots) and true or false
 	end
-	table.sort(holders, function(a, b)
-		if a.items ~= b.items then return a.items end
-		return (a.bag or 0) < (b.bag or 0)
-	end)
 	return holders
 end
 
@@ -1000,7 +1029,8 @@ function WR:ResetUseMemory()
 	useBlocked = {}
 	self.useWinner, self.usedCount, self.pendingUse = nil, nil, nil
 	self.useWarned, self.pendingForced = nil, nil
-	self.secureUseForm, self.secureUseFormsFailed, self.secureUseFormsExhausted = nil, nil, nil
+	self.secureUseForm = "slot"
+	self.secureNoEffect, self.secureLastNoEffect = nil, nil
 	return true
 end
 
@@ -1096,76 +1126,29 @@ local function ProbeButton()
 	return button
 end
 
--- The spellings of "use this item" a macro engine may understand. 0.5.29 live showed
--- `Unknown macro option: <item name>` for the raw item-link form, and 0.5.30 showed the slot
--- form doing nothing for a target/conditional item. The oldest and most compatible command is
--- the plain name, so the first click is `/use <item name>`; the exact slot, `item:<id>`, and
--- the raw link remain fallbacks. One form per macro: a macro with all of them would eat three
--- food if they all worked.
-local SECURE_FORMS = { "name", "slot", "id", "link" }
-
-local function SecureUseLine(button, item, form)
-	local link = type(item.itemLink) == "string" and item.itemLink or nil
-	local hasLink = link and string.find(link, "|Hitem:", 1, true)
-	local name = link and string.match(link, "%[(.-)%]") or nil
-	local id = tonumber(item.itemID)
-	local hasSlot = button.bag ~= nil and button.slot ~= nil
-	if form == "name" then
-		if name and name ~= "" then return "/use " .. name, "name" end
-		form = "slot"
-	end
-	if form == "link" then
-		if hasLink then return "/use " .. link, "link" end
-		form = "slot"
-	end
-	if form == "slot" then
-		if hasSlot then
-			return "/use " .. tostring(button.bag) .. " " .. tostring(button.slot), "slot"
-		end
-		form = "id"
-	end
-	if form == "id" and id then return "/use item:" .. tostring(id), "id" end
-	if name and name ~= "" then return "/use " .. name, "name" end
-	if hasSlot then return "/use " .. tostring(button.bag) .. " " .. tostring(button.slot), "slot" end
-	if id then return "/use item:" .. tostring(id), "id" end
-	if hasLink then return "/use " .. link, "link" end
-	return nil, nil
+-- The live client rejected item-name macro options and link/id variants in its own chat.
+-- Use only the exact bag/slot spelling, which is also the food form live-confirmed in 0.5.31.
+-- This is an item-use action, not a bank transfer; bank slots are never armed with it.
+local function SecureUseLine(button)
+	if button.bag == nil or button.slot == nil then return nil, nil end
+	return "/use " .. tostring(button.bag) .. " " .. tostring(button.slot), "slot"
 end
 
 function WR:SecureUseForm()
-	local form = self.secureUseForm
-	if form ~= "name" and form ~= "link" and form ~= "slot" and form ~= "id" then form = "name" end
-	return form
+	return "slot"
 end
 
--- A macro that ran and left the item in place is not "the client forbids item use": the client
--- ran it. The next click tries the next spelling once, and the diag says which one worked.
-function WR:AdvanceSecureUseForm()
-	local current = self:SecureUseForm()
-	self.secureUseFormsFailed = self.secureUseFormsFailed or {}
-	self.secureUseFormsFailed[current] = true
-	local nextForm
-	for index, form in ipairs(SECURE_FORMS) do
-		if form == current then nextForm = SECURE_FORMS[index + 1] end
-	end
-	if not nextForm then
-		-- all four have had their turn: stay on the plain-name form and say so
-		self.secureUseFormsExhausted = true
-		nextForm = "name"
-	end
-	self.secureUseForm = nextForm
-	if self.bagsShown and self.BagsUpdate then pcall(function() self:BagsUpdate() end) end
-	return nextForm
-end
-
-local function ArmSecure(button, item, readonly, inBank)
+local function ArmSecure(button, item, readonly, transfer)
 	if not button then return false end
 	local want, form
-	if item and not readonly and not inBank then
+	if item and not readonly and not transfer then
 		if not ProbeButton() then
 			want = nil
 		else
-			local useLine, usedForm = SecureUseLine(button, item, WR:SecureUseForm())
+			-- Outside a bank visit the exact bag/slot is the secure /use form. Bank
+			-- transfers are deliberately not armed as item use: on this client that would
+			-- activate a writ or lure instead of moving it.
+			local useLine, usedForm = SecureUseLine(button)
 			if useLine then
 				-- use first, probe second: the probe must never be able to interfere with
 				-- the use, and its click is what proves the macro ran at all.
@@ -1175,6 +1158,7 @@ local function ArmSecure(button, item, readonly, inBank)
 			end
 		end
 	end
+	button.secureTransfer = transfer and true or nil
 	-- the state of the slot *before* the click: the click itself may consume it
 	if item then
 		button.secureItem = { itemID = tonumber(item.itemID), count = Num(item.stackCount) or 1 }
@@ -1610,7 +1594,18 @@ function WR:UseItemStatus()
 		("not secure · " .. tostring(WR.secureCreateError or
 		"this client has no SecureActionButtonTemplate") .. "|r"))
 	parts[#parts + 1] = "macro form " .. GREY .. tostring(self:SecureUseForm()) ..
-		(self.secureUseFormsExhausted and " · every form has run without effect" or "") .. "|r"
+		" · exact bag/slot; fixed, no fallback cycling|r"
+	if self.secureLastNoEffect then
+		parts[#parts + 1] = GREY .. "last unchanged click: bag " ..
+			tostring(self.secureLastNoEffect.bag) .. " slot " ..
+			tostring(self.secureLastNoEffect.slot) .. " · macro " ..
+			(self.secureLastNoEffect.macroRan and "ran" or "did not run") ..
+			" · unchanged is expected for quest items, lures and full-health potions|r"
+	end
+	if self.BankIsOpen and self:BankIsOpen() then
+		parts[#parts + 1] = RED .. "bank right-click transfer unavailable: the client transfer API is protected; " ..
+			"use drag/drop or left-pickup until a supported route is found|r"
+	end
 	if self.secureProbeMissed then
 		parts[#parts + 1] = GREY .. "the item moved, but the probe line did not run|r"
 	end
@@ -1877,7 +1872,8 @@ function WR:BankStatus()
 	if self.BankIsOpen and self:BankIsOpen() then
 		local items, total = 0, 0
 		if self.BankSignature then items, total = self:BankSignature() end
-		return "open · " .. tostring(items) .. " items readable in " .. tostring(total) .. " slots"
+		return "open · " .. tostring(items) .. " items readable in " .. tostring(total) ..
+			" slots · right-click transfers unavailable on this client (protected API); drag/drop remains"
 	end
 	local snapshot = self:BankSnapshot()
 	if not snapshot then return "closed · no snapshot yet (stand at a banker once)" end
@@ -1897,8 +1893,8 @@ function WR:ClientBankUIStatus()
 	for name in pairs(self.clientUIHidden or {}) do names[#names + 1] = name end
 	table.sort(names)
 	if self.clientBankFramesHidden and next(self.clientBankFramesHidden) then
-		return "hidden while our pane is open (transparent, not closed) · BankFrame" ..
-			" · alpha restored on pane close/bank close/logout"
+		return "hidden while bank visit is active (transparent, not closed) · BankFrame" ..
+			" · kept hidden when pane closes; restored on BANKFRAME_CLOSED/logout"
 	end
 	if self.bankUIHidden then
 		return "covered while our pane is open · " ..
@@ -2123,34 +2119,17 @@ function WR:CheckPendingUse(now)
 		return true
 	end
 	if pending.winner == "secure" then
-		-- The player's own click on our own secure slot button, and the slot did not change.
-		-- Which of the two happened is the whole diagnosis: the probe says whether the client
-		-- ran the macro at all, and if it did, the /use line is what did nothing.
+		-- An unchanged slot does not prove a failed use: quest starters, lures and potions
+		-- at full health remain in place. The former adaptive `/use` fallback printed into
+		-- chat and changed spellings on every right-click, making those valid outcomes noisy
+		-- and unsafe. Keep a quiet diagnostic record; retain the exact bag/slot macro.
 		self.secureFailed = true
-		if self.secureMacroRan then
-			-- The client ran the macro, so addon-driven use is not forbidden: the spelling
-			-- of /use is what failed. Try the next spelling on the next click, once.
-			local nextForm = self:AdvanceSecureUseForm()
-			self:Config("use: the client ran the armed macro, but its /use did nothing " ..
-				"(the slot is unchanged) — next right click tries /use " .. tostring(nextForm))
-			if not self.secureWarned then
-				self.secureWarned = true
-				self:Print(RED .. "right click did nothing|r " .. GREY ..
-					"— the client ran the armed macro and the item stayed. The next right click " ..
-					"tries the " .. tostring(nextForm) .. " form of /use; /wr diag has the macro|r")
-			end
-		else
-			-- The honest verdict, instead of another macro form: the button was clicked and
-			-- the client did not run what it was armed with.
-			self:Config("use: the client did not run the armed macro — this client does not " ..
-				"permit addon-driven item use")
-			if not self.secureWarned then
-				self.secureWarned = true
-				self:Print(RED .. "right click did nothing|r " .. GREY .. "— this client does not " ..
-					"permit addon-driven item use: the secure button was clicked and its macro never " ..
-					"ran. /wr diag has the details|r")
-			end
-		end
+		self.secureNoEffect = (self.secureNoEffect or 0) + 1
+		self.secureLastNoEffect = {
+			bag = pending.bag, slot = pending.slot, itemID = pending.itemID,
+			macroRan = self.secureMacroRan and true or false,
+			form = self.secureUseForm or "slot",
+		}
 		return false
 	end
 	useFailed[pending.winner] = true
@@ -2440,12 +2419,12 @@ local function BuildBags()
 				WR:BagsUpdate()
 				return
 			end
-			-- a bank slot is a place things sit, not a thing to drink: there, both buttons
-			-- take the item out, which is the only move a bank has
-			local personal = Num(_G.NUM_BAG_SLOTS) or 4
-			local inBank = (self.bag < 0) or (self.bag > personal)
-			if mouseButton == "RightButton" and inBank then
-				BagCall("PickupContainerItem", self.bag, self.slot, "withdraw")
+			-- Right-click transfer is a protected client operation on this client. Do not
+			-- emulate it with PickupContainerItem (which only leaves the item on the cursor)
+			-- or `/use` (which activates quest items and lures). Drag/drop and left-pickup
+			-- remain available until a client-supported transfer route exists.
+			if mouseButton == "RightButton" and self.secureTransfer then
+				WR.bankTransferUnavailable = true
 			elseif mouseButton == "LeftButton" then
 				BagCall("PickupContainerItem", self.bag, self.slot, "pick up")
 			elseif mouseButton == "RightButton" then
@@ -2492,11 +2471,11 @@ local function BuildBags()
 				WR:BagsUpdate()
 				return
 			end
-			-- a bank slot is a shelf, not a potion: the right button takes it out
-			local personal = Num(_G.NUM_BAG_SLOTS) or 4
-			local inBank = (self.bag < 0) or (self.bag > personal)
-			if inBank then
-				BagCall("PickupContainerItem", self.bag, self.slot, "withdraw")
+			-- Bank right-click is not item use. This client exposes no safe transfer action
+			-- to addon code: do not run `/use` on a writ/lure and do not pick it up as if
+			-- that were a transfer. Keep this limitation visible in /wr use and /wr bank.
+			if self.secureTransfer then
+				WR.bankTransferUnavailable = true
 			elseif self.secureMacro then
 				WR:NoteSecureUse(self)
 			else
@@ -2745,11 +2724,11 @@ function WR:BagsUpdate()
 				local mainSlots, bagSlots = self:BankRowSplit()
 				bankCaption = GOLD .. "BANK|r " .. GREY .. tostring(#group.entries) .. " slots|r"
 				if bagSlots > 0 then
-					-- `80 slots · 48 + 32`: two containers, drawn in the order the client's own
-					-- window draws them. "in bank bags" was wrong for a bank that has no bags.
+					-- `60 slots · 48 + 12`: main store followed by the purchased bank bag.
 					bankCaption = bankCaption .. GREY .. " · " .. tostring(mainSlots) .. " + " ..
 						tostring(bagSlots) .. "|r"
 				end
+				bankCaption = bankCaption .. RED .. " · right-click transfer unavailable (client API protected); drag/drop works|r"
 			end
 			bankHeader:SetText(bankCaption)
 			y = y - (SLOT_SIZE * 0.9)
@@ -2776,9 +2755,8 @@ function WR:BagsUpdate()
 					button.link = item.itemLink
 					button.itemLink, button.itemID = item.itemLink, item.itemID
 					button.count_value = Num(item.stackCount) or 1
-					local personalNow = Num(_G.NUM_BAG_SLOTS) or 4
-					ArmSecure(button, item, entry.readonly,
-						(entry.bag < 0) or (entry.bag > personalNow))
+					local atBank = WR.BankIsOpen and WR:BankIsOpen()
+					ArmSecure(button, item, entry.readonly, atBank)
 					button.icon:SetTexture(IconFor(item) or "Interface\\Icons\\INV_Misc_QuestionMark")
 					button.icon:Show()
 					if Matches(entry, search) then
@@ -3625,14 +3603,18 @@ function WR:CloseBank()
 	local open = self.BankIsOpen and self:BankIsOpen()
 	if open then pcall(function() WR:SaveBankSnapshot() end) end
 	self.allowBankFrame = false
-	bankOpen = false
-	WR.bankFrameTucked = false
-	WR.bankOpenedAt = nil
-	WR.bankSignature = nil
-	-- Our curtains come down. The client's BankFrame was never hidden, so there is nothing
-	-- to give back: if the bank is still open it is simply visible again, and if it has
-	-- closed it stays with the client, which has put it away.
-	pcall(function() WR:RestoreClientBankUI(open and "pane" or "bankclosed") end)
+	-- This closes WarRoom's bank pane, not the client's bank session. Keep bankOpen and
+	-- the visit timestamp until BANKFRAME_CLOSED; BankIsOpen relies on them while the client
+	-- frame is transparent. The previous unconditional reset made CloseBags restore the
+	-- visible Blizzard window immediately behind the red X.
+	if not open then
+		bankOpen = false
+		self.bankVisit = false
+		WR.bankFrameTucked = false
+		WR.bankOpenedAt = nil
+		WR.bankSignature = nil
+		pcall(function() WR:RestoreClientBankUI("bankclosed") end)
+	end
 	WR.bankUIReleased = false
 	if self.bagsShown and frame and frame:IsShown() then pcall(function() WR:BagsUpdate() end) end
 	return open and true or false
@@ -3653,7 +3635,9 @@ function WR:CloseBags()
 	-- the client's own bag windows are closed by the client's own function, and our
 	-- curtains come down. Nothing of the client's is left hidden or shown by us.
 	if not self:LeaveClientBags() then pcall(function() self:CloseClientBags() end) end
-	pcall(function() self:RestoreClientBankUI("pane") end)
+	if not (self.BankIsOpen and self:BankIsOpen()) then
+		pcall(function() self:RestoreClientBankUI("pane") end)
+	end
 	-- a client window the close functions could not put away is still not allowed on
 	-- screen: cover it until the client closes it, and never reopen our pane for it
 	if not self:LeaveClientBags() and self:AnyClientBagShown() then
@@ -3838,18 +3822,13 @@ WR.RestoreBankFrame = function(self) return self:RestoreClientBankUI("pane") end
 -- watches for while the bank is open.
 function WR:BankSignature()
 	local total, items = 0, 0
-	local maxBag = Num(_G.NUM_BAG_SLOTS) or 4
-	local function scan(bag)
-		local slots = RealSlots(bag)
-		if slots <= 0 then return end
-		total = total + slots
-		for slot = 1, slots do
-			local item = BagItem(bag, slot)
+	for _, holder in ipairs(self:BankHolders()) do
+		total = total + holder.slots
+		for slot = 1, holder.slots do
+			local item = BagItem(holder.bag, slot)
 			if item then items = items + 1 end
 		end
 	end
-	scan(WR:BankContainer())
-	for bag = maxBag + 1, maxBag + 7 do scan(bag) end
 	return items, total
 end
 
@@ -3891,8 +3870,10 @@ function WR:BankTick()
 	end
 	if not open then return nil end
 	if not self.bagsShown or not frame then
-		-- nothing of ours is on screen: the client's bank is the bank the player uses
-		pcall(function() WR:RestoreClientBankUI("pane") end)
+		-- The player closed only WarRoom's pane. Keep the Blizzard frame transparent for
+		-- the rest of this live bank visit; revealing it here is the popup-over-the-red-X
+		-- regression. BANKFRAME_CLOSED/logout owns restoration.
+		pcall(function() WR:SaveBankSnapshot() end)
 		return nil
 	end
 	pcall(function() WR:HideClientBankUI() end)

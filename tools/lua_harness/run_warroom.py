@@ -39,7 +39,7 @@ def main() -> int:
     lua = lupa.LuaRuntime(unpack_returned_tuples=True)
     lua.execute(STUB.read_text(encoding="utf-8"))
     harness = lua.globals().Harness
-    harness.addonVersion = "0.5.31"
+    harness.addonVersion = "0.5.32"
 
     def slot_click(name, button="RightButton"):
         """Click a slot button the way the client does: the mouse event first, then the click.
@@ -255,7 +255,7 @@ def main() -> int:
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("diag")')
     text = harness.GetChatText(harness)
-    check("/wr diag reports the version", "0.5.31" in text, text[:80])
+    check("/wr diag reports the version", "0.5.32" in text, text[:80])
     check("/wr diag reports the panel state", "panel" in text.lower())
     # three questions every "it does not work" report turns into: can the addon use an
     # item at all, is the banker a click or automatic, and has the client refused anything
@@ -735,11 +735,17 @@ def main() -> int:
     caption = lua.globals().WarRoomBagsBankLabel.GetText(lua.globals().WarRoomBagsBankLabel) or ""
     check("and the bank group says it is the bank, not a snapshot",
           "BANK" in caption.upper() and "SNAPSHOT" not in caption.upper(), caption)
+    harness.ResetChat(harness)
     slot_click(f"WarRoomBagSlot{bank_index}", "RightButton")
     picked = lua.globals().Harness.picked
-    check("right clicking a bank slot withdraws the item",
-          picked is not None and len(picked) == 1 and int(picked[1]["bag"]) == -1,
-          str(list(picked.values()) if picked else None))
+    check("right-click on bank items never leaves them picked up or activates them",
+          (picked is None or len(picked) == 0) and
+          lua.eval("WarRoom.bankTransferUnavailable") is True and
+          len(lua.globals().Harness.secureUsed) == 0,
+          f"picked={list(picked.values()) if picked else []} "
+          f"unsupported={lua.eval('WarRoom.bankTransferUnavailable')}")
+    check("bank transfer limitation does not emit chat on every slot click",
+          harness.GetChatText(harness) == "", harness.GetChatText(harness)[-120:])
     check("with the bank open, diag says it is the live bank",
           str(lua.eval("WarRoom:BankStatus()")).startswith("open"), str(lua.eval("WarRoom:BankStatus()")))
     check("a bank slot is never drunk or eaten",
@@ -975,9 +981,9 @@ def main() -> int:
           combined.IsShown(combined) is False and
           int(lua.globals().Harness.blizzardBagCloseCalls) >= 1,
           f"shown={combined.IsShown(combined)} closes={lua.globals().Harness.blizzardBagCloseCalls}")
-    check("and /wr diag says the client's bank window is hidden and restored",
-          "hidden while our pane is open" in lua.eval("WarRoom:ClientBankUIStatus()") and
-          "restored on pane close" in lua.eval("WarRoom:ClientBankUIStatus()"),
+    check("and /wr diag says the client bank frame stays transparent through the bank visit",
+          "hidden while bank visit is active" in lua.eval("WarRoom:ClientBankUIStatus()") and
+          "restored on BANKFRAME_CLOSED" in lua.eval("WarRoom:ClientBankUIStatus()"),
           lua.eval("WarRoom:ClientBankUIStatus()"))
     check("the bank frame stays shown and transparent while our pane is the bank",
           bank_frame.IsShown(bank_frame) is True and bank_frame.alpha == 0 and
@@ -1001,13 +1007,14 @@ def main() -> int:
           f"hidden={lua.eval('WarRoom.bankUIHidden')} "
           f"bank={bank_frame.IsShown(bank_frame)} alpha={bank_frame.alpha}")
     lua.execute("WarRoom:CloseBags()")
-    check("closing our pane gives the client's bank frame back",
-          bank_frame.IsShown(bank_frame) is True and
-          lua.eval("WarRoom.bankUIHidden") is not True,
-          f"shown={bank_frame.IsShown(bank_frame)} hidden={lua.eval('WarRoom.bankUIHidden')}")
-    check("and no client window is left covered by us",
-          lua.eval("next(WarRoom.clientUIHidden or {}) == nil") is True,
-          str(lua.eval("WarRoom.clientUIHidden")))
+    check("closing our pane does not reveal Blizzard's bank during the live visit",
+          bank_frame.IsShown(bank_frame) is True and bank_frame.alpha == 0 and
+          lua.eval("WarRoom.bankUIHidden") is True,
+          f"shown={bank_frame.IsShown(bank_frame)} alpha={bank_frame.alpha} "
+          f"hidden={lua.eval('WarRoom.bankUIHidden')}")
+    check("and the hidden bank frame is restored only after the client closes the visit",
+          "restored on BANKFRAME_CLOSED" in lua.eval("WarRoom:ClientBankUIStatus()"),
+          lua.eval("WarRoom:ClientBankUIStatus()"))
     lua.execute("""
         BankFrame:Show()
         ContainerFrameCombinedBags:Show()
@@ -1822,6 +1829,8 @@ def main() -> int:
         Harness.picked = {}
         Harness.used = {}
         Harness.blizzardBagCalls = 0
+        BankFrame:Hide()
+        Harness:FireEventOn('WarRoomBags', 'BANKFRAME_CLOSED')
     """)
     opened = lua.eval("WarRoom:ToggleBags()")
     bags_frame = lua.globals().WarRoomBags
@@ -1887,9 +1896,9 @@ def main() -> int:
           "useOnKeyDown=false" in lua.eval("WarRoom:SecureUseEdgeStatus()") and
           "RightButtonDown+Up" in lua.eval("WarRoom:SecureUseEdgeStatus()"),
           str(lua.eval("WarRoom:SecureUseEdgeStatus()")))
-    check("a fresh session arms the plain item name first, not a raw link",
-          str(slot2.secureUse).startswith("/use ") and
-          "|Hitem:" not in str(slot2.secureUse) and "/use 0 2" not in str(slot2.secureUse),
+    check("a fresh session arms the exact bag/slot, not a name or item link",
+          str(slot2.secureUse).splitlines()[0] == "/use 0 2" and
+          "|Hitem:" not in str(slot2.secureUse),
           str(slot2.secureUse))
     check("and it has exactly one /use, so one click cannot eat three food",
           str(slot2.secureUse).count("/use ") == 1, str(slot2.secureUse))
@@ -2005,8 +2014,8 @@ def main() -> int:
           f"{harness.GetChatText(harness)[-120:]}")
     lua.execute("WarRoom:ResetUseMemory()")
 
-    # A macro that ran and left the item is a /use spelling problem, not a forbidden client.
-    # The next click tries the next spelling, and the diag says which one is armed.
+    # An unchanged item can be a valid outcome (quest starter, fishing lure, or potion at full
+    # health). Keep the exact slot form and do not print fallback chatter into the chat frame.
     lua.execute("""
         Harness.secureUseDoesNothing = true
         Harness.secureUsed = {}
@@ -2019,15 +2028,15 @@ def main() -> int:
     """)
     slot_click("WarRoomBagSlot2", "RightButton")
     lua.execute("WarRoom.pendingForced = true WarRoom:CheckPendingUse()")
-    check("a macro that ran without effect advances to the next /use form",
+    check("a macro that leaves an item unchanged keeps the exact slot form",
           lua.eval("WarRoom:SecureUseForm()") == "slot" and
           "/use 0 2" in str(lua.globals().WarRoomBagSlot2.secureUse),
           f"form={lua.eval('WarRoom:SecureUseForm()')} "
           f"macro={lua.globals().WarRoomBagSlot2.secureUse}")
-    check("and the diag says the macro ran but its /use did nothing",
-          "ran the armed macro" in harness.GetChatText(harness) and
-          "next right click" in harness.GetChatText(harness),
-          harness.GetChatText(harness)[-300:])
+    check("and the unchanged-click record is quiet but available in /wr use",
+          harness.GetChatText(harness) == "" and
+          "last unchanged click" in lua.eval("WarRoom:UseItemStatus()"),
+          f"chat={harness.GetChatText(harness)!r} status={lua.eval('WarRoom:UseItemStatus()')}")
     lua.execute("""
         Harness.secureUseDoesNothing = false
         Harness.secureUsed = {}
@@ -2035,7 +2044,7 @@ def main() -> int:
         WarRoom.pendingUse = nil
     """)
     slot_click("WarRoomBagSlot2", "RightButton")
-    check("the next right click uses the new form and the item is consumed",
+    check("the next right click keeps using the exact slot and consumes the item",
           int(lua.eval("Harness.bags[0][2].count")) == 2 and
           int(lua.eval("Harness.macroClicks or 0")) >= 1,
           f"count={lua.eval('Harness.bags[0][2].count')} "
@@ -2456,7 +2465,7 @@ def main() -> int:
         Harness.bankBagTextures = {}
         Harness.bankBagLinks = {}
         local claims = { [-1] = 90, [5] = 0, [6] = 0, [7] = 0, [8] = 0, [9] = 0 }
-        local free = { [-1] = { free = 38 } }
+        local free = { [-1] = { free = 28 } }
         Harness.cSlotClaims = claims
         Harness.globalSlotClaims = claims
         Harness.freeSlots = free
@@ -2465,7 +2474,7 @@ def main() -> int:
         WarRoom.bankHonest = nil
         BankFrame:Show()
         Harness:FireEventOn('WarRoomBags', 'BANKFRAME_OPENED')
-        WarRoom:BankSlotsCommand('58')
+        WarRoom:BankSlotsCommand('48')
         WarRoom:BagsUpdate()
     """)
     pinned_entries = lua.eval("""(function()
@@ -2475,9 +2484,9 @@ def main() -> int:
         return -1
     end)()""")
     check("a pinned bank is exactly that many slots — no invented bank bags on top",
-          int(pinned_entries) == 58, str(pinned_entries))
+          int(pinned_entries) == 48, str(pinned_entries))
     pinned_caption = lua.globals().WarRoomBagsBankLabel.GetText(lua.globals().WarRoomBagsBankLabel) or ""
-    check("and the caption is the pinned number", "58 slots" in pinned_caption, pinned_caption)
+    check("and the caption is the pinned number", "48 slots" in pinned_caption, pinned_caption)
 
     # the same client, auto mode: the phantom bags must not come back on their own
     lua.execute("WarRoom:BankSlotsCommand('auto') WarRoom:BagsUpdate()")
@@ -2488,7 +2497,7 @@ def main() -> int:
         return -1
     end)()""")
     check("/wr bankslots auto does not bring the invented bank bags back",
-          int(auto_entries) == 58, str(auto_entries))
+          int(auto_entries) == 48, str(auto_entries))
 
     # a container that answers with the bank's own items is a mirror, not a bank bag — even if
     # the client claims a bag is equipped there
@@ -2496,6 +2505,7 @@ def main() -> int:
         for bag = 5, 11 do Harness.bags[bag] = nil end
         Harness.bags[-1] = {}
         for i = 1, 20 do Harness.bags[-1][i * 2] = { itemID = 5000 + i, count = 1 } end
+        Harness.freeSlots[-1] = { free = 28 }
         -- container 5 repeats the bank's contents, slot for slot, and claims 16 slots
         Harness.bags[5] = {}
         for slot, item in pairs(Harness.bags[-1]) do
@@ -2513,7 +2523,7 @@ def main() -> int:
         return -1
     end)()""")
     check("a container that repeats the bank's items is not a second bank",
-          int(mirror_entries) == 58, str(mirror_entries))
+          int(mirror_entries) == 48, str(mirror_entries))
     lua.execute("""
         Harness.bags[5] = nil
         Harness.bankBagTextures = { [39] = "bag", [40] = "bag", [41] = "bag", [42] = "bag",
@@ -2583,7 +2593,7 @@ def main() -> int:
         end
         return -1
     end)()""")
-    check("a bag link with no free slots behind it draws no bag", int(link_only_entries) == 58,
+    check("a bag link with no free slots behind it draws no bag", int(link_only_entries) == 48,
           str(link_only_entries))
     report = lua.eval("WarRoom:BankBagsReport()")
     check("the bank-bag report names what the client says about every slot",
@@ -2766,8 +2776,9 @@ def main() -> int:
     quiet = harness.GetChatText(harness).lower()
     check("/wr use does not raise the client's block window any more",
           "this client protects" not in quiet and "force" in quiet, quiet[-400:])
-    check("and it says what a right click actually runs",
-          "warroomsecureprobe" in quiet or "/use" in quiet, quiet[-400:])
+    check("and it reports that no secure action is armed on the current bank slot",
+          "no secure action armed" in quiet.lower() or
+          "right-click transfer unavailable" in quiet.lower(), quiet[-400:])
     lua.execute("WarRoom:ResetUseMemory()")
 
     # ---- a mechanism the client has already popped a block over is not tried again: asking
@@ -2851,10 +2862,8 @@ def main() -> int:
     check("and WarRoom does not call the API behind the player's back",
           len(lua.globals().Harness.used or {}) == 0,
           str([(u["bag"], u["slot"]) for u in (lua.globals().Harness.used or {}).values()]))
-    check("and the player is told the honest verdict: this client does not permit "
-          "addon-driven item use",
-          "does not permit addon-driven item use" in harness.GetChatText(harness).lower(),
-          harness.GetChatText(harness)[-240:])
+    check("an ignored secure click does not spam chat",
+          harness.GetChatText(harness) == "", harness.GetChatText(harness)[-240:])
     check("and /wr diag repeats the verdict instead of inventing another macro form",
           "does not permit addon-driven item use" in lua.eval("WarRoom:UseItemStatus()"),
           lua.eval("WarRoom:UseItemStatus()"))
@@ -2866,7 +2875,7 @@ def main() -> int:
         for bag = 5, 11 do Harness.bags[bag] = nil end
         Harness.bags[-1] = {}
         for i = 1, 18 do Harness.bags[-1][i] = { itemID = 1000 + i, count = 1 } end
-        Harness.freeSlots = { [-1] = { free = 40 } }
+        Harness.freeSlots = { [-1] = { free = 30 } }
         Harness.slotClaims = { [-1] = 90 }
         BankFrame:Show()
         Harness:FireEventOn('WarRoomBags', 'BANKFRAME_OPENED')
@@ -2878,7 +2887,7 @@ def main() -> int:
         WarRoom:BagsUpdate()
     """)
     check("closing the bank remembers the size it had while it was open",
-          "58" in lua.eval("WarRoom:BankSlotsReport()") and
+          "48" in lua.eval("WarRoom:BankSlotsReport()") and
           "measured at the bank" in lua.eval("WarRoom:BankSlotsReport()"),
           lua.eval("WarRoom:BankSlotsReport()"))
     lua.execute("""
@@ -2887,7 +2896,7 @@ def main() -> int:
         Harness.slotClaims = { [-1] = 90 }
     """)
     check("and a closed bank is not re-measured from a container it stopped tracking",
-          "58" in lua.eval("WarRoom:BankSlotsReport()"),
+          "48" in lua.eval("WarRoom:BankSlotsReport()"),
           lua.eval("WarRoom:BankSlotsReport()"))
     lua.execute("Harness.freeSlots = {} Harness.slotClaims = {}")
 
@@ -2897,9 +2906,9 @@ def main() -> int:
         Harness.bags[-1] = {}
         Harness.bags[-3] = {}
         for i = 1, 23 do Harness.bags[-3][i * 2] = { itemID = 4000 + i, count = 1 } end
-        Harness.cSlotClaims = { [-1] = 32, [-3] = 58 }
-        Harness.globalSlotClaims = { [-1] = 32, [-3] = 58 }
-        Harness.freeSlots = { [-1] = { free = 32 }, [-3] = { free = 35 } }
+        Harness.cSlotClaims = { [-1] = 32, [-3] = 48 }
+        Harness.globalSlotClaims = { [-1] = 32, [-3] = 48 }
+        Harness.freeSlots = { [-1] = { free = 32 }, [-3] = { free = 25 } }
         Harness.noFreeSlots = false
         WarRoom.bankContainerID = nil
         WarRoom.bankHonest = nil
@@ -2917,23 +2926,23 @@ def main() -> int:
         return -1
     end)()""")
     check("and the grid is that container's size, not the empty one's",
-          int(probe_entries) == 58, str(probe_entries))
+          int(probe_entries) == 48, str(probe_entries))
     probe_line = lua.eval("WarRoom:BankProbeReport()")
     check("and /wr diag shows what each candidate container answered",
-          "-1 32/0" in probe_line and "-3 58/23" in probe_line, probe_line)
+          "-1 32/0" in probe_line and "-3 48/23" in probe_line, probe_line)
     lua.execute("Harness.bags[-3] = nil Harness.cSlotClaims = {} Harness.globalSlotClaims = {}"
                 " Harness.freeSlots = {} WarRoom.bankContainerID = nil WarRoom.bankHonest = nil"
                 " WarRoom.bankProbe = nil")
 
-    # ---- the player's client: every source says 32, and the bank really holds 58
+    # ---- the player's client: every source says 32, and the bank really holds 48
     lua.execute("""
         for bag = 5, 11 do Harness.bags[bag] = nil end
         Harness.bags[-1] = {}
-        -- 20 items, the last of them in slot 58: the bank cannot be smaller than that
-        for i = 1, 19 do
+        -- 20 items, the last of them in slot 48: the bank cannot be smaller than that
+        for i = 1, 15 do
             Harness.bags[-1][i * 3] = { itemID = 2000 + i, count = 1 }
         end
-        Harness.bags[-1][58] = { itemID = 2999, count = 1 }
+        Harness.bags[-1][48] = { itemID = 2999, count = 1 }
         Harness.slotClaims = {}
         Harness.cSlotClaims = { [-1] = 32 }
         Harness.globalSlotClaims = { [-1] = 32 }
@@ -2950,21 +2959,21 @@ def main() -> int:
         end
         return -1
     end)()""")
-    check("a bank that claims 32 but holds an item in slot 58 is drawn 58 slots wide",
-          int(lying_entries) == 58, str(lying_entries))
+    check("a bank that claims 32 but holds an item in slot 48 is drawn 48 slots wide",
+          int(lying_entries) == 48, str(lying_entries))
     lying_caption = lua.globals().WarRoomBagsBankLabel.GetText(lua.globals().WarRoomBagsBankLabel) or ""
-    check("and the caption says 58 slots", "58 slots" in lying_caption, lying_caption)
+    check("and the caption says 48 slots", "48 slots" in lying_caption, lying_caption)
     size_line = lua.eval("WarRoom:BankSizeReport(-1)")
     check("and /wr diag explains the number with the item that proved it",
-          "last item in 58" in size_line, size_line)
+          "last item in 48" in size_line, size_line)
 
     # ---- the client fills the bank a moment after the window opens: the grid must notice
     lua.execute("""
         Harness.bags[-1] = {}
         Harness.cSlotClaims = { [-1] = 90 }
         Harness.globalSlotClaims = { [-1] = 90 }
-        -- 38 free + 20 items = the 58 the player owns
-        Harness.freeSlots = { [-1] = { free = 38 } }
+        -- 32 free + 16 items = the 48 the player owns
+        Harness.freeSlots = { [-1] = { free = 32 } }
         WarRoom.bankHonest = nil
         WarRoom:BagsUpdate()
     """)
@@ -2975,8 +2984,8 @@ def main() -> int:
         return -1
     end)()""")
     lua.execute("""
-        for i = 1, 19 do Harness.bags[-1][i * 3] = { itemID = 3000 + i, count = 1 } end
-        Harness.bags[-1][58] = { itemID = 3999, count = 1 }
+        for i = 1, 15 do Harness.bags[-1][i * 3] = { itemID = 3000 + i, count = 1 } end
+        Harness.bags[-1][48] = { itemID = 3999, count = 1 }
         WarRoom:BankTick()
     """)
     settled = lua.eval("""(function()
@@ -2986,7 +2995,7 @@ def main() -> int:
         return -1
     end)()""")
     check("the bank grid follows the bank as the client fills it in",
-          int(settled) == 58 and int(early) < 58, f"{early} → {settled}")
+          int(settled) == 48 and int(early) < 48, f"{early} → {settled}")
     lua.execute("Harness.freeSlots = {} Harness.cSlotClaims = {} Harness.globalSlotClaims = {}"
                 " Harness.bags[-1] = nil WarRoom.bankHonest = nil")
 
@@ -3046,23 +3055,87 @@ def main() -> int:
 
     # ---- a real bank bag: the caption counts exactly what is drawn, and it follows the truth
     lua.execute("""
-        -- a real bag in bank slot 1: 48 slots, one of them taken
-        Harness.bags[5] = { [1] = { itemID = 4321, count = 1 } }
-        Harness.slotClaims = { [5] = 48 }
-        Harness.freeSlots = { [-1] = { free = 32 }, [5] = { free = 47 } }
-        Harness.bankBagTextures = { [39] = "bagtexture" }
-        Harness.bankBagLinks = { [39] = "|cff1eff00|Hitem:4496|h[Bag]|h|r" }
+        -- The live-verified model: 48-slot main store (-3) plus the purchased empty 12-slot bag (#7).
+        -- Container -1 is the 32-slot decoy and must stay hidden.
+        Harness.bags[-1] = {}
+        Harness.bags[-3] = { [1] = { itemID = 2001, count = 1 } }
+        Harness.slotClaims = { [-1] = 32, [-3] = 48, [7] = 12 }
+        Harness.cSlotClaims = { [-1] = 32, [-3] = 48, [7] = 12 }
+        Harness.globalSlotClaims = { [-1] = 32, [-3] = 48, [7] = 12 }
+        Harness.freeSlots = { [-1] = { free = 32 }, [-3] = { free = 47 }, [7] = { free = 12 } }
+        Harness.bankBagSlotsBought = 1
+        Harness.bags[7] = {}
+        Harness.bankBagTextures = { [41] = "bagtexture" }
+        Harness.bankBagLinks = { [41] = "|cff1eff00|Hitem:4496|h[Bag]|h|r" }
+        WarRoom.bankContainerID = -3
         WarRoom.bankHonest = nil
         WarRoom:BagsUpdate()
     """)
     full = bank_entries()
-    check("a bank bag that is really there is drawn with the bank", int(full) == 80, str(full))
-    check("and the caption is the number of rows drawn", "80 slots" in bank_caption(), bank_caption())
+    check("48 main-bank slots plus the purchased 12-slot bank bag are drawn", int(full) == 60, str(full))
+    check("the caption maps the main store and bank bag in a fixed 48 + 12 order",
+          "60 slots" in bank_caption() and "48 + 12" in bank_caption(), bank_caption())
+    def bank_map():
+        return lua.eval("""(function()
+            local out = {}
+            for _, group in ipairs(WarRoom:BagLayout()) do
+                if group.key == 'bank' then
+                    for i, entry in ipairs(group.entries) do
+                        if i == 1 or i == 48 or i == 49 or i == 60 then
+                            out[#out + 1] = i .. '=' .. entry.bag .. ':' .. entry.slot
+                        end
+                    end
+                end
+            end
+            return table.concat(out, ',')
+        end)()""")
+    before_bank_map = bank_map()
+    lua.execute("""
+        -- Reproduce the false extra 16-slot response in the live screenshot. Its link/texture
+        -- are not proof of another bank bag; only the known #7 12-slot bag is counted here.
+        Harness.bags[5] = {}
+        Harness.slotClaims[5] = 16
+        Harness.cSlotClaims[5] = 16
+        Harness.globalSlotClaims[5] = 16
+        Harness.freeSlots[5] = { free = 16 }
+        Harness.bankBagTextures[39] = "phantom bag texture"
+        Harness.bankBagLinks[39] = "|cff1eff00|Hitem:9999|h[Phantom]|h|r"
+        WarRoom:BagsUpdate()
+    """)
+    check("a phantom 16-slot response cannot expand the verified bank from 60 to 64",
+          bank_entries() == 60 and bank_map() == before_bank_map and
+          "excluded from verified 48+12 model" in lua.eval("WarRoom:BankBagsReport()"),
+          f"rows={bank_entries()} map={bank_map()} report={lua.eval('WarRoom:BankBagsReport()')}")
+    lua.execute("""
+        -- Make the purchased bag gain contents and the main store lose contents: rows must not
+        -- swap merely because which container has more items changed.
+        Harness.bags[7] = { [1] = { itemID = 4321, count = 1 } }
+        Harness.freeSlots[7] = { free = 11 }
+        Harness.bags[-3] = {}
+        for slot = 1, 3 do Harness.bags[-3][slot] = { itemID = 2100 + slot, count = 1 } end
+        Harness.freeSlots[-3] = { free = 45 }
+        WarRoom:BagsUpdate()
+    """)
+    check("the bottom extra bank slots retain stable container/slot destinations as contents change",
+          bank_map() == before_bank_map and before_bank_map == "1=-3:1,48=-3:48,49=7:1,60=7:12",
+          f"before={before_bank_map} after={bank_map()}")
+    check("bank diag totals only the verified 48 + 12 containers",
+          "60 slots" in lua.eval("WarRoom:BankStatus()") and
+          "right-click transfers unavailable" in lua.eval("WarRoom:BankStatus()"),
+          lua.eval("WarRoom:BankStatus()"))
     lua.execute("""
         Harness.bags[5] = nil
-        Harness.slotClaims = {}
+        Harness.bags[7] = nil
+        Harness.bags[-3] = nil
+        Harness.bags[-1] = { [1] = { itemID = 9001, count = 1 } }
+        Harness.slotClaims = { [-1] = 32 }
+        Harness.cSlotClaims = { [-1] = 32 }
+        Harness.globalSlotClaims = { [-1] = 32 }
+        Harness.freeSlots = { [-1] = { free = 31 } }
+        Harness.bankBagSlotsBought = nil
         Harness.bankBagTextures = {}
         Harness.bankBagLinks = {}
+        WarRoom.bankContainerID = -1
         WarRoom.bankHonest = nil
         WarRoom:BankTick()
         WarRoom:BagsUpdate()
@@ -3075,7 +3148,7 @@ def main() -> int:
           lua.eval("WarRoom:BankSlotsReport()"))
 
     # ---- a client that lies about everything can be pinned by the player
-    lua.execute("WarRoom:BankSlotsCommand('58')")
+    lua.execute("WarRoom:BankSlotsCommand('48')")
     lua.execute("WarRoom:BagsUpdate()")
     pinned = lua.eval("""(function()
         for _, group in ipairs(WarRoom:BagLayout()) do
@@ -3083,12 +3156,12 @@ def main() -> int:
         end
         return -1
     end)()""")
-    check("/wr bankslots 58 pins the grid, whatever the client claims",
-          int(pinned) == 58, str(pinned))
+    check("/wr bankslots 48 pins the grid, whatever the client claims",
+          int(pinned) == 48, str(pinned))
     check("and the pin is saved for this character",
-          int(lua.eval("tonumber(WarRoomDB.bankSlots and WarRoomDB.bankSlots['-1']) or 0")) == 58,
+          int(lua.eval("tonumber(WarRoomDB.bankSlots and WarRoomDB.bankSlots['-1']) or 0")) == 48,
           str(lua.eval("WarRoomDB.bankSlots and WarRoomDB.bankSlots['-1']")))
-    check("/wr diag says the size is pinned", "pinned 58" in lua.eval("WarRoom:BankSizeReport(-1)"),
+    check("/wr diag says the size is pinned", "pinned 48" in lua.eval("WarRoom:BankSizeReport(-1)"),
           lua.eval("WarRoom:BankSizeReport(-1)"))
     lua.execute("WarRoom:BankSlotsCommand('auto')")
     lua.execute("WarRoom:BagsUpdate()")
@@ -3097,23 +3170,23 @@ def main() -> int:
     lua.execute("Harness.freeSlots = {} Harness.cSlotClaims = {} Harness.globalSlotClaims = {}"
                 " Harness.bags[-1] = nil WarRoom.bankHonest = nil")
 
-    # ---- the two sources disagree: the C_Container shim claims 90, the classic one says 58
+    # ---- the two sources disagree: the C_Container shim claims 90, the classic one says 48
     lua.execute("""
         for bag = 5, 11 do Harness.bags[bag] = nil end
         Harness.bags[-1] = {}
         for i = 1, 18 do Harness.bags[-1][i] = { itemID = 1000 + i, count = 1 } end
         Harness.slotClaims = {}
         Harness.cSlotClaims = { [-1] = 90 }
-        Harness.globalSlotClaims = { [-1] = 58 }
-        Harness.freeSlots = { [-1] = { free = 40 } }
+        Harness.globalSlotClaims = { [-1] = 48 }
+        Harness.freeSlots = { [-1] = { free = 30 } }
         Harness.noFreeSlots = false
         WarRoom.bankHonest = nil
         BankFrame:Show()
         Harness:FireEventOn('WarRoomBags', 'BANKFRAME_OPENED')
         WarRoom:BagsUpdate()
     """)
-    check("when one source says 90 and the other 58, the smaller answer wins",
-          int(lua.eval("WarRoom:BagSlots(-1)")) == 58, str(lua.eval("WarRoom:BagSlots(-1)")))
+    check("when one source says 90 and the other 48, the smaller answer wins",
+          int(lua.eval("WarRoom:BagSlots(-1)")) == 48, str(lua.eval("WarRoom:BagSlots(-1)")))
     disagree_entries = lua.eval("""(function()
         for _, group in ipairs(WarRoom:BagLayout()) do
             if group.key == 'bank' then return #group.entries end
@@ -3121,12 +3194,12 @@ def main() -> int:
         return -1
     end)()""")
     check("and the bank grid has exactly the slots the classic function reports",
-          int(disagree_entries) == 58, str(disagree_entries))
+          int(disagree_entries) == 48, str(disagree_entries))
     caption = lua.globals().WarRoomBagsBankLabel.GetText(lua.globals().WarRoomBagsBankLabel) or ""
-    check("and the caption above the grid says 58 slots", "58 slots" in caption, caption)
+    check("and the caption above the grid says 48 slots", "48 slots" in caption, caption)
     report = lua.eval("WarRoom:BankSlotsReport()")
     check("and /wr diag names both sources and the answer",
-          "C 90" in report and "global 58" in report, report)
+          "C 90" in report and "global 48" in report, report)
     # a client with no free-slot function at all must not fall back to the maximum
     lua.execute("Harness.noFreeSlots = true WarRoom.bankHonest = nil WarRoom:BagsUpdate()")
     nofree_entries = lua.eval("""(function()
@@ -3135,14 +3208,14 @@ def main() -> int:
         end
         return -1
     end)()""")
-    check("with no free-slot answer the pane still shows 58, never the claimed 90",
-          int(nofree_entries) == 58, str(nofree_entries))
+    check("with no free-slot answer the pane still shows 48, never the claimed 90",
+          int(nofree_entries) == 48, str(nofree_entries))
     # ... and the reverse: a source that under-reports must not cut an occupied bank in half
     lua.execute("""
         Harness.noFreeSlots = false
         Harness.cSlotClaims = { [-1] = 90 }
         Harness.globalSlotClaims = { [-1] = 24 }
-        Harness.freeSlots = { [-1] = { free = 40 } }
+        Harness.freeSlots = { [-1] = { free = 30 } }
         WarRoom.bankHonest = nil
         WarRoom:BagsUpdate()
     """)
@@ -3153,18 +3226,18 @@ def main() -> int:
         return -1
     end)()""")
     check("a source that under-reports cannot cut a bank with items in it",
-          int(under_entries) == 58, str(under_entries))
+          int(under_entries) == 48, str(under_entries))
     lua.execute("Harness.noFreeSlots = false Harness.cSlotClaims = {} Harness.globalSlotClaims = {}"
                 " Harness.freeSlots = {} WarRoom.bankHonest = nil")
 
-    # ---- the bank over-reports its size: 90 slots claimed, 58 owned
+    # ---- the bank over-reports its size: 90 slots claimed, 48 owned
     lua.execute("""
         BankFrame:Show()
         for bag = 5, 11 do Harness.bags[bag] = nil end
         Harness.bags[-1] = {}
         for i = 1, 18 do Harness.bags[-1][i] = { itemID = 1000 + i, count = 1 } end
-        -- the client claims 90 slots and says 40 of them are free: 40 + 18 = 58 real
-        Harness.freeSlots = { [-1] = { free = 40 } }
+        -- the client claims 90 slots and says 40 of them are free: 40 + 18 = 48 real
+        Harness.freeSlots = { [-1] = { free = 30 } }
         Harness.slotClaims = { [-1] = 90 }
         WarRoomDB.bankSnapshot = nil
         -- opening the bank: the pane must ask what the player owns, not what the client claims
@@ -3175,14 +3248,14 @@ def main() -> int:
     bank_slots_state = lua.globals().WarRoom.bagsState
     honest = lua.eval("WarRoom:BankSlotsReport()")
     check("the bank grid is built from what the player really owns, not the claimed maximum",
-          "90" in honest and "58" in honest, honest)
+          "90" in honest and "48" in honest, honest)
     bank_entries = lua.eval("""(function()
         for _, group in ipairs(WarRoom:BagLayout()) do
             if group.key == 'bank' then return #group.entries end
         end
         return -1
     end)()""")
-    check("and the phantom slots are gone from the pane", int(bank_entries) == 58, str(bank_entries))
+    check("and the phantom slots are gone from the pane", int(bank_entries) == 48, str(bank_entries))
     lua.execute("Harness.freeSlots = {} Harness.slotClaims = {} Harness.bags[-1] = nil BankFrame:Hide()"
                 " Harness:FireEventOn('WarRoomBags', 'BANKFRAME_CLOSED') WarRoom:CloseBags()")
 
@@ -3219,29 +3292,27 @@ def main() -> int:
           f"alpha={lua.globals().BankFrame.alpha} "
           f"hidden={lua.eval('WarRoom.bankUIHidden')}")
 
-    # closing our window while the bank is open must leave *a* bank the player can use
+    # Closing WarRoom's pane must not expose Blizzard's bank during the still-live visit.
     lua.execute("""
         BankFrame:Show()
         Harness.bags[-1] = { [1] = { itemID = 12345, count = 3 } }
         Harness:FireEventOn('WarRoomBags', 'BANKFRAME_OPENED')
         WarRoom:CloseBags()
     """)
-    # our pane was the bank window; closing it gives the client's own window back, shown and
-    # untouched (no alpha, no tuck), so the Purchase row is usable again
     bank_frame = lua.globals().BankFrame
-    check("closing our bags gives the client's bank window back",
-          bank_frame.IsShown(bank_frame) is True and bank_frame.alpha == 1 and
-          lua.eval("WarRoom.bankUIHidden") is not True,
+    check("closing WarRoom's bank pane keeps Blizzard's bank transparent for the live visit",
+          bank_frame.IsShown(bank_frame) is True and bank_frame.alpha == 0 and
+          lua.eval("WarRoom.bankUIHidden") is True,
           f"shown={bank_frame.IsShown(bank_frame)} alpha={bank_frame.alpha} "
           f"hidden={lua.eval('WarRoom.bankUIHidden')}")
-    check("and the visit was snapshotted on the way out",
+    check("and the bank contents are snapshotted without reopening the Blizzard frame",
           lua.eval("WarRoomDB.bankSnapshot") is not None)
     harness.FireScript(harness, "WarRoomTick", "OnUpdate", 0.6)
-    check("the ticker leaves the restored window alone while our pane is closed",
-          bank_frame.IsShown(bank_frame) is True and bank_frame.alpha == 1 and
-          lua.eval("WarRoom.bankFrameTucked") is not True,
+    check("the ticker does not reveal the client bank while the visit remains live",
+          bank_frame.IsShown(bank_frame) is True and bank_frame.alpha == 0 and
+          lua.eval("WarRoom.bankFrameTucked") is True,
           f"shown={bank_frame.IsShown(bank_frame)} alpha={bank_frame.alpha}")
-    # walking away is the client's business, and then our pane shows the snapshot
+    # Only the client's BANKFRAME_CLOSED restores its own frame; then our pane shows a snapshot.
     lua.execute("BankFrame:Hide() Harness:FireEventOn('WarRoomBags', 'BANKFRAME_CLOSED')"
                 " WarRoom:OpenBags('bank')")
     check("out of the bank our pane shows the snapshot, not the bank",
@@ -3700,8 +3771,9 @@ def main() -> int:
         end
         return -1
     end)()""")
-    check("the pane does not trust the client's first answer at the bank",
-          int(early_bank) == 32, str(early_bank))
+    check("the pane waits for the client bank frame before drawing a live bank grid",
+          int(early_bank) == -1 and lua.eval("WarRoomBags:IsShown()") is True,
+          f"entries={early_bank} pane={lua.eval('WarRoomBags:IsShown()')}")
     lua.execute("WarRoom.bankVisit = false BankFrame:Hide() WarRoom.bankHonest = nil"
                 " Harness.cSlotClaims = {} Harness.globalSlotClaims = {} Harness.freeSlots = {}"
                 " Harness.bags[-1] = nil WarRoom.bankDrawn = nil")

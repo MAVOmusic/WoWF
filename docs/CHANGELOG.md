@@ -9,6 +9,40 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — v0.7.41 — WarRoom 0.5.32: stable bank rows, quiet exact-slot use, no false Blizzard close
+
+0.5.31 was live-tested and rejected for the right-click bank path, bottom extra slots, bank-close
+state, and visible macro/use chatter. The supplied screenshots confirmed that a bank-slot right
+click was running `/use item:264084` on Craftsman's Writ and opening the quest; Bright Baubles
+also emitted `Unknown macro option: Bright Baubles`. The bank pane reported 64 slots (48 + 16),
+while the established live model is 48 + 12 with container `-1` hidden.
+
+- `[fix]` **bank container order is stable.** The 48-slot main store stays first and the purchased
+  12-slot bag `#7` stays second; their visual slots no longer reorder based on which container has
+  more items. The verified 48+12 layout ignores spurious 16-slot responses from other bank-bag IDs,
+  keeps the empty 12-slot bag visible, excludes the `-1` decoy, and snapshots the same containers.
+- `[fix]` **closing the WarRoom pane no longer restores Blizzard's bank mid-visit.** The bank state
+  and transparent/mouse-disabled `BankFrame` remain in effect until `BANKFRAME_CLOSED` or logout.
+  Those client lifecycle paths restore the frame; they do not call `Show()` to resurrect a closed bank.
+- `[fix]` **item use stays on exact `/use <bag> <slot>`.** No adaptive name/id/link cycling, and an
+  unchanged slot is recorded quietly rather than printing a false failure for quest starters,
+  fishing lures, or full-health potions. Food's 0.5.31 live success is preserved by the exact-slot
+  macro form, but 0.5.32 use results still need live confirmation.
+- `[honest]` **bank right-click transfer is not claimed as fixed.** This client exposes no safe
+  addon transfer call: the secure `/use` path activates writs/lures, while `PickupContainerItem`
+  only leaves the item on the cursor. WarRoom now disarms item-use macros while banking, does not
+  pick up the item as a pretend transfer, and states in the bank pane/`/wr use`/`/wr bank` that
+  right-click transfer is unavailable; use drag/drop or left-pickup for now. This acceptance item
+  remains unresolved pending a client-supported route.
+- `[honest]` **purchases and targeting remain unaccepted.** `PurchaseBankTab()` is protected and
+  remains uncalled. Bright Baubles' exact-slot targeting/character-panel flow, potions, and scrolls
+  still require live tests; green harnesses do not prove them.
+- `[tooling]` harness 549/549 + 47/47 (simulated only), including stable 48+12 slot mapping,
+  false 16-slot exclusion, silent unchanged clicks, and bank-frame visibility across pane close.
+- `[release]` `release/WarRoom-0.5.32.zip` · sha256 `1cd59b9d6809ca99238ff461da60d7de8b73e6cba93d5b59aac214146247007a`.
+
+---
+
 ## 2026-12-03 — v0.7.40 — WarRoom 0.5.31: the bank stays alive, and /use starts with the name
 
 0.5.30 was live-tested. The backpack curtain is gone. Two failures remained: directly hiding

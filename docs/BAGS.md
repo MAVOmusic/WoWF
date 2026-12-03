@@ -1,15 +1,19 @@
 # Bags — one window, the way Bagnon does it
 
-**Status: 0.5.31 (live candidate; not yet live-accepted).** Opened with **B**, the panel's
-**Bags** button, or `/wr bags`. Harness: **545/545 + 47/47** (simulated). 0.5.30 removed the
-bag-bar curtain; its direct `BankFrame:Hide()` ended the live bank session, so 0.5.31 returns to
-a transparent-but-shown bank frame and a plain-name `/use` first.
+**Status: 0.5.32 (live candidate; not live-accepted).** Opened with **B**, the panel's **Bags**
+button, or `/wr bags`. Harness: **549/549 + 47/47** (simulated only). This candidate keeps the
+0.5.31 transparent-but-shown `BankFrame` workaround, fixes the close path and stable 48+12 bank
+mapping, and uses a fixed exact-slot `/use` form. Bank right-click transfers are explicitly
+unavailable on the current client rather than being simulated as item use or cursor pickup; the
+pane and `/wr use` say so. Bright Baubles targeting, potion/scroll use, bank purchasing, and all
+bank transfers remain live-acceptance gates.
 
-> **Right click, since 0.5.27.** The old `UseContainerItem` row below is history, not a
-> description of the current path: on this client that call is protected and pops the blocked-action
-> window. A slot's right click is a secure action button running a one-use macro. B is a toggle, the
-> red X keeps the pane closed until it is opened again, and client bag/bank windows are covered by
-> WarRoom's own curtain rather than written to.
+> **Right click, 0.5.32.** Outside banking, a slot runs a fixed secure `/use <bag> <slot>` macro;
+> unchanged slots are recorded quietly and do not trigger fallback forms. During a bank visit,
+> WarRoom does not arm item use or pick items up on right-click: this client has no safe transfer
+> route, and the pane/diag says so. Drag/drop or left-pickup remains available. B is a toggle, the
+> red X stays closed until reopened, and client bag frames use their client close path. BankFrame
+> remains shown but transparent/mouse-disabled until `BANKFRAME_CLOSED` or logout.
 
 Bagnon's `.toc` says `## X-License: All Rights Reserved` (Bagnon, BagBrother, Bagnon_Bank,
 Bagnon_Config, Bagnon_GuildBank — every one of them). So nothing of Bagnon's is inside WarRoom: this is
@@ -931,3 +935,39 @@ did not run. The test is a normal food/drink item, or a potion after taking dama
 Harness: **545/545 + 47/47**, simulated. The bank tests now assert the session-safe contract:
 BankFrame stays shown, alpha is 0 while WarRoom is the bank, no bank curtain exists, and alpha is
 restored on close, purchase release, and logout.
+
+
+## 0.5.32 — stable 48+12 mapping, quiet exact-slot use, and honest bank transfer limits
+
+The live screenshots for 0.5.31 exposed that a secure `/use` was being mistaken for a bank move:
+Craftsman's Writ opened its quest, Bright Baubles produced `Unknown macro option: Bright Baubles`,
+and the pane showed 64 bank slots (`48 + 16`) while the accepted model is 48 main slots plus the
+purchased 12-slot bag #7. Changing item counts also let the filled-first sort reorder the bank
+containers underneath the grid.
+
+- **Bank row order is now identity-stable.** It is main storage first, then the purchased bank bag
+  by ID. The verified 48-slot main store stays visible when empty; the bought 12-slot bag #7 is
+  drawn even when it has no items. The 32-slot/-1 decoy and phantom 16-slot responses from other
+  bank-bag IDs are excluded from the verified 48+12 layout and from snapshots. The bottom mapping
+  stays `main 1..48`, then `bag 7 slot 1..12` even as items move.
+- **Closing WarRoom's bank does not expose Blizzard's bank.** Pane close saves a snapshot but leaves
+  BankFrame transparent/mouse-disabled for the still-open client visit. The bank frame is restored
+  only on `BANKFRAME_CLOSED`/logout; the addon does not show the Blizzard frame after that event.
+- **Item-use macros do not adapt or chat on an unchanged slot.** Every normal bag-item right-click
+  uses `/use <bag> <slot>` consistently. No fallback name/id/link cycling occurs; a quiet last-click
+  record is available via `/wr use`. This avoids `Unknown macro option: Bright Baubles` and removes
+  WarRoom's per-click chatter, but does not establish that Bright Baubles opens the paper-doll
+  targeting flow. Food worked in 0.5.31; potions and scrolls still need live confirmation.
+- **Bank right-click transfer remains unsupported.** It is now deliberately not translated into
+  `/use` (which opened the writ quest) or `PickupContainerItem` (which leaves the item on the
+  cursor). The pane and diagnostics state this clearly. Use drag/drop or left-pickup; do not treat
+  this as acceptance of the required right-click transfer behavior.
+- **Purchasing remains honestly limited.** `PurchaseBankTab()` is protected, not called, and no
+  client-supported purchase route has been verified. This candidate is not live-accepted.
+
+Harness: **549/549 + 47/47** (simulated only). Tests cover fixed row identity, exact 48+12 mapping,
+exclusion of the screenshot's phantom 16-slot container, silent unchanged clicks, and keeping the
+client bank hidden when only WarRoom's pane is closed. Live evidence is still required.
+
+Package: `release/WarRoom-0.5.32.zip` · SHA-256:
+`1cd59b9d6809ca99238ff461da60d7de8b73e6cba93d5b59aac214146247007a`.
