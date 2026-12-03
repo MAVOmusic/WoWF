@@ -5,9 +5,24 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.31 — 2026-11-27 — "WarRoom 0.5.22: the right click is the player's"
+
+**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.22**
+**Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.5.22.zip`
+
+### Fixed
+- **Right click uses the item, as the client**: every bag slot is a secure action button armed with
+  `/use item:<id>`, so a real click is the client's own macro and not an addon call — no protected
+  API call of ours, no "blocked" pop-up. A click the client ignores is reported in its own words.
+- **`BANK 80 slots · 32 + 48 in bank bags`**: a bank-bag container that repeats the player's own
+  bags (80%+ of their items) is not a bag, and a bank bag only counts when the client says one was
+  bought (`GetBankBagSlotCount`). `/wr diag` prints both facts per container.
+
+---
+
 ## v0.7.30 — 2026-11-27 — "WarRoom 0.5.21: the bank bag the window does not draw, and a bag window the client can keep"
 
-**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.21**
+**Status:** shipped · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.21**
 **Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.5.21.zip`
 
 ### Fixed

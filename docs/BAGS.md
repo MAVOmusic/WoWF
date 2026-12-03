@@ -620,3 +620,28 @@ tick that only reads `ContainerFrame1:IsShown()`. `/wr bags client` again takes 
 
 ---
 
+## 0.5.22 — the right click belongs to the player, not to us
+
+0.5.21 gave the client's bag window back so its buttons would be the client's. The player got the
+four frames back and a pop-up anyway: pressing the client's button *from our code* is still our
+code, and the protected action inside it is still refused.
+
+What a locked-down client does accept is a macro, run by a **hardware click on a secure button**.
+That click is not addon code, so the client performs the action itself:
+
+```lua
+-- on every bag slot button, which is a SecureActionButtonTemplate
+button:SetAttribute("type2", "macro")
+button:SetAttribute("macrotext2", "/use item:<id>")   -- the right button only
+```
+
+- **`type2`/`macrotext2`** — the right button; the left button stays ours (pick up, drag, link).
+- **Why `type = "item"` never worked** (0.5.16–0.5.18): the secure item action resolves through
+  `UseItemByName`, and this client has no `UseItemByName` at all. The macro engine it does have.
+- **After the click** WarRoom looks at the slot: gone or one smaller means the use happened
+  (`use: secure`); unchanged means the client ran its own `/use` and nothing moved, which is
+  reported as exactly that — and no API call is made behind the player's back to "fix" it. That
+  call is the pop-up.
+- **`/wr use`** still walks every API mechanism, because that is the report the player asked for;
+  its first line now says what a real right click does (`the client's own /use item:<id>`).
+

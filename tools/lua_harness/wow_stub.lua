@@ -748,6 +748,10 @@ end
 -- Bag moving/using, money, and the Blizzard windows the bag frame has to replace.
 Harness.picked = {}
 Harness.used = {}
+-- How many bank bag slots the player has bought, when the client will say (nil = it will not)
+Harness.bankBagSlotsBought = nil
+function GetBankBagSlotCount() return Harness.bankBagSlotsBought end
+
 Harness.freeSlots = {}
 Harness.slotClaims = {}
 Harness.money = 12345

@@ -337,10 +337,47 @@ end
 --   * something is in the container, and it is not another container's contents copied over.
 -- A bare texture is not evidence: this client handed textures out for bank-bag ids with no bag
 -- behind them, which is how 80 slots were drawn for a bank of 32.
+-- Is this container nothing but the contents of the player's own bags, again? 0.5.21 counted 48
+-- items in a bank bag for a bank the player cannot have: on this client a bank-bag id answers with
+-- the union of what is in the bags, which is not a copy of any *one* container, so the mirror check
+-- walked past it. Anything in that container that is not also in the bags makes it real.
+local function BankBagRepeatsBags(bag, slots)
+	local personal = Num(_G.NUM_BAG_SLOTS) or 4
+	local stock, seen = {}, 0
+	for other = 0, personal do
+		local limit = math.min(BANK_SCAN_LIMIT, math.max(BagSlots(other) or 0, slots))
+		for slot = 1, limit do
+			local item = BagItem(other, slot)
+			if item and item.itemID then
+				local key = tostring(item.itemID)
+				stock[key] = (stock[key] or 0) + (Num(item.stackCount) or 1)
+				seen = seen + 1
+			end
+		end
+	end
+	if seen == 0 then return false end
+	local limit = math.min(slots, BANK_SCAN_LIMIT)
+	local used = 0
+	for slot = 1, limit do
+		local item = BagItem(bag, slot)
+		if item and item.itemID then
+			used = used + 1
+			local key = tostring(item.itemID)
+			local have = stock[key] or 0
+			if have <= 0 then return false end
+			stock[key] = have - 1
+		end
+	end
+	-- only a container that is *mostly* the bags' contents counts as a repeat: a real bank bag that
+	-- happens to hold one of the same items is still a bank bag
+	return used > 0 and (used * 5) >= (seen * 4)
+end
+
 local function BankBagExists(bag, slots)
 	slots = slots or RealSlots(bag)
 	if slots <= 0 then return false end
 	if BankBagIsMirror(bag, slots) then return false end
+	if BankBagRepeatsBags(bag, slots) then return false end
 	-- The client's own free-slot count is the number a bag that is not there cannot fake: a
 	-- bank-bag slot the player has not bought answers nothing at all (nil), while a bag that is
 	-- hanging in it answers its size. 0.5.20 drew 80 slots for a bank of 32 because an inventory
@@ -406,6 +443,19 @@ function WR:ClientBankBagButtons()
 	return counts
 end
 
+-- How many bank bag slots this client says the player has bought. Zero means the seven slots in
+-- the client's own bank window are the locked ones, and the extra container the client answers for
+-- is not a bag at all: it is the rest of the bank.
+function WR:BankBagSlotsBought()
+	local api = _G.C_Container
+	local fn = api and api.GetBankBagSlotCount
+	if type(fn) ~= "function" then fn = _G.GetBankBagSlotCount end
+	if type(fn) ~= "function" then return nil end
+	local ok, count = pcall(fn)
+	count = ok and Num(count) or nil
+	return count
+end
+
 -- Every bank-bag slot the client says anything about, and what each source said about it. This
 -- is the line the next screenshot has to be explainable by: if the pane and the client's window
 -- disagree, one of these numbers is the reason, and it is printed with its name on it.
@@ -416,6 +466,9 @@ function WR:BankBagsReport()
 	if WR.clientBankBags then
 		parts[#parts + 1] = "client window " .. tostring(WR.clientBankBags.total) .. " item buttons"
 	end
+	local bought = self:BankBagSlotsBought()
+	parts[#parts + 1] = (bought == nil) and "bank bag slots bought: the client does not say" or
+		("bank bag slots bought: " .. tostring(bought))
 	for bag = personal + 1, personal + 7 do
 		local slots = RealSlots(bag)
 		if slots > 0 then
@@ -426,6 +479,7 @@ function WR:BankBagsReport()
 				tostring(free) .. " free", tostring(used) .. " items" }
 			bits[#bits + 1] = BankBagLink(bag) and "link" or "no link"
 			if BankBagIsMirror(bag, slots) then bits[#bits + 1] = "mirror" end
+			if BankBagRepeatsBags(bag, slots) then bits[#bits + 1] = "repeats your bags" end
 			bits[#bits + 1] = BankBagExists(bag, slots) and "counted" or "skipped"
 			parts[#parts + 1] = table.concat(bits, " ")
 		end
@@ -727,6 +781,13 @@ function WR:BankRowSplit()
 		local slots = RealSlots(bag)
 		if slots > 0 and BankBagExists(bag, slots) then bags = bags + slots end
 	end
+	-- The client says how many bank bag slots are bought. None bought means those extra slots are
+	-- not bags: they are the rest of the bank, and calling them "in bank bags" made a bank of 80
+	-- look like a bank of 32 with 48 invented ones.
+	if bags > 0 and self:BankBagSlotsBought() == 0 then
+		main = main + bags
+		bags = 0
+	end
 	return main, bags
 end
 
@@ -913,22 +974,51 @@ end
 -- client will act on, so the right click is ours again: `OnClick`/`OnMouseUp` call the plain API
 -- inside the click the player made, which is the hardware event a protected client wants. What
 -- an older version armed on these buttons is cleared here, once per slot.
-local function ArmSecure(button, item, readonly)
+-- What a right click on a bag slot is, and who performs it.
+--
+-- 0.5.16–0.5.18 armed these buttons with the secure `item` action — `type2 = "item"`, `item = "0 1"`
+-- — and this client did nothing with it: the secure *item* action goes through `UseItemByName`,
+-- which this client does not have (`use api: C.UseContainerItem · UseItemByName missing`).
+--
+-- What it does have is the macro engine: `/use item:<id>` is the text a player types, and a
+-- hardware click on a secure button runs it as the *client*, not as us. So the right button of
+-- every bag slot is armed with that macro and our own pcall is not used at all — which is also
+-- why nothing pops "WarRoom has been blocked from an action only available to the Blizzard UI":
+-- our code no longer asks for the protected action, the player's click does.
+local function ArmSecure(button, item, readonly, inBank)
 	if not button then return false end
-	if button.secureUse == nil then return false end
-	button.secureUse, button.secureBag, button.secureSlot = nil, nil, nil
-	if button.SetAttribute then
+	local want
+	if item and not readonly and not inBank then
+		local id = tonumber(item.itemID)
+		if id then want = "/use item:" .. id end
+	end
+	-- the state of the slot *before* the click: the click itself may consume it
+	if item then
+		button.secureItem = { itemID = tonumber(item.itemID), count = Num(item.stackCount) or 1 }
+	else
+		button.secureItem = nil
+	end
+	if button.secureMacro == want then return want ~= nil end
+	if InCombatLockdown and InCombatLockdown() then return button.secureMacro ~= nil end
+	if type(button.SetAttribute) == "function" then
+		pcall(function()
+			button:SetAttribute("type2", want and "macro" or nil)
+			button:SetAttribute("macrotext2", want)
+		end)
+	end
+	button.secureMacro, button.secureUse = want, want
+	-- an older version's plain `item` action is not wanted on the same button: it is what made
+	-- the right click do nothing at all
+	if want and type(button.SetAttribute) == "function" then
 		pcall(function()
 			button:SetAttribute("type", nil)
-			button:SetAttribute("type2", nil)
 			button:SetAttribute("item", nil)
 			button:SetAttribute("bag", nil)
 			button:SetAttribute("slot", nil)
-			button:SetAttribute("macrotext", nil)
-			button:SetAttribute("macrotext2", nil)
 		end)
 	end
-	return false
+	if want then WR.secureArmed = true end
+	return want ~= nil
 end
 
 -- Bagnon's answer, and the one that works on this client: Blizzard's own bag-slot click
@@ -1254,11 +1344,20 @@ end
 function WR:UseItemStatus()
 	local winner = self.useWinner
 	local parts = {}
-	-- the right click is ours, and it calls the plain API inside the click: the order is the
-	-- whole story, because whatever runs *before* the API taints the addon and gets refused
-	parts[#parts + 1] = "right click " .. GREY ..
-		"C.UseContainerItem → UseContainerItem → client item button → UseItemByName → " ..
-		"Blizzard's handler|r"
+	-- the right click is the *client's*, through the secure button: `/use item:<id>`, typed by the
+	-- client's macro engine for a click the player made, so no protected API is called by us
+	local armed = 0
+	for _, button in ipairs(slotButtons or {}) do
+		if button and button.secureMacro then armed = armed + 1 end
+	end
+	parts[#parts + 1] = "right click " .. GREY .. "the client's own /use item:<id>|r"
+	if armed > 0 then
+		parts[#parts + 1] = tostring(armed) .. " slot buttons armed"
+	elseif self.secureTemplateMissing then
+		parts[#parts + 1] = GREY .. "no secure action buttons on this client: " ..
+			"C.UseContainerItem → UseContainerItem → client item button → UseItemByName → " ..
+			"Blizzard's handler|r"
+	end
 	if winner then
 		parts[#parts + 1] = "using " .. tostring(winner)
 	else
@@ -1313,6 +1412,16 @@ function WR:UseTrialCommand(rest)
 	self:Print("  " .. GREY .. (buttonName and ("the client's own button: " .. buttonName ..
 		(#buttonNames > 0 and (" · also " .. buttonNames) or "")) or
 		"no client item button for this slot") .. "|r")
+	-- What a real right click does now, which no code can try for the player: a secure action runs
+	-- only for a hardware click.
+	local armed
+	for _, slotButton in ipairs(slotButtons or {}) do
+		if slotButton and slotButton.secureMacro and slotButton.bag == bag and
+			slotButton.slot == slot then armed = slotButton.secureMacro end
+	end
+	self:Print("  " .. GREY .. "a right click on this slot: " ..
+		(armed and ("the client's own " .. armed .. " (only a real click can run it)") or
+		"no secure action armed — the mechanisms below are what a right click falls back to") .. "|r")
 	local previousWinner, previousFailed = self.useWinner, useFailed
 	self.useWinner, useFailed = nil, {}
 	local won
@@ -1555,6 +1664,26 @@ function WR:UseSlot(button, tried)
 	return nil
 end
 
+-- A right click that the client performed through its own macro engine. Nothing to try: the
+-- click already happened, as the client. All that is left is to look at the slot and say whether
+-- the item moved, which is what `CheckPendingUse` does for a use that was seen to move later.
+function WR:NoteSecureUse(button)
+	if not button then return false end
+	local armed = button.secureItem or {}
+	local item = SlotItem(button.bag, button.slot)
+	local moved = (not item) or
+		(armed.itemID and item.itemID ~= armed.itemID) or
+		((armed.count or 0) > 1 and (tonumber(item.stackCount) or 1) < armed.count)
+	if moved then
+		self.pendingUse = nil
+		self:CountUse("secure")
+		return true
+	end
+	self.pendingUse = { bag = button.bag, slot = button.slot, itemID = armed.itemID,
+		count = armed.count, winner = "secure", at = (_G.GetTime and GetTime()) or 0 }
+	return false
+end
+
 -- Did the use actually happen? Called from the ticker a moment after the click. A stack that is
 -- still sitting there in the same size means the client ignored the call — and since every
 -- mechanism was already tried *inside* the click, the answer is "no" and a plain report, not a
@@ -1573,6 +1702,18 @@ function WR:CheckPendingUse(now)
 	if gone then
 		self:CountUse(pending.winner)
 		return true
+	end
+	if pending.winner == "secure" then
+		-- the client's own /use, on the player's own click, and the slot did not change: say
+		-- exactly that rather than blaming an API call WarRoom did not make
+		self.secureFailed = true
+		self:Config("use: the client's own /use did nothing (the slot is unchanged)")
+		if not self.secureWarned then
+			self.secureWarned = true
+			self:Print(RED .. "right click did nothing|r " .. GREY ..
+				"— the client ran its own /use and the item stayed. /wr use lists every other way in|r")
+		end
+		return false
 	end
 	useFailed[pending.winner] = true
 	self:Config("use: " .. tostring(pending.winner) .. " did nothing (stack unchanged)")
@@ -1842,10 +1983,18 @@ local function BuildBags()
 			elseif mouseButton == "LeftButton" then
 				BagCall("PickupContainerItem", self.bag, self.slot, "pick up")
 			elseif mouseButton == "RightButton" then
-				-- the use happens here, inside the click the player made: the click is the
-				-- hardware event the client wants, and the plain API is called before anything
-				-- Blizzard owns is touched (see USE_ORDER)
-				WR:UseSlot(self)
+				if self.secureMacro then
+					-- The client ran `/use item:<id>` for this click, as the client, because a
+					-- hardware click on a secure button is not addon code. Asking the API as
+					-- well would use the item twice when it works and pop "blocked" when it
+					-- does not, so the click does not: it only notes what happened.
+					WR:NoteSecureUse(self)
+				else
+					-- no secure action on this client (no secure templates): the plain API is
+					-- called inside the click the player made, which is the hardware event a
+					-- protected client wants
+					WR:UseSlot(self)
+				end
 			end
 			WR:BagsUpdate()
 		end
@@ -2051,7 +2200,9 @@ function WR:BagsUpdate()
 					button.link = item.itemLink
 					button.itemLink, button.itemID = item.itemLink, item.itemID
 					button.count_value = Num(item.stackCount) or 1
-					ArmSecure(button, item, entry.readonly)
+					local personalNow = Num(_G.NUM_BAG_SLOTS) or 4
+					ArmSecure(button, item, entry.readonly,
+						(entry.bag < 0) or (entry.bag > personalNow))
 					button.icon:SetTexture(IconFor(item) or "Interface\\Icons\\INV_Misc_QuestionMark")
 					button.icon:Show()
 					if Matches(entry, search) then
