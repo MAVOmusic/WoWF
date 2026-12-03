@@ -39,7 +39,7 @@ def main() -> int:
     lua = lupa.LuaRuntime(unpack_returned_tuples=True)
     lua.execute(STUB.read_text(encoding="utf-8"))
     harness = lua.globals().Harness
-    harness.addonVersion = "0.5.11"
+    harness.addonVersion = "0.5.12"
     # Real clients pass ("<AddonName>", privateTable) as varargs to every addon file.
     loader = lua.eval("function(source, name, ns) local chunk = assert(load(source, '@' .. name))"
                       " return chunk(ns, nil) end")
@@ -242,7 +242,7 @@ def main() -> int:
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("diag")')
     text = harness.GetChatText(harness)
-    check("/wr diag reports the version", "0.5.11" in text, text[:80])
+    check("/wr diag reports the version", "0.5.12" in text, text[:80])
     check("/wr diag reports the panel state", "panel" in text.lower())
     # three questions every "it does not work" report turns into: can the addon use an
     # item at all, is the banker a click or automatic, and has the client refused anything
@@ -1630,6 +1630,66 @@ def main() -> int:
           "58" in lua.eval("WarRoom:BankSlotsReport()"),
           lua.eval("WarRoom:BankSlotsReport()"))
     lua.execute("Harness.freeSlots = {} Harness.slotClaims = {}")
+
+    # ---- the two sources disagree: the C_Container shim claims 90, the classic one says 58
+    lua.execute("""
+        for bag = 5, 11 do Harness.bags[bag] = nil end
+        Harness.bags[-1] = {}
+        for i = 1, 18 do Harness.bags[-1][i] = { itemID = 1000 + i, count = 1 } end
+        Harness.slotClaims = {}
+        Harness.cSlotClaims = { [-1] = 90 }
+        Harness.globalSlotClaims = { [-1] = 58 }
+        Harness.freeSlots = { [-1] = { free = 40 } }
+        Harness.noFreeSlots = false
+        WarRoom.bankHonest = nil
+        BankFrame:Show()
+        Harness:FireEventOn('WarRoomBags', 'BANKFRAME_OPENED')
+        WarRoom:BagsUpdate()
+    """)
+    check("when one source says 90 and the other 58, the smaller answer wins",
+          int(lua.eval("WarRoom:BagSlots(-1)")) == 58, str(lua.eval("WarRoom:BagSlots(-1)")))
+    disagree_entries = lua.eval("""(function()
+        for _, group in ipairs(WarRoom:BagLayout()) do
+            if group.key == 'bank' then return #group.entries end
+        end
+        return -1
+    end)()""")
+    check("and the bank grid has exactly the slots the classic function reports",
+          int(disagree_entries) == 58, str(disagree_entries))
+    caption = lua.globals().WarRoomBagsBankLabel.GetText(lua.globals().WarRoomBagsBankLabel) or ""
+    check("and the caption above the grid says 58 slots", "58 slots" in caption, caption)
+    report = lua.eval("WarRoom:BankSlotsReport()")
+    check("and /wr diag names both sources and the answer",
+          "C 90" in report and "global 58" in report, report)
+    # a client with no free-slot function at all must not fall back to the maximum
+    lua.execute("Harness.noFreeSlots = true WarRoom.bankHonest = nil WarRoom:BagsUpdate()")
+    nofree_entries = lua.eval("""(function()
+        for _, group in ipairs(WarRoom:BagLayout()) do
+            if group.key == 'bank' then return #group.entries end
+        end
+        return -1
+    end)()""")
+    check("with no free-slot answer the pane still shows 58, never the claimed 90",
+          int(nofree_entries) == 58, str(nofree_entries))
+    # ... and the reverse: a source that under-reports must not cut an occupied bank in half
+    lua.execute("""
+        Harness.noFreeSlots = false
+        Harness.cSlotClaims = { [-1] = 90 }
+        Harness.globalSlotClaims = { [-1] = 24 }
+        Harness.freeSlots = { [-1] = { free = 40 } }
+        WarRoom.bankHonest = nil
+        WarRoom:BagsUpdate()
+    """)
+    under_entries = lua.eval("""(function()
+        for _, group in ipairs(WarRoom:BagLayout()) do
+            if group.key == 'bank' then return #group.entries end
+        end
+        return -1
+    end)()""")
+    check("a source that under-reports cannot cut a bank with items in it",
+          int(under_entries) == 58, str(under_entries))
+    lua.execute("Harness.noFreeSlots = false Harness.cSlotClaims = {} Harness.globalSlotClaims = {}"
+                " Harness.freeSlots = {} WarRoom.bankHonest = nil")
 
     # ---- the bank over-reports its size: 90 slots claimed, 58 owned
     lua.execute("""

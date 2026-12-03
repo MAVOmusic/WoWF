@@ -104,11 +104,17 @@ local function RealSlots(bag, reported)
 	end
 	local free = BagFree(bag)
 	if not free then return reported, nil end
+	-- read every slot any source admits to, so an occupied slot above a smaller claim is
+	-- still counted
+	local ceiling = (WR.ContainerSlotMax and WR:ContainerSlotMax(bag)) or reported
+	if ceiling < reported then ceiling = reported end
 	local used = 0
-	for slot = 1, reported do
+	for slot = 1, ceiling do
 		if BagItem(bag, slot) then used = used + 1 end
 	end
-	local honest = math.min(reported, free + used)
+	-- free slots plus the items that are really there is the size of the container: a
+	-- client that claims more than it gives back is shrunk, never trusted
+	local honest = math.min(ceiling, free + used)
 	WR.bankHonest = WR.bankHonest or {}
 	WR.bankHonest[bag] = honest
 	return honest, free
@@ -507,6 +513,11 @@ function WR:BankSlotsReport()
 	local reported = BagSlots(-1)
 	local honest, free = RealSlots(-1)
 	local parts = { "main " .. tostring(reported) .. "→" .. tostring(honest) }
+	if self.SlotSources then
+		-- which source claimed what: the disagreement is the whole story
+		local sources = self:SlotSources(-1)
+		if sources and sources ~= tostring(reported) then parts[#parts + 1] = "sources " .. sources end
+	end
 	if not (self.BankIsOpen and self:BankIsOpen()) and self.bankHonest and self.bankHonest[-1] then
 		parts[#parts + 1] = "measured at the bank"
 	end

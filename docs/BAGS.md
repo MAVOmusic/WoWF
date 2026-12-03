@@ -243,3 +243,20 @@ answers for a container the client has stopped tracking.
 - The honest size is measured **while the bank is open**, remembered per container, and used by
   everything that asks later — the snapshot, the closed pane, and `/wr diag`.
 - `/wr diag` says which it is: `main 90→58 · 40 free · measured at the bank`.
+
+## Ask every source, then believe the smallest (0.5.12)
+
+The pane's own caption settled the last of it: `BANK 90 slots`, while `/wr diag` a minute later said
+`main 32→32`. Two numbers from one bank means we were reading **one** source and calling it the
+truth.
+
+- **`C_Container.GetContainerNumSlots` was asked first, and its answer was final.** On this client the
+  shim answers the maximum the client supports; the classic global knows what was bought. We now ask
+  both, every time.
+- **The bank is the container that lies, so it takes the *smaller* answer**; a personal bag takes the
+  larger, where the risk is a source that forgot a bag, not one that invents slots.
+- **Free slots plus readable items still wins when it is available** — that is the actual size of the
+  container — capped by the largest answer any source gave, so a nonsense free-slot number cannot
+  invent a container twice the size of the biggest one the client admits to.
+- `/wr diag` now prints the disagreement itself: `bank slots: main 90→58 · sources C 90 · global 58 →
+  58 · 40 free`, and the caption above the grid reads `BANK 58 slots`.

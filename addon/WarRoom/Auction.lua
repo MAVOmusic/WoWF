@@ -35,18 +35,64 @@ end
 
 -- ------------------------------------------------------------------ client shims
 
-local function ContainerSlots(bag)
-	local slots = 0
+-- How many slots a container has — asked of *every* source, never just the first one
+-- that answers. On the player's client the C_Container shim answers the maximum the
+-- client supports (90 bank slots) while the classic function answers what was actually
+-- bought (58), and preferring the shim is what drew 32 phantom cells in the bank grid.
+local function SlotSource(bag)
+	local answers = {}
+	local function ask(name, fn)
+		if type(fn) ~= "function" then return end
+		local ok, value = pcall(fn, bag)
+		value = ok and Num(value) or nil
+		if value and value > 0 then answers[#answers + 1] = { name = name, slots = value } end
+	end
 	local api = _G.C_Container
-	if api and api.GetContainerNumSlots then
-		local ok, value = pcall(function() return api.GetContainerNumSlots(bag) end)
-		if ok then slots = Num(value) or 0 end
+	ask("C", api and api.GetContainerNumSlots)
+	ask("global", _G.GetContainerNumSlots)
+	return answers
+end
+
+local function ContainerSlots(bag)
+	local answers = SlotSource(bag)
+	if #answers == 0 then return 0 end
+	local personal = Num(_G.NUM_BAG_SLOTS) or 4
+	local bank = bag < 0 or bag > personal
+	local best = answers[1].slots
+	for i = 2, #answers do
+		local value = answers[i].slots
+		if bank then
+			-- the bank is the container clients over-report: the smaller answer is the one
+			-- the player can actually put something in
+			if value < best then best = value end
+		else
+			if value > best then best = value end
+		end
 	end
-	if slots <= 0 and _G.GetContainerNumSlots then
-		local ok, value = pcall(function() return _G.GetContainerNumSlots(bag) end)
-		if ok then slots = math.max(slots, Num(value) or 0) end
+	return best
+end
+
+-- The largest answer any source gave: a ceiling, not a size. Free slots plus the items we
+-- can see is the size; this is only there to stop a nonsense free-slot number inventing a
+-- container twice the size of the biggest thing the client admits to.
+function WR:ContainerSlotMax(bag)
+	local answers = SlotSource(bag)
+	local best = 0
+	for _, answer in ipairs(answers) do
+		if answer.slots > best then best = answer.slots end
 	end
-	return slots
+	return best
+end
+
+-- What each source claimed, for /wr diag: "C 90 · global 58 → 58".
+function WR:SlotSources(bag)
+	local answers = SlotSource(bag)
+	if #answers == 0 then return nil end
+	local parts = {}
+	for _, answer in ipairs(answers) do
+		parts[#parts + 1] = answer.name .. " " .. tostring(answer.slots)
+	end
+	return table.concat(parts, " · ") .. " → " .. tostring(ContainerSlots(bag))
 end
 
 -- Container APIs disagree on everything. Retail hides the item inside C_Container

@@ -9,6 +9,22 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — v0.7.21 — WarRoom 0.5.12: the smallest answer is the container
+
+The pane caption said `BANK 90 slots` while the diag said `main 32→32`: one source, trusted once.
+
+- `[fix]` **every slot source is asked, every time.** `C_Container.GetContainerNumSlots` answered the
+  maximum the client supports (90) and, being asked first, was never compared with the classic
+  global that reports what was bought (58). The bank now takes the **smaller** positive answer, so
+  the grid is 58 cells and the caption reads `BANK 58 slots`.
+- `[fix]` **a source that under-reports cannot cut an occupied bank in half**: when free slots are
+  available, `free + readable items` is the size, capped by the largest answer any source gave.
+- `[fix]` **no free-slot answer never means the maximum**: measured sizes are remembered, and the
+  fallback is the smallest claim, not the largest.
+- `[diag]` `bank slots:` prints the disagreement: `main 90→58 · sources C 90 · global 58 → 58 · 40 free`.
+
+---
+
 ## 2026-12-03 — v0.7.20 — WarRoom 0.5.11: the use is a macro
 
 Second screenshot round on the same click: `secure slot did nothing (stack unchanged)` — the API
