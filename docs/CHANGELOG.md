@@ -9,6 +9,24 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — v0.7.12 — WarRoom 0.5.3: Rebuild survives a client that refuses the anchor
+
+Report: pressing **Rebuild** gave `shell: UI.lua:833: Action[SetPoint] failed because[SetPoint would
+result in anchor family connection]` and left no panel, so the player had to use Reload instead.
+
+- `[fix]` **the panel anchors to `UIParent` by name**, never implicitly through its parent, and its
+  anchors are cleared first — an implicit anchor is what the client was refusing.
+- `[fix]` **Rebuild now heals itself**: if a stage still fails on the existing frame, the frame is
+  thrown away (`DiscardFrame`: hide, detach, forget) and a brand-new one is built in its place, with
+  the position saved first. A rebuild can no longer leave the player with nothing.
+- `[fix]` **the dumping ground cannot drift into the panel's family**: if `WarRoomDump` has a parent
+  other than `UIParent` it is re-parented before use.
+- `[fix]` the failure is reported once, in words: "rebuilding from scratch (the client would not
+  re-anchor the old frame)", and `/wr diag` records that it happened.
+- `[tooling]` stub can mark a frame as un-anchorable (`frame.broken`); harness 262 → **269 checks**
+  (refused anchor → fresh panel, old frame hidden, one panel on screen, explanation printed,
+  anchors named).
+
 ## 2026-12-03 — v0.7.11 — WarRoom 0.5.2: the bags actually replace Blizzard's, and the bank remembers
 
 Six reports and four screenshots, all about the bag window: Blizzard's own bag frames still appeared,

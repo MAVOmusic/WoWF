@@ -830,7 +830,13 @@ function WR:Build(force)
 		end
 		local width, height = WR:CurrentSize()
 		frame:SetSize(width, height)
-		frame:SetPoint("CENTER")
+		-- Anchor to UIParent by name, never implicitly through the parent: a rebuild can
+		-- leave the frame's family in a state where an implicit anchor is refused with
+		-- "SetPoint would result in anchor family connection" (reported 0.5.2).
+		pcall(function() frame:ClearAllPoints() end)
+		-- deliberately NOT pcall'd: if the client refuses the anchor, the stage records
+		-- it and Rebuild throws the frame away instead of building a panel with no anchor
+		frame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
 		frame:SetFrameStrata("FULLSCREEN_DIALOG")
 		frame:EnableMouse(true)
 		frame:SetMovable(true)
@@ -1127,6 +1133,24 @@ function WR:Build(force)
 	return frame
 end
 
+-- Throw the panel frame away completely. Used when the client refuses to re-anchor an
+-- existing frame during a rebuild: a fresh frame has no family history to complain about,
+-- which is better than leaving the player with a panel that cannot be rebuilt.
+function WR:DiscardFrame()
+	if not frame then return nil end
+	-- remember where it was before it goes: a fresh frame should come back in the same place
+	pcall(function() WR:SavePanelPosition() end)
+	pcall(function() frame:Hide() end)
+	pcall(function() frame:SetParent(nil) end)
+	if _G.WarRoomFrame == frame then _G.WarRoomFrame = nil end
+	frame = nil
+	rows, tabs, statusText, headerText, hintText, tabLabel = nil, nil, nil, nil, nil, nil
+	scrollFrame, scrollBar, resizeGrip = nil, nil, nil
+	WR.content, WR.rowCount = nil, 0
+	WR.discardedAt = time and time() or 0
+	return true
+end
+
 -- Park every child of the panel on a hidden frame and build a fresh set, keeping
 -- the same top-level frame (no duplicate WarRoomFrame, no lost position).
 function WR:Rebuild()
@@ -1140,6 +1164,10 @@ function WR:Rebuild()
 			dump:Hide()
 		end
 		local dump = _G.WarRoomDump
+		if dump and dump.GetParent and dump:GetParent() ~= UIParent then
+			-- the dumping ground must never live inside the panel's own family
+			pcall(function() dump:SetParent(UIParent) end)
+		end
 		local children = { frame:GetChildren() }
 		for _, child in ipairs(children) do
 			pcall(function() child:SetParent(dump) end)
@@ -1175,6 +1203,18 @@ function WR:Rebuild()
 	-- Build must run WHILE the flag is set: otherwise it takes the "reuse" path and
 	-- Refresh (panel still empty) would ask for a build again, forever.
 	self:Build(true)
+
+	-- The client can refuse to re-anchor a frame that already exists ("SetPoint would
+	-- result in anchor family connection"). Rather than leave the player with a panel
+	-- that cannot be rebuilt, throw the frame away and build a brand new one: a fresh
+	-- frame has no anchor history at all.
+	if not frame or self.buildError then
+		self:Print("|cffffd200rebuilding from scratch|r " .. GREY ..
+			"(the client would not re-anchor the old frame)|r")
+		self:DiscardFrame()
+		self:Build(true)
+	end
+
 	self.rebuilding = false
 	if frame then
 		self:Refresh()
@@ -1182,6 +1222,10 @@ function WR:Rebuild()
 	end
 	if not ok then
 		self:Print("|cffff4040rebuild failed:|r " .. tostring(err))
+		return nil
+	end
+	if self.buildError then
+		self:Print("|cffff4040panel could not be rebuilt:|r " .. tostring(self.buildError))
 		return nil
 	end
 	return frame
