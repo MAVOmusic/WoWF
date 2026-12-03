@@ -61,15 +61,111 @@ local function Clock(seconds)
 	return math.floor(hours / 24) .. "d ago"
 end
 
--- ONE line, ONE string. `AddDoubleLine`'s right-hand column is clipped on vanilla
--- clients — the tooltip keeps the width it had when Blizzard drew it, so the price
--- ends up outside the frame. A price the player cannot read is the same as no price.
-local function PriceLine(tooltip, label, value, color, suffix)
-	local text = GOLD .. label .. "|r " .. color .. tostring(value) .. "|r"
-	if suffix and suffix ~= "" then
-		text = text .. GREY .. "  " .. suffix .. "|r"
+-- ------------------------------------------------------------------ our own ruler
+-- The client fixes a tooltip's width when Blizzard draws the item and never grows it: a
+-- line added afterwards is written outside the border. Asking the client to re-lay out the
+-- box (`GameTooltip_CalculatePadding`, hide/show) works on some builds and not on this
+-- one, which is why "Shift does not fit" kept coming back. So nothing we add is allowed to
+-- be wider than the box already is: our lines are measured with a font string of our own
+-- and wrapped to that width, and the box never has to change.
+local ruler
+local function Ruler()
+	if ruler then return ruler end
+	local created
+	local ok = pcall(function()
+		created = UIParent:CreateFontString("WarRoomTooltipRuler", "BACKGROUND", "GameFontHighlight")
+	end)
+	if not ok or not created or not created.SetText then return nil end
+	pcall(function()
+		-- the tooltip's own font, so a width measured here is the width drawn there
+		local source = _G.GameTooltipTextLeft1
+		if source and source.GetFont and created.SetFont then
+			local font, size, flags = source:GetFont()
+			if font then created:SetFont(font, size, flags) end
+		end
+		created:Hide()
+	end)
+	ruler = created
+	return ruler
+end
+WR.TooltipRuler = function() return Ruler() end
+
+-- Width of a piece of text, colour codes ignored, in the tooltip's own font.
+function WR:MeasureText(text)
+	local r = Ruler()
+	if not r then return nil end
+	local ok = pcall(function() r:SetText(tostring(text or "")) end)
+	if not ok then return nil end
+	local okWidth, width = pcall(function() return r:GetStringWidth() end)
+	pcall(function() r:SetText("") end)
+	if okWidth and type(width) == "number" and width > 0 then return width end
+	return nil
+end
+
+-- How much room there is inside the box the client drew.
+function WR:TooltipWidth(tooltip)
+	tooltip = tooltip or _G.GameTooltip
+	local width = 0
+	if tooltip and tooltip.GetWidth then
+		local ok, value = pcall(tooltip.GetWidth, tooltip)
+		if ok then width = tonumber(value) or 0 end
 	end
-	pcall(function() tooltip:AddLine(text, 1, 1, 1) end)
+	if width <= 0 then width = 200 end
+	return math.max(60, width - 28) -- the border, the insets and a little air
+end
+
+-- Add a line made of coloured pieces, wrapping it so no part is wider than the box.
+-- Each piece is { colour = "|cffffd200", text = "Auction" }; the colour survives the wrap
+-- (it is written again at the start of each new drawn line), and the width is measured on
+-- the plain words, so colour codes never count against the room.
+function WR:AddWrappedLine(tooltip, pieces)
+	tooltip = tooltip or _G.GameTooltip
+	if not tooltip or not tooltip.AddLine then return 0 end
+	local room = self:TooltipWidth(tooltip)
+	local line, plain, colour = "", "", ""
+	local added = 0
+
+	local function flush()
+		if line ~= "" then
+			pcall(function() tooltip:AddLine(line .. "|r", 1, 1, 1) end)
+			added = added + 1
+		end
+		line, plain, colour = "", "", ""
+	end
+
+	for _, piece in ipairs(pieces) do
+		local pieceColour = tostring(piece.colour or "")
+		for word in string.gmatch(tostring(piece.text or ""), "%S+") do
+			local candidate = (plain == "") and word or (plain .. " " .. word)
+			local width = self.MeasureText and self:MeasureText(candidate) or nil
+			if plain ~= "" and width and width > room then
+				flush()
+				candidate = word
+			end
+			if colour ~= pieceColour then
+				line = line .. pieceColour
+				colour = pieceColour
+			end
+			if plain ~= "" then line = line .. " " end
+			line = line .. word
+			plain = candidate
+		end
+	end
+	flush()
+	return added
+end
+
+-- ONE logical line, however many drawn lines it needs. `AddDoubleLine`'s right-hand column
+-- is clipped on vanilla clients, and a price outside the box is a price nobody can read.
+local function PriceLine(tooltip, label, value, color, suffix)
+	local pieces = {
+		{ colour = GOLD, text = label },
+		{ colour = color, text = tostring(value) },
+	}
+	if suffix and suffix ~= "" then
+		pieces[#pieces + 1] = { colour = GREY, text = suffix }
+	end
+	if WR.AddWrappedLine then WR:AddWrappedLine(tooltip, pieces) end
 end
 
 -- ---------------------------------------------------------------- fitting the box
@@ -227,9 +323,14 @@ function WR:EnhanceTooltip(tooltip, link)
 	end
 
 	if count > 1 and market then
-		pcall(function()
-			tooltip:AddLine(GREY .. "whole stack: " .. count .. " in your bags|r", 1, 1, 1)
-		end)
+		if self.AddWrappedLine then
+			self:AddWrappedLine(tooltip, { { colour = GREY,
+				text = "whole stack: " .. count .. " in your bags" } })
+		else
+			pcall(function()
+				tooltip:AddLine(GREY .. "whole stack: " .. count .. " in your bags|r", 1, 1, 1)
+			end)
+		end
 	end
 
 	-- the box grows to hold what we just wrote, instead of the price hanging outside it

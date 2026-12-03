@@ -668,3 +668,54 @@ has been blocked from an action only available to the Blizzard UI.*
 - **A bank slot is a shelf.** Right click there withdraws; nothing in a bank is ever drunk or eaten.
 - **Diag lines exist to end the conversation**: `use item:`, `banker gossip:`, `bank:`,
   `blocked by client:` — every one of them answers a report that would otherwise need a screenshot.
+
+## D49 — Read the client's state; never remember it (2026-12-03)
+
+*"Right clicked on banker, nothing happened… it registers items to `/wr bank` — still cannot
+interact with my personal bank."*
+
+- **`bankOpen` was a flag we set and trusted.** When `BANKFRAME_CLOSED` did not arrive, the pane kept
+  showing a bank that had closed: `BANK · 32 slots`, empty, with `/wr bank` turning into a snapshot
+  behind the player's back. The truth is `BankFrame:IsShown()`; a flag is only a fallback for clients
+  that have no frame.
+- **Hiding `BankFrame` ends the session on this client.** Bagnon-style "hide the Blizzard frame" is
+  wrong here: the frame stays shown and is made invisible (alpha 0, mouse off). One window visible,
+  one session alive.
+- **A window that opens on an event opens before its data arrives.** `BANKFRAME_OPENED` fires, the
+  containers are still empty, and nothing re-read them. Anything drawn from a container needs a
+  re-read: events first, then a tick while it is open.
+- **Say which of the three things is on screen.** `/wr bank` now names the live bank, the snapshot and
+  its age, or "no bank yet, click the deposit option" — the difference between "it did not open" and
+  "this is a photograph" is the whole report.
+
+## D50 — A protected action needs a cascade, not a replacement (2026-12-03)
+
+*"The previous version I could replace belt with right click. Now that is blocked too and use still
+not working."* 0.5.8 replaced the protected call with one mechanism (a secure click) and, when the
+client ignored that mechanism, fell straight back to the protected call — `use item: secure click ·
+0 used` was the whole diagnosis.
+
+- **There is more than one way to use an item**: a secure `type="item"` click, `_G.UseContainerItem`,
+  `C_Container.UseContainerItem`, `UseItemByName`. Which one a given client honours cannot be known
+  from the client's name or build.
+- **Verify the effect, not the call.** A use that "succeeded" and left the stack untouched did
+  nothing. Check the slot on the next tick: the stack went down ⇒ that mechanism works and is kept;
+  unchanged ⇒ drop it for the session and try the next.
+- **One pop-up per mechanism per session is the budget.** Never retry something the client has
+  already refused on every click; say it once in chat, record it in `/wr diag`.
+- **A secure button is only real if attributes can be read back.** `CreateFrame` with a template the
+  client does not implement returns a plain frame; probe `SetAttribute`/`GetAttribute` before
+  trusting it.
+
+## D51 — Wrap our tooltip lines to the box instead of growing it (2026-12-03)
+
+*"Shifting on icon still not fixed."* The client fixes a tooltip's width when Blizzard draws the item;
+re-laying out the box works on some builds and not on this one, so the price was drawn outside the
+border however the frame was resized.
+
+- **Measure with our own ruler**: a hidden font string on `UIParent` set to the tooltip's own font.
+  Its `GetStringWidth` is the same maths the client used for the box.
+- **Wrap, do not widen.** No part of a line may be wider than the box already is, so the box never
+  has to change — only its height, which the client grows by itself.
+- **Colour survives the wrap**: the colour code is re-opened at the start of each drawn line, and the
+  width is measured on the plain words so codes never count against the room.

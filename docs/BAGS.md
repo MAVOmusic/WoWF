@@ -113,3 +113,61 @@ add-on answering `GOSSIP_SHOW` is not one. WarRoom therefore:
 `/wr diag` prints `banker gossip:` (auto-picked · player click · blocked) and `bank:` (open ·
 closed with snapshot age · no snapshot yet), so "the banker does nothing" and "the bank is a
 photograph" are one-line diagnoses.
+
+## The bank frame is never hidden (0.5.9)
+
+*"Right clicked on banker, nothing happened… it registers items to `/wr bank` — still cannot
+interact with my personal bank."* Two bugs under one report, and they fed each other:
+
+- **Hiding `BankFrame` ends the bank session.** The pane then shows the container the client has
+  already closed: `BANK · 32 slots` with nothing in it, and a `/wr bank` that had quietly turned
+  into a photograph. The frame is now left **shown and invisible** (alpha 0, mouse off), so the
+  session — and the slot data — survives, and the player still sees one window.
+- **`bankOpen` was a memory, not a fact.** If `BANKFRAME_CLOSED` never arrived, the addon believed
+  the bank was open forever. The state now comes from the client: `BankFrame:IsShown()`.
+- **The bank fills in after the frame opens.** `BANKFRAME_OPENED` fires before the client has put
+  the items in the containers, so the first draw was empty and stayed empty. A half-second ticker
+  re-reads the bank while it is open (signature: items readable / slots) and redraws only when the
+  answer changed. `BANK_BAG_UPDATE`, `PLAYERBANKSLOTS_CHANGED` and `BAG_UPDATE_DELAYED` are
+  registered too, where the client has them.
+- **`/wr bank` says which of the three things you are looking at**: the live bank, the snapshot (and
+  how old), or nothing yet (right-click a banker, click the deposit option).
+- **Our window or the client's, never neither**: closing our bags while the bank is open gives the
+  client's own bank window back (alpha 1), and the ticker does not take it away again while our
+  window is closed.
+
+## Four ways to use an item, and the one that works is remembered (0.5.9)
+
+*"The previous version I could replace belt with right click. Now that is blocked too and use still
+not working."* One mechanism was replaced by another instead of by a cascade, and the diag showed
+`use item: secure click · 0 used` — a secure button that existed but was never clicked, so every
+right click fell through to the protected API.
+
+- **`secure`** a real `SecureActionButtonTemplate` (`type="item"`, `item`, `bag`, `slot`) clicked
+  from the player's own click. Only used if the client's template can really store attributes
+  (probe written and read back).
+- **`global`** `_G.UseContainerItem`, **`namespace`** `C_Container.UseContainerItem`,
+  **`byname`** `_G.UseItemByName`.
+- **A use is believed only when the stack goes down.** The click is followed by a check on the next
+  tick: if a stackable is still the same size, that mechanism did nothing here, it is dropped and
+  the next one is tried — once per session, with one line in chat, instead of a pop-up per click.
+- **`/wr diag`** prints `use item:` (which mechanism, how many times, what was refused) and
+  `use api:` (which of the four this client actually has).
+
+## The tooltip lines wrap to the box (0.5.9)
+
+*"Shifting on icon still not fixed."* The client fixes a tooltip's width when Blizzard draws the
+item; asking it to re-lay out the box works on some builds and not on this one, so prices were
+still written outside the border.
+
+- **Our lines are wrapped to the width the box already has**, measured with a font string of our
+  own set to the tooltip's font. Colour survives the wrap (the code is re-opened on each drawn
+  line), and no part of a line can be wider than the box.
+- The box therefore never has to grow on Shift — it only has to be tall enough, which the client
+  does by itself.
+
+## Rebuild is gone; Reload is the button (0.5.9)
+
+The Rebuild button did nothing anyone could see, so it was removed and the Bags button took its
+place next to Reload. `/wr rebuild` still exists as a repair path for support, but the panel no
+longer offers it.

@@ -1077,24 +1077,9 @@ function WR:Build(force)
 			if _G.GameTooltip and GameTooltip.Hide then GameTooltip:Hide() end
 		end)
 
-		local rebuild = MakeButton("WarRoomRebuild", frame, 78, 22, "Rebuild", 13)
-		rebuild:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -120, -11)
-		rebuild:SetScript("OnClick", function() WR:Rebuild() end)
-		rebuild:SetScript("OnEnter", function()
-			if _G.GameTooltip and GameTooltip.SetOwner then
-				GameTooltip:SetOwner(rebuild, "ANCHOR_TOP")
-				GameTooltip:AddLine("Rebuild this panel", 1, 0.82, 0)
-				GameTooltip:AddLine("Recreates the War Room window in place, no UI reload.", 1, 1, 1)
-				GameTooltip:Show()
-			end
-		end)
-		rebuild:SetScript("OnLeave", function()
-			if _G.GameTooltip and GameTooltip.Hide then GameTooltip:Hide() end
-		end)
-
 		-- One key window for the whole inventory, a click away from the panel.
 		local bagsBtn = MakeButton("WarRoomBagsBtn", frame, 62, 22, "Bags", 13)
-		bagsBtn:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -206, -11)
+		bagsBtn:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -120, -11)
 		bagsBtn:SetScript("OnClick", function()
 			if WR.ToggleBags then WR:ToggleBags() end
 		end)

@@ -165,7 +165,7 @@ function WR:BagGroups()
 	end
 	groups[#groups + 1] = { key = "bags", label = "Bags", bags = personal }
 
-	if bankOpen then
+	if WR.BankIsOpen and WR:BankIsOpen() then
 		local bank = {}
 		local bankSlots = BagSlots(-1)
 		if bankSlots > 0 then bank[#bank + 1] = { bag = -1, slots = bankSlots } end
@@ -259,104 +259,279 @@ end
 WR.BagCall = function(self, what, bag, slot, verb) return BagCall(what, bag, slot, verb) end
 
 -- ---------------------------------------------------------------- using an item
--- On this client `UseContainerItem` is a protected function: calling it made the client
--- pop up "WarRoom has been blocked from an action only available to the Blizzard UI" and
--- the potion was never drunk. The legal way for an addon to use an item is a hidden
--- secure action button with type="item": the click comes from the player, the client
--- performs the use itself, and nothing is protected about it.
+-- One report, three clients' worth of history behind it: "right click does nothing", "the
+-- potion is never drunk", "now the belt is blocked too". There is no single API that works
+-- everywhere, so every mechanism the clients in the wild offer is tried, in order, and the
+-- one that works is remembered:
+--
+--   secure     a real SecureActionButtonTemplate clicked from the player's own click
+--   global     _G.UseContainerItem        (clients that still expose it)
+--   namespace  C_Container.UseContainerItem  (retail, and shims that copy it)
+--   byname     _G.UseItemByName           (vanilla: the first match in the bags)
+--
+-- A mechanism that raises is dropped at once; a mechanism that stays silent (the client
+-- popped "blocked" and did nothing) is dropped the next frame, when the stack is still
+-- there. Either way it is never tried again this session, because the pop-up is the client
+-- talking and repeating it is the bug.
+local USE_ORDER = { "secure", "global", "namespace", "byname" }
+local useFailed = {}
+
 local useButton
-local function SecureUseButton()
+local function SecureButton()
 	if useButton ~= nil then return useButton or nil end
 	useButton = false
 	local created
 	local ok = pcall(function()
 		created = CreateFrame("Button", "WarRoomUseItem", UIParent, "SecureActionButtonTemplate")
+	end)
+	if not ok or not created then return nil end
+	-- a client without secure templates hands back a plain frame (or a stub): the template
+	-- is only real if attributes can be written AND read back
+	if type(created.SetAttribute) ~= "function" or type(created.GetAttribute) ~= "function" then
+		WR.secureTemplateMissing = true
+		return nil
+	end
+	local probe
+	pcall(function()
+		created:SetAttribute("warroomprobe", "yes")
+		probe = created:GetAttribute("warroomprobe")
+	end)
+	if probe ~= "yes" then
+		WR.secureTemplateMissing = true
+		return nil
+	end
+	pcall(function()
 		created:SetSize(1, 1)
 		created:SetPoint("TOPLEFT", UIParent, "TOPLEFT", -100, -100)
 		created:RegisterForClicks("AnyUp")
 		created:SetAttribute("type", "item")
-		-- shown but invisible: a secure button that is hidden can refuse the click the
-		-- client is about to invent, and an unclickable one cannot get in the way
-		if created.SetAlpha then created:SetAlpha(0) end
-		if created.EnableMouse then created:EnableMouse(false) end
+		created:SetAlpha(0)
+		created:EnableMouse(false)
 		created:Show()
 	end)
-	if ok and created then useButton = created end
-	return useButton or nil
+	useButton = created
+	return useButton
 end
 
--- Uses the item that sits in this button. Returns true when a secure click was made, so
--- the caller knows not to try the protected call at all.
-local function UseItemSecurely(self)
-	local button = SecureUseButton()
-	if not button then return false end
-	if _G.InCombatLockdown and InCombatLockdown() then return false end
-	local item = self.itemLink and { link = self.itemLink, itemID = self.itemID }
-		or (self.itemID and { itemID = self.itemID }) or nil
-	if not item then return false end
-	-- the client accepts either a link or "item:<id>"; the bag/slot pair says exactly which
-	-- copy to use, which matters for charged and stacked items
-	local value = item.link or ("item:" .. tostring(item.itemID))
-	local okSet = pcall(function()
-		button:SetAttribute("item", value)
-		button:SetAttribute("bag", self.bag)
-		button:SetAttribute("slot", self.slot)
-	end)
-	if not okSet then return false end
-	local okClick = pcall(function() button:Click() end)
-	if okClick then
-		WR.usedSecurely = (WR.usedSecurely or 0) + 1
-		return true
+-- For tests and for a real "it stopped working" report: forget what was learned about
+-- this client and try every mechanism again from the top.
+function WR:ResetUseMemory()
+	useFailed = {}
+	self.useWinner, self.usedCount, self.pendingUse = nil, nil, nil
+	self.useWarned, self.pendingForced = nil, nil
+	return true
+end
+
+function WR:ResetSecureUse()
+	useButton = nil
+	WR.secureTemplateMissing = nil
+	return true
+end
+
+local function InCombat()
+	if _G.InCombatLockdown then
+		local ok, locked = pcall(InCombatLockdown)
+		return ok and locked and true or false
 	end
 	return false
 end
-WR.UseItemSecurely = UseItemSecurely
 
--- Was this action ever refused by the client? Then it is not worth the pop-up again.
-local function ActionBlocked(name)
-	local blocked = WR.actionBlocked
-	if type(blocked) ~= "table" then return false end
-	return (blocked[name] or blocked["C_Container." .. name]) and true or false
+-- the item as this slot sees it right now, so a use can be checked against it
+local function SlotItem(bag, slot)
+	local item = BagItem(bag, slot)
+	if type(item) ~= "table" then return nil end
+	return item
 end
-WR.ActionBlocked = function(self, name) return ActionBlocked(name) end
+
+local function NameFromLink(link)
+	if type(link) ~= "string" then return nil end
+	return string.match(link, "%[(.-)%]")
+end
+
+local function TryMechanism(name, button)
+	local bag, slot = button.bag, button.slot
+	if name == "secure" then
+		local secure = SecureButton()
+		if not secure or InCombat() then return false, "unavailable" end
+		local item = SlotItem(bag, slot)
+		local link = (item and item.itemLink) or button.itemLink
+		local itemID = (item and item.itemID) or button.itemID
+		if not link and not itemID then return false, "no item" end
+		-- `item:<id>` is the form every client parses; the link is the readable fallback.
+		-- bag/slot say *which* copy, which is what charged and unique items need.
+		local value = itemID and ("item:" .. tostring(itemID)) or link
+		if not value then return false, "no item" end
+		local ok = pcall(function()
+			secure:SetAttribute("item", value)
+			secure:SetAttribute("bag", bag)
+			secure:SetAttribute("slot", slot)
+			secure:Click()
+		end)
+		return ok and true or false
+	end
+	if name == "global" then
+		local fn = _G.UseContainerItem
+		if type(fn) ~= "function" then return false, "missing" end
+		return pcall(fn, bag, slot)
+	end
+	if name == "namespace" then
+		local api = _G.C_Container
+		local fn = api and api.UseContainerItem
+		if type(fn) ~= "function" then return false, "missing" end
+		return pcall(fn, bag, slot)
+	end
+	if name == "byname" then
+		local fn = _G.UseItemByName
+		if type(fn) ~= "function" then return false, "missing" end
+		local item = SlotItem(bag, slot)
+		local itemName = NameFromLink(item and item.itemLink)
+		if not itemName then return false, "no name" end
+		return pcall(fn, itemName)
+	end
+	return false, "unknown"
+end
+WR.TryUseMechanism = function(self, name, button) return TryMechanism(name, button) end
 
 -- What /wr diag says about using items, in the player's words.
 function WR:UseItemStatus()
-	if not SecureUseButton() then return "|cffff4040raw API only|r (no secure template)" end
-	if WR.usedSecurely and WR.usedSecurely > 0 then
-		return "secure click · " .. WR.usedSecurely .. " used"
+	local winner = self.useWinner
+	local parts = {}
+	if self.secureTemplateMissing then
+		parts[#parts + 1] = "no secure template"
+	elseif SecureButton() then
+		parts[#parts + 1] = "secure click"
+	else
+		parts[#parts + 1] = RED .. "no secure click|r"
 	end
-	return "secure click"
+	if winner then
+		parts[#parts + 1] = "using " .. tostring(winner)
+	else
+		parts[#parts + 1] = "not used yet"
+	end
+	if (self.usedCount or 0) > 0 then parts[#parts + 1] = tostring(self.usedCount) .. " used" end
+	local failed = {}
+	for _, name in ipairs(USE_ORDER) do
+		if useFailed[name] then failed[#failed + 1] = name end
+	end
+	if #failed > 0 then parts[#parts + 1] = RED .. "refused: " .. table.concat(failed, ", ") .. "|r" end
+	return table.concat(parts, " · ")
 end
 
--- Whether the bank window is the live bank or the saved picture of it: the difference
+-- Whether the bank pane is the live bank or the saved picture of it: the difference
 -- between "move this out" and "this is a photograph" has to be readable at a glance.
 function WR:BankStatus()
-	if bankOpen then return "open · the bank's slots are on screen" end
+	if self.BankIsOpen and self:BankIsOpen() then
+		local items, total = 0, 0
+		if self.BankSignature then items, total = self:BankSignature() end
+		return "open · " .. tostring(items) .. " items readable in " .. tostring(total) .. " slots"
+	end
 	local snapshot = self:BankSnapshot()
 	if not snapshot then return "closed · no snapshot yet (stand at a banker once)" end
-	local seconds = (time and time() or 0) - (tonumber(snapshot.at) or 0)
+	local seconds = ((_G.time and time()) or 0) - (tonumber(snapshot.at) or 0)
 	if seconds < 60 then return "closed · snapshot taken just now" end
 	local minutes = math.floor(seconds / 60)
 	if minutes < 60 then return "closed · snapshot " .. minutes .. "m old" end
 	return "closed · snapshot " .. math.floor(minutes / 60) .. "h old"
 end
 
--- ... and about the banker: auto-picked on clients that allow it, otherwise one click.
+-- ... and about the banker: auto-picked on the clients that allow it, otherwise one click.
 function WR:GossipStatus()
 	-- only through WR.*: GossipBlocked is a local further down this file
 	if self.GossipNeedsPlayerClick and self.GossipNeedsPlayerClick() then
-		if self.gossipBlocked then return "|cffff4040blocked|r · click the bank option yourself" end
+		if self.gossipBlocked then return RED .. "blocked|r · click the bank option yourself" end
 		return "player click · the bank opens as soon as it does"
 	end
 	return "auto-picked"
 end
 
--- Forget the secure button. Only useful when the client's shape is being probed (and when
--- the harness switches it between modern and classic); in game it never changes.
-function WR:ResetSecureUse()
-	useButton = nil
-	return true
+-- Which mechanisms this client even has: the diag line that ends the argument.
+function WR:UseApiReport()
+	local function where(namespace, name)
+		local api = _G.C_Container
+		if api and type(api[name]) == "function" then return "C." .. name end
+		if type(_G[name]) == "function" then return "global " .. name end
+		return nil
+	end
+	local out = {}
+	for _, name in ipairs({ "UseContainerItem", "UseItemByName" }) do
+		local found = where("C_Container", name) or where("_G", name)
+		out[#out + 1] = found or (RED .. name .. " missing|r")
+	end
+	if SecureButton() then
+		out[#out + 1] = "secure template"
+	elseif self.secureTemplateMissing then
+		out[#out + 1] = RED .. "secure template missing|r"
+	end
+	return table.concat(out, " · ")
+end
+
+-- Try, in order, remembering what works. `tried` collects the mechanisms that were
+-- attempted in this one click so a verification failure can escalate without looping.
+function WR:UseSlot(button, tried)
+	tried = tried or {}
+	local order = {}
+	if self.useWinner and not useFailed[self.useWinner] then order[#order + 1] = self.useWinner end
+	for _, name in ipairs(USE_ORDER) do
+		if name ~= self.useWinner then order[#order + 1] = name end
+	end
+	for _, name in ipairs(order) do
+		if not tried[name] and not useFailed[name] then
+			tried[name] = true
+			local ok, err = TryMechanism(name, button)
+			if ok then
+				local item = SlotItem(button.bag, button.slot)
+				local stackable = item and tonumber(item.stackCount) and item.stackCount > 1
+				if stackable then
+					-- a stack that does not go down means the client ignored the call, so
+					-- the answer arrives next frame instead of being guessed at now
+					self.pendingUse = { bag = button.bag, slot = button.slot,
+						itemID = item.itemID, count = item.stackCount, winner = name,
+						tried = tried, at = (_G.GetTime and GetTime()) or 0 }
+				else
+					self.useWinner = name
+					self.usedCount = (self.usedCount or 0) + 1
+				end
+				return name
+			end
+			useFailed[name] = true
+			self:Config("use: " .. name .. " refused (" .. tostring(err) ..
+				") — falling back to the next mechanism")
+			if err ~= "missing" and err ~= "unavailable" and err ~= "no item" and err ~= "no name" then
+				self:Print(GREY .. "this client refused " .. name .. " for using an item — " ..
+					"WarRoom will use a different way|r")
+			end
+		end
+	end
+	if not self.useWarned then
+		self.useWarned = true
+		self:Print(RED .. "no way to use an item was accepted by this client|r " .. GREY ..
+			"— open the bag in Blizzard's own window for now, and send /wr diag|r")
+	end
+	return nil
+end
+
+-- Did the use actually happen? Called from the ticker a frame or two later. A stack that
+-- is still sitting there in the same size means the client ignored the mechanism.
+function WR:CheckPendingUse(now)
+	local pending = self.pendingUse
+	if not pending then return false end
+	now = now or ((_G.GetTime and GetTime()) or 0)
+	if not self.pendingForced and (now - (pending.at or 0)) < 0.35 then return false end
+	self.pendingUse = nil
+	self.pendingForced = nil
+	local item = SlotItem(pending.bag, pending.slot)
+	local gone = (not item) or (item.itemID ~= pending.itemID) or
+		((pending.count or 0) > 1 and (tonumber(item.stackCount) or 1) < pending.count)
+	if gone then
+		self.useWinner = pending.winner
+		self.usedCount = (self.usedCount or 0) + 1
+		return true
+	end
+	useFailed[pending.winner] = true
+	self:Config("use: " .. tostring(pending.winner) .. " did nothing (stack unchanged)")
+	self:Print(GREY .. tostring(pending.winner) .. " did not use the item — trying another way|r")
+	return self:UseSlot({ bag = pending.bag, slot = pending.slot,
+		itemLink = item and item.itemLink, itemID = item and item.itemID }, pending.tried)
 end
 
 -- When the client says we are blocked, believe it: remember which action, stop trying it,
@@ -592,10 +767,7 @@ local function BuildBags()
 			if mouseButton == "RightButton" and inBank then
 				BagCall("PickupContainerItem", self.bag, self.slot, "withdraw")
 			elseif mouseButton == "RightButton" then
-				-- the secure click does the use where the client protects the API
-				if not UseItemSecurely(self) and not ActionBlocked("UseContainerItem") then
-					BagCall("UseContainerItem", self.bag, self.slot, "use")
-				end
+				WR:UseSlot(self)
 			elseif mouseButton == "LeftButton" then
 				BagCall("PickupContainerItem", self.bag, self.slot, "pick up")
 			end
@@ -825,14 +997,14 @@ function WR:BagsUpdate()
 	-- the same slot is honoured (the flag only lives for the drag that set it)
 	for _, button in pairs(slotButtons) do button.dragged = nil end
 	if bankHeader then
-		if bankOpen or (bankSnapshotMode and self:BankSnapshot()) then
+		if (WR.BankIsOpen and WR:BankIsOpen()) or (bankSnapshotMode and self:BankSnapshot()) then
 			bankHeader:Show()
 		else
 			bankHeader:Hide()
 		end
 	end
 	if bankShopButton then
-		if bankOpen then bankShopButton:Show() else bankShopButton:Hide() end
+		if WR.BankIsOpen and WR:BankIsOpen() then bankShopButton:Show() else bankShopButton:Hide() end
 	end
 
 	local height = BagsHeight()
@@ -886,9 +1058,9 @@ function WR:HideBlizzardBags()
 		local blizzard = _G["ContainerFrame" .. index]
 		if blizzard and blizzard.Hide then pcall(function() blizzard:Hide() end) end
 	end
-	if _G.BankFrame and _G.BankFrame.Hide and not self.allowBankFrame then
-		pcall(function() _G.BankFrame:Hide() end)
-	end
+	-- the bank frame is made invisible, never hidden: hiding it ends the bank session on
+	-- this client, and an ended session is an empty pane that never closes
+	if self.TuckBankFrame then pcall(function() self:TuckBankFrame() end) end
 end
 
 -- mode: "bags" (default) or "bank". `bank` shows the live bank when it is open,
@@ -896,7 +1068,7 @@ end
 function WR:OpenBags(mode)
 	local built = BuildBags()
 	if not built then return false end
-	bankSnapshotMode = (mode == "bank") and not bankOpen
+	bankSnapshotMode = (mode == "bank") and not (self.BankIsOpen and self:BankIsOpen())
 	self:ApplyBagsPosition()
 	frame:Show()
 	self.bagsShown = true
@@ -910,12 +1082,131 @@ function WR:CloseBags()
 	bankSnapshotMode = false
 	frame:Hide()
 	self.bagsShown = false
+	-- the bank stays open underneath: give the player the client's window back
+	if self.BankIsOpen and self:BankIsOpen() then
+		pcall(function() self:RestoreBankFrame() end)
+	end
 	return true
 end
 
 function WR:ToggleBags()
 	if frame and frame:IsShown() then return self:CloseBags() end
 	return self:OpenBags()
+end
+
+-- ------------------------------------------------------------------ the bank
+-- The bank is open when the client's own bank frame is shown — never because we remember
+-- opening it. On this client hiding `BankFrame` ends the bank session while our pane stays
+-- on screen: empty slots that look like an empty bank, and a pane that never closes. So the
+-- frame is never hidden; it is made invisible (alpha 0, mouse off) so ours is the only one
+-- on screen, and it keeps the session alive.
+local function BankFrame()
+	local bank = _G.BankFrame
+	if type(bank) == "table" then return bank end
+	return nil
+end
+
+function WR:BankIsOpen()
+	local bank = BankFrame()
+	if bank and bank.IsShown then
+		local ok, shown = pcall(function() return bank:IsShown() end)
+		if ok then return shown and true or false end
+	end
+	return bankOpen
+end
+
+-- Invisible but shown: the client keeps the bank open, the player sees one window.
+-- Only while the bank really is open — showing a hidden bank frame would *open* a bank
+-- the player has already walked away from.
+local function TuckBankFrame()
+	local bank = BankFrame()
+	if not bank then return false end
+	local open = bankOpen
+	if bank.IsShown then
+		local ok, shown = pcall(function() return bank:IsShown() end)
+		if ok then open = shown and true or false end
+	end
+	if WR.allowBankFrame then
+		if bank.SetAlpha then pcall(function() bank:SetAlpha(1) end) end
+		if bank.EnableMouse then pcall(function() bank:EnableMouse(true) end) end
+		return true
+	end
+	if not open then
+		-- closed: put it back the way the client expects to find it next time
+		if bank.SetAlpha then pcall(function() bank:SetAlpha(1) end) end
+		if bank.EnableMouse then pcall(function() bank:EnableMouse(true) end) end
+		return false
+	end
+	if bank.SetAlpha then pcall(function() bank:SetAlpha(0) end) end
+	if bank.EnableMouse then pcall(function() bank:EnableMouse(false) end) end
+	return true
+end
+WR.TuckBankFrame = function(self) return TuckBankFrame() end
+
+-- Our window is the one on screen, or the client's is: never neither. When our bags close
+-- while the bank is open, the client's own bank comes back — invisible would mean unusable.
+function WR:RestoreBankFrame()
+	local bank = BankFrame()
+	if not bank then return false end
+	if bank.SetAlpha then pcall(function() bank:SetAlpha(1) end) end
+	if bank.EnableMouse then pcall(function() bank:EnableMouse(true) end) end
+	WR.bankFrameTucked = false
+	return true
+end
+
+-- What the bank holds, as a cheap signature: the count of readable items and the total
+-- of their stacks. Changes when the client fills the bank in, which is what the grid
+-- watches for while the bank is open.
+function WR:BankSignature()
+	local total, items = 0, 0
+	local maxBag = Num(_G.NUM_BAG_SLOTS) or 4
+	local function scan(bag)
+		local slots = BagSlots(bag)
+		if slots <= 0 then return end
+		total = total + slots
+		for slot = 1, slots do
+			local item = BagItem(bag, slot)
+			if item then items = items + 1 end
+		end
+	end
+	scan(-1)
+	for bag = maxBag + 1, maxBag + 7 do scan(bag) end
+	return items, total
+end
+
+-- Called every half second while the window is up (and once when the bank opens): reads
+-- the bank, and rebuilds the grid if the answer changed. Without this, a bank whose slots
+-- the client fills in a moment after BANKFRAME_OPENED stayed empty on screen.
+function WR:BankTick()
+	local open = self:BankIsOpen()
+	if open and not bankOpen then
+		bankOpen = true
+		if self.bagsShown and frame then pcall(function() WR:OpenBags("bank") end) end
+	end
+	if not open and bankOpen then
+		WR.allowBankFrame = false
+		pcall(function() WR:SaveBankSnapshot() end)
+		bankOpen = false
+		if WR.bankFrameTucked then pcall(function() WR:RestoreBankFrame() end) end
+		if self.bagsShown and frame then pcall(function() WR:BagsUpdate() end) end
+		return "closed"
+	end
+	if not open then return nil end
+	if not self.bagsShown or not frame then
+		-- nothing of ours is on screen: the client's bank is the bank the player uses
+		if WR.bankFrameTucked then pcall(function() WR:RestoreBankFrame() end) end
+		return nil
+	end
+	pcall(function() TuckBankFrame() end)
+	WR.bankFrameTucked = true
+	local items, total = self:BankSignature()
+	local signature = tostring(items) .. "/" .. tostring(total)
+	if signature ~= self.bankSignature then
+		self.bankSignature = signature
+		pcall(function() WR:BagsUpdate() end)
+		return signature
+	end
+	return nil
 end
 
 -- Right-clicking a banker opens the client's gossip window, and the bank only opens
@@ -1127,13 +1418,16 @@ function WR:HookBlizzardFrames()
 	if type(bank) == "table" and bank.HookScript and not bank.warRoomHooked then
 		bank.warRoomHooked = true
 		pcall(function()
-			bank:HookScript("OnShow", function(self)
-				if WR.allowBankFrame then return end
-				pcall(function() self:Hide() end)
+			bank:HookScript("OnShow", function()
 				bankOpen = true
-				if WR.OpenBags then WR:OpenBags() end
+				if WR.allowBankFrame then return end
+				if WR.TuckBankFrame then pcall(function() WR:TuckBankFrame() end) end
+				if WR.OpenBags then pcall(function() WR:OpenBags("bank") end) end
 			end)
-			bank:HookScript("OnHide", function() WR.allowBankFrame = false end)
+			bank:HookScript("OnHide", function()
+				WR.allowBankFrame = false
+				if WR.SaveBankSnapshot then pcall(function() WR:SaveBankSnapshot() end) end
+			end)
 		end)
 	end
 	self.blizzardFramesHooked = true
@@ -1159,3 +1453,26 @@ WR:BagsOnLoad()
 
 -- start the banker watcher as soon as the file is read
 WR:TakeOverBanker()
+
+-- The only timer this file needs: the bank fills in a moment after the client opens it,
+-- and a use the client ignored has to be noticed rather than hoped about. Twice a second.
+local ticker
+function WR:StartTick()
+	if ticker then return ticker end
+	local created = CreateFrame("Frame", "WarRoomTick", UIParent)
+	if not created or not created.SetScript then return nil end
+	local elapsed = 0
+	created:SetScript("OnUpdate", function(_, delta)
+		elapsed = elapsed + (tonumber(delta) or 0.1)
+		pcall(function() WR:CheckPendingUse() end)
+		if elapsed >= 0.5 then
+			elapsed = 0
+			pcall(function() WR:BankTick() end)
+		end
+	end)
+	ticker = created
+	WR.ticker = created
+	return ticker
+end
+
+WR:StartTick()
