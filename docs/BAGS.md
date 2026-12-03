@@ -292,3 +292,36 @@ other rule — including an inference that would shrink the bank.
 
 The grid also **follows the bank**: the ticker re-measures while the window is open, so a bank that
 fills in a moment after opening no longer keeps the size it had when it was empty.
+
+## Use an item the way Blizzard's bags do (0.5.14)
+
+The player pointed at Bagnon, which works on this client. Bagnon does not guess at a use API at
+all — it calls **`ContainerFrameItemButton_OnClick`**, Blizzard's own bag-slot click handler:
+
+```lua
+ContainerFrameItemButton_OnClick("RightButton")   -- this: a button whose parent is the bag
+```
+
+- That function reads the **bag from the parent frame's ID** and the **slot from the button's ID**,
+  then does whatever the client does for a right click in the default bag window — use it, equip it,
+  drink it — with every protection the client has, because it *is* the client.
+- So WarRoom builds one hidden parent frame per bag (`SetID(bag)`) and one hidden button per slot
+  (`SetID(slot)`), and calls the handler with `this` pointing at it. Both call shapes are tried
+  (`this`-style for the old clients, `self`-style for the newer ones).
+- **It runs synchronously**, so the slot is checked immediately: if the item did not move, the same
+  click falls through to the secure button and then the API cascade. No "trying another way" message
+  for a client whose handler works.
+
+`blizzard` is now the first mechanism in the cascade, and `/wr diag` names it in `use item:`.
+
+## Which container the bank is (0.5.14)
+
+`bank slots: main 32→32 · 32 free` together with `bank size: 32 free + 0 items` was the tell: the
+client answered for the bank but **not one bank item was readable**, while the bank window was full.
+On a client whose bank is a custom window the items can live in another container.
+
+- WarRoom probes `-1`, `-3`, `-5`, `-6` and `-2`, counts what is readable in each, and uses the one
+  with items — `-1` unless something else has more.
+- The probe runs when the bank opens and every few seconds while it is open, so a bank that fills in
+  late is not read from the wrong container for the whole session.
+- `/wr diag` prints the probe: `bank probe: -1 32/0 · -3 58/23 · -5 0/0 → using -3`.

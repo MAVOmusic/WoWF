@@ -816,3 +816,30 @@ bank window). Every API on this client lies, so asking better is not the fix.
 - **Give the player the last word.** `/wr bankslots <n>` (per character, saved) pins the grid for a
   client that cannot be reasoned with; `/wr bankslots auto` returns to the inference. A number the
   player can set is better than a number they have to argue with us about.
+
+## D59 — The client's own click handler beats every API we can guess (2026-12-03)
+
+Four releases of use-mechanisms failed on this client; Bagnon works on it. Bagnon's vanilla source
+calls `ContainerFrameItemButton_OnClick("RightButton")` and nothing else.
+
+- **Blizzard's handler is the client's own code**: bag from the parent frame's ID, slot from the
+  button's ID, then whatever a right click in the default bag window does. No function to be missing,
+  no protection to be argued with, because it *is* the client acting.
+- **Therefore build the frame it expects** — one hidden parent per bag, one hidden button per slot —
+  and call it with `this` set, trying the `self`-style call as well for newer clients.
+- **It is synchronous.** Verify by looking at the slot immediately; if nothing moved, fall through in
+  the same click instead of starting a timer and a dialogue with the player.
+- **A secure macro needs both attribute names.** `type` is read per mouse button, `macrotext` is not:
+  arming only `macrotext2` produced a right-click macro with no text.
+
+## D60 — The bank is a container, and the container id is a fact to be discovered (2026-12-03)
+
+`bank slots: main 32→32 · 32 free` with `bank size: 32 free + 0 items` — a bank that answered for
+size and had nothing readable, while its window was full.
+
+- **`-1` is the bank on Blizzard's clients, not on every client.** A custom bank window can keep its
+  items elsewhere, so probe the plausible ids and believe the one with items.
+- **Probe when the container can change** (bank opening) and again while it is open: the client fills
+  a bank in over a second or two, and a container chosen before that is chosen on no evidence.
+- **Say the probe out loud** (`bank probe: -1 32/0 · -3 58/23 → using -3`): a size with no items behind
+  it was the clue that took four releases to be believable.

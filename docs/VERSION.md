@@ -5,6 +5,21 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.23 — 2026-12-03 — "WarRoom 0.5.14: use an item the way Bagnon does"
+
+**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.14**
+**Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.5.14.zip`
+
+### Fixed
+- **Using an item calls `ContainerFrameItemButton_OnClick`** — Blizzard's own bag-slot handler, the
+  call Bagnon makes on this client — and checks the slot in the same click.
+- **A right-click macro is armed with `macrotext` as well as `macrotext2`** (FrameXML reads the plain
+  name).
+- **The bank is found, not assumed**: containers `-1/-3/-5/-6/-2` are probed for the one holding the
+  items, which is what `bank size: … + 0 items` was pointing at.
+
+---
+
 ## v0.7.22 — 2026-12-03 — "WarRoom 0.5.13: the bank cannot be smaller than its last item"
 
 **Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.13**
