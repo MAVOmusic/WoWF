@@ -4,7 +4,15 @@
 > It is not a summary of the code — it is the memory of *why* the repo exists.
 > Never delete entries. Append, then correct.
 
-Last updated: **2026-12-03** · Repo version: **v0.7.40**
+Last updated: **2026-12-03** · Repo version: **v0.7.41** · WarRoom 0.5.32 is a live candidate, not accepted.
+
+### Current WarRoom acceptance state (0.5.32)
+
+- Current candidate: `release/WarRoom-0.5.32.zip` · sha256 `1cd59b9d6809ca99238ff461da60d7de8b73e6cba93d5b59aac214146247007a`; harnesses are simulated and not live proof.
+- Live screenshot evidence for 0.5.31: bank-to-bag right-click picked up or activated items; Craftsman's Writ opened its quest; Bright Baubles emitted `Unknown macro option`; bank pane drew 48+16 instead of the required 48+12; closing the pane exposed Blizzard's bank.
+- 0.5.32 fixes the unstable filled-first bank ordering, locks the verified client layout to main 48 + bank bag #7/12, excludes `-1`/phantom 16 slots, holds Blizzard's BankFrame transparent until the actual close event, and uses one fixed exact-slot `/use` without fallback chat.
+- **Not accepted:** right-click bank transfers have no client-supported implementation found; 0.5.32 intentionally refuses to pretend `/use` or cursor pickup is a transfer and reports the limitation. Drag/drop and left-pickup remain. Bright Baubles targeting, potions, scrolls, bank purchases and the fixed bank mapping still need live verification.
+- Do not publish a live-success claim from harness results. Keep the bank purchase restriction explicit; never call protected `PurchaseBankTab()`.
 
 ---
 

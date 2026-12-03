@@ -16,7 +16,7 @@ on the go), an **in-game addon** (the same plan inside the client), and canonica
 
 ## Download the addon
 
-**[WarRoom-0.5.31.zip](https://github.com/MAVOmusic/WoWF/raw/main/release/WarRoom-0.5.31.zip)** (sha256 `384799e9ecd628a7e55200c15c400a5a377dd8d534a7ccfccd13e368b74278e8`) — the warrior addon: `/wr`, side icon tabs Level / Next / Gear / Profs / Money / Auction.
+**[WarRoom-0.5.32.zip](https://github.com/MAVOmusic/WoWF/raw/main/release/WarRoom-0.5.32.zip)** (sha256 `1cd59b9d6809ca99238ff461da60d7de8b73e6cba93d5b59aac214146247007a`) — live candidate, **not live-accepted**. It fixes the bank row mapping and pane-close behavior and stops unsafe right-click item use while banking. Right-click bank transfers remain unavailable on this client; use drag/drop or left-pickup. Bright Baubles targeting, potions, scrolls, purchases, and the candidate's live behavior still require testing. See [`docs/BAGS.md`](docs/BAGS.md).
 
 **[ForeverCompanion-0.2.2.zip](https://github.com/MAVOmusic/WoWF/raw/main/release/ForeverCompanion-0.2.2.zip)** — the reference panel, contains the `ForeverCompanion/` folder. Both install side by side.
 
