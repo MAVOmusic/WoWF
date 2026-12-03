@@ -9,6 +9,38 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-11-27 — v0.7.26 — WarRoom 0.5.17: the branch that kills the handler, muted
+
+The player's log named the failure outright:
+`use: blizzard refused (.../Blizzard_UIPanels_Game/Mainline/ContainerFrame.lua:1554: attempt to
+call a nil value)`. Line 1554 of the client's own handler is
+`AuctionHouseFrame:SetPostItem(itemLocation)` — the auction branch runs **before** the use path, and
+on this client `AuctionHouseFrame` exists without that method, so every right click died there.
+
+- `[fix]` **the auction and merchant branches are muted for the length of the handler call** — the two
+  windows answer "not open", then are put back exactly as they were. A right click in our pane means
+  *use*: never sell, never post.
+- `[fix]` **the handler's other modern dependencies are supplied only when missing**:
+  `BankUtil_IsAccountBankDepositRefundable`, `ItemButtonUtil`, `C_ItemSocketInfo`,
+  `C_MountJournal`, `C_GameRules`, `C_Spell.TargetSpellIsEnchanting`, `MerchantFrame_ResetRefundItem`.
+  One nil in that chain stops the item being used; each is restored immediately after the call.
+- `[fix]` **the bank type is supplied** when the bank window cannot answer `GetActiveBankType()` —
+  the handler reads it on the way to `C_Container.UseContainerItem`.
+- `[fix]` **the five-argument use shape**: Blizzard calls
+  `UseContainerItem(bagID, slotIndex, unit, bankType, isReagentBankOpen)`. The namespace stage now
+  tries the short shape, then the five-argument one, then a variant without a bank type, and checks
+  the stack **inside the same click** — a silent no-op moves on to the next shape instead of waiting.
+- `[fix]` **a second button shape**: if a plain button is not accepted, the handler is called again on
+  a button created from the client's own `ContainerFrameItemButtonTemplate`, which some clients trust
+  and a plain `CreateFrame("Button")` is not.
+- `[fix]` our own use is no longer reported as somebody else's: counting a use forgets the bag
+  baseline, so `using the game itself` stays reserved for uses that really came from another door.
+- `[tooling]` the stub models five client failures the player hit or will hit: the auction branch
+  (`Harness.auctionBranchBroken`), the bank-type read, missing handler globals, the template-only
+  client, and a use API that ignores short calls. 429 checks.
+
+---
+
 ## 2026-11-27 — v0.7.25 — WarRoom 0.5.16: the overlay goes, the click comes back
 
 - `[fix]` **the secure overlay is gone** (`WR.secureSlots == false`). Laid over the slot it took the

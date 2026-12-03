@@ -390,3 +390,41 @@ local texture = GetInventoryItemTexture("player", invID)
 - The same gate applies to the saved bank snapshot and to the `bank bags · slots` figure in the diag,
   so no phantom container can inflate a count anywhere.
 - `/wr bankslots 58` is exactly 58 cells; `auto` no longer wanders to 90, 114 or 116.
+
+## The handler dies in the auction branch before it uses anything (0.5.17)
+
+```
+use: blizzard refused (…/Blizzard_UIPanels_Game/Mainline/ContainerFrame.lua:1554: attempt to call a nil value)
+```
+
+Line 1554 of the client's own handler is `AuctionHouseFrame:SetPostItem(itemLocation)`, and it runs
+**before** the use path. This client has an `AuctionHouseFrame` that answers `IsShown()` and no
+`SetPostItem`, so every right click died there and the item was never used.
+
+- The auction house and merchant windows are answered "not open" for the length of the call and put
+  back exactly as they were found — a right click in our pane means *use*, never sell or post.
+- The rest of the handler's modern globals are supplied when the client lacks them
+  (`BankUtil_IsAccountBankDepositRefundable`, `ItemButtonUtil`, `C_ItemSocketInfo`, `C_MountJournal`,
+  `C_GameRules`, `C_Spell.TargetSpellIsEnchanting`), and `BankFrame` gets a bank type if it cannot
+  answer `GetActiveBankType()`.
+- If the plain button is ignored, the handler is called again on a button made from the client's own
+  `ContainerFrameItemButtonTemplate`.
+
+## `UseContainerItem` has five arguments on Mainline, and short calls are a no-op (0.5.17)
+
+The handler ends in
+
+```lua
+C_Container.UseContainerItem(self:GetBagID(), self:GetID(), nil, BankFrame:GetActiveBankType(), isReagentBankOpen)
+```
+
+so the namespace stage walks both shapes and checks the slot between them:
+
+| shape | what it is |
+| --- | --- |
+| `(bag, slot)` | the classic call, still first |
+| `(bag, slot, nil, bankType, false)` | Blizzard's own Mainline call |
+| `(bag, slot, nil, nil, false)` | the same without a bank type |
+
+A shape that returns cleanly and leaves the stack alone is a no-op and the next one is tried **in the
+same click**; a shape that moves the stack wins the click and is remembered immediately.

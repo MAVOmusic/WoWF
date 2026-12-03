@@ -898,3 +898,39 @@ that does not exist. This is the rule Bagnon uses, and it needs no item reads at
   size it claims and whatever the scan finds; `nil` (API missing) → fall back to the item scan.
 - The rule is applied in all three places a bank bag could otherwise sneak in: the grid, the saved
   snapshot, and the `bank bags · slots` count in `/wr diag`.
+
+## D65 — Blizzard's handler has to survive its own first four hundred lines (2026-11-27)
+
+The player's 0.5.16 log named the killer:
+`use: blizzard refused (.../Blizzard_UIPanels_Game/Mainline/ContainerFrame.lua:1554: attempt to call a
+nil value)`. On the live Mainline source that line is `AuctionHouseFrame:SetPostItem(itemLocation)` —
+the auction branch, which runs **before** the use path. This client has an `AuctionHouseFrame` that
+answers `IsShown()` and has no `SetPostItem`, so nothing ever reached the item.
+
+- **Mute the branch, do not skip the function**: the auction house and the merchant answer "not open"
+  for exactly the length of the call, then get their own methods back. A right click in our pane means
+  *use* — never sell, never post — so muting is also the honest answer.
+- **Supply the other dependencies only when missing** (`BankUtil_IsAccountBankDepositRefundable`,
+  `ItemButtonUtil.*`, `C_ItemSocketInfo`, `C_MountJournal`, `C_GameRules`,
+  `C_Spell.TargetSpellIsEnchanting`), and the bank type the handler reads from the bank window. Any one
+  of them missing stops the item being used, and each one is a round trip to the player to discover.
+- **Restore everything after the call.** The muted-method list is kept as a list, not a map: the first
+  version stored nil values in a table and `pairs` skipped them, which left `SetPostItem` muted for the
+  rest of the session.
+- **Two button shapes**: a plain `CreateFrame("Button")`, then one created from the client's own
+  `ContainerFrameItemButtonTemplate`. Some clients only behave for the second.
+
+## D66 — A use is believed only when the stack moves, in the same click (2026-11-27)
+
+`C_Container.UseContainerItem(bag, slot)` returns without error on this client and does nothing. The
+Mainline shape is five arguments — `UseContainerItem(bagID, slotIndex, unit, bankType,
+isReagentBankOpen)` — and the short calls are a silent no-op.
+
+- The namespace stage now walks shapes: `(bag, slot)`, `(bag, slot, nil, bankType, false)`,
+  `(bag, slot, nil, nil, false)`, checking the slot between each. The first shape that moves the stack
+  wins the click; a shape that returns cleanly and changes nothing is a no-op, not a success.
+- The shapes are closures rather than argument tables: `{ bag, slot, nil, bankType, false }` has a nil
+  hole and `#` on it is not a length anyone can rely on.
+- A mechanism that was *seen* to work is remembered immediately (third return value), so no frame of
+  waiting and no chance for the external-use tracker to claim the use for `the game itself`. Counting a
+  use forgets the bag baseline for exactly that reason.
