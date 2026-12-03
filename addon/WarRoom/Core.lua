@@ -8,7 +8,7 @@ if type(WR) ~= "table" then
 end
 _G.WarRoom = WR
 
-WR.version = "0.5.20"
+WR.version = "0.5.21"
 WR.displayName = "|cffffd200War|r|cffffffffRoom|r"
 
 local Data = _G.WarRoomData
@@ -701,6 +701,8 @@ function WR:Help()
 	self:Config("/wr bankslots <n> — pin the bank grid size when the client lies · bankslots auto")
 	self:Config("/wr use — try every way of using one item and say what this client answers · " ..
 		"use openbag to keep the client's bag window open")
+	self:Config("/wr bags client — let the client's own bag window open (its buttons are the " ..
+		"client's, which is what using an item needs) · bags to open WarRoom's pane")
 	self:Config("/wr bagviews — columns, scale and place for each kind (bags · bank · guild) · " ..
 		"bagviews columns 14 · bagviews bank columns 16 · bagviews reset")
 	self:Config("/wr scanchar — read this character and fit the panel to it")
@@ -742,7 +744,29 @@ local COMMANDS = {
 	resetpos = function(self) self:ResetPanelPosition() end,
 	buttonpos = function(self) self:MinimapReset() end,
 	price = function(self, rest) self:PriceReport(rest) end,
-	bags = function(self)
+	bags = function(self, rest)
+		rest = string.lower(tostring(rest or "")):gsub("%s+$", "")
+		if rest == "client" or rest == "blizzard" then
+			-- leave the client's own bag window alone, so its item buttons are the client's own
+			-- and right click runs the client's code path
+			local db = self:DB()
+			db.leaveClientBags = not db.leaveClientBags
+			if db.leaveClientBags then
+				self:TakeOverBagKeys()
+				self:HookBlizzardFrames()
+				self:HideBlizzardBags()
+				self:Print("the client's own bag window is back: " .. GREY ..
+					"press B (or click a bag) — WarRoom's pane opens with it, and right click " ..
+					"uses the item through the client's own buttons|r")
+			else
+				self:Print("WarRoom takes the bag window again " .. GREY ..
+					"— press B to open it|r")
+				self:TakeOverBagKeys()
+				self:HookBlizzardFrames()
+				self:CloseBags()
+			end
+			return db.leaveClientBags
+		end
 		if self.ToggleBags then return self:ToggleBags() end
 	end,
 	bag = function(self)

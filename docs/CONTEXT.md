@@ -1055,3 +1055,34 @@ items (a bank with no items in it never changes).
 - **The drawn count is part of the signature**, so a caption can never outlive the measurement that
   produced it by more than half a second — and `/wr diag` prints `pane N slots` so a difference is
   visible instead of being argued about.
+
+## D74 — A number every source agrees on can still be a lie (2026-11-27)
+
+For a bank-bag slot this client has not sold the player, it hands out a texture, an item link, a
+claimed size **and** a free-slot count, and they agree. 0.5.20 took the link as proof and drew 48
+slots of bank bags for a bank of 32, while the client's own window — in the same screenshot — drew
+all seven bag slots locked.
+
+- **The window outranks the API.** `WR:ClientBankBagButtons()` reads the client's own bank window
+  (item buttons by bag id) and a slot with no button there is not a bag, whatever the API says.
+- **Without a window, only an item counts.** An item in the container is the one answer an empty
+  slot cannot invent; link, size and free count all can.
+- **The evidence goes on screen.** `/wr diag` prints a line per bank-bag slot with each source's
+  answer and `counted`/`skipped`, so the next 80 is explained by the line, not by another round.
+
+## D75 — Writing into Blizzard's frames is the thing that forbids the use (2026-11-27)
+
+The trial's result was six silences, and none of them was about the shape of the call: WarRoom had
+been hiding `ContainerFrame1..13` on every update and hooking each one's `OnShow` since the "main bag
+menu still exists" fix. Hiding them means their item buttons are never built (`no button
+ContainerFrame1Item1`), and addon writes into those frames are the documented cause of
+`ADDON_ACTION_FORBIDDEN` on item use until `/reload` (TitanBag, Seek, Bagnon, warband-bank taint
+reports).
+
+- **A mode with no touch at all**: `/wr bags client` gives the bag keys back, hooks nothing, hides
+  nothing, and lets our pane follow the client's own window on a read-only half-second check.
+- **The default stays our window**, because taking the client's bag window away is what makes our
+  pane the bag UI; the switch is one command and it is printed in `/wr help`.
+- **The next measurement decides**: if use works with the client's window and not without it, the
+  default flips in 0.5.22 and the pane is drawn beside the client's window rather than over it.
+

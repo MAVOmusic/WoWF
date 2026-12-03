@@ -341,12 +341,97 @@ local function BankBagExists(bag, slots)
 	slots = slots or RealSlots(bag)
 	if slots <= 0 then return false end
 	if BankBagIsMirror(bag, slots) then return false end
-	local hasItems = BankBagHasItems(bag, slots)
-	if BankBagLink(bag) then return true end
-	if hasItems then return true end
-	local equipped = BankBagEquipped(bag)
-	if equipped == nil then return false end
-	return false
+	-- The client's own free-slot count is the number a bag that is not there cannot fake: a
+	-- bank-bag slot the player has not bought answers nothing at all (nil), while a bag that is
+	-- hanging in it answers its size. 0.5.20 drew 80 slots for a bank of 32 because an inventory
+	-- *link* on the bag slot was taken as proof of a bag; the link is there for slot ids the
+	-- client also reports as locked, so it proves nothing. No free count, no bag.
+	local seen = WR.clientBankBags
+	if seen then
+		-- the client's own window is the only source that knows a slot is locked
+		if (seen[bag] or 0) > 0 then return true end
+		return BankBagHasItems(bag, slots)
+	end
+	-- No window to compare with (frames not built yet): only an item counts. A link, a claimed
+	-- size and a free count can all be invented for a slot the player has not bought — 0.5.20
+	-- had all three agreeing on 48 slots for a locked bank-bag slot. An item in the container is
+	-- the one thing the client cannot hand out for an empty slot.
+	return BankBagHasItems(bag, slots)
+end
+
+-- How many item buttons the client's own bank window is drawing per bag id. The client's
+-- window is the arbiter for "is there a bag in that bank-bag slot": a slot it draws locked has
+-- no item buttons, while a bag hanging there has as many as it has slots. 0.5.20 counted 48
+-- slots for a bag the player's own bank window shows locked, because every *answer* the client
+-- gave (link, claimed size, free slots) agreed with each other and none of them was the window.
+function WR:ClientBankBagButtons()
+	local frame = _G.BankFrame
+	if type(frame) ~= "table" or type(frame.GetChildren) ~= "function" then return nil end
+	local counts, total, seen = {}, 0, {}
+	local function bagOf(button)
+		local ok, id = pcall(function()
+			if type(button.GetBagID) == "function" then return button:GetBagID() end
+			return button.bagID
+		end)
+		if not ok then return nil end
+		return tonumber(id)
+	end
+	local function isItemButton(button)
+		local ok, name = pcall(function()
+			return type(button.GetName) == "function" and button:GetName() or nil
+		end)
+		return ok and type(name) == "string" and string.find(name, "Item", 1, true) ~= nil
+	end
+	local function visit(parent, depth)
+		if depth > 4 or type(parent) ~= "table" or seen[parent] then return end
+		seen[parent] = true
+		local ok, children = pcall(function() return parent:GetChildren() end)
+		if not ok or type(children) ~= "table" then return end
+		for _, child in ipairs(children) do
+			if type(child) == "table" then
+				if isItemButton(child) then
+					local bag = bagOf(child)
+					if bag then
+						counts[bag] = (counts[bag] or 0) + 1
+						total = total + 1
+					end
+				end
+				visit(child, depth + 1)
+			end
+		end
+	end
+	visit(frame, 0)
+	if total == 0 then return nil end
+	counts.total = total
+	return counts
+end
+
+-- Every bank-bag slot the client says anything about, and what each source said about it. This
+-- is the line the next screenshot has to be explainable by: if the pane and the client's window
+-- disagree, one of these numbers is the reason, and it is printed with its name on it.
+function WR:BankBagsReport()
+	WR.clientBankBags = self:ClientBankBagButtons()
+	local personal = Num(_G.NUM_BAG_SLOTS) or 4
+	local parts = {}
+	if WR.clientBankBags then
+		parts[#parts + 1] = "client window " .. tostring(WR.clientBankBags.total) .. " item buttons"
+	end
+	for bag = personal + 1, personal + 7 do
+		local slots = RealSlots(bag)
+		if slots > 0 then
+			local limit = math.min(BANK_SCAN_LIMIT, math.max(slots, 64))
+			local used = ScanBank(bag, limit)
+			local free = BagFree(bag)
+			local bits = { "#" .. tostring(bag), tostring(slots) .. "s",
+				tostring(free) .. " free", tostring(used) .. " items" }
+			bits[#bits + 1] = BankBagLink(bag) and "link" or "no link"
+			if BankBagIsMirror(bag, slots) then bits[#bits + 1] = "mirror" end
+			bits[#bits + 1] = BankBagExists(bag, slots) and "counted" or "skipped"
+			parts[#parts + 1] = table.concat(bits, " ")
+		end
+	end
+	if #parts == 0 then return "bank bags · nothing the client answers for" end
+	return "bank bags · " .. table.concat(parts, " · ")
 end
 
 -- The honest size and why: what the sources claimed, what free+items said, and the last
@@ -624,13 +709,54 @@ end
 -- to exist. `/wr diag` prints this same number (`pane 32 slots`), because 0.5.18 drew
 -- "BANK 80 slots" in a visit where diag measured 32 — two numbers with one truth between them.
 function WR:BankRowCount()
-	local total = math.max(0, RealSlots(WR:BankContainer()))
+	local main, bags = WR:BankRowSplit()
+	return main + bags
+end
+
+-- The same count, split the way the player thinks about it: the bank's own slots, and the slots
+-- that come from bank bags. A caption that says "80 slots" while all seven bag slots in the
+-- client's window are padlocked deserves to say where the 80 came from.
+function WR:BankRowSplit()
+	WR.clientBankBags = self:ClientBankBagButtons()
+	-- `RealSlots` answers (size, free) and the free count can be nil: take the first value only
+	local main = RealSlots(WR:BankContainer()) or 0
+	main = math.max(0, main)
+	local bags = 0
 	local personal = Num(_G.NUM_BAG_SLOTS) or 4
 	for bag = personal + 1, personal + 7 do
 		local slots = RealSlots(bag)
-		if slots > 0 and BankBagExists(bag, slots) then total = total + slots end
+		if slots > 0 and BankBagExists(bag, slots) then bags = bags + slots end
 	end
-	return total
+	return main, bags
+end
+
+-- How many item buttons the client's own bank window is drawing. Read-only — a walk over the
+-- children of `BankFrame` — and the one number the player can check against the window in front of
+-- them, so a disagreement with our measurement is worth printing rather than arguing about.
+function WR:ClientBankButtons()
+	local frame = _G.BankFrame
+	if type(frame) ~= "table" or type(frame.GetChildren) ~= "function" then return nil end
+	local count, seen = 0, {}
+	local function visit(parent, depth)
+		if depth > 4 or type(parent) ~= "table" or seen[parent] then return end
+		seen[parent] = true
+		local ok, children = pcall(function() return parent:GetChildren() end)
+		if not ok or type(children) ~= "table" then return end
+		for _, child in ipairs(children) do
+			if type(child) == "table" then
+				local okName, name = pcall(function()
+					return child.GetName and child:GetName() or nil
+				end)
+				if okName and type(name) == "string" and string.find(name, "Item", 1, true) then
+					count = count + 1
+				end
+				visit(child, depth + 1)
+			end
+		end
+	end
+	visit(frame, 0)
+	if count == 0 then return nil end
+	return count
 end
 
 local function RowsFor(count, columns)
@@ -873,15 +999,80 @@ end
 -- presses the button Blizzard made, on the frame Blizzard made it on, so the client is running its
 -- own code with its own state. Our synthetic button is only ever as good as our guess of the
 -- handler's shape; this one is the real thing.
+-- Where a button says it is: retail's `GetBagID`/`GetSlotID`, the `bagID`/`slotIndex` fields the
+-- item-button mixin carries, or 3.3.5's "the parent's ID is the bag, mine is the slot". A frame is
+-- only ever considered if it also looks like an item button, because pressing the wrong button is
+-- worse than pressing none.
+local function ButtonLooksLikeItem(frame)
+	local name = frame.GetName and frame:GetName() or nil
+	if type(name) == "string" and (string.find(name, "Item", 1, true) or
+		string.find(name, "Slot", 1, true)) then
+		return true
+	end
+	if frame.bagID ~= nil or type(frame.GetBagID) == "function" then return true end
+	return false
+end
+
+local function ButtonIsAt(frame, bag, slot)
+	if type(frame.GetBagID) == "function" then
+		local okBag, gotBag = pcall(frame.GetBagID, frame)
+		if okBag and tonumber(gotBag) == bag then
+			if type(frame.GetSlotID) ~= "function" then return true end
+			local okSlot, gotSlot = pcall(frame.GetSlotID, frame)
+			if okSlot and tonumber(gotSlot) == slot then return true end
+		end
+	end
+	if frame.bagID ~= nil and tonumber(frame.bagID) == bag then
+		if frame.slotIndex == nil or tonumber(frame.slotIndex) == slot then return true end
+	end
+	if type(frame.GetParent) == "function" and type(frame.GetID) == "function" then
+		local ok, hit = pcall(function()
+			local parent = frame:GetParent()
+			return parent and type(parent.GetID) == "function" and
+				tonumber(parent:GetID()) == bag and tonumber(frame:GetID()) == slot
+		end)
+		if ok and hit then return true end
+	end
+	return false
+end
+
+-- The client's own item button for a bag slot. This client has no `ContainerFrame1Item1` at all —
+-- its bags are drawn by its own code, under its own names — so the button is *found*, not assumed.
+-- Reads only: nothing is written into any frame the client owns.
+local function FindClientButton(bag, slot, report)
+	local name = "ContainerFrame" .. tostring(bag + 1) .. "Item" .. tostring(slot)
+	local direct = _G[name]
+	if type(direct) == "table" and type(direct.Click) == "function" then
+		return direct, name
+	end
+	local found = {}
+	for key, value in pairs(_G) do
+		if type(key) == "string" and type(value) == "table" and
+			type(value.Click) == "function" and #found < 6 then
+			local ok, hit = pcall(function()
+				return ButtonLooksLikeItem(value) and ButtonIsAt(value, bag, slot)
+			end)
+			if ok and hit then found[#found + 1] = { name = key, button = value } end
+		end
+	end
+	if #found == 0 then return nil, nil end
+	if report then
+		local names = {}
+		for _, entry in ipairs(found) do names[#names + 1] = entry.name end
+		return found[1].button, found[1].name, table.concat(names, ", ")
+	end
+	return found[1].button, found[1].name
+end
+WR.FindClientButton = FindClientButton
+
 local function ClientButtonUse(bag, slot)
 	local personal = Num(_G.NUM_BAG_SLOTS) or 4
 	if bag < 0 or bag > personal then return false, "unavailable" end
-	-- ContainerFrame1 is the backpack, ContainerFrame2 is bag 1, and so on
-	local name = "ContainerFrame" .. tostring(bag + 1) .. "Item" .. tostring(slot)
-	local button = _G[name]
+	local button, name = FindClientButton(bag, slot)
 	if type(button) ~= "table" or type(button.Click) ~= "function" then
-		return false, "no button " .. name
+		return false, "no client item button for bag " .. tostring(bag) .. " slot " .. tostring(slot)
 	end
+	WR.clientButtonUsed = name
 	local before = SlotItem(bag, slot)
 	local beforeCount = before and (tonumber(before.stackCount) or 1) or 0
 	local ok, err = pcall(function() button:Click("RightButton") end)
@@ -1045,10 +1236,16 @@ function WR:BankSlotsReport()
 		end
 	end
 	parts[#parts + 1] = bags .. " bank bags · " .. slots .. " slots"
+	parts[#parts + 1] = self:BankBagsReport()
 	-- what the pane actually drew: if this ever differs from the measured `honest` above, the
 	-- caption is lying and the report says so in the same breath
 	if self.bankDrawn then
 		parts[#parts + 1] = "pane " .. tostring(self.bankDrawn) .. " slots"
+	end
+	local clientButtons = self:ClientBankButtons()
+	if clientButtons then
+		-- the number in the player's own bank window, from the client's own buttons
+		parts[#parts + 1] = "client window " .. tostring(clientButtons) .. " buttons"
 	end
 	return table.concat(parts, " · ")
 end
@@ -1110,6 +1307,12 @@ function WR:UseTrialCommand(rest)
 	end
 	self:Print("use trial: " .. GREY .. (NameFromLink(item.itemLink) or ("item " .. tostring(item.itemID))) ..
 		" at bag " .. tostring(bag) .. " slot " .. tostring(slot) .. "|r")
+	-- The client's own button for this slot, found rather than guessed: "no client item button" and
+	-- "client item button found: <name>" are different problems with different fixes.
+	local _, buttonName, buttonNames = FindClientButton(bag, slot, true)
+	self:Print("  " .. GREY .. (buttonName and ("the client's own button: " .. buttonName ..
+		(#buttonNames > 0 and (" · also " .. buttonNames) or "")) or
+		"no client item button for this slot") .. "|r")
 	local previousWinner, previousFailed = self.useWinner, useFailed
 	self.useWinner, useFailed = nil, {}
 	local won
@@ -1160,11 +1363,41 @@ function WR:UseTrialCommand(rest)
 	-- the bag is open in *their* window. Ours hides those frames, so this one opens the client's
 	-- frame for the call and closes it again. Nothing is kept: if it works, it becomes a
 	-- mechanism next time, with the window shown before the click rather than during it.
+	-- Which containers report this item at this slot. If reads and uses number containers
+	-- differently on this client, that is the only place it can show up.
+	local seats = {}
+	for _, candidate in ipairs({ 0, 1, 2, 3, 4, 5, 6, 7, 8, -1, -2, -3 }) do
+		local found = BagItem(candidate, slot)
+		if found and item.itemID and tonumber(found.itemID) == tonumber(item.itemID) then
+			seats[#seats + 1] = tostring(candidate)
+		end
+	end
+	if #seats > 0 then
+		self:Print("  " .. GOLD .. "containers answering that item at that slot|r · " ..
+			table.concat(seats, ", "))
+	end
+	-- The three-argument call is a real shape on the newer clients (`unit` in the middle), and it is
+	-- the one shape the cascade never tries.
+	if api and type(api.UseContainerItem) == "function" then
+		local before = BagItem(bag, slot)
+		local beforeCount = before and (tonumber(before.stackCount) or 1) or 0
+		local ok, err = pcall(api.UseContainerItem, bag, slot, "player")
+		local after = BagItem(bag, slot)
+		local afterCount = after and (tonumber(after.stackCount) or 1) or 0
+		local moved = (not after) or afterCount < beforeCount
+		self:Print("  " .. GOLD .. "namespace with unit 'player'|r · " ..
+			(moved and (GREEN .. "used it|r") or (RED .. "did nothing|r" .. GREY .. " · " ..
+				tostring(ok and "no error" or err) .. "|r")))
+	end
 	local frame = _G["ContainerFrame" .. tostring(bag + 1)]
+	if not frame and type(_G.ContainerFrame1) == "table" then frame = _G.ContainerFrame1 end
 	if type(frame) == "table" and type(frame.Show) == "function" and not InCombat() then
 		local wasShown = frame.IsShown and frame:IsShown()
 		local before = BagItem(bag, slot)
 		local beforeCount = before and (tonumber(before.stackCount) or 1) or 0
+		-- the client's own "open the bag" first, then the frame, because a frame that is only a
+		-- shell says nothing to the client's own bookkeeping
+		if type(_G.OpenBag) == "function" then pcall(_G.OpenBag, bag) end
 		pcall(function() frame:Show() end)
 		local ok, err = pcall(function()
 			if api and type(api.UseContainerItem) == "function" then
@@ -1172,6 +1405,7 @@ function WR:UseTrialCommand(rest)
 			end
 		end)
 		if not wasShown then pcall(function() frame:Hide() end) end
+		if type(_G.CloseBag) == "function" then pcall(_G.CloseBag, bag) end
 		local after = BagItem(bag, slot)
 		local afterCount = after and (tonumber(after.stackCount) or 1) or 0
 		local moved = (not after) or afterCount < beforeCount
@@ -1248,17 +1482,13 @@ function WR:UseApiReport()
 	-- is the client's own item button reachable? That is the one way that does not depend on us
 	-- guessing an API's shape, so its presence is worth a line of its own
 	local personal = Num(_G.NUM_BAG_SLOTS) or 4
-	local found
+	local buttonName
 	for bag = 0, personal do
-		for slot = 1, 4 do
-			if type(_G["ContainerFrame" .. tostring(bag + 1) .. "Item" .. tostring(slot)]) == "table" then
-				found = "ContainerFrame" .. tostring(bag + 1) .. "Item" .. tostring(slot)
-				break
-			end
-		end
-		if found then break end
+		local _, name = FindClientButton(bag, 1)
+		if name then buttonName = name break end
 	end
-	out[#out + 1] = found and ("client button " .. found) or (RED .. "no client item button|r")
+	out[#out + 1] = buttonName and ("client button " .. buttonName) or
+		(RED .. "no client item button|r")
 	return table.concat(out, " · ")
 end
 
@@ -1301,9 +1531,10 @@ function WR:UseSlot(button, tried)
 			local absent = (err == "missing" or err == "unavailable" or err == "no name" or
 				err == "did nothing" or
 				(err and string.find(tostring(err), "no item", 1, true)) or
-				-- "no button ContainerFrame2Item1" says the client has no such button, which
-				-- is a fact about the client, not a refusal by it
-				(err and string.find(tostring(err), "no button", 1, true)))
+				-- "no client item button for bag 0 slot 2" says the client has no such button,
+				-- which is a fact about the client, not a refusal by it
+				(err and (string.find(tostring(err), "no button", 1, true) or
+					string.find(tostring(err), "client item button", 1, true))))
 			if not absent then
 				useFailed[name] = true
 				self:Config("use: " .. name .. " refused (" .. tostring(err) ..
@@ -1787,7 +2018,13 @@ function WR:BagsUpdate()
 				-- the caption is the number of rows actually drawn, and it is remembered so
 				-- `/wr diag` can repeat it word for word
 				WR.bankDrawn = #group.entries
+				local mainSlots, bagSlots = self:BankRowSplit()
 				bankCaption = GOLD .. "BANK|r " .. GREY .. tostring(#group.entries) .. " slots|r"
+				if bagSlots > 0 then
+					-- 80 = 32 + 48 is only honest if it says so
+					bankCaption = bankCaption .. GREY .. " · " .. tostring(mainSlots) .. " + " ..
+						tostring(bagSlots) .. " in bank bags|r"
+				end
 			end
 			bankHeader:SetText(bankCaption)
 			y = y - (SLOT_SIZE * 0.9)
@@ -1974,6 +2211,7 @@ function WR:KeepBagFramesOpen()
 end
 
 function WR:HideBlizzardBags()
+	if WR:LeaveClientBags() then return false end
 	-- `/wr use openbag` leaves the client's own bag frames alone. Some clients only accept a use
 	-- while the bag is open in *their* window; ours hides those frames, so the theory is "the use
 	-- needs the window" rather than "the use is refused". Off by default: the window is the thing
@@ -2041,8 +2279,34 @@ function WR:CloseBags()
 end
 
 function WR:ToggleBags()
+	if self:LeaveClientBags() then
+		-- the client's key is the one that opens the window; mimic it rather than replacing it
+		local original = _G.ToggleBackpackWarRoom or _G.ToggleBackpack
+		if type(original) == "function" and original ~= self.ToggleBags then
+			pcall(original)
+			return true
+		end
+	end
 	if frame and frame:IsShown() then return self:CloseBags() end
 	return self:OpenBags()
+end
+
+-- `/wr bags client`: our pane follows the client's own window instead of replacing it. Half a
+-- second is fast enough for a bag and slow enough to cost nothing.
+function WR:BagFrameTick()
+	if not WR:LeaveClientBags() then return nil end
+	local client = _G.ContainerFrame1
+	local shown = type(client) == "table" and client.IsShown and client:IsShown()
+	local bankOpenNow = self.BankIsOpen and self:BankIsOpen()
+	if shown and not self.bagsShown then
+		pcall(function() WR:OpenBags("bags") end)
+		return "follow"
+	end
+	if not shown and self.bagsShown and not bankOpenNow and not bankSnapshotMode then
+		pcall(function() WR:CloseBags() end)
+		return "unfollow"
+	end
+	return nil
 end
 
 -- ------------------------------------------------------------------ the bank
@@ -2322,12 +2586,41 @@ end
 
 -- The client's own bag windows: B, the backpack button, the four bag-slot buttons,
 -- the bank — every entry point goes through ours instead.
+-- Should WarRoom leave the client's own bag window alone?
+--
+-- Hiding it, hooking it and taking the bag key over are all *writes* into frames Blizzard owns,
+-- and on retail-derived clients (this one is build 71139, i.e. 12.1.x) that is the documented
+-- way to break using items: the classic reports are "open all bags from an addon, then no item
+-- can be used until /reload", and "TitanBag has been blocked from an action only available to
+-- the Blizzard UI" — with stock bags working fine in the same session. Our pane never opens the
+-- client's frames, but it does hide them and hook them, which is the same class of touch.
+--
+-- So there is a mode where the client's window is the one that opens, untouched, and our pane
+-- simply follows it. `/wr bags client` switches it on; the update after that, right click is the
+-- client's own code path from the client's own buttons.
+local BAG_KEY_NAMES = { "ToggleBackpack", "OpenBackpack", "CloseBackpack", "OpenAllBags",
+	"CloseAllBags", "ToggleBag", "OpenBag", "CloseBag" }
+
+function WR:LeaveClientBags()
+	local db = WR.DB and WR:DB()
+	return (db and db.leaveClientBags) and true or false
+end
+
 function WR:TakeOverBagKeys()
 	local function replace(name, handler)
 		if type(_G[name]) == "function" and _G[name] ~= handler then
 			_G[name .. "WarRoom"] = _G[name]
 		end
 		_G[name] = handler
+	end
+	if WR:LeaveClientBags() then
+		-- give the client its keys back: `ToggleBackpack` and friends were saved on the way in
+		for _, name in ipairs(BAG_KEY_NAMES) do
+			local original = _G[name .. "WarRoom"]
+			if type(original) == "function" and _G[name] ~= original then _G[name] = original end
+		end
+		self.bagKeysTaken = false
+		return false
 	end
 	local function open() if WR.OpenBags then WR:OpenBags() end end
 	local function close() if WR.CloseBags then WR:CloseBags() end end
@@ -2350,6 +2643,11 @@ end
 -- again the moment it appears and ours takes its place. This is what "the main bag menu
 -- still exists" needed — overriding the key functions alone was not enough.
 function WR:HookBlizzardFrames()
+	if WR:LeaveClientBags() then
+		-- the client's window is meant to open: no hook, no hide, no touch
+		self.blizzardFramesHooked = false
+		return false
+	end
 	for index = 1, 13 do
 		local container = _G["ContainerFrame" .. index]
 		if type(container) == "table" and container.HookScript and not container.warRoomHooked then
@@ -2357,7 +2655,9 @@ function WR:HookBlizzardFrames()
 			pcall(function()
 				container:HookScript("OnShow", function(self)
 					if WR.allowBankFrame then return end
-					-- `/wr use openbag`: the client's window is meant to be there
+					-- `/wr bags client` and `/wr use openbag`: the client's window is meant to be
+					-- there, so our hook does nothing at all
+					if WR.LeaveClientBags and WR:LeaveClientBags() then return end
 					if WR.KeepBagFramesOpen and WR:KeepBagFramesOpen() then return end
 					pcall(function() self:Hide() end)
 					if WR.OpenBags then WR:OpenBags() end
@@ -2408,6 +2708,7 @@ function WR:StartTick()
 		if elapsed >= 0.5 then
 			elapsed = 0
 			pcall(function() WR:BankTick() end)
+			pcall(function() WR:BagFrameTick() end)
 		end
 	end)
 	ticker = created

@@ -583,3 +583,40 @@ has nothing measured to go on and takes the client's word — 80, for a bank of 
   that produced it by more than the half-second tick.
 - `/wr diag` prints `pane N slots` beside the measured number: if they ever differ, the report says so
   instead of the two being argued about in a screenshot.
+
+## 0.5.21 — what a bank-bag slot is, and what "the client's own button" cost
+
+`BANK 80 slots` was 32 + 48, and the 48 came from **one** bank-bag slot passing `BankBagExists`.
+On this client a bank-bag slot the player has not bought still answers with a texture, an *item
+link* (`GetInventoryItemLink("player", ContainerIDToInventoryID(bag))`), a claimed size and a
+free-slot count — and the client's own bank window draws that slot **locked**. Every API answer
+agrees with every other API answer and all of them are wrong, so no combination of API answers can
+settle it.
+
+Two things can:
+
+1. **The client's own bank window.** `WR:ClientBankBagButtons()` walks `BankFrame` (read-only, depth
+   4) collecting item buttons by their bag id. If the window draws item buttons at all, a bank bag
+   exists only if it has one of them — the window is the only thing that knows a slot is locked.
+2. **An item in the container.** When the window cannot be read yet, a bank bag counts only if
+   `GetContainerItemInfo`/`C_Container.GetContainerItemInfo` answers for it. An empty slot cannot
+   produce an item.
+
+`/wr diag` now prints one line per bank-bag slot (`#5 48s 48 free 0 items link counted`) and the
+number of item buttons the client's window draws, so the next disagreement is readable.
+
+### `/wr bags client` — leaving the window to the client
+
+The use trial's six silences had one thing in common: WarRoom had already *written* into frames
+Blizzard owns — `ContainerFrame1..13:Hide()` on every update, an `OnShow` `HookScript` on each, and
+`ToggleBackpack`/`OpenBag`/`CloseBag` replaced with ours. Those are the documented ingredients of
+"an addon opened my bags and now no item can be used until `/reload`" (TitanBag, Seek, Bagnon
+reports, 2024–2026). With the client's frames hidden by us, the client's item buttons were never
+created either — `no button ContainerFrame1Item1`, exactly as the trial said.
+
+`/wr bags client` stops all of it: bag keys given back, no hiding, no hooks. The client's window
+opens (its buttons, its code path) and our pane opens with it and closes with it, on a half-second
+tick that only reads `ContainerFrame1:IsShown()`. `/wr bags client` again takes the window back.
+
+---
+

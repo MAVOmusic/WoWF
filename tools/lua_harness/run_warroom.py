@@ -39,7 +39,7 @@ def main() -> int:
     lua = lupa.LuaRuntime(unpack_returned_tuples=True)
     lua.execute(STUB.read_text(encoding="utf-8"))
     harness = lua.globals().Harness
-    harness.addonVersion = "0.5.20"
+    harness.addonVersion = "0.5.21"
 
     def slot_click(name, button="RightButton"):
         """Click a slot button the way the client does: the mouse event first, then the click.
@@ -255,7 +255,7 @@ def main() -> int:
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("diag")')
     text = harness.GetChatText(harness)
-    check("/wr diag reports the version", "0.5.20" in text, text[:80])
+    check("/wr diag reports the version", "0.5.21" in text, text[:80])
     check("/wr diag reports the panel state", "panel" in text.lower())
     # three questions every "it does not work" report turns into: can the addon use an
     # item at all, is the banker a click or automatic, and has the client refused anything
@@ -1880,12 +1880,18 @@ def main() -> int:
         WarRoom.bankHonest = nil
     """)
 
-    # ... but a bag that really is equipped there is part of the bank, and is drawn
+    # ... but a bank bag with something in it is part of the bank, and is drawn
     lua.execute("""
-        -- a real bag answers with its own link, and the texture follows it
+        -- a bag that is really hanging in the slot and holds something. The link, the texture
+        -- and the free count are all things this client hands out for locked slots too, so the
+        -- item is what is believed — see the phantom-bag check below.
         Harness.bankBagTextures = { [39] = "bag", [40] = "bag" }
         Harness.bankBagLinks = { [39] = "|cff1eff00|Hitem:4496|h[Bag]|h|r",
             [40] = "|cff1eff00|Hitem:4496|h[Bag]|h|r" }
+        Harness.freeSlots[39] = { free = 16 }
+        Harness.freeSlots[40] = { free = 14 }
+        Harness.bags[5] = { [1] = { itemID = 7001, count = 1 } }
+        Harness.bags[6] = { [1] = { itemID = 7002, count = 1 } }
         WarRoom.bankHonest = nil
         WarRoom:BagsUpdate()
     """)
@@ -1895,8 +1901,84 @@ def main() -> int:
         end
         return -1
     end)()""")
-    check("a bank bag that is really equipped is drawn with the bank",
+    check("a bank bag with an item in it is drawn with the bank",
           int(equipped_entries) == 58 + 16 + 14, str(equipped_entries))
+
+    # 0.5.20 drew 80 slots for a bank of 32: a bag *link* on a locked bank-bag slot was taken as
+    # proof of a bag. A slot the client gives no free slots for is not a bag, link or no link.
+    lua.execute("""
+        Harness.freeSlots[39] = nil
+        Harness.freeSlots[40] = nil
+        Harness.bags[5] = nil
+        Harness.bags[6] = nil
+        Harness.bankBagTextures = { [39] = "bag", [40] = "bag" }
+        Harness.bankBagLinks = { [39] = "|cff1eff00|Hitem:4496|h[Bag]|h|r",
+            [40] = "|cff1eff00|Hitem:4496|h[Bag]|h|r" }
+        WarRoom.bankHonest = nil
+        WarRoom:BagsUpdate()
+    """)
+    link_only_entries = lua.eval("""(function()
+        for _, group in ipairs(WarRoom:BagLayout()) do
+            if group.key == 'bank' then return #group.entries end
+        end
+        return -1
+    end)()""")
+    check("a bag link with no free slots behind it draws no bag", int(link_only_entries) == 58,
+          str(link_only_entries))
+    report = lua.eval("WarRoom:BankBagsReport()")
+    check("the bank-bag report names every slot it skips and why",
+          "skipped" in str(report) and "free" in str(report), str(report))
+
+    # the client's own bank window outranks every answer the client gives about a bag slot: one
+    # item button for bag 6 means bag 6 is there; bag 5 keeps a link, a texture and 16 free slots
+    # and no button, which is exactly what the live client showed for a locked slot.
+    lua.execute("""
+        Harness.bags[5] = nil
+        Harness.bags[6] = nil
+        Harness.bankBagTextures = { [39] = "bag", [40] = "bag" }
+        Harness.bankBagLinks = { [39] = "|cff1eff00|Hitem:4496|h[Bag]|h|r",
+            [40] = "|cff1eff00|Hitem:4496|h[Bag]|h|r" }
+        Harness.freeSlots[39] = { free = 16 }
+        Harness.freeSlots[40] = { free = 14 }
+        local button = CreateFrame("Button", "BankFrameBag2Item1", BankFrame)
+        button.bagID = 6
+        WarRoom.bankHonest = nil
+        WarRoom:BagsUpdate()
+    """)
+    window_entries = lua.eval("""(function()
+        for _, group in ipairs(WarRoom:BagLayout()) do
+            if group.key == 'bank' then return #group.entries end
+        end
+        return -1
+    end)()""")
+    check("only the bank bag the client's own window draws is measured",
+          int(window_entries) == 58 + 14, str(window_entries))
+    window_report = str(lua.eval("WarRoom:BankBagsReport()"))
+    check("the bank-bag report repeats what the client's window draws",
+          "client window 1 item buttons" in window_report, window_report)
+
+    # ---- leaving the client's own bag window alone (`/wr bags client`)
+    lua.execute("""
+        SlashCmdList["WARROOM"]("bags client")
+        WarRoom.bagsShown = false
+        CreateFrame("Frame", "ContainerFrame1")
+    """)
+    check("`/wr bags client` leaves the client's bag window alone",
+          lua.eval("WarRoom:LeaveClientBags()") is True)
+    check("... and gives the bag key back to the client",
+          lua.eval("WarRoom:TakeOverBagKeys()") is False and
+          lua.eval("WarRoom.bagKeysTaken") is False)
+    check("... and hides nothing and hooks nothing",
+          lua.eval("WarRoom:HideBlizzardBags()") is False and
+          lua.eval("WarRoom:HookBlizzardFrames()") is False)
+    lua.execute("ContainerFrame1:Show() WarRoom:BagFrameTick()")
+    check("the pane opens with the client's window", lua.eval("WarRoom.bagsShown") is True)
+    check("and closes when the client's window does",
+          lua.eval("(function() ContainerFrame1:Hide() BankFrame:Hide()"
+                   " WarRoom:BagFrameTick() return WarRoom.bagsShown end)()") is False)
+    lua.execute("SlashCmdList[\"WARROOM\"](\"bags client\")")
+    check("`/wr bags client` again takes the window back",
+          lua.eval("WarRoom:LeaveClientBags()") is False)
     lua.execute("""
         Harness.bankBagTextures = { [39] = "bag", [40] = "bag", [41] = "bag", [42] = "bag",
             [43] = "bag", [44] = "bag", [45] = "bag" }
