@@ -4,7 +4,7 @@
 > It is not a summary of the code — it is the memory of *why* the repo exists.
 > Never delete entries. Append, then correct.
 
-Last updated: **2026-12-03** · Repo version: **v0.7.13**
+Last updated: **2026-12-03** · Repo version: **v0.7.14**
 
 ---
 
@@ -565,3 +565,16 @@ Rules that came out of it:
   level 27 / fury warrior is a bug (see D-level gear rules in `Auction.lua`), and every cache that
   depends on the character has to be dropped the moment the character changes.
 
+## D42 — Mail is a level-1 tier; plate at 40 is the only armour gate (2026-12-03)
+
+*"You can use Mail from level 1. Plate is what comes at level 40."*
+
+- **Never treat mail as a high-level tier.** Warriors, paladins, hunters and shaman wear mail from
+  level 1. The only armour tier this game gates by level is **plate, at 40** (below 40 those classes
+  wear mail).
+- **The tier table says what is best, the level says what is allowed.** `ARMOR_BEST` gives the class's
+  best tier; the single clamp is `best == 4 and level < 40 → 3`. Anything else is invented.
+- **Cloth/leather classes are un-gated** (priest/mage/warlock = cloth, druid/rogue = leather) — a rogue
+  does not upgrade to mail at any level.
+- **Why it mattered here:** a dead `MAIL_LEVEL = 40` clamp looked harmless while it did nothing, which
+  is exactly the kind of rule that gets wired up correctly to the wrong intent later.

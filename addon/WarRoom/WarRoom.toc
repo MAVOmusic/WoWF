@@ -2,7 +2,7 @@
 ## Title: War Room
 ## Notes: Warrior war room - what to do next, gear, professions, money. Levels 27-40.
 ## Author: Mavo Music
-## Version: 0.5.4
+## Version: 0.5.5
 ## SavedVariables: WarRoomDB
 ## X-Category: Combat
 

@@ -808,15 +808,16 @@ local SLOT_BY_EQUIP = {
 }
 
 -- What a character can actually wear, worked out from class + level instead of being
--- hard-coded to one alt. Armour is the *best* tier available right now (a level 27
--- warrior wears mail, not leather), plate unlocks at 40.
+-- hard-coded to one alt. Armour is the *best* tier available right now.
+-- Mail is NOT a high-level tier: warriors, paladins, hunters and shaman wear it from
+-- level 1 (a level 27 warrior wears mail, not leather). The only level gate on armour
+-- in this game is plate at 40.
 local ARMOR_TIERS = { "Cloth", "Leather", "Mail", "Plate" }
 local ARMOR_BEST = {
 	WARRIOR = 4, PALADIN = 4, HUNTER = 3, SHAMAN = 3, ROGUE = 3, DRUID = 2,
 	PRIEST = 1, MAGE = 1, WARLOCK = 1,
 }
 local PLATE_LEVEL = 40
-local MAIL_LEVEL = 40
 
 -- Weapons a dual-wielding fury warrior can hold. Two-handers and staves are out: on
 -- this server two-handed fury does not exist, so listing them is noise.
@@ -860,7 +861,7 @@ end
 local function GearProfileFor(token, level, dual)
 	level = tonumber(level) or 0
 	local best = ARMOR_BEST[token] or 0
-	if best >= 3 and level < MAIL_LEVEL and best == 2 then best = 2 end
+	-- the only armour tier this game gates by level is plate, and it arrives at 40
 	if best == 4 and level < PLATE_LEVEL then best = 3 end
 	local armor = ARMOR_TIERS[best] or "Cloth"
 	return {
