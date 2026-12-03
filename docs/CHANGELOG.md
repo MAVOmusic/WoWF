@@ -9,6 +9,37 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-11-27 — v0.7.30 — WarRoom 0.5.21: the bank bag the window does not draw, and a bag window
+the client can keep
+
+Two answers to the same 0.5.20 screenshot. The bank said `BANK 80 slots` beside `main 32 → 32`
+and `client window` — the client's own bank window, in the same shot, draws those seven bag
+slots **locked**. And the use trial said the same thing six ways: no client button to press, the
+namespace call answering nothing, Blizzard's own handler dying. Both came down to WarRoom
+believing a number the client invents for something that is not there.
+
+- `[fix]` **`48 in bank bags` for a bank with no bank bags.** For a bank-bag slot the player has
+  not bought this client still hands out a texture, an item link, a claimed size and a free-slot
+  count, and all of them agree with each other. 0.5.20 believed the link. 0.5.21 believes two
+  things instead: **the client's own bank window** (a bag slot with no item button in it is not a
+  bag), and, when that window cannot be read yet, **an item in the container** — the one piece of
+  evidence an empty slot cannot fake.
+- `[new]` **`/wr bags client`** — the client's own bag window is the one that opens, untouched,
+  and WarRoom's pane follows it (opens with it, closes with it). No hiding, no `HookScript`, no
+  bag key taken over: those are all writes into frames Blizzard owns, and the documented way to
+  end up with "TitanBag has been blocked from an action only available to the Blizzard UI" and
+  items that stop being usable until `/reload`. With the client's own buttons on screen and
+  untampered, right click is the client's own code path. `/wr bags client` again takes the window
+  back.
+- `[fix]` **`FindClientButton` is used everywhere the client's button is wanted**, so the trial
+  and the diag agree about whether this client has one at all.
+- `[docs]` **`/wr diag` prints a line per bank-bag slot** — claimed size, free slots, items, link,
+  mirror, and `counted`/`skipped` — plus what the client's window draws. A disagreement between
+  the pane and the window is now readable in one line instead of inferred.
+- `[tooling]` harness 459/459 + 47/47.
+
+---
+
 ## 2026-11-27 — v0.7.29 — WarRoom 0.5.20: the client's own button, and a trial that answers
 
 0.5.19's report was precise for once: `use api: C.UseContainerItem · UseItemByName missing`,

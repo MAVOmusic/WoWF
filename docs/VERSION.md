@@ -5,9 +5,27 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.30 — 2026-11-27 — "WarRoom 0.5.21: the bank bag the window does not draw, and a bag window the client can keep"
+
+**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.21**
+**Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.5.21.zip`
+
+### Fixed
+- **`BANK 80 slots` for a bank with no bank bags**: a bank-bag slot is counted only when the
+  client's own bank window draws an item button for it, or when the container holds an item. A
+  texture, an item link, a claimed size and a free-slot count are all invented for locked slots on
+  this client, and no longer add up to a bag.
+- `/wr diag` gained a per-bank-bag line and the count of item buttons the client's window draws.
+
+### Added
+- `/wr bags client` — the client's own bag window opens, untouched, and WarRoom's pane follows it.
+  Untouched client frames are the prerequisite for right click being allowed to use an item.
+
+---
+
 ## v0.7.29 — 2026-11-27 — "WarRoom 0.5.20: the client's own button, and a trial that answers"
 
-**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.20**
+**Status:** shipped · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.20**
 **Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.5.20.zip`
 
 ### Fixed
