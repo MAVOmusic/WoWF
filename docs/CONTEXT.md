@@ -637,3 +637,34 @@ Two reports, one root: the tooltip's geometry is the client's, not ours.
   just immediately.
 - **Never write the item's name ourselves when the client already did.** The duplicate `Rockscale Cod`
   line was ours; the name is only added when the tooltip is empty.
+
+## D47 — A protected action is done by a secure click, never by trying harder (2026-12-03)
+
+*"Can move item in bag but cannot consume. Bagnon does not have this issue."* — moving worked because
+`PickupContainerItem` is unprotected; using did not, and the client said why with a pop-up: *WarRoom
+has been blocked from an action only available to the Blizzard UI.*
+
+- **A refusal is a fact about the API, not a bug to retry.** The fix is a different mechanism: a hidden
+  1×1 `SecureActionButtonTemplate` with `type="item"`, clicked from inside the player's own click, so
+  the hardware event is real and the *client* performs the use.
+- **`item` alone is not enough.** `item` (a link or `item:<id>`) says which item; `bag`/`slot` say which
+  copy. Charged, unique and stacked items need the pair.
+- **A secure button is shown and invisible, not hidden.** Alpha 0 plus `EnableMouse(false)`; a hidden
+  protected button can refuse the click the client is about to invent.
+- **Keep the raw call only as a fallback** (no secure template, or combat lockdown), and drop it for
+  good once `ADDON_ACTION_BLOCKED` has named it.
+
+## D48 — Gossip is protected: the player's click is the hardware event (2026-12-03)
+
+*"Banker just not opening the bank so cannot move out anything."*
+
+- **Auto-selecting gossip from `GOSSIP_SHOW` cannot work on a modern client.** Selection requires a
+  hardware event; an event handler is not one. Trying it produces the same blocked pop-up and no bank.
+- **So: auto-pick where the client allows it** (no `C_GossipInfo` — the classic shape this code was
+  written for), and **name the option where it does not**. One click from the player, then
+  `BANKFRAME_OPENED` fires and our window takes the screen.
+- **Record the refusal, do not repeat it.** `WarRoomDB.gossipBlocked` is persisted, so a client that
+  blocks it is asked once, ever.
+- **A bank slot is a shelf.** Right click there withdraws; nothing in a bank is ever drunk or eaten.
+- **Diag lines exist to end the conversation**: `use item:`, `banker gossip:`, `bank:`,
+  `blocked by client:` — every one of them answers a report that would otherwise need a screenshot.

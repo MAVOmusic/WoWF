@@ -258,6 +258,140 @@ local function BagCall(what, bag, slot, verb)
 end
 WR.BagCall = function(self, what, bag, slot, verb) return BagCall(what, bag, slot, verb) end
 
+-- ---------------------------------------------------------------- using an item
+-- On this client `UseContainerItem` is a protected function: calling it made the client
+-- pop up "WarRoom has been blocked from an action only available to the Blizzard UI" and
+-- the potion was never drunk. The legal way for an addon to use an item is a hidden
+-- secure action button with type="item": the click comes from the player, the client
+-- performs the use itself, and nothing is protected about it.
+local useButton
+local function SecureUseButton()
+	if useButton ~= nil then return useButton or nil end
+	useButton = false
+	local created
+	local ok = pcall(function()
+		created = CreateFrame("Button", "WarRoomUseItem", UIParent, "SecureActionButtonTemplate")
+		created:SetSize(1, 1)
+		created:SetPoint("TOPLEFT", UIParent, "TOPLEFT", -100, -100)
+		created:RegisterForClicks("AnyUp")
+		created:SetAttribute("type", "item")
+		-- shown but invisible: a secure button that is hidden can refuse the click the
+		-- client is about to invent, and an unclickable one cannot get in the way
+		if created.SetAlpha then created:SetAlpha(0) end
+		if created.EnableMouse then created:EnableMouse(false) end
+		created:Show()
+	end)
+	if ok and created then useButton = created end
+	return useButton or nil
+end
+
+-- Uses the item that sits in this button. Returns true when a secure click was made, so
+-- the caller knows not to try the protected call at all.
+local function UseItemSecurely(self)
+	local button = SecureUseButton()
+	if not button then return false end
+	if _G.InCombatLockdown and InCombatLockdown() then return false end
+	local item = self.itemLink and { link = self.itemLink, itemID = self.itemID }
+		or (self.itemID and { itemID = self.itemID }) or nil
+	if not item then return false end
+	-- the client accepts either a link or "item:<id>"; the bag/slot pair says exactly which
+	-- copy to use, which matters for charged and stacked items
+	local value = item.link or ("item:" .. tostring(item.itemID))
+	local okSet = pcall(function()
+		button:SetAttribute("item", value)
+		button:SetAttribute("bag", self.bag)
+		button:SetAttribute("slot", self.slot)
+	end)
+	if not okSet then return false end
+	local okClick = pcall(function() button:Click() end)
+	if okClick then
+		WR.usedSecurely = (WR.usedSecurely or 0) + 1
+		return true
+	end
+	return false
+end
+WR.UseItemSecurely = UseItemSecurely
+
+-- Was this action ever refused by the client? Then it is not worth the pop-up again.
+local function ActionBlocked(name)
+	local blocked = WR.actionBlocked
+	if type(blocked) ~= "table" then return false end
+	return (blocked[name] or blocked["C_Container." .. name]) and true or false
+end
+WR.ActionBlocked = function(self, name) return ActionBlocked(name) end
+
+-- What /wr diag says about using items, in the player's words.
+function WR:UseItemStatus()
+	if not SecureUseButton() then return "|cffff4040raw API only|r (no secure template)" end
+	if WR.usedSecurely and WR.usedSecurely > 0 then
+		return "secure click · " .. WR.usedSecurely .. " used"
+	end
+	return "secure click"
+end
+
+-- Whether the bank window is the live bank or the saved picture of it: the difference
+-- between "move this out" and "this is a photograph" has to be readable at a glance.
+function WR:BankStatus()
+	if bankOpen then return "open · the bank's slots are on screen" end
+	local snapshot = self:BankSnapshot()
+	if not snapshot then return "closed · no snapshot yet (stand at a banker once)" end
+	local seconds = (time and time() or 0) - (tonumber(snapshot.at) or 0)
+	if seconds < 60 then return "closed · snapshot taken just now" end
+	local minutes = math.floor(seconds / 60)
+	if minutes < 60 then return "closed · snapshot " .. minutes .. "m old" end
+	return "closed · snapshot " .. math.floor(minutes / 60) .. "h old"
+end
+
+-- ... and about the banker: auto-picked on clients that allow it, otherwise one click.
+function WR:GossipStatus()
+	-- only through WR.*: GossipBlocked is a local further down this file
+	if self.GossipNeedsPlayerClick and self.GossipNeedsPlayerClick() then
+		if self.gossipBlocked then return "|cffff4040blocked|r · click the bank option yourself" end
+		return "player click · the bank opens as soon as it does"
+	end
+	return "auto-picked"
+end
+
+-- Forget the secure button. Only useful when the client's shape is being probed (and when
+-- the harness switches it between modern and classic); in game it never changes.
+function WR:ResetSecureUse()
+	useButton = nil
+	return true
+end
+
+-- When the client says we are blocked, believe it: remember which action, stop trying it,
+-- and say so once in words instead of letting the pop-up do the talking every click.
+function WR:TakeOverBlockedActions()
+	if self.blockWatcher then return true end
+	local watcher = CreateFrame("Frame", "WarRoomBlockWatch", UIParent)
+	if not watcher then return false end
+	local function record(action)
+		action = tostring(action or "?")
+		self.actionBlocked = self.actionBlocked or {}
+		local first = not self.actionBlocked[action]
+		self.actionBlocked[action] = true
+		if string.find(action, "Gossip") or string.find(action, "gossip") then
+			self.gossipBlocked = true
+			local db = self.DB and self:DB()
+			if db then db.gossipBlocked = true end
+		end
+		if first then
+			self:Print(GREY .. "this client protects " .. action ..
+				": WarRoom stops trying it (that is what the pop-up was)|r")
+			self:Config("/wr diag records it · nothing to fix on your side")
+		end
+	end
+	watcher:RegisterEvent("ADDON_ACTION_BLOCKED")
+	watcher:RegisterEvent("ADDON_ACTION_FORBIDDEN")
+	watcher:SetScript("OnEvent", function(_, event, addon, action)
+		record(action or event)
+	end)
+	self.blockWatcher = watcher
+	return true
+end
+
+WR:TakeOverBlockedActions()
+
 -- ---------------------------------------------------------------- the frame
 
 local function BuildBags()
@@ -451,8 +585,17 @@ local function BuildBags()
 				WR:BagsUpdate()
 				return
 			end
-			if mouseButton == "RightButton" then
-				BagCall("UseContainerItem", self.bag, self.slot, "use")
+			-- a bank slot is a place things sit, not a thing to drink: there, both buttons
+			-- take the item out, which is the only move a bank has
+			local personal = Num(_G.NUM_BAG_SLOTS) or 4
+			local inBank = (self.bag < 0) or (self.bag > personal)
+			if mouseButton == "RightButton" and inBank then
+				BagCall("PickupContainerItem", self.bag, self.slot, "withdraw")
+			elseif mouseButton == "RightButton" then
+				-- the secure click does the use where the client protects the API
+				if not UseItemSecurely(self) and not ActionBlocked("UseContainerItem") then
+					BagCall("UseContainerItem", self.bag, self.slot, "use")
+				end
 			elseif mouseButton == "LeftButton" then
 				BagCall("PickupContainerItem", self.bag, self.slot, "pick up")
 			end
@@ -630,6 +773,7 @@ function WR:BagsUpdate()
 					-- the link belongs to the slot, not to what the search lets through:
 					-- a filtered item still has to hover as itself
 					button.link = item.itemLink
+					button.itemLink, button.itemID = item.itemLink, item.itemID
 					button.count_value = Num(item.stackCount) or 1
 					button.icon:SetTexture(IconFor(item) or "Interface\\Icons\\INV_Misc_QuestionMark")
 					button.icon:Show()
@@ -852,7 +996,25 @@ local function GossipOptions()
 	return out
 end
 
+local function GossipBlocked()
+	if WR.gossipBlocked then return true end
+	local db = WR.DB and WR:DB()
+	return (db and db.gossipBlocked) and true or false
+end
+
+-- On a modern client gossip selection is protected: it must come from a hardware event,
+-- so an add-on answering GOSSIP_SHOW gets "blocked from an action only available to the
+-- Blizzard UI" and never opens the bank. There is nothing to fix — the player's own click
+-- is the hardware event, and the bank opens a moment later. So we only auto-pick where
+-- the client allows it (the classic shape), and otherwise say what to click.
+local function GossipNeedsPlayerClick()
+	if GossipBlocked() then return true end
+	return _G.C_GossipInfo ~= nil
+end
+WR.GossipNeedsPlayerClick = function() return GossipNeedsPlayerClick() end
+
 local function PickBankGossip()
+	if GossipBlocked() then return nil end
 	for _, option in ipairs(GossipOptions()) do
 		if BankOption(option.text) then
 			WR.bankGossip = { index = option.index, text = option.text }
@@ -872,6 +1034,20 @@ WR.PickBankGossip = function() return PickBankGossip() end
 -- Called by the watcher; says something useful when nothing matched, because "the banker
 -- does nothing" is impossible to act on without knowing what the gossip offered.
 function WR:HandleGossip()
+	if GossipNeedsPlayerClick() then
+		-- do not call the protected API at all: find out whether this is even a banker
+		local bank = nil
+		for _, option in ipairs(GossipOptions()) do
+			if BankOption(option.text) then bank = option break end
+		end
+		if bank and not self.gossipHinted then
+			self.gossipHinted = true
+			self:Print(GOLD .. "banker|r " .. WHITE .. tostring(bank.text) .. "|r " .. GREY ..
+				"— click it: this client only lets the player's own click open the bank, " ..
+				"and my bank window takes over the moment it opens|r")
+		end
+		return nil
+	end
 	local picked = PickBankGossip()
 	if picked then return picked end
 	local seen = {}
@@ -895,6 +1071,7 @@ function WR:TakeOverBanker()
 	watcher:SetScript("OnEvent", function(_, event)
 		if event == "GOSSIP_SHOW" then
 			WR.gossipReported = false
+			WR.gossipHinted = false
 			pcall(function() WR:HandleGossip() end)
 		end
 	end)

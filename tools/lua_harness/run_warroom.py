@@ -39,7 +39,7 @@ def main() -> int:
     lua = lupa.LuaRuntime(unpack_returned_tuples=True)
     lua.execute(STUB.read_text(encoding="utf-8"))
     harness = lua.globals().Harness
-    harness.addonVersion = "0.5.7"
+    harness.addonVersion = "0.5.8"
     # Real clients pass ("<AddonName>", privateTable) as varargs to every addon file.
     loader = lua.eval("function(source, name, ns) local chunk = assert(load(source, '@' .. name))"
                       " return chunk(ns, nil) end")
@@ -242,8 +242,16 @@ def main() -> int:
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("diag")')
     text = harness.GetChatText(harness)
-    check("/wr diag reports the version", "0.5.7" in text, text[:80])
+    check("/wr diag reports the version", "0.5.8" in text, text[:80])
     check("/wr diag reports the panel state", "panel" in text.lower())
+    # three questions every "it does not work" report turns into: can the addon use an
+    # item at all, is the banker a click or automatic, and has the client refused anything
+    check("/wr diag says how items get used", "use item: secure click" in text.lower(), text[-400:])
+    check("/wr diag says what the banker will do", "banker gossip:" in text.lower(), text[-400:])
+    check("/wr diag says whether the bank on screen is live or a picture",
+          "bank: closed" in text.lower(), text[-400:])
+    check("/wr diag lists what the client blocked", "blocked by client:" in text.lower(),
+          text[-400:])
 
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("nonsense")')
@@ -596,6 +604,40 @@ def main() -> int:
     check("nothing can be picked up from a snapshot",
           len(lua.globals().Harness.picked) == 0, str(len(lua.globals().Harness.picked)))
     lua.execute("WarRoom:CloseBags() WarRoom:OpenBags()")
+
+    # ---- the bank itself: withdraw, and never "use" a bank slot
+    bank_index = lua.eval("""(function()
+        Harness.bags[-1] = { [1] = { itemID = 12345, count = 20 } }
+        Harness.bags[5] = { [1] = { itemID = 77777, count = 1 } }
+        Harness:FireEventOn('WarRoomBags', 'BANKFRAME_OPENED')
+        Harness.picked = {}
+        Harness.secureUsed = {}
+        Harness.used = {}
+        local index = 0
+        for _, entry in ipairs(WarRoom:BagLayout()) do
+            for _, slot in ipairs(entry.entries) do
+                index = index + 1
+                if slot.bag == -1 then return index end
+            end
+        end
+        return 0
+    end)()""")
+    check("the bank's own slots are on screen while the bank is open", int(bank_index) > 0,
+          str(bank_index))
+    caption = lua.globals().WarRoomBagsBankLabel.GetText(lua.globals().WarRoomBagsBankLabel) or ""
+    check("and the bank group says it is the bank, not a snapshot",
+          "BANK" in caption.upper() and "SNAPSHOT" not in caption.upper(), caption)
+    harness.FireScript(harness, f"WarRoomBagSlot{bank_index}", "OnClick", "RightButton")
+    picked = lua.globals().Harness.picked
+    check("right clicking a bank slot withdraws the item",
+          picked is not None and len(picked) == 1 and int(picked[1]["bag"]) == -1,
+          str(list(picked.values()) if picked else None))
+    check("with the bank open, diag says it is the live bank",
+          str(lua.eval("WarRoom:BankStatus()")).startswith("open"), str(lua.eval("WarRoom:BankStatus()")))
+    check("a bank slot is never drunk or eaten",
+          len(lua.globals().Harness.secureUsed) == 0 and
+          (lua.globals().Harness.used is None or len(lua.globals().Harness.used) == 0),
+          str(lua.globals().Harness.secureUsed))
 
     # ---- Shift pressed while the tooltip is already open
     harness.shiftDown = False
@@ -1364,24 +1406,34 @@ def main() -> int:
     check("this client has no global PickupContainerItem (the player's client does not)",
           lua.eval("type(_G.PickupContainerItem) == 'nil' and type(C_Container.PickupContainerItem) == 'function'"))
     harness.ResetChat(harness)
+    lua.execute("Harness.secureUsed = {}")
     harness.FireScript(harness, "WarRoomBagSlot2", "OnClick", "RightButton")
-    check("right click uses the item",
-          len(lua.globals().Harness.used) == 1 and lua.globals().Harness.used[1]["slot"] == 2,
-          str(len(lua.globals().Harness.used)))
+    secure_used = list(lua.globals().Harness.secureUsed.values())
+    check("right click uses the item through a secure click (the protected call is not made)",
+          len(secure_used) == 1 and "item:" in str(secure_used[0]["item"]).lower(),
+          f"secure={secure_used} api={len(lua.globals().Harness.used) if lua.globals().Harness.used else 0}")
+    check("the secure click names the exact slot the player pointed at",
+          int(secure_used[0]["bag"]) == 0 and int(secure_used[0]["slot"]) == 2,
+          str(secure_used[0]))
+    check("and the client did not refuse anything",
+          len(lua.globals().Harness.used) == 0 if lua.globals().Harness.used is not None else True,
+          str(lua.globals().Harness.used))
 
     click_chat = harness.GetChatText(harness).lower()
     check("the bag window does not complain that the client has no container API",
           "no pickupcontaineritem" not in click_chat and "no usecontaineritem" not in click_chat,
           click_chat[-160:])
 
-    # the classic shape still works: same two functions, but as globals
-    lua.execute("Harness.setContainerApi('classic') Harness.picked = {} Harness.used = {}")
+    # a client without secure templates (classic) still uses the plain API
+    lua.execute("Harness.setContainerApi('classic') Harness.picked = {} Harness.used = {}"
+                " Harness.secureTemplateAvailable = false WarRoom:ResetSecureUse()")
     harness.FireScript(harness, "WarRoomBagSlot1", "OnDragStart")
     harness.FireScript(harness, "WarRoomBagSlot2", "OnClick", "RightButton")
     check("a classic client can still drag and right-click",
           len(lua.globals().Harness.picked) == 1 and len(lua.globals().Harness.used) == 1,
           f"{len(lua.globals().Harness.picked)}/{len(lua.globals().Harness.used)}")
-    lua.execute("Harness.setContainerApi('modern') Harness.picked = {} Harness.used = {}")
+    lua.execute("Harness.setContainerApi('modern') Harness.secureTemplateAvailable = true"
+                " Harness.picked = {} Harness.used = {} WarRoom:ResetSecureUse()")
 
     junk = lua.globals().WarRoomBagSlot3Icon
     check("junk is greyed out in the grid", junk.vertexColor is not None and
@@ -1489,10 +1541,26 @@ def main() -> int:
             tostring(ok and type(options) == "table" and options[2] and options[2].name)
     end)()"""))
     harness.FireEventOn(harness, "WarRoomBankerWatch", "GOSSIP_SHOW")
-    harness.FireEventOn("WarRoomBankerWatch", "GOSSIP_SHOW")
-    check("a modern gossip window picks the deposit option too",
-          lua.globals().Harness.gossipPicked == 2,
-          f"picked={lua.globals().Harness.gossipPicked}")
+    harness.ResetChat(harness)
+    lua.execute("Harness.gossipPicked = nil")
+    harness.FireEventOn(harness, "WarRoomBankerWatch", "GOSSIP_SHOW")
+    gossip_chat = harness.GetChatText(harness)
+    check("a protected (modern) gossip window is not touched at all",
+          lua.globals().Harness.gossipPicked is None, str(lua.globals().Harness.gossipPicked))
+    check("the player is told exactly which option to click",
+          "make a deposit" in gossip_chat.lower() and "click it" in gossip_chat.lower(),
+          gossip_chat[-200:])
+
+    # and if the client does block something, WarRoom stops trying and says so
+    harness.ResetChat(harness)
+    lua.execute("WarRoom.gossipBlocked = nil WarRoomDB.gossipBlocked = nil WarRoom.gossipHinted = nil")
+    lua.execute("Harness:FireBlocked('C_GossipInfo.SelectOption')")
+    check("a blocked action is recorded, not repeated",
+          lua.eval("WarRoom.gossipBlocked") is True and
+          lua.eval("WarRoomDB.gossipBlocked") is True)
+    block_chat = harness.GetChatText(harness).lower()
+    check("and explained once in words, not with a pop-up every click",
+          "protects" in block_chat and "selectoption" in block_chat, block_chat[-160:])
     lua.execute("Harness.SetModernGossip(false) Harness.gossipPicked = nil")
     lua.execute("Harness.gossipOptions = { 'Train me in the ways of war.' } Harness.gossipPicked = nil")
     harness.FireEventOn("WarRoomBankerWatch", "GOSSIP_SHOW")
