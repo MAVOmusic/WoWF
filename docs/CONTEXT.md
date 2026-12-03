@@ -1267,3 +1267,25 @@ window ends the session; fading it taints the button).
 - **`bank purchase:` reports the state**: protected/callable, whether the client window is covered
   or visible, and — if the client blocked its own button this session — that this client does not
   allow bank-slot purchases. No claim of a fix without that evidence.
+
+## D88 — SavedVariables load after the file scope (2026-12-03)
+
+The 0.5.27 live report was `bank window: bags left to the client (/wr bags client)`, `bag keys:
+the client's bag keys 0/8 wrapped`, and `slot buttons not secure`. The first two were one bug and
+the third was a different one.
+
+- **A reset at file scope writes into a table the client replaces.** `BagsOnLoad()` runs while the
+  addon file is read, before `ADDON_LOADED`; `WarRoomDB` at that moment is not the saved table.
+  Clearing `leaveClientBags` there looked correct in the harness and did nothing live. The reset
+  is now in `InitDB()`, which runs on `ADDON_LOADED` and `PLAYER_LOGIN`, and the bag watcher takes
+  the keys only after that reset.
+- **`/wr bags` and `/wr bag` force WarRoom mode.** A saved trial is not allowed to make the addon
+  look absent, and the player always has a command that clears `leaveClientBags`, rewraps the
+  keys, and opens the pane.
+- **Secure slot buttons are created and armed out of combat.** `SecureActionButtonTemplate`
+  buttons are protected; a `SetAttribute` refused in lockdown leaves a plain button forever.
+  The watcher builds the frame on login/entering world and on `PLAYER_REGEN_ENABLED`, before the
+  first B press. A B press in combat defers the build; it does not cache a broken button.
+- **A secure-template failure keeps its own error.** `CreateFrame` and `SetAttribute` errors are
+  recorded, and `secure templates` in `/wr diag` probes the likely templates with the combat
+  state. Missing, refused, and attribute-less are three different diagnoses.

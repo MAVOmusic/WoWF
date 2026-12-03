@@ -9,6 +9,38 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — v0.7.37 — WarRoom 0.5.28: the pane was never built, and the key was
+not ours
+
+The 0.5.27 live screenshot showed `bank window: bags left to the client (/wr bags client)`,
+`bag keys: the client's bag keys 0/8 wrapped`, and `slot buttons not secure`. The pane was not
+missing because of a drawing bug: a saved trial flag was putting the client back in charge, and
+the secure slot buttons were being built lazily — possibly in combat, where `SetAttribute` is
+refused.
+
+- `[fix]` **the saved client-mode flag is cleared after SavedVariables actually load.** The
+  0.5.27 reset ran at file scope, before `ADDON_LOADED`; the client then replaced that table with
+  the saved one and the old `leaveClientBags` value survived. `InitDB()` now performs the reset
+  (`bagsClientReset = 3`), and the bag watcher runs it on `ADDON_LOADED` before taking the keys
+  back. `/wr bags` and `/wr bag` also force WarRoom mode, so there is always a way out of a
+  saved trial.
+- `[fix]` **secure slot buttons are built out of combat, before the first B press.** The bag
+  watcher builds the frame on login/entering world and on `PLAYER_REGEN_ENABLED`. If the pane is
+  requested in combat, the build is deferred until combat ends instead of caching a plain button
+  whose `SetAttribute` was refused.
+- `[fix]` **the secure-template failure keeps the client's own error.** `SecureButton` now
+  records `CreateFrame`/`SetAttribute` failures instead of reporting the generic "this client has
+  no SecureActionButtonTemplate".
+- `[new]` **`secure templates` in `/wr diag`** probes `SecureActionButtonTemplate`,
+  `SecureHandlerClickTemplate`, `SecureHandlerBaseTemplate`, `ActionButtonTemplate`, and
+  `ContainerFrameItemButtonTemplate`, and prints the combat state plus each template's
+  create/attribute result.
+- `[tooling]` harness 535/535 + 47/47. New regressions cover a saved `leaveClientBags=true`
+  surviving until `InitDB`, `/wr bags` as the way back, and the secure-template probe's error.
+- `[release]` `release/WarRoom-0.5.28.zip` · sha256 `af7f43136895b1fa598675933d5a58f9ee1468b046420f532773cd7fbf57d144`.
+
+---
+
 ## 2026-12-03 — v0.7.36 — WarRoom 0.5.27: the macro runs on the right edge, and the
 client's windows stay away
 
