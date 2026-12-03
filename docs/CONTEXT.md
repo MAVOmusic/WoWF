@@ -1166,3 +1166,37 @@ macro.
 - **`/wr use` never calls a protected API unless asked**: `/wr use force` is the form that tries the
   mechanisms, once each, because every one of them pops the client's block window.
 
+## D82 — The right click has to be the secure button, not a hook on somebody else's (2026-12-03)
+
+0.5.25 armed `type2 = "macro"` on our slot button and hooked our handler after the client's
+secure OnClick. The probe said `the client has not run it yet`: the macro never ran at all. The
+click was landing on the client's own item button, whose secure action is the client's `/use` —
+and a hook on that button can only ever run the client's action.
+
+- **Our pane slot is the secure button the player right-clicks.** `type = "macro"`, `macrotext =
+  "/click WarRoomSecureProbe\n/use <link>\n/use <bag> <slot>"`, `RegisterForClicks("RightButtonUp")`.
+  The client performs our macro for the player's own click; no protected API is called by us.
+- **Only the right button is registered.** Registering the left would run the same macro on
+  pick-up, so the left is an insecure `OnMouseUp` and nothing else. `SetScript("OnClick")` on a
+  secure button is still forbidden — it removes the template's action.
+- **The probe is the arbiter, per click.** `NoteSecureUse` records whether the probe fired for
+  that click. If it did not, the honest verdict is `this client does not permit addon-driven item
+  use`; if it did and the slot did not move, the macro ran and its `/use` did nothing. No more
+  macro forms are invented to explain a client that was never asked.
+
+## D83 — The client's bank window is hidden, and never left hidden (2026-12-03)
+
+The player asked for our pane to be the only bank window. Hiding a client window is a write, so
+the rule is: hide only what was actually on screen, remember exactly that, and give it back.
+
+- **Hide `BankFrame` and the bag windows while our pane is the bank**, and only then (the bank
+  visit starts with `BANKFRAME_OPENED`, not with a frame that happens to be shown).
+- **`BankIsOpen` follows the events while we hold the frame hidden.** `IsShown()` would be our
+  own doing, so `BANKFRAME_OPENED`/`BANKFRAME_CLOSED` are the truth during the visit.
+- **Restore on pane close, bank close, and `PLAYER_LOGOUT`.** On bank close `BankFrame` is left
+  to the client (it has put it away); the bag windows are shown again. The `Bank slots…` button
+  is the explicit door back to the client's window for a purchase, and it is not hidden again
+  until the pane is reopened.
+- **The harness models the client's secure template and click routing**: `type`/`macrotext` runs,
+  `type2` is ignored, `RegisterForClicks` gates the click, and `/click` presses a plain button.
+

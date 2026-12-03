@@ -8,7 +8,7 @@ if type(WR) ~= "table" then
 end
 _G.WarRoom = WR
 
-WR.version = "0.5.25"
+WR.version = "0.5.26"
 WR.displayName = "|cffffd200War|r|cffffffffRoom|r"
 
 local Data = _G.WarRoomData
@@ -636,6 +636,9 @@ function WR:Diag()
 	if self.UseApiReport then self:Config("use api: " .. self:UseApiReport()) end
 	if self.GossipStatus then self:Config("banker gossip: " .. self:GossipStatus()) end
 	if self.BankStatus then self:Config("bank: " .. self:BankStatus()) end
+	if self.ClientBankUIStatus then
+		self:Config("bank window: " .. self:ClientBankUIStatus())
+	end
 	if self.TooltipStatus then self:Config("tooltip: " .. self:TooltipStatus()) end
 	if self.BankSlotsReport then self:Config("bank slots: " .. self:BankSlotsReport()) end
 	if self.BankProbeReport then
@@ -699,11 +702,12 @@ function WR:Help()
 	self:Config("/wr reload (re-reads every addon, like /reload)")
 	self:Config("/wr bags — one window for every bag (also the B key) · bank")
 	self:Config("/wr bankslots <n> — pin the bank grid size when the client lies · bankslots auto")
-	self:Config("/wr use — what a right click actually runs, and what this client has said so " ..
-		"far · use force tries every API mechanism (each one pops the client's block window, " ..
-		"once) · use openbag keeps the client's bag window open")
-	self:Config("/wr bags client — let the client's own bag window open again (for the trial " ..
-		"only: right click is the client's own /use either way) · bags to open WarRoom's pane")
+	self:Config("/wr use — what a right click actually runs (WarRoom's own secure slot button), " ..
+		"whether the client ran it, and what this client has said so far · use force tries every " ..
+		"API mechanism (each one pops the client's block window, once) · use openbag keeps the " ..
+		"client's bag window open")
+	self:Config("/wr bags client — let the client's own bag window open again beside our pane " ..
+		"· bags to open WarRoom's pane")
 	self:Config("/wr bagviews — columns, scale and place for each kind (bags · bank · guild) · " ..
 		"bagviews columns 14 · bagviews bank columns 16 · bagviews reset")
 	self:Config("/wr scanchar — read this character and fit the panel to it")
@@ -748,8 +752,8 @@ local COMMANDS = {
 	bags = function(self, rest)
 		rest = string.lower(tostring(rest or "")):gsub("%s+$", "")
 		if rest == "client" or rest == "blizzard" then
-			-- leave the client's own bag window alone, so its item buttons are the client's own
-			-- and right click runs the client's code path
+			-- leave the client's own bag window alone: our pane opens beside it instead of
+			-- replacing it (our right click is our own secure slot button either way)
 			local db = self:DB()
 			db.leaveClientBags = not db.leaveClientBags
 			if db.leaveClientBags then
@@ -758,8 +762,8 @@ local COMMANDS = {
 				self:HideBlizzardBags()
 				self:Print("the client's own bag window is back: " .. GREY ..
 					"press B (or click a bag) — WarRoom's pane opens with it. Its four bag " ..
-					"frames come back with it; right click in our pane no longer needs them " ..
-					"(it is the client's own /use on the slot button)|r")
+					"frames come back with it; right click in our pane is WarRoom's own secure " ..
+					"slot button either way|r")
 			else
 				self:Print("WarRoom takes the bag window again " .. GREY ..
 					"— press B to open it|r")
