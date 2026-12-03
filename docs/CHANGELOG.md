@@ -9,6 +9,33 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-11-27 — v0.7.33 — WarRoom 0.5.24: the secure action was armed into a script we had
+replaced
+
+`2 slot buttons armed · /use [Rockscale Cod]` and a right click that did nothing. The armed text was
+right, the attributes were accepted, and the action never ran — because of three lines of ours from
+0.5.16: `button:SetScript("OnClick", onClick)`.
+
+`SecureActionButtonTemplate` executes its attributes from **its own OnClick script**. Setting our
+handler over it removes the only thing that ever runs a secure action. Every armed action this addon
+has had — `type2 = "item"` in 0.5.16–0.5.18, `type2 = "macro"` in 0.5.22–0.5.23 — was inert for that
+reason, and each of those failures was read as "this client refuses". It does not: it was never
+asked.
+
+- `[fix]` **the slot's click is hooked after the client's, never set over it** (`HookScript`), so the
+  client performs the armed action first and our handler runs afterwards to look at the result. A
+  plain button (no secure template) still gets `SetScript`.
+- `[fix]` **`/wr use` stops re-raising a block it has already seen.** The mechanism that made the
+  client pop "blocked" is remembered with its action and reported as
+  `skipped · the client already blocked UseContainerItem()` instead of popping the window again.
+- `[docs]` `/wr diag` says whether the slot buttons are really secure and how the click is attached
+  (`secure, our click hooked after the client's secure OnClick`), with the creation error if the
+  template is missing.
+- `[tooling]` the stub now models the real rule — a secure button whose `OnClick` was replaced runs
+  no action — so this can never be undone by accident. Harness 472/472 + 47/47.
+
+---
+
 ## 2026-11-27 — v0.7.32 — WarRoom 0.5.23: the client's own macro wording, the window it really
 opens, and the bank drawn in the client's order
 

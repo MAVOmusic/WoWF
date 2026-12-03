@@ -39,7 +39,7 @@ def main() -> int:
     lua = lupa.LuaRuntime(unpack_returned_tuples=True)
     lua.execute(STUB.read_text(encoding="utf-8"))
     harness = lua.globals().Harness
-    harness.addonVersion = "0.5.23"
+    harness.addonVersion = "0.5.24"
 
     def slot_click(name, button="RightButton"):
         """Click a slot button the way the client does: the mouse event first, then the click.
@@ -255,7 +255,7 @@ def main() -> int:
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("diag")')
     text = harness.GetChatText(harness)
-    check("/wr diag reports the version", "0.5.23" in text, text[:80])
+    check("/wr diag reports the version", "0.5.24" in text, text[:80])
     check("/wr diag reports the panel state", "panel" in text.lower())
     # three questions every "it does not work" report turns into: can the addon use an
     # item at all, is the banker a click or automatic, and has the client refused anything
@@ -1485,9 +1485,13 @@ def main() -> int:
           str(lua.eval("(function() local _, name = WarRoom.FindClientButton(0, 2, false)"
                        " return name end)()")))
     lua.execute("_G.OpenMailAttachmentButton9 = nil")
-    check("and WarRoom's own click handler is on it, whatever the client offers",
-          lua.eval("type(WarRoomBagSlot2:GetScript('OnClick')) == 'function'"),
-          str(lua.eval("type(WarRoomBagSlot2:GetScript('OnClick'))")))
+    # the template's own OnClick *is* the secure action: ours is hooked after it, never set over it
+    check("the client's secure OnClick is left in place, and ours is hooked after it",
+          lua.eval("type(WarRoomBagSlot2:GetScript('OnClick'))") == "nil" and
+          lua.eval("type((WarRoomBagSlot2.hooks or {}).OnClick) == 'table' and "
+                   "#WarRoomBagSlot2.hooks.OnClick") == 1,
+          "script=%s hooks=%s" % (lua.eval("type(WarRoomBagSlot2:GetScript('OnClick'))"),
+                                  lua.eval("#((WarRoomBagSlot2.hooks or {}).OnClick or {})")))
     # a right click is ours again, and it calls the plain API inside the click the player made
     harness.ResetChat(harness)
     lua.execute("""
@@ -1620,6 +1624,8 @@ def main() -> int:
           "byname" in diag_use.lower(), diag_use[-260:])
     check("/wr diag reports the use API the client has", "use api:" in diag_use.lower(),
           diag_use[-260:])
+    check("/wr diag says the slot buttons are the client's own secure buttons",
+          "secure" in diag_use.lower() and "hooked after" in diag_use.lower(), diag_use[-320:])
     check("/wr diag says the right click is the client's own /use",
           "client's own /use" in diag_use.lower() or "/use item:" in diag_use.lower(),
           diag_use[-260:])
@@ -2076,6 +2082,29 @@ def main() -> int:
           str(lua.eval("WarRoom:BankBagsReport()")))
     lua.execute("Harness.bankBagSlotsBought = nil Harness.bags[5] = nil Harness.bags[1] = nil"
                 " Harness.bags[2] = nil WarRoom.bankHonest = nil WarRoom:BagsUpdate()")
+
+    # ---- a mechanism the client has already popped a block over is not tried again: asking
+    # twice raises the same window on the player's screen, and `/wr use` is a report
+    lua.execute("""
+        WarRoom.useWinner = nil
+        Harness.bags[0][1] = { itemID = 777001, count = 2 }
+        WarRoom:ResetUseMemory()
+        WarRoom:TakeOverBlockedActions()
+        WarRoom.currentMechanism = "namespace"
+        Harness:FireBlocked("UseContainerItem()")
+        WarRoom.currentMechanism = nil
+        WarRoom.currentMechanism = "global"
+        Harness:FireBlocked("fn()")
+        WarRoom.currentMechanism = nil
+        Harness.ResetChat(Harness)
+    """)
+    lua.execute('SlashCmdList["WARROOM"]("use")')
+    trial_chat = harness.GetChatText(harness)
+    check("a mechanism the client already blocked is reported, not re-tried",
+          "already blocked" in trial_chat.lower(), trial_chat[-1500:])
+    check("and the trial raises no second block for it",
+          trial_chat.lower().count("this client protects") == 0, trial_chat[-400:])
+    lua.execute("WarRoom:ResetUseMemory() WarRoom.actionBlocked = nil")
 
     # ---- leaving the client's own bag window alone (`/wr bags client`)
     lua.execute("""

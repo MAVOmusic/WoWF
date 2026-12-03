@@ -1128,3 +1128,16 @@ of the game resolves.
 - **Save the originals once.** A second takeover that saves `_G[name]` again saves *our* wrapper, and
   the "original close" then closes our own pane.
 
+## D79 — A secure action lives in a script, and scripts can be replaced (2026-11-27)
+
+Three versions blamed the client for not running a secure action. The client was never asked:
+`SecureActionButtonTemplate` executes `type`/`macrotext` from the OnClick script it installs at
+creation, and `button:SetScript("OnClick", ours)` replaces exactly that script.
+
+- **Hook, never set**, on a secure slot button: the client's action runs first, ours after.
+- **The stub now encodes the rule** (`SetScript` on a secure button disables its action), so the
+  mistake cannot be reintroduced silently.
+- **A block is remembered with the mechanism that caused it**, and neither a click nor `/wr use`
+  raises the same block window twice — the pop-up is the player's screen, and repeating it is the
+  bug, not the report.
+

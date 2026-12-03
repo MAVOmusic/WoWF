@@ -667,3 +667,28 @@ Three separate answers from one session, none of them about the client refusing 
   and lives in `_G`, so the scan reported it as the bag's item button. Names must now contain
   `Container` or `Bank`.
 
+## 0.5.24 — the secure action was armed into a script we had replaced
+
+```lua
+-- 0.5.16 → 0.5.23, every slot button
+button:SetScript("OnClick", onClick)   -- ← this deleted the secure action executor
+```
+
+`SecureActionButtonTemplate` runs its attributes from **its own OnClick script**. Replacing that
+script is not "adding a handler": it is removing the only code path that executes a secure action.
+So `type2 = "item"` (0.5.16–0.5.18) and `type2 = "macro"` (0.5.22–0.5.23) were armed, printed by
+`/wr diag`, accepted by `SetAttribute` — and never run. Three reads of "this client refuses" were
+really a client that was never asked.
+
+```lua
+-- 0.5.24
+button:HookScript("OnClick", onClick)  -- the client acts first; we look at the result after
+```
+
+- **Plain buttons** (a client with no secure template) still get `SetScript`, and `/wr diag` says
+  which one it is.
+- **`/wr use` keeps its memory of blocks**: the mechanism that made the client pop "blocked" is
+  stored with the action and reported as `skipped` next time rather than popping the window again.
+- **The harness models the rule**: `SetScript("OnClick", …)` on a secure button in the stub now
+  disables the secure action, so a regression fails the suite instead of the player's click.
+
