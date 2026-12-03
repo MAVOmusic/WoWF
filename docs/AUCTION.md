@@ -1,6 +1,6 @@
 # AUCTION — the WarRoom auction tab
 
-**Status: 0.4.4.** Bag sync, Auctionator price import (their real schema), real posting through
+**Status: 0.4.6.** Bag sync, Auctionator price import (their real schema), real posting through
 `C_AuctionHouse`, batch posting, durations, shortcuts and key bindings.
 
 **Scanning is ours now.** No other addon is needed: the tab pages the whole auction house into the
@@ -120,6 +120,35 @@ only `itemLink` is what made a full character report *"No items found in bags"*.
 every render (≈120 slots) and `BAG_UPDATE` clears the cache, so loot appears immediately; the empty
 state prints what was read (`scanned 6 bags · 84 slots · 0 items`).
 
+## Tooltip prices (Auctionator's most-used feature)
+
+`Tooltip.lua` appends two lines to any item tooltip:
+
+```
+Vendor      1s 25c
+Auction     3s 99c
+```
+
+Hold **Shift** and they become whole-bag totals for that item (`Vendor x5 6s 25c`). The auction number
+comes from our price book (scan / import / manual); the vendor number is `GetItemInfo`'s sell price.
+Hook: `GameTooltip:HookScript("OnTooltipSetItem")`, with `SetBagItem`/`SetInventoryItem`/`SetHyperlink`
+wrappers as a fallback for clients without `HookScript`.
+
+## Shopping — what to buy for this level
+
+`WR:ShoppingRows` walks the price book and keeps:
+
+| rule | value |
+|---|---|
+| class | `Armor` (cloth/leather/mail; plate only from 40), `Weapon` (no wands), `Shields` |
+| required level | `player level - 2 … player level + 2` |
+| slot | compared with `GetInventoryItemLink("player", slot)` → item level must be **higher** |
+| price | must exist in the price book |
+
+Ranking is `item level gained / copper`, so the cheapest useful upgrade is first. Rows show the price,
+the gain, your current item level in that slot and the item's required level; clicking one echoes the
+item link into chat for the auction search. The list is cached per scan + level.
+
 ## Prices — Auctionator's real database (optional)
 
 Auctionator v357 (the build that ships for Forever) keeps prices in
@@ -190,7 +219,7 @@ Key bindings: toggle panel · open auction tab · print next move.
 
 ## Parity with Auctionator
 
-| Auctionator does | WarRoom 0.4.4 | Next |
+| Auctionator does | WarRoom 0.4.6 | Next |
 |---|---|---|
 | Sell tab with per-item price box | yes — sell sheet + post plan | — |
 | Full auction scan into a price database | **yes — ours, `/wr scan`** | auto-scan X minutes after opening the AH |

@@ -34,7 +34,7 @@ next open milestone, plus `Next`, `Reset` and `Help`. Progress is saved per char
 | `/wr reset` | clear done/skipped |
 | `/wr scan` | scan the whole auction house into the price book |
 | `/wr ah` | auction tab · `ah list` · `ah import` · `ah probe` · `ah plan/post/postall/postbag` · `ah price` · `ah duration` |
-| `/wr tabs` | list the tabs · `tabs <name> on\|off` · `tabs all` · `tabs reset` |
+| `/wr tabs` | list the tabs (auction, shopping, …) · `tabs <name> on\|off` · `tabs all` · `tabs reset` |
 | `/wr size` | print the size · `size <width> <height>` · `size reset` (or drag the corner) |
 | `/wr reload` | reload the whole interface (`ReloadUI()`, same as `/reload`) |
 | `/wr rebuild` | recreate just the War Room panel, no UI reload |
@@ -52,7 +52,8 @@ next open milestone, plus `Next`, `Reset` and `Help`. Progress is saved per char
 - `UI.lua` — the panel: icon tabs outside the left border with black-boxed names, 16-row list
   with a scroll bar, action bar; drag it anywhere (`/wr resetpos`)
 - `Auction.lua` — bag sync, price book, sell sheet, posting
-- `Scan.lua` — the auction house scanner + the War Room button on the AH frame
+- `Scan.lua` — the auction house scanner + the War Room tab on the AH frame
+- `Tooltip.lua` — Vendor / Auction prices on item tooltips (Shift = bag totals)
 - `Data.lua` — **generated** by `scripts/build_warroom.py`, never edited by hand
 - `Minimap.lua` — the minimap button (left = panel, right = auction tab; drag it anywhere, a
   drag never counts as a click)

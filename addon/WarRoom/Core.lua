@@ -8,7 +8,7 @@ if type(WR) ~= "table" then
 end
 _G.WarRoom = WR
 
-WR.version = "0.4.5"
+WR.version = "0.4.6"
 WR.displayName = "|cffffd200War|r|cffffffffRoom|r"
 
 local Data = _G.WarRoomData
@@ -104,9 +104,9 @@ end
 -- ------------------------------------------------------------------ tabs
 
 -- Which tabs exist, in strip order (UI.lua fills the same list in tab order).
-WR.TabKeys = { "level", "next", "gear", "profs", "money", "ah" }
+WR.TabKeys = { "level", "next", "gear", "profs", "money", "ah", "shopping" }
 -- Only the Auction tab is on out of the box: one tab at a time is the current plan.
-WR.DEFAULT_TABS = { ah = true }
+WR.DEFAULT_TABS = { ah = true, shopping = true }
 
 function WR:TabEnabled(key)
 	local db = self:DB()
@@ -136,7 +136,8 @@ function WR:ActiveTab()
 	return "ah"
 end
 
-local TAB_ALIAS = { auction = "ah", ah = "ah", money = "money", profs = "profs",
+local TAB_ALIAS = { auction = "ah", ah = "ah", shop = "shopping", shopping = "shopping",
+	money = "money", profs = "profs",
 	prof = "profs", profession = "profs", professions = "profs", gear = "gear",
 	level = "level", next = "next" }
 

@@ -1,9 +1,9 @@
 -- Data.lua — GENERATED FILE, do not edit by hand.
 -- Source: data/characters + data/catalog  ->  scripts/build_warroom.py
--- Generated: 2026-12-02
+-- Generated: 2026-12-03
 
 WarRoomData = {
-  generatedAt = "2026-12-02",
+  generatedAt = "2026-12-03",
   version = "0.1.0",
   character = {
     name = "Mavo Music",

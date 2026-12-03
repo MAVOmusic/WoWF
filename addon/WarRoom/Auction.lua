@@ -136,15 +136,38 @@ local function NameFromLink(link)
 	return nil
 end
 
-local function ItemInfo(itemID)
+-- Item data: modern clients expose it through C_Item, older ones through the
+-- global GetItemInfo, and some only after the item has been seen. Every shape is
+-- tried; the caller gets nil rather than a half-filled table.
+local function TryItemInfo(call)
 	local ok, name, link, quality, iLevel, reqLevel, class, subclass, maxStack,
-		equipLoc, texture, sellPrice = pcall(GetItemInfo, itemID)
-	if not ok or not name then return nil end
+		equipLoc, texture, sellPrice = pcall(call)
+	if not ok or type(name) ~= "string" then return nil end
 	return {
-		name = name, link = link, quality = quality, reqLevel = reqLevel,
-		class = class, subclass = subclass, maxStack = maxStack,
+		name = name, link = link, quality = quality, iLevel = Num(iLevel),
+		reqLevel = Num(reqLevel), class = class, subclass = subclass,
+		maxStack = Num(maxStack), equipLoc = equipLoc, texture = texture,
 		sellPrice = Num(sellPrice),
 	}
+end
+
+local function ItemInfo(itemID)
+	if not itemID then return nil end
+	local meta = TryItemInfo(function() return GetItemInfo(itemID) end)
+	if meta then return meta end
+	local api = _G.C_Item
+	if api and api.GetItemInfo then
+		meta = TryItemInfo(function() return api.GetItemInfo(itemID) end)
+		if meta then return meta end
+	end
+	if api and api.GetItemInfoInstant then
+		meta = TryItemInfo(function() return api.GetItemInfoInstant(itemID) end)
+	end
+	return meta
+end
+
+function WR:ItemInfo(itemID)
+	return ItemInfo(itemID)
 end
 
 -- ------------------------------------------------------------------ price book
@@ -713,6 +736,132 @@ function WR:ChatAuction()
 end
 
 -- Rows for the Auction tab, so the panel stays a dumb renderer.
+-- ------------------------------------------------------------------ shopping
+
+-- Where an item can be worn, so a candidate can be compared with what is on the
+-- character right now.
+local SLOT_BY_EQUIP = {
+	INVTYPE_HEAD = 1, INVTYPE_NECK = 2, INVTYPE_SHOULDER = 3, INVTYPE_BODY = 4,
+	INVTYPE_CHEST = 5, INVTYPE_ROBE = 5, INVTYPE_WAIST = 6, INVTYPE_LEGS = 7,
+	INVTYPE_FEET = 8, INVTYPE_WRIST = 9, INVTYPE_HAND = 10, INVTYPE_FINGER = 11,
+	INVTYPE_TRINKET = 13, INVTYPE_CLOAK = 15, INVTYPE_WEAPONMAINHAND = 16,
+	INVTYPE_WEAPON = 16, INVTYPE_2HWEAPON = 16, INVTYPE_SHIELD = 17,
+	INVTYPE_WEAPONOFFHAND = 17, INVTYPE_HOLDABLE = 17,
+}
+
+-- A level-27 warrior wears cloth, leather and mail; plate starts at 40.
+local ARMOR_OK = { Cloth = true, Leather = true, Mail = true }
+
+local function EquippedLevel(slot)
+	if not slot or not _G.GetInventoryItemLink then return nil end
+	local ok, link = pcall(GetInventoryItemLink, "player", slot)
+	if not ok or type(link) ~= "string" then return nil end
+	local itemID = tonumber(string.match(link, "item:(%d+)"))
+	local meta = itemID and ItemInfo(itemID)
+	return meta and meta.iLevel or nil
+end
+
+-- What to buy: gear from the scan that is within two levels of the player, that a
+-- warrior can actually wear, and that beats what is equipped. Ranked by item level
+-- gained per copper spent, so the cheapest useful upgrade is first.
+function WR:ShoppingRows()
+	local rows = {}
+	local level = self:Level() or 0
+	local db = self:DB()
+	local book = db.prices
+	local scan = db.lastScan
+
+	rows[#rows + 1] = {
+		title = GOLD .. "Upgrades for level " .. tostring(level) .. "|r " ..
+			GREY .. "(±2 levels, warrior)|r",
+		detail = GREY .. "gear from your scan, ranked by item level per copper|r",
+		kind = "info",
+	}
+
+	if type(book) ~= "table" or not next(book) then
+		rows[#rows + 1] = { title = RED .. "No prices yet|r",
+			detail = GREY .. "bar: Scan — the shopping list is built from the scan|r", kind = "info" }
+		return rows
+	end
+
+	local key = tostring(scan and scan.at or 0) .. ":" .. tostring(level)
+	if self.shopCache and self.shopCache.key == key then
+		return self.shopCache.rows
+	end
+
+	local candidates = {}
+	for itemID, entry in pairs(book) do
+		if type(entry) == "table" and type(entry.value) == "number" then
+			local meta = ItemInfo(itemID)
+			local equipLoc = meta and meta.equipLoc or nil
+			local slot = equipLoc and SLOT_BY_EQUIP[equipLoc] or nil
+			if slot and meta then
+				local usable = false
+				if meta.class == "Weapon" then
+					usable = (meta.subclass ~= "Wands")
+				elseif meta.class == "Armor" then
+					usable = ARMOR_OK[meta.subclass or ""] and true or false
+				elseif meta.class == "Shields" then
+					usable = true
+				end
+				local required = meta.reqLevel or 0
+				if usable and required >= level - 2 and required <= level + 2 then
+					local current = EquippedLevel(slot) or 0
+					local gain = (meta.iLevel or 0) - current
+					if gain > 0 then
+						candidates[#candidates + 1] = {
+							itemID = itemID, meta = meta, price = entry.value,
+							gain = gain, slot = slot, current = current,
+						}
+					end
+				end
+			end
+		end
+	end
+
+	table.sort(candidates, function(a, b)
+		local av = a.gain / math.max(a.price or 1, 1)
+		local bv = b.gain / math.max(b.price or 1, 1)
+		if math.abs(av - bv) > 0.000001 then return av > bv end
+		if a.price ~= b.price then return a.price < b.price end
+		return tostring(a.meta.name) < tostring(b.meta.name)
+	end)
+
+	if #candidates == 0 then
+		rows[#rows + 1] = {
+			title = GREY .. "No upgrade in the price book yet|r",
+			detail = GREY .. string.format("looked at %d priced items for level %d±2|r",
+				self:PriceCount(), level),
+			kind = "info",
+		}
+	else
+		rows[#rows + 1] = {
+			title = GREEN .. tostring(#candidates) .. " possible upgrades|r",
+			detail = GREY .. "shift-free list: cheapest useful item per copper first|r",
+			kind = "info",
+		}
+		for index = 1, math.min(#candidates, 14) do
+			local candidate = candidates[index]
+			local meta = candidate.meta
+			local color = QUALITY[meta.quality or 1] or WHITE
+			local detail = string.format("%s · +%d item level (yours: %s) · req %s",
+				self:PriceText(candidate.price), candidate.gain,
+				tostring(candidate.current and candidate.current > 0 and candidate.current or "empty"),
+				tostring(meta.reqLevel or 0))
+			rows[#rows + 1] = {
+				title = color .. tostring(meta.name or ("item:" .. tostring(candidate.itemID))) .. "|r " ..
+					GREY .. "L" .. tostring(meta.reqLevel or 0) .. "|r",
+				detail = GREY .. detail .. "|r",
+				kind = "shopping",
+				itemID = candidate.itemID,
+			}
+		end
+	end
+
+	self.shopCache = { key = key, rows = rows }
+	return rows
+end
+
 function WR:AuctionRows()
 	local rows = {}
 	self:ScanBags()

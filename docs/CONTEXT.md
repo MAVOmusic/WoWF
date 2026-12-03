@@ -278,6 +278,25 @@ Rule from now on: **panel construction is staged, and a stage failure must destr
 Corollary: every optional client feature (minimap button, textures, tooltips) is `pcall`-wrapped and
 degrades to "not created", never to "addon broken".
 
+## D32 — Prices belong on the tooltip, upgrades belong in a tab (2026-12-02)
+
+*"I need you to have what Auctionator has… always fetch and update info on all items i have in
+inventory… make it so this works too… we should have it so would be cool to get from scan results
+which items i should buy to upgrade on my level."*
+
+- **The tooltip is where a price is asked for.** `Tooltip.lua` adds `Vendor` and `Auction` to any item
+  tooltip, and **Shift** swaps units for whole-stack totals from the bag count. Hooking uses
+  `HookScript("OnTooltipSetItem")`; clients without it get the `Set*Item` wrapper. Our prices come from
+  our own scan, never from another addon being installed.
+- **A shopping list is a filter over the scan, not new data.** `ShoppingRows` keeps items that are
+  armour/weapons a warrior can wear, within **±2 levels**, that beat the equipped slot's item level,
+  and ranks them by **item level per copper**. It is a tab (on by default) so the scan has a payoff
+  beyond the sell sheet.
+- **A label belongs to its icon.** Tab names sit **on top of the icon**, centred, on a ~55% black box
+  (the player's sketch) instead of hanging in the panel's left column.
+- **Names come from wherever the client keeps them**: `GetItemInfo` → `C_Item.GetItemInfo` →
+  `GetItemInfoInstant` → the item link. "item:7422" in a row is a bug, not a display choice.
+
 ## D31 — Reloading is the player's tool, not a hidden ritual (2026-12-02)
 
 *"Is there a way to reload GUI without going into Menu > Addons > Deselect > Reload > Reselect >

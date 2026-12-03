@@ -5,9 +5,35 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.6 — 2026-12-02 — "WarRoom 0.4.6: prices in the tooltip, a shopping list from the scan"
+
+**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.4.6**
+**Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.4.6.zip`
+
+### New
+- **Auctionator-style tooltips** (`Tooltip.lua`): `Vendor` and `Auction` unit prices on any item
+  tooltip; hold **Shift** for whole-stack totals (`Vendor x5`, `Auction x5`) using the bag count.
+- **Shopping tab**: from the scanned price book, gear the player can wear at level ±2 that beats the
+  equipped slot, ranked by **item level gained per copper**. Shows the price, the gain, the current
+  item level and the required level; clicking a row echoes the item link to chat.
+- Auction and Shopping are the two tabs on by default (`/wr tabs` still switches the rest).
+
+### Fixed
+- **Real item names on scanned items**: `ItemInfo` now tries `GetItemInfo`, `C_Item.GetItemInfo` and
+  `C_Item.GetItemInfoInstant`, so rows no longer fall back to `item:7422` when the global is hidden.
+
+### Changed
+- **Tab names moved on top of their icons**, centred, on a 55%-transparent black box — matches the
+  sketch and keeps the panel's left column free.
+
+### Tooling
+- Harness 189 → **201 checks**.
+
+---
+
 ## v0.7.5 — 2026-12-02 — "WarRoom 0.4.5: reload without leaving the game"
 
-**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.4.5**
+**Status:** superseded · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.4.5**
 **Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.4.5.zip`
 
 ### New
