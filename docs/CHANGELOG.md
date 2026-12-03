@@ -9,6 +9,18 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — v0.7.14 — WarRoom 0.5.5: mail is a level-1 tier
+
+Correction: *"You can use Mail from level 1. Plate is what comes at level 40."*
+
+- `[fix]` **mail is no longer treated as a gated tier.** The gear profile carried a `MAIL_LEVEL = 40`
+  constant (its clamp was dead code, so nothing was mis-sold, but the rule was wrong and would have
+  bitten the next time it was touched). It is gone: warriors, paladins, hunters and shaman wear mail
+  from level 1, and **plate at 40 is the only armour tier this game gates by level**.
+- `[tooling]` harness 293 → **297 checks**: level 3 warrior → mail, 39 → mail, 40 → plate, hunter at 10
+  → mail.
+- `[docs]` decision **D42** records the rule so it is never re-derived wrongly.
+
 ## 2026-12-03 — v0.7.13 — WarRoom 0.5.4: prices that stay in the box, bags that answer, a character scan
 
 Seven screenshots and one request: the hover prices fell off the tooltip, drag and right-click in the

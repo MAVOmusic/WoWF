@@ -39,7 +39,7 @@ def main() -> int:
     lua = lupa.LuaRuntime(unpack_returned_tuples=True)
     lua.execute(STUB.read_text(encoding="utf-8"))
     harness = lua.globals().Harness
-    harness.addonVersion = "0.5.4"
+    harness.addonVersion = "0.5.5"
     # Real clients pass ("<AddonName>", privateTable) as varargs to every addon file.
     loader = lua.eval("function(source, name, ns) local chunk = assert(load(source, '@' .. name))"
                       " return chunk(ns, nil) end")
@@ -98,6 +98,24 @@ def main() -> int:
     check("the panel opens on the auction tab by default",
           "auction scan" in (title.GetText(title) or "").lower(),
           str(title.GetText(title))[:60])
+    # ---- armour tiers: mail is a level-1 tier, only plate is gated (at 40)
+    lua.execute("Harness.unitClass = 'Warror' Harness.unitClassToken = 'WARRIOR' Harness.unitLevel = 3"
+                " WarRoom.gearProfile = nil")
+    check("a level 3 warrior already wants mail", lua.eval("WarRoom:GearProfile().armor") == "Mail",
+          str(lua.eval("WarRoom:GearProfile().armor")))
+    lua.execute("Harness.unitLevel = 39 WarRoom.gearProfile = nil")
+    check("mail still at 39", lua.eval("WarRoom:GearProfile().armor") == "Mail",
+          str(lua.eval("WarRoom:GearProfile().armor")))
+    lua.execute("Harness.unitLevel = 40 WarRoom.gearProfile = nil")
+    check("plate arrives at 40", lua.eval("WarRoom:GearProfile().armor") == "Plate",
+          str(lua.eval("WarRoom:GearProfile().armor")))
+    lua.execute("Harness.unitClass = 'Hunter' Harness.unitClassToken = 'HUNTER' Harness.unitLevel = 10"
+                " WarRoom.gearProfile = nil")
+    check("a hunter wears mail from level 10, not leather",
+          lua.eval("WarRoom:GearProfile().armor") == "Mail", str(lua.eval("WarRoom:GearProfile().armor")))
+    lua.execute("Harness.unitClass = 'Warror' Harness.unitClassToken = 'WARRIOR' Harness.unitLevel = 27"
+                " WarRoom.gearProfile = nil WarRoom.shopCache = nil")
+
     lua.execute('SlashCmdList["WARROOM"]("tabs all")')
     harness.FireScript(harness, "WarRoomTab1", "OnClick")
     title = lua.globals().WarRoomRow1Title
@@ -224,7 +242,7 @@ def main() -> int:
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("diag")')
     text = harness.GetChatText(harness)
-    check("/wr diag reports the version", "0.5.4" in text, text[:80])
+    check("/wr diag reports the version", "0.5.5" in text, text[:80])
     check("/wr diag reports the panel state", "panel" in text.lower())
 
     harness.ResetChat(harness)

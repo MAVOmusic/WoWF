@@ -5,9 +5,23 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.14 — 2026-12-03 — "WarRoom 0.5.5: mail from level 1, plate at 40"
+
+**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.5**
+**Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.5.5.zip`
+
+### Fixed
+- **Armour tiers corrected**: mail is a level-1 tier for warriors, paladins, hunters and shaman; the
+  only level gate on armour is **plate at 40**. The stray `MAIL_LEVEL = 40` rule is gone.
+
+### Tooling
+- Harness 293 → **297 checks** (level 3 → mail, 39 → mail, 40 → plate, hunter 10 → mail).
+
+---
+
 ## v0.7.13 — 2026-12-03 — "WarRoom 0.5.4: readable prices, working bags, Scan me"
 
-**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.4**
+**Status:** superseded · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.4**
 **Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.5.4.zip`
 
 ### Fixed
