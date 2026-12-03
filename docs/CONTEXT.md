@@ -4,7 +4,7 @@
 > It is not a summary of the code — it is the memory of *why* the repo exists.
 > Never delete entries. Append, then correct.
 
-Last updated: **2026-12-03** · Repo version: **v0.7.39**
+Last updated: **2026-12-03** · Repo version: **v0.7.40**
 
 ---
 
@@ -1336,3 +1336,27 @@ the three remaining failures concrete:
 545/545 WarRoom checks and 47/47 general checks are simulated only. Live acceptance is still the
 player's test: bags without the bottom-right cover, bank with only WarRoom's pane, and food eaten
 on the first right click.
+
+
+## D91 — The bank stays shown, and the first `/use` is the item's name (2026-12-03)
+
+0.5.30 was live-tested. The backpack curtain is gone. The direct `BankFrame:Hide()` was not a
+fix: the bank session ended, and neither bank window opened. That is the D49 behaviour, now
+confirmed live on this client.
+
+- **BankFrame stays shown.** While WarRoom's bank pane is open, BankFrame is alpha 0 with the
+  mouse off, and no curtain is created for it. The session and containers stay alive, there is no
+  black side block, and alpha/mouse are restored on pane close, `Bank slots…`, bank close, and
+  logout. The cost is the D68 taint of the client's own Purchase button; `bank purchase:` says
+  that plainly rather than claiming a clean purchase route. `PurchaseBankTab()` stays protected
+  and uncalled.
+- **The first `/use` is the plain item name.** The raw link printed `Unknown macro option`, and
+  `/use bag slot` did nothing for a targeting enchant. `/use <name>` is the oldest macro form;
+  the exact slot, `item:<id>`, and link remain fallbacks. No manual macro assignment exists.
+- **Not every item is a consumable test.** Bright Baubles is a targeting/enchantment item, and a
+  healing potion at full health can stay put. A secure macro that ran is not proof of a bug; the
+  live item test is food/drink, or a potion after taking damage.
+
+545/545 WarRoom checks and 47/47 general checks are simulated only. Live acceptance is still the
+player's test: bags without the bottom-right cover, a bank that opens with only WarRoom's pane,
+and food eaten on the first right click.

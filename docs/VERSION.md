@@ -5,9 +5,33 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
-## v0.7.39 — 2026-12-03 — "WarRoom 0.5.30: hide the bank, leave the bag bar, eat on click one"
+## v0.7.40 — 2026-12-03 — "WarRoom 0.5.31: the bank stays alive, and /use starts with the name"
 
 **Status:** live candidate (not live-accepted) · **Addons:** ForeverCompanion 0.2.2 +
+**WarRoom 0.5.31**
+**Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.5.31.zip`
+**WarRoom sha256:** `384799e9ecd628a7e55200c15c400a5a377dd8d534a7ccfccd13e368b74278e8`
+
+### Fixed
+- **The bank opening.** 0.5.30's direct `BankFrame:Hide()` ended the live bank session, so neither
+  bank window opened. BankFrame now stays shown and is made transparent with the mouse off; its
+  curtain is not created. Alpha and mouse are restored on pane close, `Bank slots…`, bank close,
+  and logout. The bank containers stay readable and there is no black side block.
+- **The first `/use` spelling.** The plain item name is now first (`/use <name>`), avoiding the
+  raw link's `Unknown macro option`. The exact slot, `item:<id>`, and link remain fallbacks.
+- **The purchase limitation is stated with the new cost.** The alpha hide can taint Blizzard's
+  own Purchase button; `bank purchase:` says so. `PurchaseBankTab()` remains protected and is
+  never called.
+
+### Verified
+- 545/545 WarRoom checks + 47/47 general checks (simulated; **not** live acceptance).
+- Bag-bar/micro-menu exclusions and the 108-slot bank layout remain unchanged.
+
+---
+
+## v0.7.39 — 2026-12-03 — "WarRoom 0.5.30: hide the bank, leave the bag bar, eat on click one"
+
+**Status:** live-rejected bank hide · **Addons:** ForeverCompanion 0.2.2 +
 **WarRoom 0.5.30**
 **Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.5.30.zip`
 **WarRoom sha256:** `83d013fe28b390726536c33ba57fe3bae605705f6dfde1d0aadbfc6feaa264c0`

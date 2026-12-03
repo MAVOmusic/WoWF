@@ -1096,19 +1096,24 @@ local function ProbeButton()
 	return button
 end
 
--- The three spellings of "use this item" a macro engine may understand. 0.5.29 live showed
--- the first click printing `Unknown macro option: <item name>`: the item-link form was being
--- parsed as a macro option and did nothing. The next click used `/use <bag> <slot>` and ate
--- the food. Start with the form this client actually resolves, so the first click is the one
--- that eats; the other spellings remain fallbacks. One form per macro: a macro with all three
--- would eat three food if all three worked.
-local SECURE_FORMS = { "slot", "id", "link" }
+-- The spellings of "use this item" a macro engine may understand. 0.5.29 live showed
+-- `Unknown macro option: <item name>` for the raw item-link form, and 0.5.30 showed the slot
+-- form doing nothing for a target/conditional item. The oldest and most compatible command is
+-- the plain name, so the first click is `/use <item name>`; the exact slot, `item:<id>`, and
+-- the raw link remain fallbacks. One form per macro: a macro with all of them would eat three
+-- food if they all worked.
+local SECURE_FORMS = { "name", "slot", "id", "link" }
 
 local function SecureUseLine(button, item, form)
 	local link = type(item.itemLink) == "string" and item.itemLink or nil
 	local hasLink = link and string.find(link, "|Hitem:", 1, true)
+	local name = link and string.match(link, "%[(.-)%]") or nil
 	local id = tonumber(item.itemID)
 	local hasSlot = button.bag ~= nil and button.slot ~= nil
+	if form == "name" then
+		if name and name ~= "" then return "/use " .. name, "name" end
+		form = "slot"
+	end
 	if form == "link" then
 		if hasLink then return "/use " .. link, "link" end
 		form = "slot"
@@ -1120,15 +1125,16 @@ local function SecureUseLine(button, item, form)
 		form = "id"
 	end
 	if form == "id" and id then return "/use item:" .. tostring(id), "id" end
-	if hasLink then return "/use " .. link, "link" end
+	if name and name ~= "" then return "/use " .. name, "name" end
 	if hasSlot then return "/use " .. tostring(button.bag) .. " " .. tostring(button.slot), "slot" end
 	if id then return "/use item:" .. tostring(id), "id" end
+	if hasLink then return "/use " .. link, "link" end
 	return nil, nil
 end
 
 function WR:SecureUseForm()
 	local form = self.secureUseForm
-	if form ~= "link" and form ~= "slot" and form ~= "id" then form = "slot" end
+	if form ~= "name" and form ~= "link" and form ~= "slot" and form ~= "id" then form = "name" end
 	return form
 end
 
@@ -1143,9 +1149,9 @@ function WR:AdvanceSecureUseForm()
 		if form == current then nextForm = SECURE_FORMS[index + 1] end
 	end
 	if not nextForm then
-		-- all three have had their turn: stay on the form this client resolves and say so
+		-- all four have had their turn: stay on the plain-name form and say so
 		self.secureUseFormsExhausted = true
-		nextForm = "slot"
+		nextForm = "name"
 	end
 	self.secureUseForm = nextForm
 	if self.bagsShown and self.BagsUpdate then pcall(function() self:BagsUpdate() end) end
@@ -1891,8 +1897,8 @@ function WR:ClientBankUIStatus()
 	for name in pairs(self.clientUIHidden or {}) do names[#names + 1] = name end
 	table.sort(names)
 	if self.clientBankFramesHidden and next(self.clientBankFramesHidden) then
-		return "hidden while our pane is open · BankFrame" ..
-			" · restored on pane close/bank close/logout"
+		return "hidden while our pane is open (transparent, not closed) · BankFrame" ..
+			" · alpha restored on pane close/bank close/logout"
 	end
 	if self.bankUIHidden then
 		return "covered while our pane is open · " ..
@@ -1921,9 +1927,9 @@ function WR:BankPurchaseStatus()
 		"the client's Purchase button was not found"
 	return (exists and "C_Bank.PurchaseBankTab is protected · " or
 		"C_Bank.PurchaseBankTab not present · ") ..
-		"WarRoom never calls it · Bank slots… reveals the client's own window · " .. button ..
-		" · click it, then Yes; if the client blocks its own button, this client does not allow " ..
-		"bank-slot purchases"
+		"WarRoom never calls it · Bank slots… restores the client's window and its alpha · " ..
+		button .. " · click it, then Yes · WarRoom's alpha hide can taint that button; " ..
+		"if the client blocks its own button, this client does not allow bank-slot purchases"
 end
 
 function WR:GossipStatus()
@@ -3261,6 +3267,13 @@ end
 
 function WR:CoverClientFrame(name, clientFrame)
 	if type(clientFrame) ~= "table" or type(clientFrame.IsShown) ~= "function" then return false end
+	-- The bank frame is faded, not curtained: a curtain here is the black block that used to
+	-- sit beside the visible bank art.
+	if name == "BankFrame" and self.clientBankFramesHidden and
+		self.clientBankFramesHidden[clientFrame] then
+		self:HideClientCover(name)
+		return false
+	end
 	local ok, shown = pcall(function() return clientFrame:IsShown() end)
 	if not ok or not shown then
 		self:HideClientCover(name)
@@ -3734,24 +3747,38 @@ function WR:BankIsOpen()
 end
 
 -- The client's bank window, and the bag windows that come with it, while our pane is the one
--- on screen. 0.5.29 covered BankFrame with a curtain, but the curtain sat beside/behind the
--- client's own art: a black block on one side and the bank on the other. The live request is
--- explicit: hide that UI. BankFrame is therefore hidden itself, and restored on the close
--- paths. It is a direct Hide(), not a fade/alpha write; the bank events remain the authority
--- for the visit, and the bank snapshot is saved before anything is restored.
+-- on screen. A direct Hide() was tried in 0.5.30 and live did exactly what the old D49 note
+-- warned: the bank session ended and neither bank window opened. So BankFrame is hidden
+-- *visually* instead: alpha 0 with the mouse off. The frame stays shown, the bank session and
+-- its containers stay alive, and there is no curtain left to paint a black block beside it.
+--
+-- The cost is the known D68 one: writing alpha to a Blizzard frame is a taint, and this is
+-- reported honestly in `bank purchase:`. It is restored on every close path.
 function WR:HideClientBankUI()
 	if self.bankUIReleased then return false end
 	-- the visit starts with the client's event, not with a BankFrame that happens to be on
 	-- screen: a frame shown for some other reason is not a bank to hide.
 	if not bankOpen then return false end
 	local bank = BankFrame()
-	if bank and type(bank.IsShown) == "function" and type(bank.Hide) == "function" then
+	if bank and type(bank.IsShown) == "function" and type(bank.SetAlpha) == "function" then
 		local okShown, shown = pcall(function() return bank:IsShown() end)
 		if okShown and shown then
-			local okHide = pcall(function() bank:Hide() end)
-			if okHide then
-				self.clientBankFramesHidden = self.clientBankFramesHidden or {}
-				self.clientBankFramesHidden[bank] = true
+			self.clientBankFramesHidden = self.clientBankFramesHidden or {}
+			if not self.clientBankFramesHidden[bank] then
+				local alpha, mouse = 1, true
+				if type(bank.GetAlpha) == "function" then
+					local okAlpha, value = pcall(function() return bank:GetAlpha() end)
+					if okAlpha and type(value) == "number" then alpha = value end
+				end
+				if type(bank.IsMouseEnabled) == "function" then
+					local okMouse, value = pcall(function() return bank:IsMouseEnabled() end)
+					if okMouse and value ~= nil then mouse = value and true or false end
+				end
+				self.clientBankFramesHidden[bank] = { alpha = alpha, mouse = mouse }
+				pcall(function() bank:SetAlpha(0) end)
+				if type(bank.EnableMouse) == "function" then
+					pcall(function() bank:EnableMouse(false) end)
+				end
 			end
 		end
 	end
@@ -3764,9 +3791,9 @@ function WR:HideClientBankUI()
 	return covered
 end
 
--- Give the client its windows back. `bankclosed` means the client has already ended the visit
--- and put its own frame away, so it is not shown again; `pane`, `shop`, and `logout` are the
--- paths that restore a window WarRoom hid. Curtains are always removed.
+-- Give the client its window back on every path, including `bankclosed`: the alpha is ours and
+-- must not survive the visit. The bank frame itself is never shown or hidden here — the client
+-- owns that — so a closed bank stays closed.
 function WR:RestoreClientBankUI(reason)
 	self:HideClientCurtains()
 	self.clientUIHidden = {}
@@ -3774,10 +3801,15 @@ function WR:RestoreClientBankUI(reason)
 	self.bankFrameTucked = false
 	local hidden = self.clientBankFramesHidden
 	self.clientBankFramesHidden = nil
-	if hidden and reason ~= "bankclosed" then
-		for clientFrame in pairs(hidden) do
-			if type(clientFrame) == "table" and type(clientFrame.Show) == "function" then
-				pcall(function() clientFrame:Show() end)
+	if hidden then
+		for clientFrame, saved in pairs(hidden) do
+			if type(clientFrame) == "table" then
+				if type(clientFrame.SetAlpha) == "function" then
+					pcall(function() clientFrame:SetAlpha(saved.alpha or 1) end)
+				end
+				if type(clientFrame.EnableMouse) == "function" then
+					pcall(function() clientFrame:EnableMouse(saved.mouse ~= false) end)
+				end
 			end
 		end
 	end

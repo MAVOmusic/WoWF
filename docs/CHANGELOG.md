@@ -9,6 +9,29 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — v0.7.40 — WarRoom 0.5.31: the bank stays alive, and /use starts with the name
+
+0.5.30 was live-tested. The backpack curtain is gone. Two failures remained: directly hiding
+`BankFrame` ended the bank session, so neither bank window opened; and the secure `/use` form
+was still being judged on items that do not behave like ordinary food (a targeting enchant and
+a healing potion at full health).
+
+- `[fix]` **the bank frame stays shown and becomes transparent.** 0.5.30's `BankFrame:Hide()`
+  ended the live session. BankFrame now stays shown with alpha 0 and mouse off, and its curtain
+  is not created, so there is no black side block and the bank containers stay readable. Alpha
+  and mouse are restored on pane close, `Bank slots…`, bank close, and logout.
+- `[fix]` **the first `/use` is the plain item name.** `/use <name>` is the oldest macro form
+  and avoids the raw link's `Unknown macro option`. The exact slot, `item:<id>`, and link remain
+  fallbacks. No manual macro assignment is needed.
+- `[honest]` **the alpha trade is reported.** Fading Blizzard's bank frame can taint its own
+  Purchase button. `bank purchase:` now says that plainly; `PurchaseBankTab()` remains protected
+  and uncalled.
+- `[tooling]` harness 545/545 + 47/47. Bank tests now require a shown BankFrame, alpha 0 while
+  WarRoom is the bank, no bank curtain, and restored alpha on every close path.
+- `[release]` `release/WarRoom-0.5.31.zip` · sha256 `384799e9ecd628a7e55200c15c400a5a377dd8d534a7ccfccd13e368b74278e8`.
+
+---
+
 ## 2026-12-03 — v0.7.39 — WarRoom 0.5.30: hide the bank, leave the bag bar, eat on click one
 
 0.5.29 was live-tested. Bags now open on their own without the old full-screen black layer, but
