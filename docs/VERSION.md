@@ -5,9 +5,29 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.34 — 2026-11-27 — "WarRoom 0.5.25: the bank's phantom container"
+
+**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.25**
+**Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.5.25.zip`
+
+### Fixed
+- **The phantom 32 bank slots are gone**: a bank container with nothing in it is not drawn (the
+  client's `-1` answers 32 free slots and refuses deposits).
+- **An empty but real bank bag is drawn**: a bag the client answers free slots for is part of the
+  bank even with nothing inside it.
+- **`/wr use` no longer pops the block window**: it reports instead, and `/wr use force` is the form
+  that tries the protected API mechanisms (once each).
+
+### Added
+- **The armed macro reports itself** (`/click WarRoomSecureProbe` as its first line), so
+  `/wr diag` can say whether the client ran it — and it also carries `/use <bag> <slot>`, the oldest
+  form of the command.
+
+---
+
 ## v0.7.33 — 2026-11-27 — "WarRoom 0.5.24: the secure action was armed into a replaced script"
 
-**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.24**
+**Status:** shipped · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.24**
 **Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.5.24.zip`
 
 ### Fixed

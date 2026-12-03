@@ -8,7 +8,7 @@ if type(WR) ~= "table" then
 end
 _G.WarRoom = WR
 
-WR.version = "0.5.24"
+WR.version = "0.5.25"
 WR.displayName = "|cffffd200War|r|cffffffffRoom|r"
 
 local Data = _G.WarRoomData
@@ -699,8 +699,9 @@ function WR:Help()
 	self:Config("/wr reload (re-reads every addon, like /reload)")
 	self:Config("/wr bags — one window for every bag (also the B key) · bank")
 	self:Config("/wr bankslots <n> — pin the bank grid size when the client lies · bankslots auto")
-	self:Config("/wr use — try every way of using one item and say what this client answers · " ..
-		"use openbag to keep the client's bag window open")
+	self:Config("/wr use — what a right click actually runs, and what this client has said so " ..
+		"far · use force tries every API mechanism (each one pops the client's block window, " ..
+		"once) · use openbag keeps the client's bag window open")
 	self:Config("/wr bags client — let the client's own bag window open again (for the trial " ..
 		"only: right click is the client's own /use either way) · bags to open WarRoom's pane")
 	self:Config("/wr bagviews — columns, scale and place for each kind (bags · bank · guild) · " ..

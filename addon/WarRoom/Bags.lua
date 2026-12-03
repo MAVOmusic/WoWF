@@ -384,16 +384,14 @@ local function BankBagExists(bag, slots)
 	-- *link* on the bag slot was taken as proof of a bag; the link is there for slot ids the
 	-- client also reports as locked, so it proves nothing. No free count, no bag.
 	local seen = WR.clientBankBags
-	if seen then
-		-- the client's own window is the only source that knows a slot is locked
-		if (seen[bag] or 0) > 0 then return true end
-		return BankBagHasItems(bag, slots)
-	end
-	-- No window to compare with (frames not built yet): only an item counts. A link, a claimed
-	-- size and a free count can all be invented for a slot the player has not bought — 0.5.20
-	-- had all three agreeing on 48 slots for a locked bank-bag slot. An item in the container is
-	-- the one thing the client cannot hand out for an empty slot.
-	return BankBagHasItems(bag, slots)
+	if seen and (seen[bag] or 0) > 0 then return true end
+	if BankBagHasItems(bag, slots) then return true end
+	-- A bag the player has bought is real even with nothing in it. What an *unbought* slot answers
+	-- is nothing at all (0 slots), which is why this can be believed now: the number is the
+	-- client's own free-slot count, and the sizes this client invents for locked slots are not
+	-- sizes at all. 0.5.24 skipped the player's empty 12-slot bank bag for exactly this reason.
+	local free = BagFree(bag)
+	return free ~= nil and free > 0
 end
 
 -- How many item buttons the client's own bank window is drawing per bag id. The client's
@@ -465,6 +463,11 @@ function WR:BankBagsReport()
 	local parts = {}
 	if WR.clientBankBags then
 		parts[#parts + 1] = "client window " .. tostring(WR.clientBankBags.total) .. " item buttons"
+	end
+	local mainBag = self:BankContainer()
+	local mainSlots = RealSlots(mainBag)
+	if mainSlots > 0 and not BankBagHasItems(mainBag, mainSlots) then
+		parts[#parts + 1] = GREY .. "container " .. tostring(mainBag) .. " holds nothing: not drawn|r"
 	end
 	local bought = self:BankBagSlotsBought()
 	parts[#parts + 1] = (bought == nil) and "bank bag slots bought: the client does not say" or
@@ -770,7 +773,10 @@ function WR:BankHolders()
 	local holders = {}
 	local mainBag = self:BankContainer()
 	local mainSlots = RealSlots(mainBag)
-	if mainSlots > 0 then
+	-- On this client `-1` answers "32 slots, 32 free" and cannot be deposited into: the bank's
+	-- real storage is another container, and the player's own window never shows those 32. It is
+	-- drawn only when something is actually in it — the one claim an unused container cannot make.
+	if mainSlots > 0 and BankBagHasItems(mainBag, mainSlots) then
 		holders[#holders + 1] = { bag = mainBag, slots = mainSlots, main = true }
 	end
 	for bag = personal + 1, personal + 7 do
@@ -1007,6 +1013,32 @@ end
 -- every bag slot is armed with that macro and our own pcall is not used at all — which is also
 -- why nothing pops "WarRoom has been blocked from an action only available to the Blizzard UI":
 -- our code no longer asks for the protected action, the player's click does.
+-- Did the client actually run the macro we armed? A macro cannot print into our state, but it can
+-- *click a button of ours*: `/click <name>` is the oldest macro command there is. So the armed text
+-- starts with `/click WarRoomSecureProbe`, and if that button's OnClick ever fires we know the
+-- client ran the macro — which is the difference between "the client ignores secure actions" and
+-- "the macro ran and its /use line did nothing". Every earlier version guessed at that difference.
+local function ProbeButton()
+	if WR.secureProbe then return WR.secureProbe end
+	local ok, button = pcall(function()
+		return CreateFrame("Button", "WarRoomSecureProbe", UIParent)
+	end)
+	if not ok or not button then return nil end
+	pcall(function()
+		button:SetSize(1, 1)
+		button:SetPoint("TOPLEFT", UIParent, "TOPLEFT", -200, -200)
+		button:SetAlpha(0)
+		button:EnableMouse(false)
+		button:Show()
+	end)
+	button:SetScript("OnClick", function()
+		WR.secureProbeCount = (WR.secureProbeCount or 0) + 1
+		WR.secureProbeAt = (_G.GetTime and GetTime()) or 0
+	end)
+	WR.secureProbe = button
+	return button
+end
+
 local function ArmSecure(button, item, readonly, inBank)
 	if not button then return false end
 	-- `/use item:<id>` is a modern macro form; this client's macro engine predates it, which is
@@ -1014,12 +1046,24 @@ local function ArmSecure(button, item, readonly, inBank)
 	-- version of the game — it is what a player gets when they shift-click into a macro.
 	local want
 	if item and not readonly and not inBank then
-		local link = type(item.itemLink) == "string" and item.itemLink or nil
-		if link and string.find(link, "|Hitem:", 1, true) then
-			want = "/use " .. link
+		if not ProbeButton() then
+			want = nil
 		else
-			local id = tonumber(item.itemID)
-			if id then want = "/use item:" .. id end
+			local lines = { "/click WarRoomSecureProbe" }
+			local link = type(item.itemLink) == "string" and item.itemLink or nil
+			if link and string.find(link, "|Hitem:", 1, true) then
+				lines[#lines + 1] = "/use " .. link
+			else
+				local id = tonumber(item.itemID)
+				if id then lines[#lines + 1] = "/use item:" .. id end
+			end
+			-- the oldest form of all: use the bag and slot the player actually clicked, which no
+			-- macro engine in the game's history has failed to understand
+			if button.bag ~= nil and button.slot ~= nil then
+				lines[#lines + 1] = "/use " .. tostring(button.bag) .. " " .. tostring(button.slot)
+			end
+			want = table.concat(lines, "\n")
+			button.secureProbeAtArm = WR.secureProbeCount or 0
 		end
 	end
 	-- the state of the slot *before* the click: the click itself may consume it
@@ -1396,6 +1440,11 @@ function WR:UseItemStatus()
 		(self.slotButtonsSecure and "secure, our click " .. tostring(self.slotHandler) ..
 			"|r" or ("not secure · " .. tostring(WR.secureCreateError or
 			"this client has no SecureActionButtonTemplate") .. "|r"))
+	if self.secureRan then
+		parts[#parts + 1] = "the client ran the armed macro"
+	elseif armed > 0 then
+		parts[#parts + 1] = GREY .. "the client has not run it yet|r"
+	end
 	if armed > 0 then
 		parts[#parts + 1] = tostring(armed) .. " slot buttons armed"
 		local sample
@@ -1475,6 +1524,36 @@ function WR:UseTrialCommand(rest)
 	self:Print("  " .. GREY .. "a right click on this slot: " ..
 		(armed and ("the client's own " .. armed .. " (only a real click can run it)") or
 		"no secure action armed — the mechanisms below are what a right click falls back to") .. "|r")
+	-- `/wr use` is a report. Every API mechanism in it is a *protected* call, and this client
+	-- answers each one with the "blocked from an action only available to the Blizzard UI" window
+	-- on the player's screen — so they are only tried when the player asks for them by name.
+	if rest ~= "force" then
+		self:Print("  " .. GREY .. "no API mechanism is called unless you ask: they are protected " ..
+			"calls and this client answers each with its block window. /wr use force tries them " ..
+			"(once each) and records the answers.|r")
+		local known = {}
+		for _, mechanism in ipairs(USE_ORDER) do
+			if useBlocked[mechanism] then
+				known[#known + 1] = mechanism .. " → " .. tostring(useBlocked[mechanism])
+			end
+		end
+		if #known > 0 then
+			self:Print("  " .. GREY .. "already blocked this session: " ..
+				table.concat(known, ", ") .. "|r")
+		end
+		local armed
+		for _, button in ipairs(slotButtons or {}) do
+			if button and button.secureMacro and button.bag == bag and button.slot == slot then
+				armed = button.secureMacro
+			end
+		end
+		self:Print("  " .. GREY .. "the right click on this slot runs: " ..
+			tostring(armed or "nothing (no secure action armed)") .. "|r")
+		self:Print("  " .. GREY .. (self.secureRan and
+			"the client has run the armed macro at least once this session" or
+			"the client has not run the armed macro yet — /wr click it once and re-run this") .. "|r")
+		return false
+	end
 	local previousWinner, previousFailed = self.useWinner, useFailed
 	self.useWinner, useFailed = nil, {}
 	local won
@@ -1733,6 +1812,11 @@ end
 function WR:NoteSecureUse(button)
 	if not button then return false end
 	local armed = button.secureItem or {}
+	-- the probe line at the top of the armed macro: if it fired, the client ran the macro
+	if (self.secureProbeCount or 0) > (button.secureProbeAtArm or 0) then
+		self.secureRan = true
+		self.secureRanAt = (_G.GetTime and GetTime()) or 0
+	end
 	local item = SlotItem(button.bag, button.slot)
 	local moved = (not item) or
 		(armed.itemID and item.itemID ~= armed.itemID) or
