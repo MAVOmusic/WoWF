@@ -72,6 +72,66 @@ local function PriceLine(tooltip, label, value, color, suffix)
 	pcall(function() tooltip:AddLine(text, 1, 1, 1) end)
 end
 
+-- ---------------------------------------------------------------- fitting the box
+-- A vanilla tooltip measures its own width once, when Blizzard draws it. Lines we add
+-- afterwards are drawn outside the border: the price falls off the box. So after every
+-- line we add, measure the longest line and grow the tooltip to hold it. The width is
+-- put back before the next item is drawn, so the box is only as wide as it needs to be.
+local function LineWidth(tooltip, name)
+	local widest = 0
+	for index = 1, 40 do
+		local left = _G[name .. "TextLeft" .. index]
+		local right = _G[name .. "TextRight" .. index]
+		local lines = { left, right }
+		for _, line in ipairs(lines) do
+			if line and line.GetText and line.GetStringWidth then
+				local ok, text = pcall(line.GetText, line)
+				if ok and type(text) == "string" and text ~= "" then
+					local okWidth, width = pcall(line.GetStringWidth, line)
+					if okWidth and type(width) == "number" and width > widest then widest = width end
+				end
+			end
+		end
+	end
+	return widest
+end
+
+function WR:FitTooltip(tooltip)
+	tooltip = tooltip or _G.GameTooltip
+	if not tooltip or not tooltip.GetName or not tooltip.SetWidth then return false end
+	local okName, name = pcall(tooltip.GetName, tooltip)
+	if not okName or type(name) ~= "string" or name == "" then return false end
+	local widest = LineWidth(tooltip, name)
+	if widest <= 0 then return false end
+
+	local okWidth, current = pcall(tooltip.GetWidth, tooltip)
+	current = (okWidth and type(current) == "number") and current or 0
+	if current <= 0 then return false end
+
+	local base = tooltip.warRoomBaseWidth
+	if not base then
+		base = current
+		tooltip.warRoomBaseWidth = base
+	end
+	local needed = math.floor(widest + 34) -- the border insets and a little air
+	local want = needed > base and needed or base
+	if want ~= current then pcall(tooltip.SetWidth, tooltip, want) end
+	tooltip.warRoomWidened = want > base
+	return true
+end
+
+-- Back to the width the client gave it, before the next item goes on the tooltip.
+function WR:UnfitTooltip(tooltip)
+	tooltip = tooltip or _G.GameTooltip
+	if not tooltip or not tooltip.SetWidth then return end
+	local base = tooltip.warRoomBaseWidth
+	if base and tooltip.warRoomWidened then
+		pcall(tooltip.SetWidth, tooltip, base)
+	end
+	-- measure the client's own width again next time: it may have changed the box itself
+	tooltip.warRoomBaseWidth, tooltip.warRoomWidened = nil, nil
+end
+
 local WHITE_TEXT = "|cffffffff"
 local GREEN_TEXT = "|cff40ff40"
 local GREY_TEXT = "|cff9d9d9d"
@@ -138,6 +198,9 @@ function WR:EnhanceTooltip(tooltip, link)
 			tooltip:AddLine(GREY .. "whole stack: " .. count .. " in your bags|r", 1, 1, 1)
 		end)
 	end
+
+	-- the box grows to hold what we just wrote, instead of the price hanging outside it
+	if self.FitTooltip then pcall(function() self:FitTooltip(tooltip) end) end
 end
 
 -- Every setter the client uses to put an item on a tooltip. We wrap them (not to
@@ -186,6 +249,7 @@ function WR:AttachTooltip()
 			tooltip[name] = function(self, ...)
 				local args = { ... }
 				self.warRoomSource = { name = name, args = args }
+				if WR.UnfitTooltip then pcall(function() WR:UnfitTooltip(self) end) end
 				local results = { original(self, ...) }
 				if not hooked then
 					pcall(function() WR:EnhanceTooltip(self) end)

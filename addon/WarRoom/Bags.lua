@@ -30,7 +30,7 @@ local COLUMNS = 12
 local SLOT_SIZE = 36
 local SLOT_GAP = 2
 local HEADER = 34
-local FOOTER = 52
+local FOOTER = 78
 -- backpack + 4 bags + bank (24) + 6 bank bags of 18 = 212 on a full vanilla character
 local MAX_SLOT_BUTTONS = 260
 
@@ -223,6 +223,30 @@ local function QualityColor(quality)
 	return color[1], color[2], color[3]
 end
 
+-- Every call into the client's container API goes through here, so a refusal is
+-- reported once instead of failing silently and looking like a dead window.
+local refusedAt = 0
+local function BagCall(what, bag, slot, verb)
+	local fn = _G[what]
+	if type(fn) ~= "function" then
+		WR:Print(RED .. "this client has no " .. what .. "|r")
+		return false
+	end
+	local ok, err = pcall(fn, bag, slot)
+	if not ok then
+		local now = (_G.time and time()) or 0
+		if now - refusedAt > 4 then
+			refusedAt = now
+			WR:Print(RED .. "client refused to " .. verb .. " bag " .. tostring(bag) ..
+				" slot " .. tostring(slot) .. "|r")
+			if err then WR:Print(GREY .. tostring(err) .. "|r") end
+		end
+		return false
+	end
+	return true
+end
+WR.BagCall = function(self, what, bag, slot, verb) return BagCall(what, bag, slot, verb) end
+
 -- ---------------------------------------------------------------- the frame
 
 local function BuildBags()
@@ -299,11 +323,31 @@ local function BuildBags()
 		searchBox = nil
 	end
 
-	moneyText = frame:CreateFontString("WarRoomBagsMoney", "OVERLAY", "GameFontNormalSmall")
-	moneyText:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 20, 8)
+	-- money and free space: the two numbers a player actually reads, so they get a
+	-- bigger font and their own band above the bag bar instead of being squeezed in
+	moneyText = frame:CreateFontString("WarRoomBagsMoney", "OVERLAY", "GameFontNormal")
+	if not moneyText then
+		moneyText = frame:CreateFontString("WarRoomBagsMoney", "OVERLAY", "GameFontNormalSmall")
+	end
+	moneyText:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 20, 46)
+	if moneyText.SetFont then
+		pcall(function()
+			moneyText:SetFont(_G.STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 16, "OUTLINE")
+		end)
+	end
 
-	freeText = frame:CreateFontString("WarRoomBagsFree", "OVERLAY", "GameFontNormalSmall")
-	freeText:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -20, 8)
+	freeText = frame:CreateFontString("WarRoomBagsFree", "OVERLAY", "GameFontNormal")
+	if not freeText then
+		freeText = frame:CreateFontString("WarRoomBagsFree", "OVERLAY", "GameFontNormalSmall")
+	end
+	freeText:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -20, 46)
+	if freeText.SetFont then
+		pcall(function()
+			freeText:SetFont(_G.STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 16, "OUTLINE")
+		end)
+	end
+	if moneyText.SetJustifyH then moneyText:SetJustifyH("LEFT") end
+	if freeText.SetJustifyH then freeText:SetJustifyH("RIGHT") end
 
 	-- one button per bag slot, created once and reused: no growing frame on every update
 	for index = 1, MAX_SLOT_BUTTONS do
@@ -337,7 +381,11 @@ local function BuildBags()
 				GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 				-- SetBagItem fires OnTooltipSetItem, so Vendor/Auction from Tooltip.lua come along
 				local okTip
-				if self.bag < 0 then
+				if self.readonly then
+					-- a snapshot: the client has nothing to show for a bank slot that is
+					-- empty right now, so the saved link is what goes on the tooltip
+					okTip = false
+				elseif self.bag < 0 then
 					-- the bank is inventory slots 39..62 on a vanilla client
 					local invSlot
 					if _G.BankButtonIDToInvSlotID then
@@ -349,46 +397,77 @@ local function BuildBags()
 					okTip = pcall(function() GameTooltip:SetBagItem(self.bag, self.slot) end)
 				end
 				if not okTip and self.link then
-					pcall(function() GameTooltip:SetHyperlink(self.link) end)
+					local okLink = pcall(function() GameTooltip:SetHyperlink(self.link) end)
+					okTip = okLink and true or false
 				end
 				local name = NameOf(self.link)
 				if name then
 					GameTooltip:AddLine(GREY .. name .. "|r", 1, 1, 1)
 				end
+				if self.count_value and tonumber(self.count_value) and tonumber(self.count_value) > 1 then
+					GameTooltip:AddLine(GREY .. tostring(self.count_value) .. " in this stack|r", 1, 1, 1)
+				end
+				if self.readonly then
+					GameTooltip:AddLine(GOLD .. "Bank snapshot|r " .. GREY ..
+						"- a picture of the bank, taken earlier|r", 1, 1, 1)
+				end
 				GameTooltip:Show()
+				if WR.FitTooltip then pcall(function() WR:FitTooltip(GameTooltip) end) end
 			end
 		end)
 		button:SetScript("OnLeave", function()
 			if _G.GameTooltip and GameTooltip.Hide then GameTooltip:Hide() end
 		end)
-		-- Left click picks up, right click uses, and dragging works both ways: the
-		-- slot you drag FROM picks the item up, the slot you drop ON calls
-		-- PickupContainerItem again, which is how the client moves a stack.
+		-- Left click picks up, right click uses, dragging works both ways. The one trap
+		-- here is doing the pick-up twice: a drag lifts the item on OnDragStart, and the
+		-- OnClick that follows would then put it straight back. So a drag marks the
+		-- button, and the click that comes with it is ignored.
 		button:SetScript("OnClick", function(self, mouseButton)
-			if not self.bag or self.readonly then
-				if self.readonly then
-					WR:Print("that is the saved bank snapshot: nothing is really there to move")
-				end
+			if self.bag == nil then return end
+			if self.readonly then
+				WR:Print("that is the saved bank snapshot: nothing is really there to move")
+				return
+			end
+			if self.dragged then
+				self.dragged = nil
+				WR:BagsUpdate()
 				return
 			end
 			if mouseButton == "RightButton" then
-				if _G.UseContainerItem then pcall(_G.UseContainerItem, self.bag, self.slot) end
-			elseif _G.PickupContainerItem then
-				pcall(_G.PickupContainerItem, self.bag, self.slot)
+				BagCall("UseContainerItem", self.bag, self.slot, "use")
+			elseif mouseButton == "LeftButton" then
+				BagCall("PickupContainerItem", self.bag, self.slot, "pick up")
 			end
 			WR:BagsUpdate()
 		end)
 		button:SetScript("OnDragStart", function(self)
-			if not self.bag or self.readonly then return end
-			if _G.PickupContainerItem then pcall(_G.PickupContainerItem, self.bag, self.slot) end
+			if self.bag == nil or self.readonly then return end
+			self.dragged = true
+			BagCall("PickupContainerItem", self.bag, self.slot, "drag")
 		end)
-		button:SetScript("OnReceiveDrag", function(self)
-			if not self.bag or self.readonly then return end
-			if _G.PickupContainerItem then pcall(_G.PickupContainerItem, self.bag, self.slot) end
+		button:SetScript("OnDragStop", function(self)
+			self.dragged = nil
 			WR:BagsUpdate()
 		end)
-		button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-		button:RegisterForDrag("LeftButton")
+		button:SetScript("OnReceiveDrag", function(self)
+			if self.bag == nil or self.readonly then return end
+			self.dragged = nil
+			BagCall("PickupContainerItem", self.bag, self.slot, "drop")
+			WR:BagsUpdate()
+		end)
+		-- button-up clicks where the client has them, plain clicks where it does not
+		if button.RegisterForClicks then
+			local ok = pcall(function() button:RegisterForClicks("LeftButtonUp", "RightButtonUp") end)
+			if not ok then pcall(function() button:RegisterForClicks("LeftButton", "RightButton") end) end
+		end
+		if button.RegisterForDrag then pcall(function() button:RegisterForDrag("LeftButton") end) end
+		if button.EnableMouse then button:EnableMouse(true) end
+		if button.SetFrameLevel and frame.GetFrameLevel then
+			local level = 0
+			local okLevel, value = pcall(function() return frame:GetFrameLevel() end)
+			if okLevel and type(value) == "number" then level = value end
+			pcall(function() button:SetFrameLevel(level + 3) end)
+		end
 
 		button:Hide()
 		slotButtons[index] = button
@@ -471,6 +550,8 @@ local function BuildBags()
 	frame:SetScript("OnEvent", function(_, event)
 		if event == "BANKFRAME_OPENED" then
 			bankOpen = true
+			-- the client has opened its bank: ours takes the screen instead
+			pcall(function() WR:OpenBags("bank") end)
 		elseif event == "BANKFRAME_CLOSED" then
 			WR:SaveBankSnapshot()
 			bankOpen = false
@@ -556,6 +637,10 @@ function WR:BagsUpdate()
 				local shownHere = item ~= nil
 				if shownHere then
 					used = used + 1
+					-- the link belongs to the slot, not to what the search lets through:
+					-- a filtered item still has to hover as itself
+					button.link = item.itemLink
+					button.count_value = Num(item.stackCount) or 1
 					button.icon:SetTexture(IconFor(item) or "Interface\\Icons\\INV_Misc_QuestionMark")
 					button.icon:Show()
 					if Matches(entry, search) then
@@ -568,12 +653,12 @@ function WR:BagsUpdate()
 							end
 						end
 						local count = Num(item.stackCount) or 1
+						button.count_value = count
 						button.count:SetText(count > 1 and (WHITE .. count .. "|r") or "")
 						local r, g, b = QualityColor(item.quality)
 						if button.bg and button.bg.SetVertexColor then
 							button.bg:SetVertexColor(r, g, b, 0.28)
 						end
-						button.link = item.itemLink
 						button:Show()
 					else
 						-- filtered out: keep the slot (so the grid doesn't jump) but fade it to a
@@ -602,6 +687,9 @@ function WR:BagsUpdate()
 	for index = index + 1, MAX_SLOT_BUTTONS do
 		if slotButtons[index] then slotButtons[index]:Hide() end
 	end
+	-- a fresh layout means no drag is in flight: clear the guard so a later click on
+	-- the same slot is honoured (the flag only lives for the drag that set it)
+	for _, button in pairs(slotButtons) do button.dragged = nil end
 	if bankHeader then
 		if bankOpen or (bankSnapshotMode and self:BankSnapshot()) then
 			bankHeader:Show()
@@ -625,8 +713,10 @@ function WR:BagsUpdate()
 		moneyText:SetText(MoneyText(money))
 	end
 	if freeText then
-		freeText:SetText(GREEN .. tostring(math.max(0, total - used)) .. "|r " .. GREY ..
-			"of " .. tostring(total) .. " slots free|r")
+		local free = math.max(0, total - used)
+		freeText:SetText(GREEN .. tostring(free) .. "|r " .. GREY .. "of " ..
+			tostring(total) .. " slots free|r")
+		WR.bagsFree = free
 	end
 
 	-- bag bar along the bottom
@@ -634,7 +724,7 @@ function WR:BagsUpdate()
 		local button = bagBar and bagBar[bagIndex]
 		if button then
 			button:ClearAllPoints()
-			button:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 20 + (bagIndex * 34), 24)
+			button:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 20 + (bagIndex * 32), 10)
 			button.slots = BagSlots(bagIndex)
 			local inventorySlot = 19 + bagIndex
 			if bagIndex > 0 then inventorySlot = 19 + bagIndex end
@@ -713,6 +803,59 @@ function WR:ToggleBags()
 	return self:OpenBags()
 end
 
+-- Right-clicking a banker opens the client's gossip window, and the bank only opens
+-- once you have picked "I would like to make a deposit." Nobody wants that click, so
+-- the option is chosen for you. Only banker options match, so no other NPC is touched.
+local BANK_WORDS = { "deposit", "einzahlung", "einzahlen", "d\195\169p\195\180t", "depot",
+	"dep\195\179sito", "deposito", "wp\197\130at", "wplat", "\208\178\208\186\208\187\208\176\208\180", "yat\196\177r", "inl\195\165g", "ins\195\164ttning" }
+
+local function GossipOptionText(index)
+	local button = _G["GossipTitleButton" .. index]
+	if not button or not button.GetText then return nil end
+	local ok, text = pcall(function() return button:GetText() end)
+	if ok and type(text) == "string" and text ~= "" then return text end
+	return nil
+end
+
+local function PickBankGossip()
+	local count = 0
+	if _G.GetNumGossipOptions then
+		local ok, value = pcall(_G.GetNumGossipOptions)
+		if ok then count = tonumber(value) or 0 end
+	end
+	if count <= 0 then count = 8 end
+	for index = 1, count do
+		local text = GossipOptionText(index)
+		if text then
+			local lower = string.lower(text)
+			for _, word in ipairs(BANK_WORDS) do
+				if string.find(lower, word, 1, true) then
+					WR.bankGossip = { index = index, text = text }
+					if not pcall(function() SelectGossipOption(index) end) then
+						WR.bankGossipError = true
+					end
+					return index
+				end
+			end
+		end
+	end
+	return nil
+end
+WR.PickBankGossip = function() return PickBankGossip() end
+
+function WR:TakeOverBanker()
+	if self.bankerHooked then return true end
+	local watcher = CreateFrame("Frame", "WarRoomBankerWatch", UIParent)
+	if not watcher then return false end
+	watcher:RegisterEvent("GOSSIP_SHOW")
+	watcher:SetScript("OnEvent", function(_, event)
+		if event == "GOSSIP_SHOW" then pcall(PickBankGossip) end
+	end)
+	self.bankerHooked = true
+	self.bankerWatcher = watcher
+	return true
+end
+
 -- The client's own bag windows: B, the backpack button, the four bag-slot buttons,
 -- the bank — every entry point goes through ours instead.
 function WR:TakeOverBagKeys()
@@ -789,3 +932,6 @@ function WR:BagsOnLoad()
 end
 
 WR:BagsOnLoad()
+
+-- start the banker watcher as soon as the file is read
+WR:TakeOverBanker()
