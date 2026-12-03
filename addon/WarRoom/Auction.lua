@@ -118,6 +118,8 @@ local function ContainerItem(bag, slot)
 	return {
 		itemLink = link,
 		itemID = itemID,
+		-- retail gives a fileID, classic a path; the bag grid takes either
+		iconTexture = info.iconTexture or info.iconFileID or (legacy and legacy.iconTexture),
 		stackCount = Num(info.stackCount) or Num(info.count) or 1,
 		quality = Num(info.quality),
 		isBound = info.isBound,
@@ -125,6 +127,10 @@ local function ContainerItem(bag, slot)
 		hasNoValue = info.hasNoValue,
 	}
 end
+
+-- The bag window (Bags.lua) reads slots through the same tolerant shims, so a client
+-- whose container API is half-modern does not get a second, different answer.
+WR.ContainerSlots, WR.ContainerItem = ContainerSlots, ContainerItem
 
 -- The item link already carries the name ("|Hitem:12345:0:0:0|h[Name]|h|r"), so a
 -- character whose client has not cached GetItemInfo yet still reads as names

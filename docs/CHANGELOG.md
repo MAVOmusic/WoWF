@@ -9,6 +9,29 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-02 — v0.7.9 — WarRoom 0.5.0: Bags, the Bagnon replacement
+
+The player uploaded Bagnon and asked for the same behaviour. Bagnon is **All Rights Reserved**
+(`## X-License: All Rights Reserved` in all five of its .toc files), so not one line of it is in
+our zip: this is a clean-room implementation of what it does (D35), which is also what keeps WarRoom
+a single addon the player can run with everything else disabled.
+
+- `[new]` **`Bags.lua` — one window for the whole inventory.** Backpack + all four bags in a single
+  12-column grid; the **bank pane** (bank slots and bank bags) appears underneath while the bank is
+  open.
+- `[new]` **It replaces the Blizzard bag frames**: `ToggleBackpack`, `OpenBackpack`, `CloseBackpack`,
+  `OpenAllBags` and `CloseAllBags` are taken over, `ContainerFrame1..13` are hidden while the window is
+  up, Escape closes it, and the position is saved (`WarRoomDB.bagsPosition`).
+- `[new]` **Slot detail**: stack counts, quality-tinted backgrounds, junk desaturated, hover tooltip
+  through `SetBagItem` so the Vendor/Auction lines from `Tooltip.lua` come along; left click picks up,
+  right click uses.
+- `[new]` **Search box** dims every slot that does not match; **money** and **free slots** are printed
+  on the frame; the **bag bar** shows which bags are equipped.
+- `[new]` `/wr bags` · `/wr bank`, and a **Bags** button in the panel header next to Reload/Rebuild.
+- `[tooling]` stub grew container/pickup/money/Blizzard-window API; harness 211 → **238 checks**
+  (open/close, Blizzard frames hidden, slot layout, counts, icons, junk greying, money, click
+  actions, search dimming, B-key takeover, bank pane, saved position, both entry points).
+
 ## 2026-12-02 — v0.7.8 — WarRoom 0.4.8: names in front of the icons, and room to breathe
 
 Report with two screenshots: "Texts behind the icons, also spacing is bad" — the name box was painted

@@ -5,9 +5,36 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.9 — 2026-12-02 — "WarRoom 0.5.0: Bags, the Bagnon replacement"
+
+**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.0**
+**Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.5.0.zip`
+
+### New
+- **A bag window that replaces Bagnon**: every bag and the backpack in one 12-column grid, the bank
+  pane while the bank is open, stack counts, quality tint, junk greyed, search filter, money and free
+  slots, the equipped bag bar, saved position.
+- **It owns the bag UI**: B (and every `ToggleBackpack`/`OpenAllBags` caller) opens it, Blizzard's
+  `ContainerFrame1..13` never appear, Escape closes it.
+- `/wr bags` · `/wr bank` · a **Bags** button in the panel header.
+
+### Not done, on purpose
+- No Clean Up / sort: a vanilla 1.12 client has no server-side sort, and moving items by hand is not a
+  UI feature.
+- No offline data for other characters, no guild bank — this client has neither.
+
+### Licence note
+Bagnon, BagBrother and their sub-addons are **All Rights Reserved**; none of their code or art is in
+this zip (D35, D22). The behaviour was re-implemented from the API.
+
+### Tooling
+- Harness 211 → **238 checks**.
+
+---
+
 ## v0.7.8 — 2026-12-02 — "WarRoom 0.4.8: names in front of the icons"
 
-**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.4.8**
+**Status:** superseded · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.4.8**
 **Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.4.8.zip`
 
 ### Fixed

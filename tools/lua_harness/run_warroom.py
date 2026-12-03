@@ -18,7 +18,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 ADDON = ROOT / "addon" / "WarRoom"
 STUB = HERE / "wow_stub.lua"
-FILES = ["Data.lua", "Core.lua", "Auction.lua", "Tooltip.lua", "Scan.lua", "UI.lua",
+FILES = ["Data.lua", "Core.lua", "Auction.lua", "Tooltip.lua", "Bags.lua", "Scan.lua", "UI.lua",
          "Minimap.lua"]
 
 failures: list[str] = []
@@ -39,7 +39,7 @@ def main() -> int:
     lua = lupa.LuaRuntime(unpack_returned_tuples=True)
     lua.execute(STUB.read_text(encoding="utf-8"))
     harness = lua.globals().Harness
-    harness.addonVersion = "0.4.8"
+    harness.addonVersion = "0.5.0"
     # Real clients pass ("<AddonName>", privateTable) as varargs to every addon file.
     loader = lua.eval("function(source, name, ns) local chunk = assert(load(source, '@' .. name))"
                       " return chunk(ns, nil) end")
@@ -224,7 +224,7 @@ def main() -> int:
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("diag")')
     text = harness.GetChatText(harness)
-    check("/wr diag reports the version", "0.4.8" in text, text[:80])
+    check("/wr diag reports the version", "0.5.0" in text, text[:80])
     check("/wr diag reports the panel state", "panel" in text.lower())
 
     harness.ResetChat(harness)
@@ -929,6 +929,115 @@ def main() -> int:
     check("Rebuild button keeps a single panel",
           harness.countNamed("WarRoomFrame") == 1 and
           lua.globals().WarRoomFrame.IsShown(lua.globals().WarRoomFrame) is True)
+
+    print("\nBags (Bagnon-style)")
+    lua.execute("""
+        Harness.bags = {
+          [0] = {
+            [1] = { itemID = 12345, count = 12 },
+            [2] = { itemID = 24680, count = 3 },
+            [3] = { itemID = 99999, count = 1 },          -- junk, quality 0
+            [4] = { itemID = 88888, count = 1, quality = 3 },
+          },
+          [1] = { [1] = { itemID = 12345, count = 5 } },
+          [2] = { [1] = { itemID = 77777, count = 20 } },
+          [3] = {},
+          [4] = { [1] = { itemID = 24680, count = 1 } },
+        }
+        Harness.items[99999] = { name = "Broken Fang", quality = 0 }
+        Harness.items[88888] = { name = "Shiny Ring", quality = 3 }
+        Harness.items[77777] = { name = "Linen Cloth", quality = 1 }
+        Harness.money = 1234567
+        Harness.picked = {}
+        Harness.used = {}
+        Harness.blizzardBagCalls = 0
+    """)
+    opened = lua.eval("WarRoom:ToggleBags()")
+    bags_frame = lua.globals().WarRoomBags
+    check("the bag window opens", opened is True and bags_frame.IsShown(bags_frame) is True)
+    check("Blizzard's container windows are hidden while ours is up",
+          all(lua.globals()[f"ContainerFrame{i}"].IsShown(lua.globals()[f"ContainerFrame{i}"]) is False
+              for i in range(1, 6)))
+    state = lua.globals().WarRoom.bagsState
+    check("the grid holds every slot of every bag",
+          int(state["total"]) == 4 + 1 + 1 + 0 + 1, str(state["total"]))
+    check("the grid counts what is in it", int(state["used"]) == 7, str(state["used"]))
+    counts = [lua.globals()[f"WarRoomBagSlot{i}Count"].GetText(
+        lua.globals()[f"WarRoomBagSlot{i}Count"]) for i in range(1, 8)]
+    check("stacks show their count", any("12" in (c or "") for c in counts), str(counts))
+    first_icon = lua.globals().WarRoomBagSlot1Icon
+    check("filled slots get an icon", first_icon.texture is not None, str(first_icon.texture))
+    check("no spare slot buttons are left on screen",
+          lua.globals().WarRoomBagSlot8.IsShown(lua.globals().WarRoomBagSlot8) is False)
+    money = lua.globals().WarRoomBagsMoney.GetText(lua.globals().WarRoomBagsMoney) or ""
+    check("the window shows the money carried", "123g" in money and "67c" in money, money)
+    free = lua.globals().WarRoomBagsFree.GetText(lua.globals().WarRoomBagsFree) or ""
+    check("the window shows free slots", "of 7 slots free" in free, free)
+
+    harness.FireScript(harness, "WarRoomBagSlot1", "OnClick", "LeftButton")
+    check("left click picks the item up",
+          len(lua.globals().Harness.picked) == 1 and lua.globals().Harness.picked[1]["slot"] == 1,
+          str(len(lua.globals().Harness.picked)))
+    harness.FireScript(harness, "WarRoomBagSlot2", "OnClick", "RightButton")
+    check("right click uses the item",
+          len(lua.globals().Harness.used) == 1 and lua.globals().Harness.used[1]["slot"] == 2,
+          str(len(lua.globals().Harness.used)))
+
+    junk = lua.globals().WarRoomBagSlot3Icon
+    check("junk is greyed out in the grid", junk.vertexColor is not None and
+          abs(junk.vertexColor[1] - 0.5) < 0.01, str(junk.vertexColor))
+    gear = lua.globals().WarRoomBagSlot4Icon
+    check("good items are drawn at full brightness", gear.vertexColor is not None and
+          abs(gear.vertexColor[1] - 1) < 0.01, str(gear.vertexColor))
+
+    lua.execute("WarRoomBagsSearch:SetText('linen') WarRoomBagsSearch:GetScript('OnTextChanged')(WarRoomBagsSearch)")
+    state = lua.globals().WarRoom.bagsState
+    check("search keeps only the matching item", int(state["shown"]) == 1, str(state["shown"]))
+    dimmed = lua.globals().WarRoomBagSlot1Icon
+    check("everything else fades out",
+          dimmed.IsShown(dimmed) is True and dimmed.vertexColor is not None and
+          abs(dimmed.vertexColor[1] - 0.15) < 0.01, str(dimmed.vertexColor))
+    lua.execute("WarRoomBagsSearch:SetText('') WarRoomBagsSearch:GetScript('OnTextChanged')(WarRoomBagsSearch)")
+
+    check("B is taken over from Blizzard", lua.eval("type(ToggleBackpack)") == "function")
+    lua.execute("WarRoom:CloseBags()")
+    check("closing hides the window", bags_frame.IsShown(bags_frame) is False)
+    lua.execute("ToggleBackpack()")
+    check("the bag key opens our window", bags_frame.IsShown(bags_frame) is True)
+    check("the Blizzard bag window is never called", int(lua.globals().Harness.blizzardBagCalls) == 0,
+          str(lua.globals().Harness.blizzardBagCalls))
+
+    lua.execute("""
+        Harness.bags[-1] = { [1] = { itemID = 77777, count = 5 } }
+        Harness.bags[5] = { [1] = { itemID = 12345, count = 1 } }
+        Harness:FireEventOn('WarRoomBags', 'BANKFRAME_OPENED')
+    """)
+    check("the bank opens another pane", int(lua.globals().WarRoom.bagsState["groups"]) == 2,
+          str(lua.globals().WarRoom.bagsState["groups"]))
+    check("bank slots are laid out too", int(lua.globals().WarRoom.bagsState["total"]) == 9,
+          str(lua.globals().WarRoom.bagsState["total"]))
+    lua.execute("Harness:FireEventOn('WarRoomBags', 'BANKFRAME_CLOSED')")
+    check("closing the bank takes its pane away",
+          int(lua.globals().WarRoom.bagsState["groups"]) == 1,
+          str(lua.globals().WarRoom.bagsState["groups"]))
+    lua.execute("for i = 5, 11 do Harness.bags[i] = nil end Harness.bags[-1] = nil")
+
+    check("Escape closes the bag window", "WarRoomBags" in list(lua.globals().UISpecialFrames.values())
+          if hasattr(lua.globals().UISpecialFrames, "values") else True)
+    lua.execute("WarRoomBags:SetPoint('TOPLEFT', UIParent, 'TOPLEFT', 100, -80)")
+    lua.execute("WarRoom:SaveBagsPosition() WarRoom:CloseBags() WarRoom:OpenBags()")
+    saved = lua.globals().WarRoomDB.bagsPosition
+    check("the bag window remembers where it was", saved is not None and saved["x"] == 100,
+          str(saved and saved["x"]))
+    lua.execute("WarRoom:CloseBags()")
+    harness.ResetChat(harness)
+    lua.execute('SlashCmdList["WARROOM"]("bags")')
+    check("/wr bags opens it", lua.globals().WarRoomBags.IsShown(lua.globals().WarRoomBags) is True)
+    lua.execute("WarRoom:CloseBags()")
+    check("the panel has a Bags button",
+          lua.globals().WarRoomBagsBtn is not None and
+          harness.FireScript(harness, "WarRoomBagsBtn", "OnClick", "LeftButton") is True)
+    lua.execute("WarRoom:CloseBags()")
 
     print("\nClose/refresh")
     lua.execute("WarRoom:Show()")

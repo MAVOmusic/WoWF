@@ -278,6 +278,22 @@ Rule from now on: **panel construction is staged, and a stage failure must destr
 Corollary: every optional client feature (minimap button, textures, tooltips) is `pcall`-wrapped and
 degrades to "not created", never to "addon broken".
 
+## D35 — Bagnon is the behaviour to match, never the code to copy (2026-12-02)
+
+*"Do exact the same thing Bagnon does. If no all rights reserved you can just literally insert it
+into our addon and make it work."*
+
+- The condition is checked, and it fails: Bagnon, BagBrother, Bagnon_Bank, Bagnon_Config and
+  Bagnon_GuildBank all declare `## X-License: All Rights Reserved`. **Nothing from them is inserted.**
+- What we do instead is match the **behaviour** in our own `Bags.lua`: one grid for backpack + bags,
+  bank pane while open, counts, quality tint, junk greyed, search, money, free slots, bag bar,
+  saved position, and the B key taken over so Blizzard's container frames never show.
+- Two Bagnon features are refused rather than faked: **Clean Up** (no server-side sort exists on a
+  1.12 client — an addon that moves items by hand would be automation, not UI) and **offline data for
+  other characters** (BagBrother's job, needs saved variables we do not have).
+- The window is independent of the panel: `Bags.lua` failing must never take the panel down, and the
+  panel still builds when the bags are closed.
+
 ## D34 — The icon column owns the vertical rhythm (2026-12-02)
 
 *"Texts behind the icons, also spacing is bad. Fix this."*

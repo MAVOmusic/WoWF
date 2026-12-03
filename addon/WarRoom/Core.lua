@@ -8,7 +8,7 @@ if type(WR) ~= "table" then
 end
 _G.WarRoom = WR
 
-WR.version = "0.4.8"
+WR.version = "0.5.0"
 WR.displayName = "|cffffd200War|r|cffffffffRoom|r"
 
 local Data = _G.WarRoomData
@@ -524,6 +524,7 @@ function WR:Help()
 	self:Config("/wr button · buttonpos · angle <degrees> · resetpos (panel)")
 	self:Config("/wr size · size reset · size <width> <height>")
 	self:Config("/wr reload (whole UI, like /reload) · rebuild (this panel only)")
+	self:Config("/wr bags — one window for every bag (also the B key) · bank")
 end
 
 -- ------------------------------------------------------------------ slash
@@ -555,6 +556,21 @@ local COMMANDS = {
 	tab = function(self, rest) self:TabsCommand(rest) end,
 	resetpos = function(self) self:ResetPanelPosition() end,
 	buttonpos = function(self) self:MinimapReset() end,
+	bags = function(self)
+		if self.ToggleBags then return self:ToggleBags() end
+	end,
+	bag = function(self)
+		if self.ToggleBags then return self:ToggleBags() end
+	end,
+	bank = function(self)
+		if self.OpenBags then
+			self:OpenBags()
+			if not self.bankHint then
+				self.bankHint = true
+				self:Print("the bank pane appears while the bank window is open")
+			end
+		end
+	end,
 	scan = function(self) self:StartScan() end,
 	stopscan = function(self) self:FinishScan("stopped by command") end,
 	diag = function(self) self:Diag() end,
