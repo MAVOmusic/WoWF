@@ -483,7 +483,11 @@ function CreateFrame(frameType, name, parent, template)
 		end
 		return frame
 	end
-	return NewFrame(frameType, name, parent)
+	local frame = NewFrame(frameType, name, parent)
+	-- the template a frame was created from, which is how a test tells a plain button from one
+	-- that carries the client's own bag-slot behaviour
+	frame.template = template
+	return frame
 end
 
 Harness.inCombat = false
@@ -699,7 +703,17 @@ local ModernContainer = {
 		return MakeLink(entry.itemID, (Harness.items[entry.itemID] or {}).name or "item")
 	end,
 	PickupContainerItem = function(bag, slot) Harness.containerPickup(bag, slot) end,
-	UseContainerItem = function(bag, slot) Harness.containerUse(bag, slot) end,
+	-- The player's client is Mainline-derived: the short shapes are a silent no-op there, and
+	-- only the five-argument call Blizzard's own handler makes does anything. `Harness.useShapes`
+	-- records every call so a test can see which shape was accepted.
+	UseContainerItem = function(...)
+		local bag, slot = ...
+		local count = select("#", ...)
+		Harness.useShapes = Harness.useShapes or {}
+		table.insert(Harness.useShapes, { count = count, bankType = select(4, ...) })
+		if Harness.useNeedsFullArgs and count < 5 then return end
+		Harness.containerUse(bag, slot)
+	end,
 }
 
 C_Container = ModernContainer
@@ -773,10 +787,47 @@ Harness.blizzardUseWorks = false
 function ContainerFrameItemButton_OnClick(mouseButton)
 	local button = _G["this"]
 	if not button then return end
-	local bag = button:GetParent():GetID()
-	local slot = button:GetID()
-	table.insert(Harness.blizzardClicks, { bag = bag, slot = slot, mouse = mouseButton })
+	-- On the player's client this handler asks the auction house first — and that frame exists
+	-- there without a `SetPostItem`, so the call dies with the game's own file and line before it
+	-- ever reaches the use path. `Harness.auctionBranchBroken` models that client; a handler that
+	-- mutes the branch (by answering `IsShown` false for the length of the call) survives it.
+	if Harness.auctionBranchBroken and AuctionHouseFrame and AuctionHouseFrame:IsShown() then
+		if type(AuctionHouseFrame.SetPostItem) ~= "function" then
+			error("Interface/AddOns/Blizzard_UIPanels_Game/Mainline/ContainerFrame.lua:1554: " ..
+				"attempt to call a nil value", 0)
+		end
+		AuctionHouseFrame:SetPostItem()
+		return
+	end
+	-- the newer clients ask the button itself; the older ones walk up to the parent
+	local bag, slot
+	if Harness.handlerUsesButtonMethods and type(button.GetBagID) == "function" then
+		bag, slot = button:GetBagID(), button:GetSlotID()
+	else
+		bag, slot = button:GetParent():GetID(), button:GetID()
+	end
+	-- and the use call reads the bank type straight off the bank window, which a client with a
+	-- custom bank window cannot answer: that is a nil call, not a missing filter
+	if Harness.handlerNeedsBankType then
+		local bankType = BankFrame:GetActiveBankType()
+		table.insert(Harness.blizzardClicks, { bag = bag, slot = slot, mouse = mouseButton,
+			bankType = bankType })
+	else
+		table.insert(Harness.blizzardClicks, { bag = bag, slot = slot, mouse = mouseButton })
+	end
+	if Harness.handlerNeedsTemplate and button.template ~= "ContainerFrameItemButtonTemplate" then
+		return
+	end
 	if mouseButton ~= "RightButton" or not Harness.blizzardUseWorks then return end
+	-- On the way to the use call the real handler leans on a few modern globals. A client that
+	-- lacks them dies on a nil call *before* the item is used; `Harness.handlerNeedsDeps` models
+	-- that client, and a caller that supplies the missing ones survives it.
+	if Harness.handlerNeedsDeps then
+		BankUtil_IsAccountBankDepositRefundable(nil)
+		C_ItemSocketInfo.IsArtifactRelicItem(1)
+		ItemButtonUtil.MarkItemSelectionFromBag()
+		C_Spell.TargetSpellIsEnchanting()
+	end
 	Harness.containerUse(bag, slot)
 end
 

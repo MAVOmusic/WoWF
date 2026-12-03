@@ -592,7 +592,7 @@ end
 -- then does whatever the client does for a right click in the default bag window — use it,
 -- equip it, drink it — with every protection the client has, because it *is* the client.
 local clickBags = {}
-local function ClickButton(bag, slot)
+local function ClickButton(bag, slot, template)
 	local parent = clickBags[bag]
 	if not parent then
 		local ok, created = pcall(function()
@@ -605,10 +605,16 @@ local function ClickButton(bag, slot)
 		clickBags[bag] = parent
 	end
 	local name = "WarRoomClickBag" .. tostring(bag) .. "Slot" .. tostring(slot)
+	if template then name = name .. "Template" end
 	local button = _G[name]
 	if not button then
 		local ok, created = pcall(function()
-			local created = CreateFrame("Button", name, parent)
+			local created
+			if template then
+				created = CreateFrame("Button", name, parent, template)
+			else
+				created = CreateFrame("Button", name, parent)
+			end
 			created:SetID(slot)
 			return created
 		end)
@@ -617,36 +623,167 @@ local function ClickButton(bag, slot)
 	end
 	button:SetParent(parent)
 	button:SetID(slot)
+	-- The handler asks the button where it is — `self:GetBagID()` on the newer clients,
+	-- `self:GetParent():GetID()` on the older ones. A plain Button has neither, so both are
+	-- answered here; a button that already knows the answer is left alone.
+	if type(button.GetBagID) ~= "function" then
+		button.GetBagID = function() return bag end
+	end
+	if type(button.GetSlotID) ~= "function" then
+		button.GetSlotID = function() return slot end
+	end
 	return button
 end
 
 WR.BlizzardClickButton = function(bag, slot) return ClickButton(bag, slot) end
 
+-- A right click inside Blizzard's handler is written for two windows *before* the use path:
+-- `AuctionHouseFrame:SetPostItem(...)` when the auction house is up, and the merchant's sell
+-- branch. On this client `AuctionHouseFrame` exists without a `SetPostItem`, so the handler dies
+-- at `Blizzard_UIPanels_Game/Mainline/ContainerFrame.lua:1554 — attempt to call a nil value`
+-- before it ever reaches the code the right click was meant for.
+--
+-- Both windows are answered "not open" for the length of the call and put back afterwards. That is
+-- also the honest answer: a right click in our pane means *use*, never sell and never post.
+local MUTED_WINDOWS = {
+	{ "AuctionHouseFrame", { "IsShown", "IsListingAuctions", "SetPostItem" } },
+	{ "MerchantFrame", { "IsShown", "SetSellItem" } },
+}
+
+local function MuteWindows()
+	local muted = {}
+	for _, entry in ipairs(MUTED_WINDOWS) do
+		local window = _G[entry[1]]
+		if type(window) == "table" then
+			-- the methods are kept as a *list*: a method the client does not have is nil, and
+			-- `pairs` would skip it — which is exactly how `SetPostItem` stayed muted for good
+			local saved = {}
+			for _, method in ipairs(entry[2]) do
+				saved[#saved + 1] = { name = method, original = window[method] }
+				window[method] = function() return false end
+			end
+			muted[#muted + 1] = { window = window, saved = saved }
+		end
+	end
+	return muted
+end
+
+-- `C_Container.UseContainerItem(bag, slot, unit, bankType, reagentBank)` reads the bank type
+-- from the bank window itself. A client whose bank window is a custom frame cannot answer, and
+-- the handler would die at that argument instead of using the item — so "no bank" is supplied
+-- for the length of the call.
+local function ShimBankType()
+	local frame = _G.BankFrame
+	if type(frame) == "table" and type(frame.GetActiveBankType) ~= "function" then
+		frame.GetActiveBankType = function() return nil end
+		return function() frame.GetActiveBankType = nil end
+	end
+	return nil
+end
+
+-- The handler also leans on a handful of modern globals on its way to the use call:
+-- `BankUtil_IsAccountBankDepositRefundable` guards the call itself, `C_ItemSocketInfo`,
+-- `C_MountJournal` and `C_GameRules` are consulted for relic and mount-equipment clicks, and
+-- `ItemButtonUtil` bookkeeping runs around it. A client that lacks any of them dies on a nil
+-- call *before* the item is used, so the missing ones are answered harmlessly for the length of
+-- the call and removed again afterwards.
+local HANDLER_DEPS = {
+	{ "BankUtil_IsAccountBankDepositRefundable", false },
+	{ "MerchantFrame_ResetRefundItem", nil },
+	{ "ItemButtonUtil", "MarkItemSelectionFromBag" },
+	{ "ItemButtonUtil", "ClearPendingItemSelectionSource" },
+	{ "C_ItemSocketInfo", "IsArtifactRelicItem", false },
+	{ "C_MountJournal", "IsItemMountEquipment", false },
+	{ "C_GameRules", "IsGameRuleActive", false },
+	{ "C_Spell", "TargetSpellIsEnchanting", false },
+}
+
+local function ShimHandlerDeps()
+	local restores = {}
+	for _, entry in ipairs(HANDLER_DEPS) do
+		local ok, restore = pcall(function()
+			local owner
+			if entry[2] == nil then
+				if _G[entry[1]] ~= nil then return nil end
+				_G[entry[1]] = function() return false end
+				return function() _G[entry[1]] = nil end
+			end
+			owner = _G[entry[1]]
+			if type(owner) ~= "table" or owner[entry[2]] ~= nil then return nil end
+			local answer = entry[3]
+			if answer == nil then
+				owner[entry[2]] = function() end
+			else
+				owner[entry[2]] = function() return answer end
+			end
+			return function() owner[entry[2]] = nil end
+		end)
+		if ok and restore then restores[#restores + 1] = restore end
+	end
+	return function()
+		for index = #restores, 1, -1 do pcall(restores[index]) end
+	end
+end
+
+local function UnmuteWindows(muted)
+	for _, entry in ipairs(muted or {}) do
+		for _, method in ipairs(entry.saved) do
+			entry.window[method.name] = method.original
+		end
+	end
+end
+
 -- `ContainerFrameItemButton_OnClick` is written against the global `this` on the clients
--- this addon runs on, and against `self` on the newer ones: both shapes are tried.
-local function BlizzardUse(bag, slot)
-	local fn = _G.ContainerFrameItemButton_OnClick
-	if type(fn) ~= "function" then return false, "missing" end
-	local button = ClickButton(bag, slot)
+-- this addon runs on, and against `self` on the newer ones: both shapes are tried. The handler
+-- runs *now*, so the item is checked in the same click — an inert handler is answered in the
+-- same click instead of being waited on.
+local function RunBlizzardHandler(fn, bag, slot, template)
+	local button = ClickButton(bag, slot, template)
 	if not button then return false, "unavailable" end
 	local before = BagItem(bag, slot)
 	local beforeCount = before and (tonumber(before.stackCount) or 1) or 0
+	local ah = _G.AuctionHouseFrame
+	if type(ah) == "table" and type(ah.SetPostItem) ~= "function" then
+		WR.blizzardGuard = "auction branch muted (this client has no SetPostItem)"
+	end
+	local muted = MuteWindows()
+	local unshim = ShimBankType()
+	local unshimDeps = ShimHandlerDeps()
 	local previous = _G["this"]
 	_G["this"] = button
 	local ok, err = pcall(fn, "RightButton")
-	_G["this"] = previous
 	if not ok then
 		local ok2, err2 = pcall(fn, button, "RightButton")
-		if not ok2 then return false, tostring(err2 or err) end
+		if ok2 then ok, err = true, nil else err = tostring(err2 or err) end
 	end
-	-- the handler runs *now*: the item either moved or it did not, so there is nothing to
-	-- wait for. An inert handler is answered in the same click.
+	_G["this"] = previous
+	if unshim then unshim() end
+	unshimDeps()
+	UnmuteWindows(muted)
+	if not ok then return false, tostring(err) end
 	local after = BagItem(bag, slot)
 	if not after then return true end
 	local afterCount = tonumber(after.stackCount) or 1
 	if beforeCount > 1 and afterCount < beforeCount then return true end
 	if before and after and after.itemID ~= before.itemID then return true end
 	return false, "did nothing"
+end
+
+local function BlizzardUse(bag, slot)
+	local fn = _G.ContainerFrameItemButton_OnClick
+	if type(fn) ~= "function" then return false, "missing" end
+	-- A plain button first, then the client's own bag-slot template: some clients only trust a
+	-- button that looks like the one in their bag window. The second attempt costs one call.
+	local last
+	for _, template in ipairs({ false, "ContainerFrameItemButtonTemplate" }) do
+		local ok, err = RunBlizzardHandler(fn, bag, slot, template)
+		if ok then
+			WR.blizzardVariant = template and "at the client's own item-button template" or nil
+			return true
+		end
+		if err then last = err end
+	end
+	return false, tostring(last)
 end
 
 local function NameFromLink(link)
@@ -690,15 +827,43 @@ local function TryMechanism(name, button)
 		local api = _G.C_Container
 		local fn = api and api.UseContainerItem
 		if type(fn) ~= "function" then return false, "missing" end
-		-- the player's client is a Mainline-derived one: the call takes four arguments
-		-- there, and a two-argument call can be a silent no-op
-		local ok, err = pcall(fn, bag, slot)
-		if ok then return true end
-		local ok2, err2 = pcall(fn, bag, slot, nil, 0)
-		if ok2 then return true end
-		local ok3, err3 = pcall(fn, bag, slot, false, 1)
-		if ok3 then return true end
-		return false, tostring(err3 or err2 or err)
+		-- The player's client is Mainline-derived: Blizzard's own handler calls
+		-- `UseContainerItem(bagID, slotIndex, unit, bankType, isReagentBankOpen)`, and the
+		-- short calls there are a silent no-op. The bank type is what the bank window says
+		-- (nil when it cannot), never a made-up number.
+		local bankType
+		local bankFrame = _G.BankFrame
+		if bankFrame and type(bankFrame.GetActiveBankType) == "function" then
+			local okType, value = pcall(bankFrame.GetActiveBankType, bankFrame)
+			if okType then bankType = value end
+		end
+		-- The shapes are closures, not argument lists: `{ bag, slot, nil, bankType, false }` has a
+		-- nil in the middle, and `#` on that table is not a number anyone can rely on.
+		local shapes = {
+			function() return fn(bag, slot) end,
+			function() return fn(bag, slot, nil, bankType, false) end,
+			function() return fn(bag, slot, nil, nil, false) end,
+		}
+		local last, accepted
+		for _, shape in ipairs(shapes) do
+			-- a call that returns without complaint and leaves the stack alone is a no-op, not
+			-- a success: the next shape is tried in the same click instead of waiting a frame
+			local was = BagItem(bag, slot)
+			local wasCount = was and (tonumber(was.stackCount) or 1) or 0
+			local ok, err = pcall(shape)
+			if ok then
+				accepted = true
+				local now = BagItem(bag, slot)
+				if not now or (tonumber(now.stackCount) or 1) < wasCount or now.itemID ~= was.itemID then
+					-- the third value says "seen to work": no need to wait a frame to believe it
+					return true, nil, true
+				end
+			else
+				last = err
+			end
+		end
+		if accepted then return false, "did nothing" end
+		return false, tostring(last)
 	end
 	if name == "byname" then
 		local fn = _G.UseItemByName
@@ -756,6 +921,8 @@ function WR:UseItemStatus()
 	else
 		parts[#parts + 1] = "not used yet"
 	end
+	if self.blizzardGuard then parts[#parts + 1] = GREY .. tostring(self.blizzardGuard) .. "|r" end
+	if self.blizzardVariant then parts[#parts + 1] = GREY .. tostring(self.blizzardVariant) .. "|r" end
 	if (self.usedCount or 0) > 0 then parts[#parts + 1] = tostring(self.usedCount) .. " used" end
 	local failed = {}
 	for _, name in ipairs(USE_ORDER) do
@@ -792,7 +959,16 @@ function WR:GossipStatus()
 	return "auto-picked"
 end
 
--- Which mechanisms this client even has: the diag line that ends the argument.
+-- One place counts a use, because every count has to do the same second thing: forget the
+-- baseline of the bags. Our own click just moved a stack, and the next look at the bags must
+-- not read that as somebody else's use.
+function WR:CountUse(name)
+	self.useWinner = name
+	self.usedCount = (self.usedCount or 0) + 1
+	self.bagCounts = nil
+end
+
+-- Which mechanisms this client even has: the diag line that ends the argument.: the diag line that ends the argument.
 function WR:UseApiReport()
 	local function where(namespace, name)
 		local api = _G.C_Container
@@ -825,12 +1001,12 @@ function WR:UseSlot(button, tried)
 	for _, name in ipairs(order) do
 		if not tried[name] and not useFailed[name] then
 			tried[name] = true
-			local ok, err = TryMechanism(name, button)
+			local ok, err, verified = TryMechanism(name, button)
 			if ok then
-				if name == "blizzard" then
-					-- the client's own handler already did it: no lag, no second guess
-					self.useWinner = name
-					self.usedCount = (self.usedCount or 0) + 1
+				if name == "blizzard" or verified then
+					-- the client's own handler already did it, or the stack was seen to move:
+					-- no lag, no second guess
+					self:CountUse(name)
 					self.pendingUse = nil
 					return name
 				end
@@ -843,8 +1019,7 @@ function WR:UseSlot(button, tried)
 						itemID = item.itemID, count = item.stackCount, winner = name,
 						tried = tried, at = (_G.GetTime and GetTime()) or 0 }
 				else
-					self.useWinner = name
-					self.usedCount = (self.usedCount or 0) + 1
+					self:CountUse(name)
 				end
 				return name
 			end
@@ -880,8 +1055,7 @@ function WR:VerifySecureUse(button)
 	local item = SlotItem(button.bag, button.slot)
 	local count = item and (tonumber(item.stackCount) or 1) or 0
 	if not item or count <= 1 then
-		self.useWinner = "secure slot"
-		self.usedCount = (self.usedCount or 0) + 1
+		self:CountUse("secure slot")
 		self.pendingUse = nil
 		return true
 	end
@@ -904,8 +1078,7 @@ function WR:CheckPendingUse(now)
 	local gone = (not item) or (item.itemID ~= pending.itemID) or
 		((pending.count or 0) > 1 and (tonumber(item.stackCount) or 1) < pending.count)
 	if gone then
-		self.useWinner = pending.winner
-		self.usedCount = (self.usedCount or 0) + 1
+		self:CountUse(pending.winner)
 		return true
 	end
 	useFailed[pending.winner] = true
@@ -1472,6 +1645,7 @@ function WR:TrackSecureUses()
 	local known = self.bagCounts ~= nil
 	self.bagCounts = counts
 	if went and known then
+		-- somebody else's door: this one must *not* forget the baseline, it is the evidence
 		self.useWinner = "the game itself"
 		self.usedCount = (self.usedCount or 0) + 1
 		return went

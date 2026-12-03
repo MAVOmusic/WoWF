@@ -5,9 +5,28 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.26 — 2026-11-27 — "WarRoom 0.5.17: the branch that kills the handler, muted"
+
+**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.17**
+**Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.5.17.zip`
+
+### Fixed
+- **The auction branch no longer kills the right click.** On this client the handler died at
+  `ContainerFrame.lua:1554` (`AuctionHouseFrame:SetPostItem`) before it could use the item; the
+  auction and merchant windows are muted for the length of the call and restored afterwards.
+- **The handler's other dependencies are supplied when missing** (`BankUtil_IsAccountBankDepositRefundable`,
+  `ItemButtonUtil`, `C_ItemSocketInfo`, `C_MountJournal`, `C_GameRules`, `C_Spell`), and the bank type
+  it reads from the bank window.
+- **The five-argument `C_Container.UseContainerItem` shape** is tried, and the stack is checked in the
+  same click, so a silent no-op falls through instead of being believed.
+- **A second button shape** — the client's own `ContainerFrameItemButtonTemplate` — when a plain
+  button is ignored.
+
+---
+
 ## v0.7.25 — 2026-11-27 — "WarRoom 0.5.16: the overlay goes, the click comes back"
 
-**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.16**
+**Status:** superseded · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.16**
 **Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.5.16.zip`
 
 ### Fixed
