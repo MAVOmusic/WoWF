@@ -843,3 +843,30 @@ size and had nothing readable, while its window was full.
   a bank in over a second or two, and a container chosen before that is chosen on no evidence.
 - **Say the probe out loud** (`bank probe: -1 32/0 · -3 58/23 → using -3`): a size with no items behind
   it was the clue that took four releases to be believable.
+
+## D61 — A secure button with a script of ours is a dead secure button (2026-12-03)
+
+Four releases of "secure" mechanisms, all reported `did nothing`, all with a hardware click behind
+them.
+
+- **Taint**: any insecure script on a secure frame taints it, and a tainted secure button performs no
+  protected action — silently, with no error to read. `HookScript("OnClick", …)` on the slot button
+  (0.5.10) and `SetScript("OnClick", …)` before it were each enough to make the secure action a no-op.
+- **Therefore the secure button is a separate frame with no script at all**: an overlay registered for
+  right clicks only, with `EnableMouseMotion(false)` so tooltips stay on the button beneath. It is
+  armed and shown by us, and never touched by us on click.
+- **Arm it with `type2="item"` and the plain `item`/`bag`/`slot` names** — FrameXML reads `type` per
+  mouse button but the item unmodified — and `type="item"` ends in the container function the client
+  has, unlike `/use`, which needs `UseItemByName` (missing here).
+- **Accept that a secure click cannot be logged.** Read it from the bags instead: a stack that went
+  down while none of our mechanisms ran is a secure use (`using secure item` in the diag).
+
+## D62 — A container the client merely claims is not a container (2026-12-03)
+
+`/wr bankslots 58` drew **116** slots: containers 5–9 answered with sizes that were really the
+personal bags', and every one of them became a row.
+
+- **Evidence, again**: a bank bag exists if it holds an item. No item, no row — otherwise the client's
+  invented size is drawn and the player has slots that accept nothing (the original complaint).
+- **The pinned number is exact**, on the main container only; bank bags add to it only when they are
+  demonstrably real.

@@ -325,3 +325,32 @@ On a client whose bank is a custom window the items can live in another containe
 - The probe runs when the bank opens and every few seconds while it is open, so a bank that fills in
   late is not read from the wrong container for the whole session.
 - `/wr diag` prints the probe: `bank probe: -1 32/0 · -3 58/23 · -5 0/0 → using -3`.
+
+## The secure button must not be ours to script (0.5.15)
+
+`use: secure slot did nothing (stack unchanged)` survived three attempts, and the reason is the
+taint model, not the attribute names:
+
+- **One insecure script on a secure frame taints it**, and a tainted secure button performs no
+  protected action — silently. Hooking the slot button's `OnClick` (0.5.10–0.5.14) was enough to
+  make every secure click a no-op, whatever it was armed with.
+- **So the secure button is now a separate overlay**: a script-free
+  `SecureActionButtonTemplate` button laid over the slot, `RegisterForClicks("RightButtonUp")` and
+  `EnableMouseMotion(false)`. It has no `OnClick`, no `OnEnter`, nothing of ours — it exists to be
+  clicked by the player and nothing else. Tooltips, drag and left click stay on the button
+  underneath, which only registers left clicks.
+- **`type2="item"` with the plain `item`/`bag`/`slot` attributes** is the arming: FrameXML reads
+  `type` per mouse button but the item itself unmodified (the same trap that made `macrotext2`
+  useless on its own), and `type="item"` ends in the container function the client does have —
+  unlike `/use`, which needs `UseItemByName`, which this client does not have at all.
+- **A secure click cannot be reported by a script**, so it is found in the bags: a stack that went
+  down while none of our mechanisms was running is a secure use, and `/wr diag` says
+  `using secure item`.
+
+## Bank bags have to prove they exist (0.5.15)
+
+Pinning the bank to 58 drew **116** slots: the client answered for bank-bag containers 5–9 with
+sizes that were really the personal bags', and each was added to the grid.
+
+- A bank bag is drawn **only if it holds an item**. An empty container the client merely claims
+  exists is not part of the bank, and `BANK 58 slots` now means exactly 58 cells.

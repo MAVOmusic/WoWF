@@ -155,6 +155,15 @@ local function ScanBank(bag, limit)
 	return used, high
 end
 
+-- Does this bank bag hold anything? That is the only evidence that it exists at all.
+local function BankBagHasItems(bag, slots)
+	local limit = math.min(slots, BANK_SCAN_LIMIT)
+	for slot = 1, limit do
+		if BagItem(bag, slot) then return true end
+	end
+	return false
+end
+
 -- Free slots plus the items we can see, and never less than the last occupied slot.
 local function RealSlots(bag, reported)
 	reported = reported or BagSlots(bag)
@@ -350,8 +359,13 @@ function WR:BagGroups()
 		local bankSlots = RealSlots(bankBag)
 		if bankSlots > 0 then bank[#bank + 1] = { bag = bankBag, slots = bankSlots } end
 		for bag = maxBag + 1, maxBag + 7 do
+			-- A bank bag is drawn only when it is *shown to exist*, by holding an item.
+			-- On the player's client these ids answered with sizes that were really the
+			-- personal bags', and pinning the main bank to 58 drew 116 slots in total.
 			local slots = RealSlots(bag)
-			if slots > 0 then bank[#bank + 1] = { bag = bag, slots = slots } end
+			if slots > 0 and BankBagHasItems(bag, slots) then
+				bank[#bank + 1] = { bag = bag, slots = slots }
+			end
 		end
 		groups[#groups + 1] = { key = "bank", label = "Bank", bags = bank }
 	elseif bankSnapshotMode then
@@ -453,7 +467,9 @@ WR.BagCall = function(self, what, bag, slot, verb) return BagCall(what, bag, slo
 -- popped "blocked" and did nothing) is dropped the next frame, when the stack is still
 -- there. Either way it is never tried again this session, because the pop-up is the client
 -- talking and repeating it is the bug.
-local USE_ORDER = { "blizzard", "secure", "global", "namespace", "byname" }
+-- "secure" is not in the list any more: a programmatic click on a hidden secure button
+-- never was a hardware event, and the slot overlays do that job properly now.
+local USE_ORDER = { "blizzard", "global", "namespace", "byname" }
 local useFailed = {}
 local useNoted = {}
 
@@ -528,58 +544,56 @@ end
 -- Telling a slot button "right click uses this item" is what makes the client perform the
 -- use itself. The attributes are per mouse button: 2 is the right button.
 --
--- The action is a *macro*, not `type="item"`: the macro engine is the one path every client
--- keeps working when the container functions are renamed, shimmed or protected. `/use <name>`
--- is what the player would type, and it can be run from a secure button without an addon call.
-local function UseMacroText(bag, slot, item)
-	local name = item and NameOf(item.itemLink)
-	if name and name ~= "" then return "/use " .. name end
-	local itemID = item and Num(item.itemID)
-	if itemID then return "/use item:" .. tostring(itemID) end
-	return "/use " .. tostring(bag) .. " " .. tostring(slot)
-end
-
+-- The action is `item`: `type2="item"` with the plain `item`/`bag`/`slot` attributes, because
+-- FrameXML reads `type` per mouse button but the item itself unmodified. A macro was tried and
+-- this client cannot run one either (`/use <name>` needs UseItemByName, which it does not have),
+-- while `type="item"` with bag and slot ends in the container function the client *does* have.
+--
+-- The critical part is that the secure button carries no script of ours: our overlay is created,
+-- armed and shown, and never touched on click, so nothing taints the hardware event.
 local function ArmSecure(button, item, readonly)
-	if not button or not button.secureSlot or not button.SetAttribute then return false end
-	if WR.secureTemplateMissing then
-		-- the client turned out to have no secure templates: forget the arming
+	if not button then return false end
+	local overlay = button.secure
+	if not overlay or WR.secureTemplateMissing then
 		button.secureUse = nil
+		if overlay then overlay:Hide() end
 		return false
 	end
-	if readonly then
+	local function disarm()
 		pcall(function()
-			button:SetAttribute("type2", nil)
-			button:SetAttribute("macrotext", nil)
-			button:SetAttribute("macrotext2", nil)
-			button:SetAttribute("bag2", nil)
-			button:SetAttribute("slot2", nil)
+			overlay:SetAttribute("type2", nil)
+			overlay:SetAttribute("item", nil)
+			overlay:SetAttribute("item2", nil)
+			overlay:SetAttribute("bag", nil)
+			overlay:SetAttribute("slot", nil)
+			overlay:Hide()
 		end)
 		button.secureUse, button.armedKey = nil, nil
 		return false
 	end
+	if readonly then return disarm() end
 	-- in combat lockdown attributes are frozen; the previous arming stays, which is right
 	if InCombat() then return button.secureUse and true or false end
 	-- a bank slot is never "used": right click there withdraws
 	local personal = Num(_G.NUM_BAG_SLOTS) or 4
 	local bag = button.bag
-	if bag == nil or bag < 0 or bag > personal then
-		pcall(function() button:SetAttribute("type2", nil) end)
-		button.secureUse, button.armedKey = nil, nil
-		return false
-	end
-	local text = UseMacroText(bag, button.slot, item)
-	local key = tostring(bag) .. ":" .. tostring(button.slot) .. ":" .. text
+	if bag == nil or bag < 0 or bag > personal then return disarm() end
+	local itemID = item and Num(item.itemID)
+	local link = item and item.itemLink
+	local value = itemID and ("item:" .. tostring(itemID)) or link
+	if not value then return disarm() end
+	local key = tostring(bag) .. ":" .. tostring(button.slot) .. ":" .. tostring(value)
 	if button.armedKey == key and button.secureUse then return true end
 	local ok = pcall(function()
-		-- the click the player makes is the one the client accepts.
-		-- FrameXML reads `type` per mouse button but `macrotext` *unmodified*, so both forms
-		-- are set: with only macrotext2 the right click found a macro with no text
-		button:SetAttribute("type2", "macro")
-		button:SetAttribute("macrotext", text)
-		button:SetAttribute("macrotext2", text)
-		-- bag/slot stay for our own proof of what was armed
-		button:SetAttribute("bag2", bag)
-		button:SetAttribute("slot2", button.slot)
+		overlay:SetAttribute("type2", "item")
+		-- both names: FrameXML reads the unmodified attribute for the item itself
+		overlay:SetAttribute("item", value)
+		overlay:SetAttribute("item2", value)
+		overlay:SetAttribute("bag", bag)
+		overlay:SetAttribute("bag2", bag)
+		overlay:SetAttribute("slot", button.slot)
+		overlay:SetAttribute("slot2", button.slot)
+		overlay:Show()
 	end)
 	button.armedKey = ok and key or nil
 	button.secureUse = ok and true or nil
@@ -739,8 +753,8 @@ function WR:UseItemStatus()
 	if self.secureTemplateMissing then
 		parts[#parts + 1] = RED .. "no secure template|r"
 	elseif self.secureSlots or SecureButton() then
-		-- the button the player clicks is the secure button: the good path
-		parts[#parts + 1] = "secure slot buttons"
+		-- a script-free secure button on top of every filled slot does the right click
+		parts[#parts + 1] = "secure item buttons"
 	else
 		parts[#parts + 1] = RED .. "no secure click|r"
 	end
@@ -1052,32 +1066,33 @@ local function BuildBags()
 	-- always accepts: our `:Click()` on a hidden button is not a hardware event, which is
 	-- why `use item: secure click · 0 used` never worked. Button 2 (right) is told to use
 	-- the item; button 1 (left, pick up) is left to our own script.
-	local secureSlots = type(_G.CreateFrame) == "function" and WR.secureTemplateMissing ~= true
 	for index = 1, MAX_SLOT_BUTTONS do
-		local button
-		if secureSlots then
-			local ok = pcall(function()
-				button = CreateFrame("Button", "WarRoomBagSlot" .. index, frame,
-					"SecureActionButtonTemplate")
-				if not button or type(button.SetAttribute) ~= "function" then button = nil end
-			end)
-			if not ok then button = nil end
-			if not button then
-				-- the client has no secure templates after all: fall back for every slot
-				WR.secureTemplateMissing = true
-				secureSlots = false
-			else
-				button.secureSlot = true
-				-- the template installs its own OnClick (the one that performs the action),
-				-- so ours must be a hook: SetScript would replace it and the click would do
-				-- nothing at all
-				pcall(function() button:RegisterForClicks("AnyUp") end)
+		local button = CreateFrame("Button", "WarRoomBagSlot" .. index, frame)
+		-- The button the addon owns stays insecure: icons, tooltip, drag, left click.
+		-- The right click is handled by a *separate* secure button laid over it that has
+		-- no script of ours on it at all — a single insecure script on a secure frame
+		-- taints it, and a tainted secure button performs no protected action (which is
+		-- why the previous "secure slot" attempts did nothing at all).
+		local ok, overlay = pcall(function()
+			local created = CreateFrame("Button", "WarRoomBagSlot" .. index .. "Use", button,
+				"SecureActionButtonTemplate")
+			if not created or type(created.SetAttribute) ~= "function" then return nil end
+			created:SetAllPoints(button)
+			created:RegisterForClicks("RightButtonUp")
+			if created.EnableMouseMotion then created:EnableMouseMotion(false) end
+			if created.SetFrameLevel and button.GetFrameLevel then
+				created:SetFrameLevel(button:GetFrameLevel() + 2)
 			end
+			created:Hide()
+			return created
+		end)
+		if ok and overlay then
+			button.secure = overlay
+			WR.secureSlots = (WR.secureSlots ~= false) and true or false
+		else
+			WR.secureTemplateMissing = true
+			WR.secureSlots = false
 		end
-		if not button then
-			button = CreateFrame("Button", "WarRoomBagSlot" .. index, frame)
-		end
-		WR.secureSlots = (WR.secureSlots ~= false) and button.secureSlot and true or false
 		button:SetSize(SLOT_SIZE, SLOT_SIZE)
 		local bg = button:CreateTexture("WarRoomBagSlot" .. index .. "Bg", "BACKGROUND")
 		bg:SetTexture("Interface\\Buttons\\WHITE8X8")
@@ -1184,11 +1199,7 @@ local function BuildBags()
 			end
 			WR:BagsUpdate()
 		end
-		if button.secureSlot and button.HookScript then
-			pcall(function() button:HookScript("OnClick", onClick) end)
-		else
-			button:SetScript("OnClick", onClick)
-		end
+		button:SetScript("OnClick", onClick)
 		button:SetScript("OnDragStart", function(self)
 			if self.bag == nil or self.readonly then return end
 			self.dragged = true
@@ -1453,9 +1464,44 @@ function WR:BagsUpdate()
 		WR.bagsFree = free
 	end
 
+	-- A secure right click runs the client's own code, so there is no script of ours in the
+	-- click path to report it. What is left is the evidence: a stack that went down while
+	-- none of our own mechanisms was busy.
+	if self.secureSlots and self.TrackSecureUses then pcall(function() self:TrackSecureUses() end) end
+
 	lastState = { shown = shown, used = used, total = total, groups = #layout }
 	self.bagsState = lastState
 	return lastState
+end
+
+-- Did anything leave the bags since the last look? If yes and no mechanism of ours was
+-- running, the secure button did it — which is what the diag reports as `using secure item`.
+function WR:TrackSecureUses()
+	if self.pendingUse then self.bagCounts = nil; return nil end
+	local personal = Num(_G.NUM_BAG_SLOTS) or 4
+	local counts = {}
+	local went = nil
+	for bag = 0, personal do
+		local slots = BagSlots(bag)
+		for slot = 1, slots do
+			local item = BagItem(bag, slot)
+			if item then
+				local key = tostring(bag) .. ":" .. tostring(slot)
+				local count = tonumber(item.stackCount) or 1
+				counts[key] = { count = count, itemID = item.itemID }
+				local before = self.bagCounts and self.bagCounts[key]
+				if before and before.itemID == item.itemID and before.count > count then went = key end
+			end
+		end
+	end
+	local known = self.bagCounts ~= nil
+	self.bagCounts = counts
+	if went and known then
+		self.useWinner = "secure item"
+		self.usedCount = (self.usedCount or 0) + 1
+		return went
+	end
+	return nil
 end
 
 function WR:SaveBagsPosition()
