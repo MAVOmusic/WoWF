@@ -149,9 +149,28 @@ wrappers as a fallback for clients without `HookScript`.
 | slot | compared with `GetInventoryItemLink("player", slot)` → item level must be **higher** |
 | price | must exist in the price book |
 
+Only the body pieces (head, shoulder, chest, waist, legs, feet, wrist, hands) have an armour tier;
+neck, ring, trinket and cloak are class `Armor` but wear on anyone, so they are never tier-gated.
+
 Ranking is `item level gained / copper`, so the cheapest useful upgrade is first. Rows show the price,
 the gain, your current item level in that slot and the item's required level; clicking one echoes the
-item link into chat for the auction search. The list is cached per scan + level.
+item link into chat for the auction search. Candidates are cached per scan + level; the filters are
+applied on top, so switching a chip never re-reads the price book.
+
+### Filters — two rows of chips on the Shopping tab
+
+| row | chips |
+|---|---|
+| quality | **All · Common · Uncommon · Rare · Epic** (client quality ids 1–4) |
+| category | **All · Armor · Weapon · Helm · Shoulder · Chest · Hands · Waist · Legs · Feet · Wrist · Back · Neck · Ring · Trinket · Off-hand** |
+
+- Clicking a chip turns that filter on; clicking it again (or **All**) turns it off. The two filters
+  stack (Rare + Helm), and the active chip is lit gold.
+- **With a filter on, the list is ordered by price, cheapest first** — it is a shopping list, not a
+  ranking. With no filter it goes back to `item level / copper`.
+- The header row always says what is on (`2 matching upgrades · Rare`), the chip tooltip says how many
+  items it would leave, and an empty result says so instead of showing a blank list.
+- Filters live in `WarRoomDB.shopFilters`, so they survive a reload.
 
 ## Prices — Auctionator's real database (optional)
 

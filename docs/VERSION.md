@@ -5,9 +5,31 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.15 — 2026-12-03 — "WarRoom 0.5.6: shopping filters by quality and type"
+
+**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.6**
+**Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.5.6.zip`
+
+### Added
+- **Quality chips** (All / Common / Uncommon / Rare / Epic) and **category chips** (All, Armor, Weapon,
+  Helm, Shoulder, Chest, Hands, Waist, Legs, Feet, Wrist, Back, Neck, Ring, Trinket, Off-hand) on the
+  Shopping tab; click to filter, click again to clear; the two stack and the active chip is lit.
+- A filtered list is **sorted by price, cheapest first**; the header names the filter and the count, and
+  each chip's tooltip says how many items it would leave.
+
+### Fixed
+- **Trinkets, rings, necks and cloaks are offered again** — they are class `Armor`, and the armour-tier
+  check was rejecting them; the tier now applies only to body slots.
+- Chips re-flow on resize and the list is placed under them (2 rows at default width, 3 at minimum).
+
+### Tooling
+- Harness 297 → **314 checks**; `run_harness.py` 47/47.
+
+---
+
 ## v0.7.14 — 2026-12-03 — "WarRoom 0.5.5: mail from level 1, plate at 40"
 
-**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.5**
+**Status:** superseded · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.5**
 **Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.5.5.zip`
 
 ### Fixed

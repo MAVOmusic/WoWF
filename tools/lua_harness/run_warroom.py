@@ -39,7 +39,7 @@ def main() -> int:
     lua = lupa.LuaRuntime(unpack_returned_tuples=True)
     lua.execute(STUB.read_text(encoding="utf-8"))
     harness = lua.globals().Harness
-    harness.addonVersion = "0.5.5"
+    harness.addonVersion = "0.5.6"
     # Real clients pass ("<AddonName>", privateTable) as varargs to every addon file.
     loader = lua.eval("function(source, name, ns) local chunk = assert(load(source, '@' .. name))"
                       " return chunk(ns, nil) end")
@@ -242,7 +242,7 @@ def main() -> int:
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("diag")')
     text = harness.GetChatText(harness)
-    check("/wr diag reports the version", "0.5.5" in text, text[:80])
+    check("/wr diag reports the version", "0.5.6" in text, text[:80])
     check("/wr diag reports the panel state", "panel" in text.lower())
 
     harness.ResetChat(harness)
@@ -659,6 +659,22 @@ def main() -> int:
         WarRoom:SetPrice(61003, 500, "scan")
         WarRoom:SetPrice(61004, 4000, "scan")
         WarRoom:SetPrice(61005, 3000, "scan")
+        Harness.items[61010] = { name = "Corroded Mail Helm", quality = 1, iLevel = 31,
+            reqLevel = 26, class = "Armor", subclass = "Mail", equipLoc = "INVTYPE_HEAD",
+            sellPrice = 50000 }
+        Harness.items[61011] = { name = "Gleaming Mail Helm", quality = 3, iLevel = 33,
+            reqLevel = 26, class = "Armor", subclass = "Mail", equipLoc = "INVTYPE_HEAD",
+            sellPrice = 300000 }
+        Harness.items[61012] = { name = "Radiant Mail Helm", quality = 4, iLevel = 34,
+            reqLevel = 26, class = "Armor", subclass = "Mail", equipLoc = "INVTYPE_HEAD",
+            sellPrice = 900000 }
+        Harness.items[61013] = { name = "Lucky Trinket", quality = 3, iLevel = 28,
+            reqLevel = 26, class = "Armor", subclass = "Miscellaneous",
+            equipLoc = "INVTYPE_TRINKET", sellPrice = 150000 }
+        WarRoom:SetPrice(61010, 50000, "scan")
+        WarRoom:SetPrice(61011, 300000, "scan")
+        WarRoom:SetPrice(61012, 900000, "scan")
+        WarRoom:SetPrice(61013, 150000, "scan")
         WarRoom.shopCache = nil
         WarRoom.gearProfile = nil
     """)
@@ -708,7 +724,111 @@ def main() -> int:
     check("and repeats the comparison in plain words",
           "worn:" in hover_all and "item level" in hover_all, hover_all[-200:])
     harness.FireScript(harness, "WarRoomRow2", "OnLeave")
+
+    # ---- shopping filters: quality chips, category chips, cheapest first
+    def shop_items():
+        rows = lua.eval("WarRoom:ShoppingRows()")
+        out = []
+        for i in range(1, len(rows) + 1):
+            row = rows[i]
+            if row["kind"] == "shopping":
+                out.append(row)
+        return out
+
+    lua.execute("WarRoom:SetTab('shopping') WarRoomDB.shopFilters = nil WarRoom.shopCache = nil")
+    chips = [lua.globals()[f"WarRoomFilterQ{i}"] for i in range(1, 6)]
+    cats = [lua.globals()[f"WarRoomFilterC{i}"] for i in range(1, 17)]
+    check("the shopping tab has one chip per quality",
+          all(c is not None for c in chips) and chips[3].label.GetText(chips[3].label) == "Rare",
+          str([c and c.label.GetText(c.label) for c in chips]))
+    check("and one per equipment category",
+          all(c is not None for c in cats) and
+          cats[3].label.GetText(cats[3].label) == "Helm",
+          str([c and c.label.GetText(c.label) for c in cats[:8]]))
+    strip = lua.globals().WarRoomFilters
+    check("the strip is on screen on the shopping tab", strip.IsShown(strip) is True)
+    check("the strip pushes the list down, it does not sit on top of it",
+          lua.globals().WarRoomScroll.y < -60 and
+          int(lua.globals().WarRoom.filterBarHeight or 0) > 0,
+          f"{lua.globals().WarRoomScroll.y} / {lua.globals().WarRoom.filterBarHeight}")
+
+    strip_bottom = -44 - int(lua.eval("(function() local b = WarRoomFilterC16 if not b then return 0 end "
+                                      "local _, _, _, _, y = b:GetPoint() return math.abs(y) + 17 end)()"))
+    check("the chips finish above the list, not on top of the first row",
+          strip_bottom > lua.globals().WarRoomScroll.y,
+          f"chips to {strip_bottom}, list from {lua.globals().WarRoomScroll.y}")
+    overflow, overlap, rows_used = lua.eval("""(function()
+        local seen, beyond, overlap = {}, 0, 0
+        for _, prefix in ipairs({ "WarRoomFilterQ", "WarRoomFilterC" }) do
+            for index = 1, 16 do
+                local button = _G[prefix .. index]
+                if button then
+                    local _, _, _, x, y = button:GetPoint()
+                    if x + (button:GetWidth() or 0) > (WarRoom.listWidth or 0) + 4 then
+                        beyond = beyond + 1
+                    end
+                    local row = tostring(y)
+                    for _, other in ipairs(seen[row] or {}) do
+                        if math.abs(x - other) < 40 then overlap = overlap + 1 end
+                    end
+                    seen[row] = seen[row] or {}
+                    table.insert(seen[row], x)
+                end
+            end
+        end
+        local rows = 0
+        for _ in pairs(seen) do rows = rows + 1 end
+        return beyond, overlap, rows
+    end)()""")
+    check("no chip runs off the panel or lands on another chip",
+          overflow == 0 and overlap == 0, f"beyond={overflow} overlap={overlap}")
+    check("the chips fit in a couple of rows", 2 <= rows_used <= 4, str(rows_used))
+
+    # Rare (blue) only, cheapest first
+    harness.FireScript(harness, "WarRoomFilterQ4", "OnClick", "LeftButton")
+    rare = shop_items()
+    qualities = [int(row["quality"]) for row in rare]
+    prices = [int(row["price"]) for row in rare]
+    check("clicking Rare leaves only rare items",
+          len(rare) >= 2 and all(q == 3 for q in qualities), str(qualities))
+    check("and they are sorted by price, cheapest first",
+          prices == sorted(prices), str(prices))
+    header = lua.eval("WarRoom:ShoppingRows()[1]['detail']")
+    check("the header says which filter is on", "Rare" in header, header)
+
+    # a category on top of it: nothing blue is a trinket in this fixture except one
+    harness.FireScript(harness, "WarRoomFilterC15", "OnClick", "LeftButton")
+    check("the trinket chip keeps only trinkets",
+          [str(row["category"]) for row in shop_items()] == ["Trinket"],
+          str([str(row["category"]) for row in shop_items()]))
+
+    # the chip tooltip counts what it would leave, before you click it
+    harness.FireScript(harness, "WarRoomFilterQ4", "OnEnter")
+    chip_tip = tooltip_text()
+    harness.FireScript(harness, "WarRoomFilterQ4", "OnLeave")
+    check("a chip's tooltip says how many items it would leave",
+          "matches now" in chip_tip and "Rare" in chip_tip, chip_tip[:140])
+
+    # clicking the chip again clears that filter
+    harness.FireScript(harness, "WarRoomFilterC15", "OnClick", "LeftButton")
+    check("clicking the same chip again clears the category",
+          lua.eval("WarRoom:ShopFilters().category") is None)
+    # All clears the rest
+    harness.FireScript(harness, "WarRoomFilterQ1", "OnClick", "LeftButton")
+    check("All clears the quality filter", lua.eval("WarRoom:ShopFilters().quality") is None,
+          f"quality={lua.eval('tostring(WarRoom:ShopFilters().quality)')} "
+          f"category={lua.eval('tostring(WarRoom:ShopFilters().category)')}")
+    everything = shop_items()
+    check("with no filter the whole list is back",
+          len(everything) > len(rare), f"{len(everything)} vs {len(rare)}")
+    check("the unfiltered list is ranked by item level per copper again",
+          "ranked by item level per copper" in
+          str(lua.eval("WarRoom:ShoppingRows()[1]['detail']")))
+
+    lua.execute("WarRoomDB.shopFilters = nil WarRoom.shopCache = nil")
     lua.execute('WarRoom:SetTab("ah") WarRoom.shopCache = nil')
+    strip = lua.globals().WarRoomFilters
+    check("the chips are put away on other tabs", strip.IsShown(strip) is False)
 
     print("\nAuction: prices")
     # the real Auctionator v357 shape: realm -> itemID -> {m=..., l/h/a per day}

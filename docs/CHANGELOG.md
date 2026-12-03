@@ -9,6 +9,31 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — v0.7.15 — WarRoom 0.5.6: shopping filters by quality and by equipment type
+
+Request: *"shopping recommendation should have their own button where the person can select from
+filter menus like All / Common / White / Uncommon / Rare / Epic … if i click on Rare it shows only rare
+items i can buy sorted by price … and categories to separate different type of equipments."*
+
+- `[new]` **two chip rows on the Shopping tab**: quality (*All · Common · Uncommon · Rare · Epic*) and
+  category (*All · Armor · Weapon · Helm · Shoulder · Chest · Hands · Waist · Legs · Feet · Wrist ·
+  Back · Neck · Ring · Trinket · Off-hand*). Click a chip to filter, click it again (or **All**) to
+  clear; the two stack, and the active chip is lit.
+- `[new]` **filters sort by price.** A filtered list is a shopping list — cheapest first. With no filter
+  the list returns to the old ranking, item level gained per copper.
+- `[new]` **the header names the filter** (`2 matching upgrades · Rare`), each chip's tooltip says how
+  many items it would leave, and an empty result says "No Rare upgrade" instead of showing nothing.
+- `[fix]` **trinkets, rings, necks and cloaks are no longer filtered out as wrong armour.** They are
+  class `Armor` like a chest piece, so the armour-tier check rejected them for everyone; the tier now
+  only applies to the body slots (head, shoulder, chest, waist, legs, feet, wrist, hands).
+- `[fix]` chips are measured from the panel's width (2 rows at 740 px, 3 at the 520 px minimum) and the
+  list is placed under them, so a resize never leaves the strip on top of the first row.
+- `[data]` filters are saved in `WarRoomDB.shopFilters`; candidates stay cached per scan + level.
+- `[tooling]` harness 297 → **314 checks** (chips exist and are on screen only on Shopping, no overlap
+  or overflow, Rare → only rare items, price-sorted, trinket chip, chip toggles off, All clears,
+  tooltip counts, trinket reachable at all), `run_harness.py` 47/47.
+- `[docs]` decision **D43** plus the filter table in `docs/AUCTION.md`.
+
 ## 2026-12-03 — v0.7.14 — WarRoom 0.5.5: mail is a level-1 tier
 
 Correction: *"You can use Mail from level 1. Plate is what comes at level 40."*
