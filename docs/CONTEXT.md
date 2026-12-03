@@ -870,3 +870,31 @@ personal bags', and every one of them became a row.
   invented size is drawn and the player has slots that accept nothing (the original complaint).
 - **The pinned number is exact**, on the main container only; bank bags add to it only when they are
   demonstrably real.
+
+## D63 — An overlay over the slot is a bug, however secure it is (2026-11-27)
+
+0.5.15's script-free `SecureActionButtonTemplate` overlay did nothing on the right click **and took
+the left click and the drag with it**: the player could no longer move items in the bag or consume
+anything at all. A click that does nothing and says nothing is worse than a click that reports what
+it tried.
+
+- **The slot button is the addon's own button**, with `WR.secureSlots == false` from the moment it is
+  created: no secure child, no `type="item"` attributes, no second frame over the icon.
+- The right click runs the cascade `blizzard → global → namespace → byname` (the namespace stage also
+  tries the 4-argument Mainline shape), and nothing is claimed until the stack actually moves.
+- An item that leaves the bags by another door — Blizzard's window, a macro, the auction house — is
+  found in the bags and reported as `using the game itself`; that check now runs on every update,
+  not only when a secure button exists.
+
+## D64 — A bank bag exists when a bag is equipped in it, not when a container answers (2026-11-27)
+
+Pinning the main bank to 56 still drew **114** slots: `BankBagHasItems` was not enough, because on this
+client containers 5–9 answer with the *personal* bags' contents — the scan found "items" in a bank bag
+that does not exist. This is the rule Bagnon uses, and it needs no item reads at all:
+
+- `ContainerIDToInventoryID(bag)` gives the bank bag's inventory slot; `GetInventoryItemTexture("player",
+  invID)` is non-nil only when a bag is really there.
+- `true` → the bank bag is part of the bank and is drawn; `false` → the client is inventing it, whatever
+  size it claims and whatever the scan finds; `nil` (API missing) → fall back to the item scan.
+- The rule is applied in all three places a bank bag could otherwise sneak in: the grid, the saved
+  snapshot, and the `bank bags · slots` count in `/wr diag`.

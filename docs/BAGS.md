@@ -354,3 +354,39 @@ sizes that were really the personal bags', and each was added to the grid.
 
 - A bank bag is drawn **only if it holds an item**. An empty container the client merely claims
   exists is not part of the bank, and `BANK 58 slots` now means exactly 58 cells.
+
+## The overlay goes, the click comes back (0.5.16)
+
+0.5.15's answer to the taint problem made the bags unusable: *"Now cannot move items in bag again or
+consume"*. The script-free secure button sat **over** the slot and the client delivered the left
+click and the drag to it too, and the right click it was armed for did nothing.
+
+- **There is no overlay.** The slot button is the addon's own button (`WR.secureSlots == false`), with
+  the icon, the tooltip, the drag, the pick-up and the right click all on it.
+- **The right click walks the cascade** `blizzard → global → namespace → byname`. The namespace stage
+  tries `C_Container.UseContainerItem(bag, slot)` and then the 4-argument Mainline shape, because on
+  that client the short call can be a silent no-op.
+- **Nothing is claimed until the stack moves**: the winner is remembered only when the slot's count
+  really went down, and a mechanism that does nothing is dropped with one line, once — no
+  `secure slot did nothing`, no `blizzard refused` in chat.
+- **A use from any other door** (Blizzard's window, a macro, the auction house) is read from the bags
+  on every update and reported by `/wr diag` as `using the game itself`.
+
+## A bank bag exists when a bag is equipped in it (0.5.16)
+
+The item scan was not evidence enough: containers 5–9 answered with the personal bags' contents, so
+`BankBagHasItems` said "yes" for banks the player does not have and `/wr bankslots 56` drew 114 cells.
+Bagnon's rule needs no item reads:
+
+```lua
+local invID = ContainerIDToInventoryID(bag)          -- bank bag → inventory slot
+local texture = GetInventoryItemTexture("player", invID)
+-- texture ~= nil  → a bag is really there: part of the bank
+-- texture == nil  → the client is inventing the container: not drawn, not counted
+```
+
+- `true` draws the bank bag, `false` never does, and `nil` (a client without the texture API) falls
+  back to the item scan.
+- The same gate applies to the saved bank snapshot and to the `bank bags · slots` figure in the diag,
+  so no phantom container can inflate a count anywhere.
+- `/wr bankslots 58` is exactly 58 cells; `auto` no longer wanders to 90, 114 or 116.

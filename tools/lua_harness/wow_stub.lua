@@ -782,8 +782,32 @@ end
 
 function GetMoney() return Harness.money end
 
-function GetInventoryItemTexture(_, slot)
-	return "Interface\\Icons\\INV_Misc_Bag_08"
+-- Bank bags live in the inventory slots after the personal bags. Bagnon's rule for "does the
+-- player own a bag in that bank slot" is exactly this pair of calls: the client's own
+-- container→inventory mapping, then the equipped-bag texture. `Harness.bankBagTextures`
+-- says which of them really have a bag in them; an empty table models a client whose bank
+-- containers answer while nothing is equipped there.
+function ContainerIDToInventoryID(bag)
+	local personal = NUM_BAG_SLOTS or 4
+	local index = tonumber(bag) and (tonumber(bag) - personal) or nil
+	if not index or index < 1 or index > 7 then return nil end
+	return 38 + index
+end
+
+Harness.bankBagTextures = { [39] = "Interface\\Icons\\INV_Misc_Bag_08",
+	[40] = "Interface\\Icons\\INV_Misc_Bag_08", [41] = "Interface\\Icons\\INV_Misc_Bag_08",
+	[42] = "Interface\\Icons\\INV_Misc_Bag_08", [43] = "Interface\\Icons\\INV_Misc_Bag_08",
+	[44] = "Interface\\Icons\\INV_Misc_Bag_08", [45] = "Interface\\Icons\\INV_Misc_Bag_08" }
+
+local BaseGetInventoryItemTexture = GetInventoryItemTexture
+function GetInventoryItemTexture(unit, slot)
+	if slot and slot >= 39 and slot <= 45 then
+		if Harness.bankBagTextures == nil then
+			return BaseGetInventoryItemTexture(unit, slot)
+		end
+		return Harness.bankBagTextures[slot] or nil
+	end
+	return BaseGetInventoryItemTexture(unit, slot)
 end
 
 function GetItemIcon() return nil end
