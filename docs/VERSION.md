@@ -5,6 +5,19 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.20 — 2026-12-03 — "WarRoom 0.5.11: the use is a macro"
+
+**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.11**
+**Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.5.11.zip`
+
+### Fixed
+- **Using an item right-clicks through a macro** (`/use <name>`), so the client performs the action
+  itself on clients where the container use functions do not exist at all.
+- **One click consumes one item** — no second, invisible use behind the macro.
+- **The bank keeps the size it had while open**: a closed bank is never re-measured.
+
+---
+
 ## v0.7.19 — 2026-12-03 — "WarRoom 0.5.10: the button you click is the secure button"
 
 **Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.10**

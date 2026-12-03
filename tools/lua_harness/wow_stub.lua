@@ -424,21 +424,41 @@ function CreateFrame(frameType, name, parent, template)
 		frame.attributes = {}
 		function frame:SetAttribute(key, value) self.attributes[key] = value end
 		function frame:GetAttribute(key) return self.attributes[key] end
-		function frame:Click()
+		-- The client runs the macro the button is armed with and then our OnClick fires.
+		-- Nothing here calls the addon's use code: a secure click is the *client* acting.
+		function frame:Click(mouseButton)
+			mouseButton = mouseButton or "LeftButton"
 			Harness.secureClicks = (Harness.secureClicks or 0) + 1
-			-- attributes may be per mouse button ("item2" is the right button), which is how
+			-- attributes may be per mouse button ("type2" is the right button), which is how
 			-- a slot button says "right click drinks what is in me"
-			local kind = self.attributes.type2 or self.attributes.type
-			local item = self.attributes.item2 or self.attributes.item
-			if kind == "item" and item then
-				table.insert(Harness.secureUsed, { item = item,
-					bag = self.attributes.bag2 or self.attributes.bag,
-					slot = self.attributes.slot2 or self.attributes.slot })
+			local suffix = (mouseButton == "RightButton") and "2" or "1"
+			local kind = self.attributes["type" .. suffix] or self.attributes.type
+			local text = self.attributes["macrotext" .. suffix] or self.attributes.macrotext
+			if kind == "macro" and text and not Harness.ignoreSecureMacro then
+				local name = string.match(text, "^/use%s+(.+)$")
+				if name then
+					local wanted = string.match(name, "%[(.-)%]") or name
+					local done = false
+					for bag, items in pairs(Harness.bags) do
+						for slot, item in pairs(items) do
+							if type(slot) == "number" and type(item) == "table" and not done then
+								local link = GetContainerItemLink(bag, slot)
+								local shown = type(link) == "string" and string.match(link, "%[(.-)%]")
+								if shown == wanted or name == ("item:" .. tostring(item.itemID)) then
+									table.insert(Harness.secureUsed, { item = name, bag = bag, slot = slot })
+									local count = (tonumber(item.count) or 1) - 1
+									if count <= 0 then items[slot] = nil else item.count = count end
+									done = true
+								end
+							end
+						end
+					end
+				end
 			end
 			local script = self.scripts and self.scripts["OnClick"]
-			if script then script(self, "LeftButton") end
+			if script then script(self, mouseButton) end
 			for _, fn in ipairs((self.hooks and self.hooks["OnClick"]) or {}) do
-				fn(self, "LeftButton")
+				fn(self, mouseButton)
 			end
 		end
 		return frame
