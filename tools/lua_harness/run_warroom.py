@@ -39,7 +39,7 @@ def main() -> int:
     lua = lupa.LuaRuntime(unpack_returned_tuples=True)
     lua.execute(STUB.read_text(encoding="utf-8"))
     harness = lua.globals().Harness
-    harness.addonVersion = "0.5.18"
+    harness.addonVersion = "0.5.19"
 
     def slot_click(name, button="RightButton"):
         """Click a slot button the way the client does: the mouse event first, then the click.
@@ -255,11 +255,11 @@ def main() -> int:
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("diag")')
     text = harness.GetChatText(harness)
-    check("/wr diag reports the version", "0.5.18" in text, text[:80])
+    check("/wr diag reports the version", "0.5.19" in text, text[:80])
     check("/wr diag reports the panel state", "panel" in text.lower())
     # three questions every "it does not work" report turns into: can the addon use an
     # item at all, is the banker a click or automatic, and has the client refused anything
-    check("/wr diag says how items get used", "use item: click cascade" in text.lower(), text[-400:])
+    check("/wr diag says how items get used", "use item: right click" in text.lower(), text[-400:])
     check("/wr diag reports which container the bank really is",
           "bank probe:" in text.lower() or "bank slots:" in text.lower(), text[-400:])
     check("/wr diag says what the banker will do", "banker gossip:" in text.lower(), text[-400:])
@@ -1440,42 +1440,49 @@ def main() -> int:
     harness.ResetChat(harness)
     lua.execute("Harness.secureUsed = {}")
     slot2 = lua.globals().WarRoomBagSlot2
-    check("the slot button is the secure button itself, not an overlay over one",
-          lua.eval("WarRoomBagSlot2.secure") is True and slot2.secureUse is True and
-          lua.eval("WarRoomBagSlot2:GetAttribute('type2')") == "item" and
-          lua.eval("WarRoomBagSlot2:GetAttribute('item')") == "0 2",
+    check("the slot button is a secure action button, with no secure action armed",
+          lua.eval("WarRoomBagSlot2.secure") is True and slot2.secureUse is None and
+          lua.eval("WarRoomBagSlot2:GetAttribute('type2')") is None and
+          lua.eval("WarRoomBagSlot2:GetAttribute('item')") is None,
           "secure=%s armed=%s type2=%s item=%s" % (
               lua.eval("WarRoomBagSlot2.secure"), slot2.secureUse,
               lua.eval("WarRoomBagSlot2:GetAttribute('type2')"),
               lua.eval("WarRoomBagSlot2:GetAttribute('item')")))
-    check("and the arming is the container-slot form, not a name the client would look up",
-          lua.eval("WarRoomBagSlot2:GetAttribute('bag')") == 0 and
-          lua.eval("WarRoomBagSlot2:GetAttribute('slot')") == 2,
-          str(lua.eval("WarRoomBagSlot2:GetAttribute('item')")))
-    # a right click is the client's own secure action: the addon never calls the use API, it
-    # only notes the stack before the click and checks it afterwards
+    check("and WarRoom's own click handler is on it, whatever the client offers",
+          lua.eval("type(WarRoomBagSlot2:GetScript('OnClick')) == 'function'"),
+          str(lua.eval("type(WarRoomBagSlot2:GetScript('OnClick'))")))
+    # a right click is ours again, and it calls the plain API inside the click the player made
     harness.ResetChat(harness)
+    lua.execute("""
+        Harness.used = {}
+        Harness.secureUsed = {}
+        Harness.useEffect = function(bag, slot)
+            local items = Harness.bags[bag]
+            local item = items and items[slot]
+            if not item then return end
+            local left = (tonumber(item.count) or 1) - 1
+            if left <= 0 then items[slot] = nil else item.count = left end
+        end
+    """)
     stack_before = int(lua.eval("Harness.bags[0][2].count"))
     slot_click("WarRoomBagSlot2", "RightButton")
-    right_chat = harness.GetChatText(harness).lower()
-    secure_used = lua.globals().Harness.secureUsed
-    check("a right click is performed by the client's own secure action",
-          len(secure_used) == 1 and int(secure_used[1]["bag"]) == 0 and
-          int(secure_used[1]["slot"]) == 2,
-          str([(secure_used[i]["bag"], secure_used[i]["slot"])
-               for i in range(1, len(secure_used) + 1)]) if secure_used else "none")
-    check("the addon never asked the client to use the item itself",
-          len(lua.globals().Harness.used) == 0, str(len(lua.globals().Harness.used)))
-    lua.execute("WarRoom.pendingForced = true WarRoom:CheckPendingUse()")
-    check("once the stack went down the use is counted, without a word of complaint",
-          (lua.eval("WarRoom.usedCount") or 0) >= 1 and
-          str(lua.eval("WarRoom.useWinner")) == "secure slot" and
-          "did not use the item" not in harness.GetChatText(harness).lower(),
-          f"{lua.eval('WarRoom.useWinner')}/{lua.eval('WarRoom.usedCount')}/"
-          f"{harness.GetChatText(harness)[-120:]}")
+    used_now = lua.globals().Harness.used
+    check("a right click uses the item through the container API, in the click itself",
+          len(used_now) == 1 and int(used_now[1]["bag"]) == 0 and int(used_now[1]["slot"]) == 2,
+          str([(used_now[i]["bag"], used_now[i]["slot"])
+               for i in range(1, len(used_now) + 1)]) if used_now else "none")
+    check("and the client's secure action was never involved",
+          len(lua.globals().Harness.secureUsed) == 0, str(len(lua.globals().Harness.secureUsed)))
     check("and the stack really is one smaller",
           int(lua.eval("Harness.bags[0][2].count")) == stack_before - 1,
           str(lua.eval("Harness.bags[0][2].count")))
+    lua.execute("WarRoom.pendingForced = true WarRoom:CheckPendingUse()")
+    check("the use is counted, without a word of complaint",
+          (lua.eval("WarRoom.usedCount") or 0) >= 1 and
+          str(lua.eval("WarRoom.useWinner")) == "namespace" and
+          "did not use" not in harness.GetChatText(harness).lower(),
+          f"{lua.eval('WarRoom.useWinner')}/{lua.eval('WarRoom.usedCount')}/"
+          f"{harness.GetChatText(harness)[-120:]}")
     lua.execute("WarRoom:ResetUseMemory()")
 
     click_chat = harness.GetChatText(harness).lower()
@@ -1495,14 +1502,14 @@ def main() -> int:
     lua.execute("Harness.setContainerApi('modern') Harness.picked = {} Harness.used = {}"
                 " WarRoom:ResetUseMemory() WarRoom:BagsUpdate()")
 
-    # ---- using an item: the client's own secure action first, the cascade only if it fails
-    print("\nUsing an item: the client's secure action first, the cascade when it fails")
+    # ---- using an item: the plain API comes first, in the click the player made
+    print("\nUsing an item: the plain API first, from the click itself")
     lua.execute("""
         WarRoom:ResetUseMemory()
         Harness.used = {}
         Harness.usedByName = 0
         Harness.secureUsed = {}
-        Harness.ignoreSecureItem = true
+        Harness.ignoreSecureItem = false
         Harness.useEffect = nil
         -- six slots in the backpack, and a stack of five potions in the last one
         for i = 1, 6 do
@@ -1524,8 +1531,7 @@ def main() -> int:
     end)()""")
     check("the potion is on screen", int(potion) > 0, str(potion))
 
-    # the client ignores the secure click (this is the player's client in 0.5.16): the stack does
-    # not move, so the click is not believed and the cascade takes over in the same ticker pass
+    # the click itself does the work: one API call, the stack down, nothing remembered for later
     lua.execute("""
         Harness.useEffect = function(bag, slot)
             local items = Harness.bags[bag]
@@ -1537,33 +1543,35 @@ def main() -> int:
     """)
     harness.ResetChat(harness)
     slot_click(f"WarRoomBagSlot{potion}", "RightButton")
-    check("a secure click that does nothing is not believed",
-          lua.eval("WarRoom.pendingUse") is not None and (lua.eval("WarRoom.usedCount") or 0) == 0,
-          f"pending={lua.eval('WarRoom.pendingUse') is not None} used={lua.eval('WarRoom.usedCount')}")
-    lua.execute("WarRoom.pendingForced = true WarRoom:CheckPendingUse()")
-    check("and the cascade takes the item instead",
+    check("one right click drinks one potion, in that click",
           int(lua.eval("Harness.bags[0][6].count")) == 4 and
           str(lua.eval("WarRoom.useWinner")) == "namespace",
           f"{lua.eval('WarRoom.useWinner')}/{lua.eval('Harness.bags[0][6].count')}")
-    check("the player is told which one did not work, once",
-          "did not use the item" in harness.GetChatText(harness),
-          harness.GetChatText(harness)[-140:])
+    check("and nothing is left pending for a later frame",
+          lua.eval("WarRoom.pendingUse") is None, str(lua.eval("WarRoom.pendingUse")))
+    check("and the player is not told anything went wrong", "did not use" not in
+          harness.GetChatText(harness).lower(), harness.GetChatText(harness)[-140:])
 
-    # the next click goes straight to the mechanism that was seen to work
     harness.ResetChat(harness)
     slot_click(f"WarRoomBagSlot{potion}", "RightButton")
-    lua.execute("WarRoom.pendingForced = true WarRoom:CheckPendingUse()")
-    check("the next use goes straight to the mechanism that worked",
+    check("the next click does the same, with no second-guessing",
           int(lua.eval("Harness.bags[0][6].count")) == 3 and
           str(lua.eval("WarRoom.useWinner")) == "namespace",
           f"{lua.eval('WarRoom.useWinner')}/{lua.eval('Harness.bags[0][6].count')}")
 
-    # and when it stops working: the stack does not move, so the next way is tried
+    # when this client has no container API at all, the next way in is tried in the same click
     harness.ResetChat(harness)
-    lua.execute("Harness.useEffect = nil")
+    lua.execute("""
+        WarRoom:ResetUseMemory()
+        Harness.used = {}
+        Harness.usedByName = 0
+        -- the container API is gone, but the vanilla name lookup is still there: that is the
+        -- next way in, and it is tried in the same click, not on a later frame
+        Harness.removeUseApi(true)
+        _G.UseItemByName = Harness.savedUseApi.byname
+    """)
     slot_click(f"WarRoomBagSlot{potion}", "RightButton")
-    lua.execute("WarRoom.pendingForced = true WarRoom:CheckPendingUse()")
-    check("a mechanism that silently does nothing is dropped and the next one is tried",
+    check("with no container API the next way in is tried in the same click",
           lua.eval("Harness.usedByName") == 1, str(lua.eval("Harness.usedByName")))
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("diag")')
@@ -1572,10 +1580,13 @@ def main() -> int:
           "byname" in diag_use.lower(), diag_use[-260:])
     check("/wr diag reports the use API the client has", "use api:" in diag_use.lower(),
           diag_use[-260:])
+    check("/wr diag says the right click calls the API itself",
+          "c.usecontaineritem" in diag_use.lower(), diag_use[-260:])
 
     lua.execute("""
+        Harness.removeUseApi(false)
+        Harness.usedByName = 0
         WarRoom:ResetUseMemory()
-        Harness.ignoreSecureItem = false
         Harness.secureUsed = {}
         Harness.secureTemplateAvailable = true
         WarRoom.secureTemplateMissing = nil
@@ -1643,7 +1654,7 @@ def main() -> int:
     check("/wr diag says so", "using the game itself" in lua.eval("WarRoom:UseItemStatus()"),
           lua.eval("WarRoom:UseItemStatus()"))
 
-    # ---- Blizzard's own bag-slot handler: what Bagnon calls, and what this client honours
+    # ---- Blizzard's own bag-slot handler: the last way in, and called plainly
     lua.execute("""
         Harness.used = {}
         Harness.blizzardClicks = {}
@@ -1656,11 +1667,14 @@ def main() -> int:
             if left <= 0 then items[slot] = nil else item.count = left end
         end
         WarRoom:ResetUseMemory()
+        Harness.bags[0][2] = { itemID = 24680, count = 3 }
         WarRoom:BagsUpdate()
     """)
+    # it is the last resort: only reached when this client offers nothing else
+    lua.execute("Harness.removeUseApi(true) WarRoom:ResetUseMemory()")
     before_blizzard = int(lua.eval("(function() local i = Harness.bags[0][2]; return i and i.count or 0 end)()"))
     lua.execute("WarRoom:UseSlot({ bag = 0, slot = 2 }, {})")
-    check("with no secure template the client's own bag-slot handler uses the item",
+    check("with no API left, the client's own bag-slot handler uses the item",
           len(lua.globals().Harness.blizzardClicks) == 1 and
           lua.globals().Harness.blizzardClicks[1]["bag"] == 0 and
           lua.globals().Harness.blizzardClicks[1]["slot"] == 2,
@@ -1668,7 +1682,6 @@ def main() -> int:
     check("and the click is a right click",
           str(lua.globals().Harness.blizzardClicks[1]["mouse"]) == "RightButton",
           str(lua.globals().Harness.blizzardClicks[1]["mouse"]))
-    lua.execute("WarRoom:CheckPendingUse(WarRoom.pendingUse and (WarRoom.pendingUse.at + 5) or 0)")
     check("and the stack really went down through it",
           int(lua.eval("(function() local i = Harness.bags[0] and Harness.bags[0][2]; return i and i.count or 0 end)()")) == before_blizzard - 1,
           str(lua.eval("Harness.bags[0] and Harness.bags[0][2] and Harness.bags[0][2].count")))
@@ -1676,23 +1689,13 @@ def main() -> int:
           str(lua.eval("WarRoom.useWinner")) == "blizzard", str(lua.eval("WarRoom.useWinner")))
     check("/wr diag names it", "using blizzard" in lua.eval("WarRoom:UseItemStatus()"),
           lua.eval("WarRoom:UseItemStatus()"))
-    lua.execute("Harness.useEffect = nil Harness.blizzardClicks = {} Harness.blizzardUseWorks = false")
 
-    # ---- the client's handler dies in the auction branch before it ever uses the item
+    # ---- and it is called as it is: nothing of the client's is written into to make it run
     lua.execute("""
-        Harness.blizzardUseWorks = true
         Harness.auctionBranchBroken = true
         Harness.used = {}
         Harness.bags[0][2] = { itemID = 24680, count = 3 }
-        Harness.useEffect = function(bag, slot)
-            local items = Harness.bags[bag]
-            local item = items and items[slot]
-            if not item then return end
-            local left = (tonumber(item.count) or 1) - 1
-            if left <= 0 then items[slot] = nil else item.count = left end
-        end
         WarRoom:ResetUseMemory()
-        WarRoom:BagsUpdate()
     """)
     raw_error = lua.eval("""(function()
         local button = WarRoom.BlizzardClickButton(0, 2)
@@ -1704,85 +1707,44 @@ def main() -> int:
     end)()""")
     check("the raw handler dies in the auction branch on this client",
           "1554" in str(raw_error), str(raw_error)[:120])
+    harness.ResetChat(harness)
     lua.execute("WarRoom:UseSlot({ bag = 0, slot = 2 }, {})")
-    check("with the auction branch muted the handler reaches the use path",
-          int(lua.eval("(function() local i = Harness.bags[0][2]; return i and i.count or 0 end)()")) == 2,
+    check("a handler that cannot run is not patched around: the item stays where it is",
+          int(lua.eval("(function() local i = Harness.bags[0][2]; return i and i.count or 0 end)()")) == 3,
           str(lua.eval("Harness.bags[0] and Harness.bags[0][2] and Harness.bags[0][2].count")))
-    check("and /wr diag says the branch was muted",
-          "auction branch muted" in lua.eval("WarRoom:UseItemStatus()"),
+    check("and not one write lands in the client's windows, tables or globals",
+          lua.eval("AuctionHouseFrame.SetPostItem == nil and AuctionHouseFrame:IsShown() == true and "
+                   "BankUtil_IsAccountBankDepositRefundable == nil and C_ItemSocketInfo == nil and "
+                   "BankFrame.GetActiveBankType == nil") is True,
+          f"SetPostItem={lua.eval('type(AuctionHouseFrame.SetPostItem)')}/"
+          f"deps={lua.eval('type(BankUtil_IsAccountBankDepositRefundable)')}/"
+          f"bankType={lua.eval('type(BankFrame.GetActiveBankType)')}")
+    check("/wr diag says the client refused it",
+          "refused: blizzard" in lua.eval("WarRoom:UseItemStatus()"),
           lua.eval("WarRoom:UseItemStatus()"))
-    check("the auction house is left exactly as it was found",
-          lua.eval("AuctionHouseFrame.SetPostItem == nil and AuctionHouseFrame:IsShown() == true") is True,
-          f"SetPostItem={lua.eval('type(AuctionHouseFrame.SetPostItem)')}")
+    check("and the player is told once, in words",
+          "refused blizzard" in harness.GetChatText(harness).lower(),
+          harness.GetChatText(harness)[-200:])
     lua.execute("""
         Harness.auctionBranchBroken = false
-        Harness.useEffect = nil
-        WarRoom.blizzardGuard = nil
         WarRoom:ResetUseMemory()
-        Harness.blizzardUseWorks = false
-        Harness.bags[0][2] = { itemID = 24680, count = 3 }
         WarRoom:BagsUpdate()
     """)
 
-    # ---- the handler asks the button where it is, and the bank window what kind of bank it is
-    lua.execute("""
-        Harness.blizzardUseWorks = true
-        Harness.handlerUsesButtonMethods = true
-        Harness.handlerNeedsBankType = true
-        Harness.used = {}
-        Harness.bags[0][2] = { itemID = 24680, count = 3 }
-        Harness.useEffect = function(bag, slot)
-            local items = Harness.bags[bag]
-            local item = items and items[slot]
-            if not item then return end
-            local left = (tonumber(item.count) or 1) - 1
-            if left <= 0 then items[slot] = nil else item.count = left end
-        end
-        WarRoom:ResetUseMemory()
-        WarRoom:BagsUpdate()
-    """)
-    raw_bank = lua.eval("""(function()
+    # ---- the synthetic button knows where it is: the handler reads bag and slot from it
+    where = lua.eval("""(function()
         local button = WarRoom.BlizzardClickButton(0, 2)
-        local previous = _G.this
-        _G.this = button
-        local ok, err = pcall(ContainerFrameItemButton_OnClick, button, "RightButton")
-        _G.this = previous
-        return ok and "" or tostring(err)
+        return tostring(button.GetBagID and button:GetBagID()) .. "/" ..
+            tostring(button.GetSlotID and button:GetSlotID())
     end)()""")
-    check("without a bank type the handler dies on the bank window",
-          "GetActiveBankType" in str(raw_bank), str(raw_bank)[:120])
-    lua.execute("WarRoom:UseSlot({ bag = 0, slot = 2 }, {})")
-    check("the synthetic button answers where it is, and the bank type is supplied",
-          int(lua.eval("(function() local i = Harness.bags[0][2]; return i and i.count or 0 end)()")) == 2,
-          str(lua.eval("Harness.bags[0] and Harness.bags[0][2] and Harness.bags[0][2].count")))
-    check("and the bank window is left exactly as it was found",
-          lua.eval("BankFrame.GetActiveBankType == nil") is True,
-          str(lua.eval("type(BankFrame.GetActiveBankType)")))
-    lua.execute("""
-        Harness.handlerUsesButtonMethods = false
-        Harness.handlerNeedsBankType = false
-        Harness.blizzardUseWorks = false
-        Harness.useEffect = nil
-        WarRoom:ResetUseMemory()
-        Harness.bags[0][2] = { itemID = 24680, count = 3 }
-        WarRoom:BagsUpdate()
-    """)
+    check("the synthetic button knows the bag and the slot it stands for", str(where) == "0/2", str(where))
 
     # ---- a client that only trusts a button like the one in its own bag window
     lua.execute("""
-        Harness.blizzardUseWorks = true
         Harness.handlerNeedsTemplate = true
         Harness.used = {}
         Harness.bags[0][2] = { itemID = 24680, count = 3 }
-        Harness.useEffect = function(bag, slot)
-            local items = Harness.bags[bag]
-            local item = items and items[slot]
-            if not item then return end
-            local left = (tonumber(item.count) or 1) - 1
-            if left <= 0 then items[slot] = nil else item.count = left end
-        end
         WarRoom:ResetUseMemory()
-        WarRoom:BagsUpdate()
     """)
     lua.execute("WarRoom:UseSlot({ bag = 0, slot = 2 }, {})")
     check("a client that only trusts its own item-button template still uses the item",
@@ -1796,43 +1758,7 @@ def main() -> int:
         Harness.blizzardUseWorks = false
         Harness.useEffect = nil
         WarRoom.blizzardVariant = nil
-        WarRoom:ResetUseMemory()
-        Harness.bags[0][2] = { itemID = 24680, count = 3 }
-        WarRoom:BagsUpdate()
-    """)
-
-    # ---- the handler needs globals this client may not have, on the way to the use call
-    lua.execute("""
-        Harness.blizzardUseWorks = true
-        Harness.handlerNeedsDeps = true
-        Harness.used = {}
-        Harness.bags[0][2] = { itemID = 24680, count = 3 }
-        WarRoom:ResetUseMemory()
-        WarRoom:BagsUpdate()
-    """)
-    raw_deps = lua.eval("""(function()
-        local button = WarRoom.BlizzardClickButton(0, 2)
-        local previous = _G.this
-        _G.this = button
-        local ok, err = pcall(ContainerFrameItemButton_OnClick, "RightButton")
-        _G.this = previous
-        return ok and "" or tostring(err)
-    end)()""")
-    check("without its helpers the handler dies before it uses anything",
-          "nil value" in str(raw_deps), str(raw_deps)[:120])
-    lua.execute("WarRoom:UseSlot({ bag = 0, slot = 2 }, {})")
-    used_entries = lua.globals().Harness.used
-    check("the missing helpers are supplied for the length of the call",
-          len(used_entries) >= 1 and used_entries[1]["bag"] == 0 and used_entries[1]["slot"] == 2,
-          str([(used_entries[i]["bag"], used_entries[i]["slot"])
-               for i in range(1, len(used_entries) + 1)]))
-    check("and not one of them is left behind",
-          lua.eval("BankUtil_IsAccountBankDepositRefundable == nil and C_ItemSocketInfo == nil") is True,
-          f"{lua.eval('type(BankUtil_IsAccountBankDepositRefundable)')}/"
-          f"{lua.eval('type(C_ItemSocketInfo)')}")
-    lua.execute("""
-        Harness.handlerNeedsDeps = false
-        Harness.blizzardUseWorks = false
+        Harness.removeUseApi(false)
         WarRoom:ResetUseMemory()
         Harness.bags[0][2] = { itemID = 24680, count = 3 }
         WarRoom:BagsUpdate()
@@ -2143,6 +2069,70 @@ def main() -> int:
           int(settled) == 58 and int(early) < 58, f"{early} → {settled}")
     lua.execute("Harness.freeSlots = {} Harness.cSlotClaims = {} Harness.globalSlotClaims = {}"
                 " Harness.bags[-1] = nil WarRoom.bankHonest = nil")
+
+    # ---- a bank bag the client invents: a texture, no name, nothing in it is not a bag
+    def bank_entries():
+        return int(lua.eval("""(function()
+            for _, group in ipairs(WarRoom:BagLayout()) do
+                if group.key == 'bank' then return #group.entries end
+            end
+            return -1
+        end)()"""))
+
+    def bank_caption():
+        label = lua.globals().WarRoomBagsBankLabel
+        return label.GetText(label) or ""
+
+    lua.execute("""
+        for bag = 5, 11 do Harness.bags[bag] = nil end
+        Harness.bags[-1] = {}
+        Harness.bags[5] = {}
+        Harness.slotClaims = { [5] = 48 }
+        Harness.cSlotClaims = { [-1] = 32 }
+        Harness.globalSlotClaims = { [-1] = 32 }
+        Harness.freeSlots = { [-1] = { free = 32 } }
+        Harness.bankBagTextures = { [39] = "bagtexture" }
+        Harness.bankBagLinks = {}
+        WarRoom.bankHonest = nil
+        WarRoom.bankDrawn = nil
+        BankFrame:Show()
+        Harness:FireEventOn('WarRoomBags', 'BANKFRAME_OPENED')
+        WarRoom:BagsUpdate()
+    """)
+    phantom = bank_entries()
+    check("a bank bag with nothing but a texture is not drawn", int(phantom) == 32, str(phantom))
+    check("and the caption says the measured 32, not a guessed 80", "32 slots" in bank_caption(),
+          bank_caption())
+
+    # ---- a real bank bag: the caption counts exactly what is drawn, and it follows the truth
+    lua.execute("""
+        -- a real bag in bank slot 1: 48 slots, one of them taken
+        Harness.bags[5] = { [1] = { itemID = 4321, count = 1 } }
+        Harness.slotClaims = { [5] = 48 }
+        Harness.freeSlots = { [-1] = { free = 32 }, [5] = { free = 47 } }
+        Harness.bankBagTextures = { [39] = "bagtexture" }
+        Harness.bankBagLinks = { [39] = "|cff1eff00|Hitem:4496|h[Bag]|h|r" }
+        WarRoom.bankHonest = nil
+        WarRoom:BagsUpdate()
+    """)
+    full = bank_entries()
+    check("a bank bag that is really there is drawn with the bank", int(full) == 80, str(full))
+    check("and the caption is the number of rows drawn", "80 slots" in bank_caption(), bank_caption())
+    lua.execute("""
+        Harness.bags[5] = nil
+        Harness.slotClaims = {}
+        Harness.bankBagTextures = {}
+        Harness.bankBagLinks = {}
+        WarRoom.bankHonest = nil
+        WarRoom:BankTick()
+        WarRoom:BagsUpdate()
+    """)
+    check("when the client settles, the caption corrects itself to the measured size",
+          "32 slots" in bank_caption() and bank_entries() == 32,
+          f"{bank_caption()}/{bank_entries()}")
+    check("and /wr diag prints the very number the pane drew",
+          "pane 32 slots" in lua.eval("WarRoom:BankSlotsReport()"),
+          lua.eval("WarRoom:BankSlotsReport()"))
 
     # ---- a client that lies about everything can be pinned by the player
     lua.execute("WarRoom:BankSlotsCommand('58')")

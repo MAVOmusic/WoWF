@@ -9,6 +9,38 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-11-27 — v0.7.28 — WarRoom 0.5.19: the API first, from the click itself
+
+0.5.18's report settled the argument. The secure slot was armed exactly as Blizzard documents it
+(`type2="item"`, `item="0 2"`) and the client performed **nothing** with it: `secure slot did not use
+the item`, no error and no pop-up — a secure action on a frame an addon made is not a click this
+client acts on. The insecure call that followed was then refused with `this client protects
+UseContainerItem()` — and the reason it was refused is the order the cascade ran in.
+
+- `[fix]` **the cascade runs the plain API first, from the click the player made.**
+  `C_Container.UseContainerItem → UseContainerItem → UseItemByName → Blizzard's handler`. The click
+  is the hardware event the client asks for, and nothing Blizzard owns is touched before the call.
+- `[fix]` **the taint is gone, and it was ours.** The handler was helped along by writing into
+  `AuctionHouseFrame`, `MerchantFrame`, `ItemButtonUtil`, `C_ItemSocketInfo`, `C_MountJournal`,
+  `C_GameRules`, `BankUtil_IsAccountBankDepositRefundable` and the bank window's
+  `GetActiveBankType`. An addon that has written into a Blizzard table is tainted, and a tainted
+  addon is what `blocked from an action only available to the Blizzard UI` means. All of it is
+  deleted: `MuteWindows`, `ShimHandlerDeps`, `HANDLER_DEPS`, `ShimBankType`, the `_G.this` shim.
+  The last-resort handler is called as-is, and a client whose handler cannot run is reported in
+  words instead of patched around.
+- `[fix]` **the slot button carries no secure action**, and `OnClick` is ours on every client: one
+  handler (the double `OnClick` + `OnMouseUp` pair that did every action twice is gone).
+- `[fix]` **`BANK 80 slots` for a measured 32.** Two causes, both fixed: a bank bag now needs a
+  *link* (an item with a name) or contents — a bare texture is what this client hands out for
+  bank-bag ids with no bag behind them — and the pane's slot count is part of the bank signature
+  the half-second ticker watches, so a caption laid out from the client's first (90-slot) answer
+  corrects itself instead of staying wrong for the visit. `/wr diag` now prints `pane N slots` next
+  to the measured number so the two can never tell different stories again.
+- `[tooling]` harness 436/436 + 47/47; `Harness.removeUseApi` takes the use API away and gives it
+  back, so a test cannot strand the client for the tests after it.
+
+---
+
 ## 2026-11-27 — v0.7.27 — WarRoom 0.5.18: the client does the use, and never touch the bank window
 
 The player's 0.5.17 log was blunt: `this client protects UseContainerItem()` and
