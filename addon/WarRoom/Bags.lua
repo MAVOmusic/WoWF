@@ -45,6 +45,8 @@ local QUALITY = {
 }
 
 local frame, searchBox, moneyText, freeText, bagBar
+local bankSnapshotMode = false
+local bankShopButton
 local slotButtons = {}
 local bankOpen = false
 local bankHeader = nil
@@ -102,6 +104,51 @@ local function NameOf(link)
 end
 
 -- Every bag the player is carrying, in bag order: the backpack first, then the four bags.
+-- The saved bank, as it looked the last time the player stood at it. This is what
+-- makes "what is in my bank?" answerable while fishing on the other side of the world.
+function WR:BankSnapshot()
+	local db = self:DB()
+	local saved = db and db.bankSnapshot
+	if type(saved) ~= "table" or type(saved.bags) ~= "table" then return nil end
+	local bags = {}
+	for _, record in ipairs(saved.bags) do
+		if type(record) == "table" and tonumber(record.slots) then
+			bags[#bags + 1] = { bag = record.bag, slots = record.slots, snapshot = record.items or {} }
+		end
+	end
+	if #bags == 0 then return nil end
+	return { key = "bank", label = "Bank", bags = bags, readonly = true, at = saved.at }
+end
+
+function WR:SaveBankSnapshot()
+	if not bankOpen then return false end
+	local bags, items = {}, 0
+	local function record(bag)
+		local total = BagSlots(bag)
+		if total <= 0 then return end
+		local record_ = { bag = bag, slots = total, items = {} }
+		for slot = 1, total do
+			local item = BagItem(bag, slot)
+			if item then
+				items = items + 1
+				record_.items[slot] = {
+					itemID = item.itemID, count = item.stackCount,
+					quality = item.quality, link = item.itemLink,
+				}
+			end
+		end
+		bags[#bags + 1] = record_
+	end
+	record(-1)
+	local maxBag = Num(_G.NUM_BAG_SLOTS) or 4
+	for bag = maxBag + 1, maxBag + 7 do record(bag) end
+	if #bags == 0 then return false end
+	local db = self:DB()
+	db.bankSnapshot = { at = time and time() or 0, bags = bags, items = items }
+	self.bankSnapshotSavedAt = db.bankSnapshot.at
+	return true
+end
+
 function WR:BagGroups()
 	local groups = {}
 	local personal = {}
@@ -123,6 +170,9 @@ function WR:BagGroups()
 			if slots > 0 then bank[#bank + 1] = { bag = bag, slots = slots } end
 		end
 		groups[#groups + 1] = { key = "bank", label = "Bank", bags = bank }
+	elseif bankSnapshotMode then
+		local snapshot = self:BankSnapshot()
+		if snapshot then groups[#groups + 1] = snapshot end
 	end
 	return groups
 end
@@ -134,10 +184,22 @@ function WR:BagLayout()
 		local entries = {}
 		for _, holder in ipairs(group.bags) do
 			for slot = 1, holder.slots do
-				entries[#entries + 1] = { bag = holder.bag, slot = slot, item = BagItem(holder.bag, slot) }
+				local item
+				if holder.snapshot then
+					local saved = holder.snapshot[slot]
+					if saved then
+						item = { itemID = saved.itemID, stackCount = saved.count,
+							quality = saved.quality, itemLink = saved.link }
+					end
+				else
+					item = BagItem(holder.bag, slot)
+				end
+				entries[#entries + 1] = { bag = holder.bag, slot = slot, item = item,
+					readonly = group.readonly and true or false }
 			end
 		end
-		layout[#layout + 1] = { key = group.key, label = group.label, entries = entries }
+		layout[#layout + 1] = { key = group.key, label = group.label, entries = entries,
+			readonly = group.readonly, at = group.at }
 	end
 	return layout
 end
@@ -269,12 +331,6 @@ local function BuildBags()
 		count:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -3, 3)
 		button.count = count
 
-		local hotkey = button:CreateFontString("WarRoomBagSlot" .. index .. "Key", "OVERLAY", "GameFontNormalSmall")
-		hotkey:SetPoint("TOPLEFT", button, "TOPLEFT", 3, -2)
-		hotkey:SetText(GREY .. (index <= 9 and tostring(index) or ""))
-		if index > 9 then hotkey:Hide() end
-		button.hotkey = hotkey
-
 		button:SetScript("OnEnter", function(self)
 			if not self.bag then return end
 			if _G.GameTooltip and GameTooltip.SetOwner then
@@ -305,8 +361,16 @@ local function BuildBags()
 		button:SetScript("OnLeave", function()
 			if _G.GameTooltip and GameTooltip.Hide then GameTooltip:Hide() end
 		end)
+		-- Left click picks up, right click uses, and dragging works both ways: the
+		-- slot you drag FROM picks the item up, the slot you drop ON calls
+		-- PickupContainerItem again, which is how the client moves a stack.
 		button:SetScript("OnClick", function(self, mouseButton)
-			if not self.bag then return end
+			if not self.bag or self.readonly then
+				if self.readonly then
+					WR:Print("that is the saved bank snapshot: nothing is really there to move")
+				end
+				return
+			end
 			if mouseButton == "RightButton" then
 				if _G.UseContainerItem then pcall(_G.UseContainerItem, self.bag, self.slot) end
 			elseif _G.PickupContainerItem then
@@ -314,9 +378,54 @@ local function BuildBags()
 			end
 			WR:BagsUpdate()
 		end)
+		button:SetScript("OnDragStart", function(self)
+			if not self.bag or self.readonly then return end
+			if _G.PickupContainerItem then pcall(_G.PickupContainerItem, self.bag, self.slot) end
+		end)
+		button:SetScript("OnReceiveDrag", function(self)
+			if not self.bag or self.readonly then return end
+			if _G.PickupContainerItem then pcall(_G.PickupContainerItem, self.bag, self.slot) end
+			WR:BagsUpdate()
+		end)
+		button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+		button:RegisterForDrag("LeftButton")
 
 		button:Hide()
 		slotButtons[index] = button
+	end
+
+	-- Buying a bank slot is the one thing Blizzard's bank window still does better, so
+	-- our pane keeps a door back to it instead of pretending the feature does not exist.
+	bankShopButton = CreateFrame("Button", "WarRoomBagsShop", frame, nil)
+	if bankShopButton then
+		bankShopButton:SetSize(96, 20)
+		bankShopButton:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 20, 24)
+		local shopLabel
+		local okShop = pcall(function()
+			shopLabel = bankShopButton:CreateFontString("WarRoomBagsShopLabel", "OVERLAY", "GameFontNormalSmall")
+		end)
+		if not okShop or not shopLabel then
+			shopLabel = bankShopButton:CreateFontString("WarRoomBagsShopLabel", "OVERLAY")
+		end
+		shopLabel:SetPoint("CENTER", bankShopButton, "CENTER", 0, 0)
+		shopLabel:SetText(GOLD .. "Bank slots…|r")
+		bankShopButton:SetScript("OnClick", function()
+			WR.allowBankFrame = true
+			if _G.BankFrame then pcall(function() _G.BankFrame:Show() end) end
+			WR:Print("buy bank slots in the Blizzard bank window; Esc closes it")
+		end)
+		bankShopButton:SetScript("OnEnter", function(self)
+			if _G.GameTooltip and GameTooltip.SetOwner then
+				GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+				GameTooltip:AddLine("Buy bank slots", 1, 0.82, 0)
+				GameTooltip:AddLine("Opens the Blizzard bank window for the purchase only.", 1, 1, 1)
+				GameTooltip:Show()
+			end
+		end)
+		bankShopButton:SetScript("OnLeave", function()
+			if _G.GameTooltip and GameTooltip.Hide then GameTooltip:Hide() end
+		end)
+		bankShopButton:Hide()
 	end
 
 	-- the bag bar: the backpack and the four bag slots the player has equipped
@@ -363,14 +472,22 @@ local function BuildBags()
 		if event == "BANKFRAME_OPENED" then
 			bankOpen = true
 		elseif event == "BANKFRAME_CLOSED" then
+			WR:SaveBankSnapshot()
 			bankOpen = false
+			WR.allowBankFrame = false
 			if frame and frame:IsShown() then WR:BagsUpdate() end
+		end
+		if event == "PLAYER_LOGOUT" then
+			WR:SaveBankSnapshot()
+		elseif bankOpen then
+			WR:SaveBankSnapshot()
 		end
 		if frame and frame:IsShown() then
 			WR:HideBlizzardBags()
 			WR:BagsUpdate()
 		end
 	end)
+	frame:RegisterEvent("PLAYER_LOGOUT")
 
 	WR.bagsFrame = frame
 	return frame
@@ -401,7 +518,25 @@ function WR:BagsUpdate()
 			end
 			bankHeader:ClearAllPoints()
 			bankHeader:SetPoint("TOPLEFT", frame, "TOPLEFT", 20, y)
-			bankHeader:SetText(GOLD .. "BANK|r " .. GREY .. tostring(#group.entries) .. " slots|r")
+			local bankCaption
+			if group.readonly then
+				-- a snapshot: say so, and say how old it is, or it will be mistaken for live
+				local age = ""
+				if group.at and _G.time then
+					local seconds = math.max(0, time() - group.at)
+					if seconds < 3600 then
+						age = " · " .. math.max(1, math.floor(seconds / 60)) .. "m ago"
+					elseif seconds < 172800 then
+						age = " · " .. math.floor(seconds / 3600) .. "h ago"
+					else
+						age = " · " .. math.floor(seconds / 86400) .. "d ago"
+					end
+				end
+				bankCaption = GOLD .. "BANK SNAPSHOT|r " .. GREY .. "- nothing here can be moved" .. age .. "|r"
+			else
+				bankCaption = GOLD .. "BANK|r " .. GREY .. tostring(#group.entries) .. " slots|r"
+			end
+			bankHeader:SetText(bankCaption)
 			y = y - (SLOT_SIZE * 0.9)
 		end
 
@@ -415,7 +550,8 @@ function WR:BagsUpdate()
 				button:ClearAllPoints()
 				button:SetPoint("TOPLEFT", frame, "TOPLEFT", 20 + (column * (SLOT_SIZE + SLOT_GAP)),
 					y - (row * (SLOT_SIZE + SLOT_GAP)))
-				button.bag, button.slot = entry.bag, entry.slot
+				button.bag, button.slot, button.readonly = entry.bag, entry.slot,
+					entry.readonly and true or false
 				local item = entry.item
 				local shownHere = item ~= nil
 				if shownHere then
@@ -467,7 +603,14 @@ function WR:BagsUpdate()
 		if slotButtons[index] then slotButtons[index]:Hide() end
 	end
 	if bankHeader then
-		if bankOpen then bankHeader:Show() else bankHeader:Hide() end
+		if bankOpen or (bankSnapshotMode and self:BankSnapshot()) then
+			bankHeader:Show()
+		else
+			bankHeader:Hide()
+		end
+	end
+	if bankShopButton then
+		if bankOpen then bankShopButton:Show() else bankShopButton:Hide() end
 	end
 
 	local height = BagsHeight()
@@ -538,11 +681,17 @@ function WR:HideBlizzardBags()
 		local blizzard = _G["ContainerFrame" .. index]
 		if blizzard and blizzard.Hide then pcall(function() blizzard:Hide() end) end
 	end
+	if _G.BankFrame and _G.BankFrame.Hide and not self.allowBankFrame then
+		pcall(function() _G.BankFrame:Hide() end)
+	end
 end
 
-function WR:OpenBags()
+-- mode: "bags" (default) or "bank". `bank` shows the live bank when it is open,
+-- else the saved snapshot, which is the whole point of opening it on the road.
+function WR:OpenBags(mode)
 	local built = BuildBags()
 	if not built then return false end
+	bankSnapshotMode = (mode == "bank") and not bankOpen
 	self:ApplyBagsPosition()
 	frame:Show()
 	self.bagsShown = true
@@ -553,6 +702,7 @@ end
 
 function WR:CloseBags()
 	if not frame then return true end
+	bankSnapshotMode = false
 	frame:Hide()
 	self.bagsShown = false
 	return true
@@ -563,7 +713,8 @@ function WR:ToggleBags()
 	return self:OpenBags()
 end
 
--- The client's own bag window: B, and every call anything else makes, goes through ours.
+-- The client's own bag windows: B, the backpack button, the four bag-slot buttons,
+-- the bank — every entry point goes through ours instead.
 function WR:TakeOverBagKeys()
 	local function replace(name, handler)
 		if type(_G[name]) == "function" and _G[name] ~= handler then
@@ -571,12 +722,54 @@ function WR:TakeOverBagKeys()
 		end
 		_G[name] = handler
 	end
-	replace("ToggleBackpack", function() if WR.ToggleBags then WR:ToggleBags() end end)
-	replace("OpenBackpack", function() if WR.ToggleBags then WR:ToggleBags() end end)
-	replace("CloseBackpack", function() if WR.CloseBags then WR:CloseBags() end end)
-	replace("OpenAllBags", function() if WR.ToggleBags then WR:ToggleBags() end end)
-	replace("CloseAllBags", function() if WR.CloseBags then WR:CloseBags() end end)
+	local function open() if WR.OpenBags then WR:OpenBags() end end
+	local function close() if WR.CloseBags then WR:CloseBags() end end
+	local function toggle() if WR.ToggleBags then WR:ToggleBags() end end
+
+	replace("ToggleBackpack", open)
+	replace("OpenBackpack", open)
+	replace("CloseBackpack", close)
+	replace("OpenAllBags", open)
+	replace("CloseAllBags", close)
+	-- the click on one of the five bag buttons takes this road, not ToggleBackpack
+	replace("ToggleBag", function() toggle() end)
+	replace("OpenBag", function() open() end)
+	replace("CloseBag", function() close() end)
 	self.bagKeysTaken = true
+	return true
+end
+
+-- Belt and braces: even if some other code shows Blizzard's frame directly, it is hidden
+-- again the moment it appears and ours takes its place. This is what "the main bag menu
+-- still exists" needed — overriding the key functions alone was not enough.
+function WR:HookBlizzardFrames()
+	for index = 1, 13 do
+		local container = _G["ContainerFrame" .. index]
+		if type(container) == "table" and container.HookScript and not container.warRoomHooked then
+			container.warRoomHooked = true
+			pcall(function()
+				container:HookScript("OnShow", function(self)
+					if WR.allowBankFrame then return end
+					pcall(function() self:Hide() end)
+					if WR.OpenBags then WR:OpenBags() end
+				end)
+			end)
+		end
+	end
+	local bank = _G.BankFrame
+	if type(bank) == "table" and bank.HookScript and not bank.warRoomHooked then
+		bank.warRoomHooked = true
+		pcall(function()
+			bank:HookScript("OnShow", function(self)
+				if WR.allowBankFrame then return end
+				pcall(function() self:Hide() end)
+				bankOpen = true
+				if WR.OpenBags then WR:OpenBags() end
+			end)
+			bank:HookScript("OnHide", function() WR.allowBankFrame = false end)
+		end)
+	end
+	self.blizzardFramesHooked = true
 	return true
 end
 
@@ -587,9 +780,11 @@ function WR:BagsOnLoad()
 	watcher:RegisterEvent("PLAYER_LOGIN")
 	watcher:SetScript("OnEvent", function()
 		WR:TakeOverBagKeys()
+		WR:HookBlizzardFrames()
 	end)
 	self.bagsWatcher = watcher
 	pcall(function() WR:TakeOverBagKeys() end)
+	pcall(function() WR:HookBlizzardFrames() end)
 	return true
 end
 

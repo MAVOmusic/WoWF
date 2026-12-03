@@ -5,9 +5,31 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.11 — 2026-12-03 — "WarRoom 0.5.2: nothing but our bags, and a bank that remembers"
+
+**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.2**
+**Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.5.2.zip`
+
+### Fixed
+- Blizzard's bag frames can no longer appear: `ToggleBag`/`OpenBag`/`CloseBag` taken over, and every
+  `ContainerFrame` hides itself and opens ours.
+- Blizzard's bank window is replaced the same way, with a `Bank slots…` door back for purchases.
+- Drag and drop between slots works (drag out to pick up, drop to move).
+- Shift updates the tooltip that is already open instead of needing a re-hover.
+- The 1–9 slot numbers are gone.
+
+### New
+- **Bank snapshot**: saved whenever the bank is open; `/wr bank` anywhere shows the last known bank,
+  labelled and read-only.
+
+### Tooling
+- Harness 248 → **262 checks**.
+
+---
+
 ## v0.7.10 — 2026-12-02 — "WarRoom 0.5.1: the tooltip price actually renders"
 
-**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.1**
+**Status:** superseded · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.1**
 **Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.5.1.zip`
 
 ### Fixed

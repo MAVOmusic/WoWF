@@ -41,10 +41,13 @@ GameTooltip = {
 		table.insert(self.lines, line)
 		Harness.tooltipLines = self.lines
 	end,
-	Show = function() end,
-	Hide = function() end,
+	Show = function(self) self.shown = true end,
+	Hide = function(self) self.shown = false end,
+	IsShown = function(self) return self.shown and true or false end,
 	GetItem = function(self) return self.itemName, self.itemLink end,
 	SetHyperlink = function(self, link)
+		self.lines = {}
+		Harness.tooltipLines = self.lines
 		self.itemLink = link
 		self.itemName = link
 		if self.scripts and self.scripts["OnTooltipSetItem"] then
@@ -52,6 +55,8 @@ GameTooltip = {
 		end
 	end,
 	SetBagItem = function(self, bag, slot)
+		self.lines = {}
+		Harness.tooltipLines = self.lines
 		local entry = Harness.bags[bag] and Harness.bags[bag][slot]
 		if not entry then return end
 		self.itemLink = Harness.MakeLink(entry.itemID,
@@ -292,6 +297,21 @@ local function NewFrame(frameType, name, parent)
 	function frame:SetValue(value) self.value = value end
 	function frame:GetValue() return self.value or 0 end
 	function frame:RegisterEvent(event) self.events[event] = true end
+	function frame:HookScript(name, fn)
+		self.hooks = self.hooks or {}
+		self.hooks[name] = self.hooks[name] or {}
+		table.insert(self.hooks[name], fn)
+	end
+	function frame:IsShown() return self.shown and true or false end
+	local baseShow, baseHide = frame.Show, frame.Hide
+	function frame:Show()
+		baseShow(self)
+		for _, fn in ipairs((self.hooks and self.hooks["OnShow"]) or {}) do fn(self) end
+	end
+	function frame:Hide()
+		baseHide(self)
+		for _, fn in ipairs((self.hooks and self.hooks["OnHide"]) or {}) do fn(self) end
+	end
 	function frame:UnregisterEvent(event) self.events[event] = nil end
 	function frame:SetAutoFocus(value) self.autoFocus = value end
 	function frame:SetTextInsets() end
@@ -374,6 +394,15 @@ function Harness:FireEventOn(name, event, arg1)
 		return true
 	end
 	return false
+end
+
+function Harness:FireHook(name, hookName, ...)
+	local frame = _G[name]
+	if not frame or not frame.hooks or not frame.hooks[hookName] then return false end
+	for _, fn in ipairs(frame.hooks[hookName]) do
+		fn(frame, ...)
+	end
+	return true
 end
 
 function Harness:FireScript(name, scriptName, ...)
@@ -519,6 +548,12 @@ function OpenBackpack() Harness.blizzardBagCalls = Harness.blizzardBagCalls + 1 
 function CloseBackpack() Harness.blizzardBagCalls = Harness.blizzardBagCalls + 1 end
 function OpenAllBags() Harness.blizzardBagCalls = Harness.blizzardBagCalls + 1 end
 function CloseAllBags() Harness.blizzardBagCalls = Harness.blizzardBagCalls + 1 end
+function ToggleBag() Harness.blizzardBagCalls = Harness.blizzardBagCalls + 1 end
+function OpenBag() Harness.blizzardBagCalls = Harness.blizzardBagCalls + 1 end
+function CloseBag() Harness.blizzardBagCalls = Harness.blizzardBagCalls + 1 end
+
+BankFrame = CreateFrame("Frame", "BankFrame", UIParent)
+BankFrame:Show()
 
 NUM_BAG_SLOTS = 4
 

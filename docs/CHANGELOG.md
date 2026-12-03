@@ -9,6 +9,30 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — v0.7.11 — WarRoom 0.5.2: the bags actually replace Blizzard's, and the bank remembers
+
+Six reports and four screenshots, all about the bag window: Blizzard's own bag frames still appeared,
+drag and drop did nothing, Shift did not take effect until you re-hovered, and the bank showed two
+windows at once. Plus a new request: keep a **snapshot of the bank** so it can be read while out
+farming.
+
+- `[fix]` **Blizzard's bag windows are gone for good.** `ToggleBag`, `OpenBag`, `CloseBag` join the
+  takeover (the bag-slot buttons call those, not `ToggleBackpack`), and every `ContainerFrame1..13`
+  now has an `OnShow` hook that hides it and opens ours — overriding the key functions alone was not
+  enough.
+- `[fix]` **The bank is ours too**: `BankFrame:OnShow` is hijacked the same way, and the live bank
+  pane opens in place of it. A `Bank slots…` button opens Blizzard's window purely for purchases and
+  closes again.
+- `[fix]` **Drag and drop works**: slots register for clicks and dragging; dragging out picks the
+  stack up, dropping on a slot moves it, empty slots accept drops.
+- `[fix]` **Shift works on the tooltip you are already looking at**: the `Set*Item` setters are
+  wrapped so we remember what is on show, and a watcher redraws that tooltip the moment Shift changes.
+- `[fix]` **The slot numbers are gone** (the 1–9 labels on the first row).
+- `[new]` **Bank snapshot**: the bank's contents are saved whenever it is open, and `/wr bank` outside
+  a bank opens the saved copy — labelled `BANK SNAPSHOT`, with its age, read-only.
+- `[tooling]` stub grew frame hooks, Blizzard's bank window, bag-slot functions and a clearing
+  tooltip; harness 248 → **262 checks**.
+
 ## 2026-12-02 — v0.7.10 — WarRoom 0.5.1: the price is the point (tooltip values actually render)
 
 Report with two screenshots: `Vendor` and `Auction` appeared in the tooltip with **nothing after

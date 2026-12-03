@@ -8,7 +8,7 @@ if type(WR) ~= "table" then
 end
 _G.WarRoom = WR
 
-WR.version = "0.5.1"
+WR.version = "0.5.2"
 WR.displayName = "|cffffd200War|r|cffffffffRoom|r"
 
 local Data = _G.WarRoomData
@@ -566,7 +566,7 @@ local COMMANDS = {
 	end,
 	bank = function(self)
 		if self.OpenBags then
-			self:OpenBags()
+			self:OpenBags("bank")
 			if not self.bankHint then
 				self.bankHint = true
 				self:Print("the bank pane appears while the bank window is open")
