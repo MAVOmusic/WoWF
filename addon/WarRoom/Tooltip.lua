@@ -77,9 +77,19 @@ end
 -- afterwards are drawn outside the border: the price falls off the box. So after every
 -- line we add, measure the longest line and grow the tooltip to hold it. The width is
 -- put back before the next item is drawn, so the box is only as wide as it needs to be.
+-- Only the lines the tooltip actually has. The client keeps the text regions around
+-- after a tooltip is done with them, so walking to a fixed 40 measured whatever long
+-- item had been hovered last — that is how a fish tooltip ended up as wide as the screen.
+local MAX_TOOLTIP_WIDTH = 460
+
 local function LineWidth(tooltip, name)
 	local widest = 0
-	for index = 1, 40 do
+	local lines = 40
+	if tooltip.NumLines then
+		local ok, count = pcall(tooltip.NumLines, tooltip)
+		if ok and type(count) == "number" and count > 0 then lines = count end
+	end
+	for index = 1, lines do
 		local left = _G[name .. "TextLeft" .. index]
 		local right = _G[name .. "TextRight" .. index]
 		local lines = { left, right }
@@ -114,10 +124,33 @@ function WR:FitTooltip(tooltip)
 		tooltip.warRoomBaseWidth = base
 	end
 	local needed = math.floor(widest + 34) -- the border insets and a little air
+	-- a tooltip wider than this is a wall of text, not a tooltip: let the client wrap
+	if needed > MAX_TOOLTIP_WIDTH then needed = MAX_TOOLTIP_WIDTH end
 	local want = needed > base and needed or base
-	if want ~= current then pcall(tooltip.SetWidth, tooltip, want) end
+	if want ~= current then
+		pcall(tooltip.SetWidth, tooltip, want)
+		-- the box around the text is laid out by the client, not by the frame's width:
+		-- ask it to redo that, or the text will sit outside the border until the next hover
+		WR:RelayoutTooltip(tooltip)
+	end
 	tooltip.warRoomWidened = want > base
 	return true
+end
+
+-- Make the client draw the tooltip's box around the lines it now has. `Show()` on a
+-- shown frame does nothing on this client, so the tooltip is hidden and shown again —
+-- one frame of flicker, against a price the player cannot read.
+function WR:RelayoutTooltip(tooltip)
+	tooltip = tooltip or _G.GameTooltip
+	if not tooltip then return false end
+	local relayout = _G.GameTooltip_CalculatePadding
+	if type(relayout) == "function" and pcall(relayout, tooltip) then return true end
+	if tooltip.Hide and tooltip.Show and tooltip.IsShown and tooltip:IsShown() then
+		pcall(tooltip.Hide, tooltip)
+		pcall(tooltip.Show, tooltip)
+		return true
+	end
+	return false
 end
 
 -- Back to the width the client gave it, before the next item goes on the tooltip.
