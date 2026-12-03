@@ -376,6 +376,17 @@ end
 local function BankBagExists(bag, slots)
 	slots = slots or RealSlots(bag)
 	if slots <= 0 then return false end
+	-- An empty bag the player bought has to be believed on its free-slot count alone: it has no
+	-- item to show, and the "this bag repeats the bank / the player's bags" tests both misfire on
+	-- two empty containers (empty == empty). A real bag capacity — 8, 12, 14 … 40, never 1 and
+	-- never 48 — on an empty bag is proof enough, and it is the one number the client hands out
+	-- for a bag the player just bought. 0.5.24 could not see the player's new 12-slot bank bag
+	-- because of exactly that misfire.
+	local emptyFree = tonumber(BagFree(bag))
+	if emptyFree and emptyFree >= 8 and emptyFree <= 40 and emptyFree % 2 == 0 and
+		not BankBagHasItems(bag, slots) then
+		return true
+	end
 	if BankBagIsMirror(bag, slots) then return false end
 	if BankBagRepeatsBags(bag, slots) then return false end
 	-- The client's own free-slot count is the number a bag that is not there cannot fake: a
@@ -390,8 +401,14 @@ local function BankBagExists(bag, slots)
 	-- is nothing at all (0 slots), which is why this can be believed now: the number is the
 	-- client's own free-slot count, and the sizes this client invents for locked slots are not
 	-- sizes at all. 0.5.24 skipped the player's empty 12-slot bank bag for exactly this reason.
-	local free = BagFree(bag)
-	return free ~= nil and free > 0
+	-- A bought-but-empty bank bag is invisible to every other test: no link, no item, and the
+	-- client will not say how many bag slots were bought. What it *does* answer is a free-slot
+	-- count, and a bag's free slots are a bag capacity — 12, 14, 18, 20, never 1 and never 48.
+	-- That is also what separates the real 12-slot bag from a bag slot that echoes the bank's own
+	-- numbers back at us (48 slots, 47 items, 1 free — a capacity no bag has).
+	local free = tonumber(BagFree(bag))
+	if free and free >= 8 and free <= 40 and free % 2 == 0 then return true end
+	return false
 end
 
 -- How many item buttons the client's own bank window is drawing per bag id. The client's

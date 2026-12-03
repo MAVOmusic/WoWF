@@ -1995,6 +1995,38 @@ def main() -> int:
     check("the bank-bag report names what the client says about every slot",
           "bank bag slots bought" in str(report), str(report))
 
+    # ---- the live bank: the 12-slot bag the player just bought answers "12 slots, 12 free" and
+    # holds nothing; a bag slot echoing the bank's own numbers answers "48 slots, 1 free". Only the
+    # first is a bag.
+    lua.execute("""
+        for bag = 5, 11 do Harness.bags[bag] = nil Harness.freeSlots[bag] = nil end
+        Harness.bankBagTextures = {}
+        Harness.bankBagLinks = {}
+        Harness.slotClaims = { [-1] = 48, [5] = 48, [7] = 12 }
+        Harness.cSlotClaims = Harness.slotClaims
+        Harness.globalSlotClaims = Harness.slotClaims
+        Harness.bags[-1] = {}
+        Harness.freeSlots[5] = { free = 1 }
+        Harness.freeSlots[7] = { free = 12 }
+        BankFrame:Show()
+        Harness:FireEventOn('WarRoomBags', 'BANKFRAME_OPENED')
+        WarRoom.bankHonest = nil
+        WarRoom:BagsUpdate()
+    """)
+    live_rows = lua.eval("""(function()
+        for _, group in ipairs(WarRoom:BagLayout()) do
+            if group.key == 'bank' then return #group.entries end
+        end
+        return -1
+    end)()""")
+    live_report = str(lua.eval("WarRoom:BankSlotsReport()"))
+    check("the empty 12-slot bag the player bought is drawn", int(live_rows) == 12,
+          f"{live_rows} rows")
+    check("and the report counts it by name",
+          "#7 12s 12 free 0 items" in live_report and "counted" in live_report, live_report)
+    check("a bag slot that answers 48 slots and 1 free is not a bag",
+          "#5 1s 1 free" in live_report and "skipped" in live_report, live_report)
+
     # the client's own bank window outranks every answer the client gives about a bag slot: one
     # item button for bag 6 means bag 6 is there; bag 5 keeps a link, a texture and 16 free slots
     # and no button, which is exactly what the live client showed for a locked slot.
