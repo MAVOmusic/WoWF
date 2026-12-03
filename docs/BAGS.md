@@ -260,3 +260,35 @@ truth.
   invent a container twice the size of the biggest one the client admits to.
 - `/wr diag` now prints the disagreement itself: `bank slots: main 90→58 · sources C 90 · global 58 →
   58 · 40 free`, and the caption above the grid reads `BANK 58 slots`.
+
+## The bank cannot be smaller than its last item (0.5.13)
+
+The client's answers, all from one session: **90** at the moment the window opens, **32** a moment
+later, **58** in the player's own bank window. No function on this client reports the true size, so
+the size is no longer asked for — it is inferred:
+
+- **free slots + readable items** is the size, capped by the largest claim any source made;
+- **the highest slot that actually holds an item outranks everything**: a bank cannot be smaller
+  than the last thing you put in it, and that is the number this client cannot fake;
+- the scan reaches past the claim (up to 200 slots) precisely so a bank that claims 32 while holding
+  an item in slot 58 is drawn 58 wide.
+
+`/wr diag` now prints the reasoning, not just the number:
+
+```
+bank slots: main 32→58 · 40 free · 0 bank bags · 0 slots
+bank size: 32 free + 20 items · last item in 58 · honest 58
+```
+
+### When the client still lies: pin it
+
+```
+/wr bankslots 58     -- draw exactly 58 slots, whatever the client says
+/wr bankslots auto   -- back to the inference
+```
+
+The pin is saved per character, is what the pane, the snapshot and the diag all use, and beats every
+other rule — including an inference that would shrink the bank.
+
+The grid also **follows the bank**: the ticker re-measures while the window is open, so a bank that
+fills in a moment after opening no longer keeps the size it had when it was empty.

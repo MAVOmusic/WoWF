@@ -801,3 +801,18 @@ not used: `secure slot did nothing (stack unchanged)`.
   it can never become the grid.
 - **Say the disagreement out loud** in `/wr diag` (`sources C 90 · global 58 → 58`): a number that
   disagrees with the pane is how this bug survived three releases.
+
+## D58 — When the client will not say how big a container is, infer it (2026-12-03)
+
+One session, one bank, three answers: 90 (window opening), 32 (a moment later), 58 (the player's own
+bank window). Every API on this client lies, so asking better is not the fix.
+
+- **Evidence beats claims.** Free slots + readable items is the size; the highest slot holding an item
+  is a floor nothing can argue with; the largest claim any source made is only a ceiling.
+- **Scan past the claim.** Insisting on the claimed size is why a bank with an item in slot 58 was
+  drawn 32 wide — the proof was in slots we refused to look at.
+- **Keep following the container.** A size read once, at open, is a snapshot of a container the client
+  is still filling in: the ticker re-measures and re-lays out.
+- **Give the player the last word.** `/wr bankslots <n>` (per character, saved) pins the grid for a
+  client that cannot be reasoned with; `/wr bankslots auto` returns to the inference. A number the
+  player can set is better than a number they have to argue with us about.

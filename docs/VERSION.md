@@ -5,6 +5,21 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.22 — 2026-12-03 — "WarRoom 0.5.13: the bank cannot be smaller than its last item"
+
+**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.13**
+**Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.5.13.zip`
+
+### Fixed
+- **The bank's size is inferred from evidence**, not asked for: free slots + readable items, and
+  never fewer than the last slot holding an item — on a client that answers 90, then 32, for a bank
+  of 58.
+- **The grid follows the bank while it is open**, and `/wr bankslots <n>` pins the size when a client
+  lies about everything (`/wr bankslots auto` undoes it).
+- `/wr diag` explains the number in one line (`bank size: … last item in 58 · honest 58`).
+
+---
+
 ## v0.7.21 — 2026-12-03 — "WarRoom 0.5.12: the smallest answer is the container"
 
 **Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.12**

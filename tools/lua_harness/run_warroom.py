@@ -39,7 +39,7 @@ def main() -> int:
     lua = lupa.LuaRuntime(unpack_returned_tuples=True)
     lua.execute(STUB.read_text(encoding="utf-8"))
     harness = lua.globals().Harness
-    harness.addonVersion = "0.5.12"
+    harness.addonVersion = "0.5.13"
     # Real clients pass ("<AddonName>", privateTable) as varargs to every addon file.
     loader = lua.eval("function(source, name, ns) local chunk = assert(load(source, '@' .. name))"
                       " return chunk(ns, nil) end")
@@ -242,7 +242,7 @@ def main() -> int:
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("diag")')
     text = harness.GetChatText(harness)
-    check("/wr diag reports the version", "0.5.12" in text, text[:80])
+    check("/wr diag reports the version", "0.5.13" in text, text[:80])
     check("/wr diag reports the panel state", "panel" in text.lower())
     # three questions every "it does not work" report turns into: can the addon use an
     # item at all, is the banker a click or automatic, and has the client refused anything
@@ -1630,6 +1630,94 @@ def main() -> int:
           "58" in lua.eval("WarRoom:BankSlotsReport()"),
           lua.eval("WarRoom:BankSlotsReport()"))
     lua.execute("Harness.freeSlots = {} Harness.slotClaims = {}")
+
+    # ---- the player's client: every source says 32, and the bank really holds 58
+    lua.execute("""
+        for bag = 5, 11 do Harness.bags[bag] = nil end
+        Harness.bags[-1] = {}
+        -- 20 items, the last of them in slot 58: the bank cannot be smaller than that
+        for i = 1, 19 do
+            Harness.bags[-1][i * 3] = { itemID = 2000 + i, count = 1 }
+        end
+        Harness.bags[-1][58] = { itemID = 2999, count = 1 }
+        Harness.slotClaims = {}
+        Harness.cSlotClaims = { [-1] = 32 }
+        Harness.globalSlotClaims = { [-1] = 32 }
+        Harness.freeSlots = { [-1] = { free = 32 } }
+        Harness.noFreeSlots = false
+        WarRoom.bankHonest = nil
+        BankFrame:Show()
+        Harness:FireEventOn('WarRoomBags', 'BANKFRAME_OPENED')
+        WarRoom:BagsUpdate()
+    """)
+    lying_entries = lua.eval("""(function()
+        for _, group in ipairs(WarRoom:BagLayout()) do
+            if group.key == 'bank' then return #group.entries end
+        end
+        return -1
+    end)()""")
+    check("a bank that claims 32 but holds an item in slot 58 is drawn 58 slots wide",
+          int(lying_entries) == 58, str(lying_entries))
+    lying_caption = lua.globals().WarRoomBagsBankLabel.GetText(lua.globals().WarRoomBagsBankLabel) or ""
+    check("and the caption says 58 slots", "58 slots" in lying_caption, lying_caption)
+    size_line = lua.eval("WarRoom:BankSizeReport(-1)")
+    check("and /wr diag explains the number with the item that proved it",
+          "last item in 58" in size_line, size_line)
+
+    # ---- the client fills the bank a moment after the window opens: the grid must notice
+    lua.execute("""
+        Harness.bags[-1] = {}
+        Harness.cSlotClaims = { [-1] = 90 }
+        Harness.globalSlotClaims = { [-1] = 90 }
+        -- 38 free + 20 items = the 58 the player owns
+        Harness.freeSlots = { [-1] = { free = 38 } }
+        WarRoom.bankHonest = nil
+        WarRoom:BagsUpdate()
+    """)
+    early = lua.eval("""(function()
+        for _, group in ipairs(WarRoom:BagLayout()) do
+            if group.key == 'bank' then return #group.entries end
+        end
+        return -1
+    end)()""")
+    lua.execute("""
+        for i = 1, 19 do Harness.bags[-1][i * 3] = { itemID = 3000 + i, count = 1 } end
+        Harness.bags[-1][58] = { itemID = 3999, count = 1 }
+        WarRoom:BankTick()
+    """)
+    settled = lua.eval("""(function()
+        for _, group in ipairs(WarRoom:BagLayout()) do
+            if group.key == 'bank' then return #group.entries end
+        end
+        return -1
+    end)()""")
+    check("the bank grid follows the bank as the client fills it in",
+          int(settled) == 58 and int(early) < 58, f"{early} → {settled}")
+    lua.execute("Harness.freeSlots = {} Harness.cSlotClaims = {} Harness.globalSlotClaims = {}"
+                " Harness.bags[-1] = nil WarRoom.bankHonest = nil")
+
+    # ---- a client that lies about everything can be pinned by the player
+    lua.execute("WarRoom:BankSlotsCommand('58')")
+    lua.execute("WarRoom:BagsUpdate()")
+    pinned = lua.eval("""(function()
+        for _, group in ipairs(WarRoom:BagLayout()) do
+            if group.key == 'bank' then return #group.entries end
+        end
+        return -1
+    end)()""")
+    check("/wr bankslots 58 pins the grid, whatever the client claims",
+          int(pinned) == 58, str(pinned))
+    check("and the pin is saved for this character",
+          int(lua.eval("tonumber(WarRoomDB.bankSlots and WarRoomDB.bankSlots['-1']) or 0")) == 58,
+          str(lua.eval("WarRoomDB.bankSlots and WarRoomDB.bankSlots['-1']")))
+    check("/wr diag says the size is pinned", "pinned 58" in lua.eval("WarRoom:BankSizeReport(-1)"),
+          lua.eval("WarRoom:BankSizeReport(-1)"))
+    lua.execute("WarRoom:BankSlotsCommand('auto')")
+    lua.execute("WarRoom:BagsUpdate()")
+    check("/wr bankslots auto hands the number back to the inference",
+          lua.eval("WarRoomDB.bankSlots == nil") is True)
+    lua.execute("Harness.freeSlots = {} Harness.cSlotClaims = {} Harness.globalSlotClaims = {}"
+                " Harness.bags[-1] = nil WarRoom.bankHonest = nil")
 
     # ---- the two sources disagree: the C_Container shim claims 90, the classic one says 58
     lua.execute("""

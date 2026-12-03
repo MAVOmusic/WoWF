@@ -8,7 +8,7 @@ if type(WR) ~= "table" then
 end
 _G.WarRoom = WR
 
-WR.version = "0.5.12"
+WR.version = "0.5.13"
 WR.displayName = "|cffffd200War|r|cffffffffRoom|r"
 
 local Data = _G.WarRoomData
@@ -638,6 +638,10 @@ function WR:Diag()
 	if self.BankStatus then self:Config("bank: " .. self:BankStatus()) end
 	if self.TooltipStatus then self:Config("tooltip: " .. self:TooltipStatus()) end
 	if self.BankSlotsReport then self:Config("bank slots: " .. self:BankSlotsReport()) end
+	if self.BankSizeReport then
+		local size = self:BankSizeReport(-1)
+		if size and size ~= "" then self:Config("bank size: " .. size) end
+	end
 	if type(self.actionBlocked) == "table" then
 		local names = {}
 		for name in pairs(self.actionBlocked) do names[#names + 1] = tostring(name) end
@@ -690,6 +694,7 @@ function WR:Help()
 	self:Config("/wr size · size reset · size <width> <height>")
 	self:Config("/wr reload (re-reads every addon, like /reload)")
 	self:Config("/wr bags — one window for every bag (also the B key) · bank")
+	self:Config("/wr bankslots <n> — pin the bank grid size when the client lies · bankslots auto")
 	self:Config("/wr scanchar — read this character and fit the panel to it")
 	self:Config("/wr shop [rare|epic|helm|all] — the shopping filter chips, in chat")
 	self:Config("/wr price <itemID|link> — what the scan knows about one item")
@@ -754,6 +759,8 @@ local COMMANDS = {
 	end,
 	scan = function(self) self:StartScan() end,
 	stopscan = function(self) self:FinishScan("stopped by command") end,
+	bankslots = function(self, rest) self:BankSlotsCommand(rest) end,
+	banksize = function(self, rest) self:BankSlotsCommand(rest) end,
 	diag = function(self) self:Diag() end,
 	help = function(self) self:Help() end,
 	reset = function(self) self:Reset(); self:Print("milestones reset") end,
