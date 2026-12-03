@@ -9,6 +9,25 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — v0.7.20 — WarRoom 0.5.11: the use is a macro
+
+Second screenshot round on the same click: `secure slot did nothing (stack unchanged)` — the API
+behind the secure attribute is missing on this client.
+
+- `[fix]` **right click uses items through a macro.** `type2="item"` is implemented by FrameXML on
+  top of `UseContainerItem`/`UseItemByName`, and this client has neither, so the secure attribute
+  could not do anything. The slot is armed with `type2="macro"` +
+  `macrotext2="/use <item name>"` (fallbacks: `/use item:<id>`, `/use <bag> <slot>`): the client runs
+  the command itself, from a hardware click, exactly as if the player typed it.
+- `[fix]` **one click, one item** — the addon calls nothing behind the macro; the stack check on the
+  next tick decides whether the cascade is needed at all.
+- `[fix]` **a closed bank is not re-measured.** Free slots for a container the client no longer
+  tracks are nonsense (32 for a bank of 58); the size measured at the bank is remembered and used by
+  the snapshot, the closed pane and the diag.
+- `[diag]` `bank slots:` says `measured at the bank` when the number came from there.
+
+---
+
 ## 2026-12-03 — v0.7.19 — WarRoom 0.5.10: the button you click is the secure button
 
 Four screenshots, and a chat log that told us exactly where using an item died.

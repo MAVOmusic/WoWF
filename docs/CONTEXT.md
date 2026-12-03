@@ -761,3 +761,28 @@ that container* from the phantom half of the grid.
   0.5`), because a line wrapped one word early is readable and a line drawn outside the box is not.
 - **The box width has a fallback too** — the widest line the client has already drawn — so a tooltip
   frame that reports no width still gets wrapped text.
+
+## D55 — A secure attribute is only as good as the Lua that implements it (2026-12-03)
+
+`type2="item"` was armed on the button the player clicks, the click was real, and the item still was
+not used: `secure slot did nothing (stack unchanged)`.
+
+- **The `item` action is FrameXML code**: it looks up `item`/`bag`/`slot` and calls `UseContainerItem`
+  or `UseItemByName`. On a client where `/wr diag` reports both as missing, the attribute is a
+  description of a call nobody can make — being secure does not supply the function.
+- **A macro is the client's own code path.** `/use <item name>` is parsed and executed by the client
+  from the secure button, with no addon function in between and no API to be missing.
+- **Therefore: arm the macro.** `type2="macro"` + `macrotext2="/use …"`, with `/use item:<id>` and
+  `/use <bag> <slot>` as fallbacks for names the client will not parse.
+- **Do not also call a use function** behind the macro: one click must consume one item, and the
+  next-tick stack check is what decides whether a fallback is needed at all.
+
+## D56 — Measure a container only while the client is tracking it (2026-12-03)
+
+`bank slots: main 32→32 · 32 free` from the same bank that reported 58 at the banker.
+
+- **`GetContainerNumFreeSlots` for a closed bank is not a smaller truth, it is noise.** The client
+  stops tracking the container, so free slots come back as whatever the last session left.
+- **Measure at the bank, remember the number, use it everywhere else** — snapshot, closed pane, diag.
+- **Never let a second, worse measurement overwrite a good one**: a "shrink" derived from noise is
+  how a 58-slot bank becomes a 32-slot pane.

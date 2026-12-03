@@ -219,3 +219,27 @@ client — so nothing wrapped, the frame grew, and the box stayed where it was u
 - If it still cannot measure, a per-character estimate takes over.
 - The box width falls back to the widest line the client has already drawn, and `/wr diag` prints
   `tooltip: ruler 84px · box 200px · wrapped 3 lines`.
+
+## The armed action is a macro, not an item attribute (0.5.11)
+
+0.5.10 armed the slot with `type2="item"`; this client answered `secure slot did nothing (stack
+unchanged)` and the container API did nothing either.
+
+- **`type="item"` is implemented by FrameXML**, on top of `UseContainerItem` / `UseItemByName` — the
+  exact functions `/wr diag` reported as missing. A button whose action is defined in Lua that the
+  client does not have cannot work, however secure it is.
+- **A macro is the client's own code.** The slot is armed with `type2="macro"` and
+  `macrotext2="/use <item name>"` (falling back to `/use item:<id>`, then `/use <bag> <slot>`), so a
+  right click runs the same command the player would type — and it runs as a hardware event.
+- The macro is *the* use: the addon does not call a use function behind it, which is why one click
+  consumes exactly one item. If the client ignores even the macro, the stack is unchanged on the
+  next tick and the API cascade takes over as before.
+
+## A closed bank cannot be measured (0.5.11)
+
+`bank slots: main 32→32 · 32 free` while the same bank reported 58 at the banker: `GetContainerNumFreeSlots`
+answers for a container the client has stopped tracking.
+
+- The honest size is measured **while the bank is open**, remembered per container, and used by
+  everything that asks later — the snapshot, the closed pane, and `/wr diag`.
+- `/wr diag` says which it is: `main 90→58 · 40 free · measured at the bank`.

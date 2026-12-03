@@ -94,15 +94,24 @@ local function RealSlots(bag, reported)
 	-- only the bank over-reports (personal bags matched the client exactly)
 	local personal = Num(_G.NUM_BAG_SLOTS) or 4
 	if bag >= 0 and bag <= personal then return reported, BagFree(bag) end
+	-- A closed bank is not measurable: free slots for a container the client stopped
+	-- tracking come back as nonsense (32 for a bank holding 58), so the honest size is
+	-- taken while the bank is open and remembered for everything that asks later.
+	if not (WR.BankIsOpen and WR:BankIsOpen()) then
+		local remembered = WR.bankHonest and WR.bankHonest[bag]
+		if remembered then return math.min(reported, remembered), nil end
+		return reported, nil
+	end
 	local free = BagFree(bag)
 	if not free then return reported, nil end
 	local used = 0
 	for slot = 1, reported do
 		if BagItem(bag, slot) then used = used + 1 end
 	end
-	local honest = free + used
-	if honest < reported then return honest, free end
-	return reported, free
+	local honest = math.min(reported, free + used)
+	WR.bankHonest = WR.bankHonest or {}
+	WR.bankHonest[bag] = honest
+	return honest, free
 end
 
 
@@ -386,6 +395,18 @@ end
 
 -- Telling a slot button "right click uses this item" is what makes the client perform the
 -- use itself. The attributes are per mouse button: 2 is the right button.
+--
+-- The action is a *macro*, not `type="item"`: the macro engine is the one path every client
+-- keeps working when the container functions are renamed, shimmed or protected. `/use <name>`
+-- is what the player would type, and it can be run from a secure button without an addon call.
+local function UseMacroText(bag, slot, item)
+	local name = item and NameOf(item.itemLink)
+	if name and name ~= "" then return "/use " .. name end
+	local itemID = item and Num(item.itemID)
+	if itemID then return "/use item:" .. tostring(itemID) end
+	return "/use " .. tostring(bag) .. " " .. tostring(slot)
+end
+
 local function ArmSecure(button, item, readonly)
 	if not button or not button.secureSlot or not button.SetAttribute then return false end
 	if WR.secureTemplateMissing then
@@ -396,11 +417,11 @@ local function ArmSecure(button, item, readonly)
 	if readonly then
 		pcall(function()
 			button:SetAttribute("type2", nil)
-			button:SetAttribute("item2", nil)
+			button:SetAttribute("macrotext2", nil)
 			button:SetAttribute("bag2", nil)
 			button:SetAttribute("slot2", nil)
 		end)
-		button.secureUse = nil
+		button.secureUse, button.armedKey = nil, nil
 		return false
 	end
 	-- in combat lockdown attributes are frozen; the previous arming stays, which is right
@@ -413,19 +434,14 @@ local function ArmSecure(button, item, readonly)
 		button.secureUse, button.armedKey = nil, nil
 		return false
 	end
-	local itemID = item and item.itemID
-	local link = item and item.itemLink
-	local value = itemID and ("item:" .. tostring(itemID)) or link
-	if not value then
-		pcall(function() button:SetAttribute("type2", nil) end)
-		button.secureUse = nil
-		return false
-	end
-	local key = tostring(bag) .. ":" .. tostring(button.slot) .. ":" .. tostring(value)
+	local text = UseMacroText(bag, button.slot, item)
+	local key = tostring(bag) .. ":" .. tostring(button.slot) .. ":" .. text
 	if button.armedKey == key and button.secureUse then return true end
 	local ok = pcall(function()
-		button:SetAttribute("type2", "item")
-		button:SetAttribute("item2", value)
+		-- the click the player makes is the one the client accepts
+		button:SetAttribute("type2", "macro")
+		button:SetAttribute("macrotext2", text)
+		-- bag/slot stay for our own proof of what was armed
 		button:SetAttribute("bag2", bag)
 		button:SetAttribute("slot2", button.slot)
 	end)
@@ -491,6 +507,9 @@ function WR:BankSlotsReport()
 	local reported = BagSlots(-1)
 	local honest, free = RealSlots(-1)
 	local parts = { "main " .. tostring(reported) .. "→" .. tostring(honest) }
+	if not (self.BankIsOpen and self:BankIsOpen()) and self.bankHonest and self.bankHonest[-1] then
+		parts[#parts + 1] = "measured at the bank"
+	end
 	if free then parts[#parts + 1] = tostring(free) .. " free" end
 	local maxBag = Num(_G.NUM_BAG_SLOTS) or 4
 	local bags, slots = 0, 0
