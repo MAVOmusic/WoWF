@@ -5,6 +5,22 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.45 — 2026-12-03 — "WarRoom 0.5.35: first live Fishing HUD"
+
+**Status:** candidate; event tracking, gear/lure actions and panel rendering simulated, not live-client verified · **Addon:** WarRoom 0.5.35
+**Package:** `release/WarRoom-0.5.35.zip` · SHA-256 `38dcfb5824548ba645dcd280213859a76ab3f89f0e9755f9949e7f0e8f719790`
+
+### Added / changed
+- Add Fishing as a default WarRoom tab with nine subtabs: HUD, Smart Gear, Master Chef, Catch Journal, Stats & Goals, Field Guide, Audio & Loot, Masteries/Places, and More.
+- Track player Fishing spell casts and linked self-loot into per-session, lifetime, per-item, per-zone, and 12-session history records. One fishing cast counts as at most one catch even when loot arrives in separate messages.
+- Read live Fishing/Cooking skills; scan recognized poles, Fishing gear and lure items; recommend catalogued bonuses, let the player select/use lures or request an out-of-combat equip, and block gear actions in combat.
+- Import independently authored Fishing reference pages from `data/catalog/forever_fishing.json`. Crafting, voice audio and global auto-loot modification remain out of scope for this initial WarRoom increment.
+
+### Verification
+- WarRoom harness: **587/587** checks; Forever Companion harness: **52/52** checks. Simulated only; live-client Fishing events and protected item actions still need user testing.
+
+---
+
 ## v0.7.44 — 2026-12-03 — "Forever Companion 0.2.3: Forever Fishing reference tabs"
 
 **Status:** candidate; factual reference summaries and UI smoke-tested, not live-client verified · **Addon:** Forever Companion 0.2.3

@@ -31,9 +31,8 @@ local GREY = "|cffb8b8b8"
 local GREEN = "|cff20ff20"
 local RED = "|cffff4040"
 
--- Only the Auction tab is on by default: the addon is being built one tab at a
--- time, and the others come back with /wr tabs <name> on.
-local DEFAULT_TABS = { ah = true }
+-- Defaults mirror Core.lua: Auction, Shopping and Fishing are visible on fresh profiles.
+local DEFAULT_TABS = { ah = true, shopping = true, fishing = true }
 
 local TABS = {
 	{ key = "level", label = "Level", icon = "Interface\\Icons\\INV_Misc_Map_01" },
@@ -43,11 +42,12 @@ local TABS = {
 	{ key = "money", label = "Money", icon = "Interface\\Icons\\INV_Misc_Coin_01" },
 	{ key = "ah", label = "Auction", icon = "Interface\\Icons\\INV_Misc_Coin_02" },
 	{ key = "shopping", label = "Shopping", icon = "Interface\\Icons\\INV_Misc_Bag_08" },
+	{ key = "fishing", label = "Fishing", icon = "Interface\\Icons\\INV_Misc_Fish_02" },
 }
 
 local frame, rows, tabs, statusText, headerText, hintText, tabLabel, selected
 local scrollFrame, scrollBar, resizeGrip
-local filterChips
+local filterChips, fishingSubtabs, fishingSubtabBackdrop
 
 -- A FontString created without a template has NO font on the Midnight client and
 -- SetText() then raises "Font not set". Always give the template, then force a
@@ -264,9 +264,18 @@ local function ShoppingRows()
 	return { InfoRow(RED .. "Shopping module missing|r", "Auction.lua did not load") }
 end
 
+local function FishingRows()
+	if WR.FishingRows then
+		local ok, list = pcall(WR.FishingRows, WR)
+		if ok and type(list) == "table" then return list end
+		return { InfoRow(RED .. "The Fishing HUD failed to build|r", tostring(list)) }
+	end
+	return { InfoRow(RED .. "Fishing module missing|r", "Fishing.lua did not load") }
+end
+
 local BUILDERS = {
 	level = LevelRows, next = NextRows, gear = GearRows, profs = ProfRows, money = MoneyRows,
-	ah = AuctionRows, shopping = ShoppingRows,
+	ah = AuctionRows, shopping = ShoppingRows, fishing = FishingRows,
 }
 
 local function RowsForTab(key)
@@ -308,12 +317,13 @@ function WR:Refresh()
 		if not frame or not tabs then return end
 	end
 	local ok, err = pcall(function()
-		local tabKey = self:DB().tab or "level"
+		local tabKey = self:ActiveTab()
 		local list = RowsForTab(tabKey)
 		if type(list) ~= "table" then list = {} end
 
 		self:StyleTabs(tabKey)
 		if self.SyncFilters then self:SyncFilters() end
+		if self.SyncFishingSubtabs then self:SyncFishingSubtabs() end
 
 		self.rowCount = #list
 		for index = 1, #rows do
@@ -367,7 +377,9 @@ function WR:Refresh()
 
 		-- the bar is context aware: milestones on the plan tabs, auction on the ah tab
 		local ah = tabKey == "ah"
+		local fishing = tabKey == "fishing"
 		local labels = ah and { "Post", "Scan", "Import", "Probe", "List" }
+			or fishing and { "Refresh", "Alerts", "New Session", "Goal +", "Help" }
 			or { "Done", "Skip", "Next", "Reset", "Help" }
 		for index, label in ipairs(labels) do
 			local button = _G["WarRoomBar" .. index]
@@ -380,11 +392,21 @@ function WR:Refresh()
 
 		local done, total = self:Progress()
 		if statusText then
-			statusText:SetText(string.format("%s%d/%d done|r · %s%s|r",
-				GOLD, done, total, GREY, Data and Data.generatedAt or "?"))
+			if fishing and self.EnsureFishingSession then
+				local f, session = self:EnsureFishingSession()
+				statusText:SetText(string.format("%s%d/%d catches|r · %d casts",
+					GOLD, session.catches or 0, f.goals.catches or 0, session.casts or 0))
+			else
+				statusText:SetText(string.format("%s%d/%d done|r · %s%s|r",
+					GOLD, done, total, GREY, Data and Data.generatedAt or "?"))
+			end
 		end
 		if hintText then
-			hintText:SetText(GREY .. "click = done · right-click = skip|r")
+			if fishing then
+				hintText:SetText(GREY .. "left-click a lure to select · right-click to use · session history is saved|r")
+			else
+				hintText:SetText(GREY .. "click = done · right-click = skip|r")
+			end
 		end
 	end)
 	if not ok then
@@ -415,6 +437,30 @@ function WR:RowClicked(row, button)
 				tostring(entry.milestone and entry.milestone.title))
 		end
 		self:Refresh()
+		return
+	end
+	if entry.kind == "fishing-rod" and self.EquipFishingRod then
+		self:EquipFishingRod(entry)
+		return
+	end
+	if entry.kind == "fishing-gear" and self.EquipFishingGear then
+		self:EquipFishingGear(entry)
+		return
+	end
+	if entry.kind == "fishing-lure-best" then
+		if button == "RightButton" then
+			if self.UseFishingLure then self:UseFishingLure(entry) end
+		else
+			if self.ChooseFishingLure then self:ChooseFishingLure(nil) end
+		end
+		return
+	end
+	if entry.kind == "fishing-lure" then
+		if button == "RightButton" then
+			if self.UseFishingLure then self:UseFishingLure(entry) end
+		else
+			if self.ChooseFishingLure then self:ChooseFishingLure(entry.itemID) end
+		end
 		return
 	end
 	if entry.kind == "auction" and entry.itemID then
@@ -467,6 +513,10 @@ function WR:ActionReset()
 end
 
 function WR:BarAction(index)
+	if self:GetTab() == "fishing" and self.FishingBarAction then
+		self:FishingBarAction(index)
+		return
+	end
 	if self:GetTab() == "ah" then
 		if index == 1 then
 			if self.selected then
@@ -704,9 +754,49 @@ function WR:ShopFilterBarHeight()
 	return self.filterBarHeight or 0
 end
 
-function WR:ActiveTab()
-	local db = self:DB()
-	return db and db.tab or "level"
+function WR:FishingSubtabBarHeight()
+	if self:ActiveTab() ~= "fishing" or not fishingSubtabs then return 0 end
+	return self.fishingSubtabHeight or 0
+end
+
+function WR:FishingSubtabLayout()
+	if not fishingSubtabs or #fishingSubtabs == 0 then return end
+	local listWidth = self.listWidth or 620
+	local gap, minWidth = 4, 88
+	local perRow = math.max(1, math.floor((listWidth + gap) / (minWidth + gap)))
+	local buttonWidth = math.floor((listWidth - ((perRow - 1) * gap)) / perRow)
+	local rows = math.ceil(#fishingSubtabs / perRow)
+	for index, button in ipairs(fishingSubtabs) do
+		local row = math.floor((index - 1) / perRow)
+		local column = (index - 1) % perRow
+		button:SetSize(buttonWidth, 18)
+		button:ClearAllPoints()
+		button:SetPoint("TOPLEFT", frame, "TOPLEFT", 20 + column * (buttonWidth + gap),
+			-(44 + row * 21))
+	end
+	self.fishingSubtabHeight = 12 + (rows * 21)
+	if fishingSubtabBackdrop then
+		fishingSubtabBackdrop:ClearAllPoints()
+		fishingSubtabBackdrop:SetPoint("TOPLEFT", frame, "TOPLEFT", 16, -40)
+		fishingSubtabBackdrop:SetSize(listWidth + 8, self.fishingSubtabHeight - 4)
+	end
+end
+
+function WR:SyncFishingSubtabs()
+	local visible = self:ActiveTab() == "fishing"
+	for _, button in ipairs(fishingSubtabs or {}) do
+		if visible then button:Show() else button:Hide() end
+		local active = button.value == (self.ActiveFishingSubtab and self:ActiveFishingSubtab() or "hud")
+		if button.label and button.label.SetTextColor then
+			if active then button.label:SetTextColor(1, 0.82, 0)
+			else button.label:SetTextColor(0.78, 0.78, 0.78) end
+		end
+		button.active = active
+	end
+	if fishingSubtabBackdrop then
+		if visible then fishingSubtabBackdrop:Show() else fishingSubtabBackdrop:Hide() end
+	end
+	if self.Layout then self:Layout() end
 end
 
 -- Lay the chips out from the panel's width: qualities in one row, categories wrapped
@@ -830,14 +920,17 @@ function WR:Layout()
 	-- have to be laid out *before* the offset is read — otherwise a resize uses the strip
 	-- height of the previous size
 	if filterChips and self.ShopFilterLayout then pcall(function() self:ShopFilterLayout() end) end
+	if self.FishingSubtabLayout then pcall(function() self:FishingSubtabLayout() end) end
 	local barHeight = self:ShopFilterBarHeight()
-	local viewHeight = math.max(120, height - 156 - barHeight)
+	local fishingHeight = self.FishingSubtabBarHeight and self:FishingSubtabBarHeight() or 0
+	local viewHeight = math.max(120, height - 156 - barHeight - fishingHeight)
 	WR.viewHeight = viewHeight
 
 	if scrollFrame then
 		pcall(function()
 			scrollFrame:ClearAllPoints()
-			scrollFrame:SetPoint("TOPLEFT", frame, "TOPLEFT", 24, -(62 + barHeight))
+			scrollFrame:SetPoint("TOPLEFT", frame, "TOPLEFT", 24,
+				-(62 + barHeight + fishingHeight))
 			scrollFrame:SetSize(listWidth, viewHeight)
 		end)
 	end
@@ -1311,6 +1404,36 @@ function WR:Build(force)
 		WR:SyncFilters()
 	end
 
+	local function fishingStrip()
+		fishingSubtabs = {}
+		fishingSubtabBackdrop = frame:CreateTexture("WarRoomFishingSubtabBackdrop", "BACKGROUND")
+		fishingSubtabBackdrop:SetTexture("Interface\\Tooltips\\UI-Tooltip-Background")
+		if fishingSubtabBackdrop.SetVertexColor then
+			fishingSubtabBackdrop:SetVertexColor(0, 0, 0, 0.52)
+		end
+		for index, tab in ipairs(WR.FISHING_SUBTABS or {}) do
+			local tabID, tabLabel = tab.id, tab.label
+			local button = MakeButton("WarRoomFishingSubtab" .. index, frame, 100, 18,
+				tabLabel, 11)
+			button.value = tabID
+			button:SetScript("OnClick", function() WR:SetFishingSubtab(tabID) end)
+			button:SetScript("OnEnter", function()
+				if _G.GameTooltip and GameTooltip.SetOwner then
+					GameTooltip:SetOwner(button, "ANCHOR_TOP")
+					GameTooltip:AddLine(tabLabel, 1, 0.82, 0)
+					GameTooltip:AddLine("Open this Fishing HUD page", 1, 1, 1)
+					GameTooltip:Show()
+				end
+			end)
+			button:SetScript("OnLeave", function()
+				if _G.GameTooltip and GameTooltip.Hide then GameTooltip:Hide() end
+			end)
+			fishingSubtabs[index] = button
+		end
+		WR:FishingSubtabLayout()
+		WR:SyncFishingSubtabs()
+	end
+
 	local function actionBar()
 		local LABELS = { "Done", "Skip", "Next", "Reset", "Help" }
 		for index = 1, 5 do
@@ -1361,7 +1484,8 @@ function WR:Build(force)
 
 	local stages = {
 		{ "shell", shell }, { "header", header }, { "tabs", tabStrip },
-		{ "rows", scrollRegion }, { "filters", filterStrip }, { "actionbar", actionBar },
+		{ "rows", scrollRegion }, { "filters", filterStrip },
+		{ "fishing tabs", fishingStrip }, { "actionbar", actionBar },
 		{ "finish", finish },
 	}
 	for _, entry in ipairs(stages) do

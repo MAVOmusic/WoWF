@@ -25,6 +25,7 @@ ITEMS = ROOT / "data" / "catalog" / "items.json"
 ZONES = ROOT / "data" / "catalog" / "zones.json"
 PROF_PLAN = ROOT / "data" / "catalog" / "profession_plan.json"
 FISHING = ROOT / "data" / "catalog" / "fishing.json"
+FOREVER_FISHING = ROOT / "data" / "catalog" / "forever_fishing.json"
 WARRIOR = ROOT / "data" / "catalog" / "warrior_plan.json"
 OUT = ROOT / "addon" / "WarRoom" / "Data.lua"
 VERSION = "0.1.0"
@@ -50,6 +51,7 @@ def build() -> str:
     zones_doc = load(ZONES)
     prof_doc = load(PROF_PLAN)
     fishing_doc = load(FISHING) if FISHING.exists() else {}
+    forever_fishing_doc = load(FOREVER_FISHING) if FOREVER_FISHING.exists() else {"source": {}, "pages": []}
     warrior_doc = load(WARRIOR) if WARRIOR.exists() else {"milestones": [], "tips": []}
 
     equipped = {}
@@ -111,6 +113,14 @@ def build() -> str:
             "verification": route.get("verification"),
         })
 
+    fishing_reference = {
+        "source": forever_fishing_doc.get("source") or {},
+        "pages": [
+            {"id": page["id"], "label": page["label"], "rows": page.get("rows", [])}
+            for page in forever_fishing_doc.get("pages", [])
+        ],
+    }
+
     loot = []
     for item in sorted(fishing_doc.get("trunk_loot", []),
                        key=lambda x: -(x.get("auction_copper") or 0)):
@@ -152,6 +162,7 @@ def build() -> str:
         "  professions = " + table(professions) + ",",
         "  zones = " + table(zones) + ",",
         "  moneyRoutes = " + table(routes) + ",",
+        "  fishingReference = " + lua_val(fishing_reference) + ",",
         "  trunkLoot = " + table(loot) + ",",
         "}",
         "",

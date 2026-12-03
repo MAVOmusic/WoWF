@@ -4,6 +4,7 @@
 
 local chat = {}
 local frames = {}
+local unpack = table.unpack or unpack
 
 Harness = {
 	chat = chat,
@@ -657,26 +658,25 @@ function Harness.countNamed(name)
 	return total
 end
 
-function Harness:FireEvent(event, arg1, arg2)
+function Harness:FireEvent(event, ...)
 	local fired = 0
+	local args = { ... }
 	for _, frame in ipairs(frames) do
 		local script = frame.scripts and frame.scripts["OnEvent"]
 		if script then
-			script(frame, event, arg1, arg2)
+			script(frame, event, unpack(args))
 			fired = fired + 1
 		end
 	end
 	return fired
 end
 
-function Harness:FireEventOn(name, event, arg1, arg2)
+function Harness:FireEventOn(name, event, ...)
 	local frame = _G[name]
-	if not frame then
-		return false
-	end
+	if not frame then return false end
 	local script = frame.scripts["OnEvent"]
 	if script then
-		script(frame, event, arg1, arg2)
+		script(frame, event, ...)
 		return true
 	end
 	return false
