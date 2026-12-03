@@ -9,6 +9,40 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — v0.7.35 — WarRoom 0.5.26: the right click is our own secure button, and
+the client's bank window gets out of the way
+
+The 0.5.25 diag said `the client has not run it yet` with two slot buttons armed. The probe was
+in the armed macro, so that sentence has only one meaning: the client never executed the macro at
+all. The right click was landing on the client's own item button, whose secure OnClick is the
+client's `/use`, and our armed button was never the button clicked.
+
+- `[fix]` **WarRoom's own pane slots are the secure buttons now.** Each slot is a
+  `SecureActionButtonTemplate` with `type = "macro"` and `macrotext = "/click
+  WarRoomSecureProbe\n/use <link>\n/use <bag> <slot>"`, registered for `RightButtonUp` only.
+  The right click the player makes *is* the client's secure action on our button — there is no
+  client item button in the path any more.
+- `[fix]` **the left button is ours, on mouse-up.** Only the right button is registered, so the
+  secure macro cannot fire on pick-up; an insecure `OnMouseUp` does `PickupContainerItem`.
+  `SetScript("OnClick")` is still never used on a secure button (it removes the template's own
+  secure action).
+- `[new]` **the honest verdict.** If the probe does not fire after a click on our secure button,
+  `/wr diag` and the chat say `this client does not permit addon-driven item use` — instead of
+  another macro form. If the probe fired but the slot did not move, it says the macro ran and its
+  `/use` did nothing. The two failures are no longer the same sentence.
+- `[new]` **the client's bank UI is hidden while our pane is the bank**: `BankFrame`, the combined
+  bag window and the bag frames are hidden and remembered exactly as they were. They are given
+  back when our pane closes, when the bank closes, and on `PLAYER_LOGOUT` — never left hidden. The
+  `Bank slots…` button is the door back to the client's window for a purchase.
+- `[new]` `bank window:` line in `/wr diag`: `hidden while our pane is open · BankFrame, … ·
+  restored on close`.
+- `[tooling]` harness 497/497 + 47/47; the stub now models the client's secure template as
+  executing `type`/`macrotext` (not `type2`), enforces `RegisterForClicks`, runs every line of a
+  macro, and can press a plain button by name (`/click`).
+- `[release]` `release/WarRoom-0.5.26.zip` · sha256 `9271bfed36a0de288b5557f97e43c710ebfa9a1f2fab0afc56c825ae4e65c05a`.
+
+---
+
 ## 2026-11-27 — v0.7.34 — WarRoom 0.5.25: the bank's phantom container, and a macro that
 reports itself
 

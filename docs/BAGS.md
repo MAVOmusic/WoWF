@@ -718,3 +718,41 @@ and its `/use` line did nothing". Now the armed macro says which:
 what the right click runs; `/wr use force` tries each mechanism once and records what the client
 answers. The block window is the player's screen, not a diagnostic.
 
+## 0.5.26 — the right click is our own secure button, and the bank is ours alone
+
+**The use.** 0.5.25 armed `type2 = "macro"` on our slot and hooked our click after the client's.
+The diag said `the client has not run it yet`, and the probe inside the macro is what made that
+sentence mean something: the client never executed the macro at all. The click was landing on the
+client's own item button, whose secure action is the client's `/use` — which does nothing here.
+
+So the slot the player actually right-clicks is now the secure button:
+
+```lua
+button:SetAttribute("type", "macro")
+button:SetAttribute("macrotext", "/click WarRoomSecureProbe\n/use <link>\n/use <bag> <slot>")
+button:RegisterForClicks("RightButtonUp")   -- the left is ours, on mouse-up
+button:SetScript("OnMouseUp", onMouseUp)    -- pick-up; never SetScript("OnClick")
+button:HookScript("OnClick", onSecureClick) -- look at the result, never replace the action
+```
+
+Only the right button is registered, so the macro cannot run on pick-up. `OnMouseUp` is a raw
+mouse event, not the secure action. The client's own item button is no longer in the path.
+
+`/wr diag` now says which of the two failures happened:
+
+- `the client did not run the armed macro — this client does not permit addon-driven item use`
+  (the probe did not fire: the honest verdict, instead of another macro form);
+- `the client ran the armed macro, but its /use did nothing (the slot is unchanged)`;
+- `the client ran the armed macro` and the item was consumed.
+
+**The bank window.** At the bank our pane is the only window: `BankFrame`,
+`ContainerFrameCombinedBags` and the bag frames are hidden, and exactly the ones that were on
+screen are remembered. They come back when our pane closes, when the bank closes, and on
+`PLAYER_LOGOUT`; `BankFrame` is left to the client when the bank closes, because the client has
+put it away. `Bank slots…` gives the client's window back for a purchase, and it stays back until
+the pane is opened again. `bank window:` in `/wr diag` says what is hidden and that it is
+restored on close.
+
+**Harness.** The stub models the client's secure template: `type`/`macrotext` runs, `type2` is
+ignored, `RegisterForClicks` decides whether a click reaches OnClick, every macro line runs, and
+`/click` can press a plain button. 497/497 + 47/47.

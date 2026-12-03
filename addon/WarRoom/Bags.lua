@@ -1011,25 +1011,20 @@ local function SlotItem(bag, slot)
 	return item
 end
 
--- The slot button carries **no** secure action any more, and that is deliberate.
---
--- 0.5.16–0.5.18 armed it the way Blizzard's own `SECURE_ACTIONS.item` documents —
--- `type2 = "item"`, `item = "<bag> <slot>"` — and this client performed nothing at all with it:
--- no use, no error, no pop-up. A secure action on a frame an addon made is not a click the
--- client will act on, so the right click is ours again: `OnClick`/`OnMouseUp` call the plain API
--- inside the click the player made, which is the hardware event a protected client wants. What
--- an older version armed on these buttons is cleared here, once per slot.
 -- What a right click on a bag slot is, and who performs it.
 --
 -- 0.5.16–0.5.18 armed these buttons with the secure `item` action — `type2 = "item"`, `item = "0 1"`
 -- — and this client did nothing with it: the secure *item* action goes through `UseItemByName`,
 -- which this client does not have (`use api: C.UseContainerItem · UseItemByName missing`).
+-- 0.5.24–0.5.25 armed a macro on the right button (`type2`) and hooked our handler after the
+-- client's, and the probe showed the client never ran that macro either: the click landed on the
+-- client's own item button, whose secure action is the client's `/use`.
 --
--- What it does have is the macro engine: `/use item:<id>` is the text a player types, and a
--- hardware click on a secure button runs it as the *client*, not as us. So the right button of
--- every bag slot is armed with that macro and our own pcall is not used at all — which is also
--- why nothing pops "WarRoom has been blocked from an action only available to the Blizzard UI":
--- our code no longer asks for the protected action, the player's click does.
+-- So the slot the player actually right-clicks is our secure button, and `type = "macro"` is the
+-- action it runs: a hardware click makes the client run the probe and the `/use` lines as the
+-- *client*, not as us. Our code no longer asks for the protected action — the player's click
+-- does — which is also why nothing pops "WarRoom has been blocked from an action only available
+-- to the Blizzard UI".
 -- Did the client actually run the macro we armed? A macro cannot print into our state, but it can
 -- *click a button of ours*: `/click <name>` is the oldest macro command there is. So the armed text
 -- starts with `/click WarRoomSecureProbe`, and if that button's OnClick ever fires we know the
@@ -1093,8 +1088,20 @@ local function ArmSecure(button, item, readonly, inBank)
 	if InCombatLockdown and InCombatLockdown() then return button.secureMacro ~= nil end
 	if type(button.SetAttribute) == "function" then
 		local okSet, errSet = pcall(function()
-			button:SetAttribute("type2", want and "macro" or nil)
-			button:SetAttribute("macrotext2", want)
+			-- The right click *is* the secure action, on WarRoom's own slot button: `type` is
+			-- the attribute this client's secure template executes. 0.5.25 armed `type2` and
+			-- hooked our click after the client's, and the probe proved the client never ran
+			-- the macro at all. Only the right button is registered for clicks, so this
+			-- `type` can never be fired by the left button — pick-up is ours, on mouse-up.
+			button:SetAttribute("type", want and "macro" or nil)
+			button:SetAttribute("macrotext", want)
+			-- an older version's per-button action is not wanted on the same button: it is
+			-- what made the right click do nothing at all
+			button:SetAttribute("type2", nil)
+			button:SetAttribute("macrotext2", nil)
+			button:SetAttribute("item", nil)
+			button:SetAttribute("bag", nil)
+			button:SetAttribute("slot", nil)
 		end)
 		if not okSet then
 			WR.secureAttributeError = tostring(errSet)
@@ -1103,16 +1110,6 @@ local function ArmSecure(button, item, readonly, inBank)
 		end
 	end
 	button.secureMacro, button.secureUse = want, want
-	-- an older version's plain `item` action is not wanted on the same button: it is what made
-	-- the right click do nothing at all
-	if want and type(button.SetAttribute) == "function" then
-		pcall(function()
-			button:SetAttribute("type", nil)
-			button:SetAttribute("item", nil)
-			button:SetAttribute("bag", nil)
-			button:SetAttribute("slot", nil)
-		end)
-	end
 	if want then WR.secureArmed = true end
 	return want ~= nil
 end
@@ -1446,18 +1443,24 @@ end
 function WR:UseItemStatus()
 	local winner = self.useWinner
 	local parts = {}
-	-- the right click is the *client's*, through the secure button: `/use item:<id>`, typed by the
-	-- client's macro engine for a click the player made, so no protected API is called by us
+	-- the right click is the client's own secure action on *our* slot button: `type = "macro"`
+	-- runs the probe and the /use lines for a click the player made, so no protected API is
+	-- called by us
 	local armed = 0
 	for _, button in ipairs(slotButtons or {}) do
 		if button and button.secureMacro then armed = armed + 1 end
 	end
-	parts[#parts + 1] = "right click " .. GREY .. "the client's own /use item:<id>|r"
+	parts[#parts + 1] = "right click " .. GREY ..
+		"WarRoom's own secure slot button (type=macro, RightButtonUp)|r"
 	parts[#parts + 1] = "slot buttons " .. GREY ..
-		(self.slotButtonsSecure and "secure, our click " .. tostring(self.slotHandler) ..
-			"|r" or ("not secure · " .. tostring(WR.secureCreateError or
-			"this client has no SecureActionButtonTemplate") .. "|r"))
-	if self.secureRan then
+		(self.slotButtonsSecure and tostring(self.slotHandler) .. "|r" or
+		("not secure · " .. tostring(WR.secureCreateError or
+		"this client has no SecureActionButtonTemplate") .. "|r"))
+	if self.secureClicked and self.secureMacroRan == false then
+		-- the honest verdict: the button was clicked and the client did not run the macro
+		parts[#parts + 1] = RED .. "the client did not run the armed macro — this client does " ..
+			"not permit addon-driven item use|r"
+	elseif self.secureRan then
 		parts[#parts + 1] = "the client ran the armed macro"
 	elseif armed > 0 then
 		parts[#parts + 1] = GREY .. "the client has not run it yet|r"
@@ -1539,7 +1542,7 @@ function WR:UseTrialCommand(rest)
 			slotButton.slot == slot then armed = slotButton.secureMacro end
 	end
 	self:Print("  " .. GREY .. "a right click on this slot: " ..
-		(armed and ("the client's own " .. armed .. " (only a real click can run it)") or
+		(armed and ("WarRoom's own secure button runs\n" .. armed .. " (only a real click can run it)") or
 		"no secure action armed — the mechanisms below are what a right click falls back to") .. "|r")
 	-- `/wr use` is a report. Every API mechanism in it is a *protected* call, and this client
 	-- answers each one with the "blocked from an action only available to the Blizzard UI" window
@@ -1566,9 +1569,16 @@ function WR:UseTrialCommand(rest)
 		end
 		self:Print("  " .. GREY .. "the right click on this slot runs: " ..
 			tostring(armed or "nothing (no secure action armed)") .. "|r")
-		self:Print("  " .. GREY .. (self.secureRan and
-			"the client has run the armed macro at least once this session" or
-			"the client has not run the armed macro yet — /wr click it once and re-run this") .. "|r")
+		local ran
+		if self.secureClicked and self.secureMacroRan == false then
+			ran = "the client did not run the armed macro — this client does not permit " ..
+				"addon-driven item use"
+		elseif self.secureRan then
+			ran = "the client has run the armed macro at least once this session"
+		else
+			ran = "the client has not run the armed macro yet — right click it once and re-run this"
+		end
+		self:Print("  " .. GREY .. ran .. "|r")
 		return false
 	end
 	local previousWinner, previousFailed = self.useWinner, useFailed
@@ -1713,6 +1723,25 @@ function WR:BankStatus()
 	return "closed · snapshot " .. math.floor(minutes / 60) .. "h old"
 end
 
+-- Whose bank/bag windows are on screen. The player asked for ours alone at the bank, so the
+-- diag says whether the client's are hidden and which ones were put back on close.
+function WR:ClientBankUIStatus()
+	if self:LeaveClientBags() then return "left to the client (/wr bags client)" end
+	if self.bankUIReleased then return "the client's own bank window is back for a purchase" end
+	local names = {}
+	for name in pairs(self.clientUIHidden or {}) do names[#names + 1] = name end
+	table.sort(names)
+	if self.bankUIHidden then
+		return "hidden while our pane is open · " ..
+			(#names > 0 and table.concat(names, ", ") or "no client window was up") ..
+			" · restored on close"
+	end
+	if #names > 0 then
+		return "bag windows hidden · " .. table.concat(names, ", ") .. " · restored on close"
+	end
+	return "not hidden"
+end
+
 -- ... and about the banker: auto-picked on the clients that allow it, otherwise one click.
 function WR:GossipStatus()
 	-- only through WR.*: GossipBlocked is a local further down this file
@@ -1829,10 +1858,18 @@ end
 function WR:NoteSecureUse(button)
 	if not button then return false end
 	local armed = button.secureItem or {}
-	-- the probe line at the top of the armed macro: if it fired, the client ran the macro
+	-- the probe line at the top of the armed macro: if it fired, the client ran the macro.
+	-- The answer is per click, because a client that ran the macro once can still ignore the
+	-- next one — and "the client never ran it" is the verdict that matters now.
+	self.secureClicked = true
+	self.secureClickedAt = (_G.GetTime and GetTime()) or 0
 	if (self.secureProbeCount or 0) > (button.secureProbeAtArm or 0) then
 		self.secureRan = true
-		self.secureRanAt = (_G.GetTime and GetTime()) or 0
+		self.secureMacroRan = true
+		self.secureRanAt = self.secureClickedAt
+	else
+		self.secureMacroRan = false
+		self.secureNoRun = (self.secureNoRun or 0) + 1
 	end
 	local item = SlotItem(button.bag, button.slot)
 	local moved = (not item) or
@@ -1868,14 +1905,30 @@ function WR:CheckPendingUse(now)
 		return true
 	end
 	if pending.winner == "secure" then
-		-- the client's own /use, on the player's own click, and the slot did not change: say
-		-- exactly that rather than blaming an API call WarRoom did not make
+		-- The player's own click on our own secure slot button, and the slot did not change.
+		-- Which of the two happened is the whole diagnosis: the probe says whether the client
+		-- ran the macro at all, and if it did, the /use line is what did nothing.
 		self.secureFailed = true
-		self:Config("use: the client's own /use did nothing (the slot is unchanged)")
-		if not self.secureWarned then
-			self.secureWarned = true
-			self:Print(RED .. "right click did nothing|r " .. GREY ..
-				"— the client ran its own /use and the item stayed. /wr use lists every other way in|r")
+		if self.secureMacroRan then
+			self:Config("use: the client ran the armed macro, but its /use did nothing " ..
+				"(the slot is unchanged)")
+			if not self.secureWarned then
+				self.secureWarned = true
+				self:Print(RED .. "right click did nothing|r " .. GREY ..
+					"— the client ran the armed macro and the item stayed. /wr use lists every " ..
+					"other way in|r")
+			end
+		else
+			-- The honest verdict, instead of another macro form: the button was clicked and
+			-- the client did not run what it was armed with.
+			self:Config("use: the client did not run the armed macro — this client does not " ..
+				"permit addon-driven item use")
+			if not self.secureWarned then
+				self.secureWarned = true
+				self:Print(RED .. "right click did nothing|r " .. GREY .. "— this client does not " ..
+					"permit addon-driven item use: the secure button was clicked and its macro never " ..
+					"ran. /wr diag has the details|r")
+			end
 		end
 		return false
 	end
@@ -2056,9 +2109,11 @@ local function BuildBags()
 		end
 		-- The slot button is one button, not an overlay: icons, tooltip, drag, pick-up and the
 		-- right click all land on it. When it is a secure action button the *client* performs
-		-- the right click (our scripts never run for it, and none of ours is called OnClick),
-		-- which is the only thing this client accepts for using an item. A separate secure
-		-- overlay was tried in 0.5.15 and took the left click and the drag with it.
+		-- the right click on this very button — `type = "macro"` with the probe and /use lines —
+		-- which is the only thing this client accepts for using an item. 0.5.25 armed the
+		-- right button's `type2` and hooked our click after the client's, and the probe proved
+		-- the client never ran the macro at all. A separate secure overlay was tried in 0.5.15
+		-- and took the left click and the drag with it.
 		button.secureUse = nil
 		WR.secureSlots = false
 		button:SetSize(SLOT_SIZE, SLOT_SIZE)
@@ -2136,15 +2191,22 @@ local function BuildBags()
 		end)
 		-- Left click picks up, right click uses, dragging works both ways. The one trap
 		-- here is doing the pick-up twice: a drag lifts the item on OnDragStart, and the
-		-- OnClick that follows would then put it straight back. So a drag marks the
+		-- click that follows would then put it straight back. So a drag marks the
 		-- button, and the click that comes with it is ignored.
+		local function DragJustEnded(button)
+			local at = button.dragEndedAt
+			if not at then return false end
+			button.dragEndedAt = nil
+			local now = (_G.GetTime and GetTime()) or 0
+			return (now - at) < 0.5
+		end
 		local onClick = function(self, mouseButton)
 			if self.bag == nil then return end
 			if self.readonly then
 				WR:Print("that is the saved bank snapshot: nothing is really there to move")
 				return
 			end
-			if self.dragged then
+			if self.dragged or DragJustEnded(self) then
 				self.dragged = nil
 				WR:BagsUpdate()
 				return
@@ -2159,10 +2221,10 @@ local function BuildBags()
 				BagCall("PickupContainerItem", self.bag, self.slot, "pick up")
 			elseif mouseButton == "RightButton" then
 				if self.secureMacro then
-					-- The client ran `/use item:<id>` for this click, as the client, because a
-					-- hardware click on a secure button is not addon code. Asking the API as
-					-- well would use the item twice when it works and pop "blocked" when it
-					-- does not, so the click does not: it only notes what happened.
+					-- The client ran the armed macro for this click, as the client, because
+					-- a hardware click on our secure button is not addon code. Asking the API
+					-- as well would use the item twice when it works and pop "blocked" when
+					-- it does not, so the click does not: it only notes what happened.
 					WR:NoteSecureUse(self)
 				else
 					-- no secure action on this client (no secure templates): the plain API is
@@ -2173,16 +2235,54 @@ local function BuildBags()
 			end
 			WR:BagsUpdate()
 		end
-		-- The click handler.
+		-- The secure slot button's right click *is* the client's own secure action: `type`
+		-- is `macro` and only the right button is registered. Our handler is hooked after the
+		-- client's so it can look at the result, never set over it — `SetScript` would remove
+		-- the only script that executes a secure action (0.5.16–0.5.23).
 		--
-		-- `SecureActionButtonTemplate` works by installing its **own** OnClick script, and that
-		-- script is what runs the attributes (`type2`/`macrotext2`). `SetScript("OnClick", …)`
-		-- *replaces* it, which left every armed secure action in this addon inert: `type2 = "item"`
-		-- in 0.5.16–0.5.18, `type2 = "macro"` in 0.5.22 and 0.5.23 — armed, printed by /wr diag,
-		-- and never executed. Our handler is hooked *after* the client's, so the client performs
-		-- the action first and we only look at the result.
+		-- The left button is not registered for clicks at all: registering it would run the
+		-- macro on pick-up. Its pick-up is an insecure OnMouseUp, which is a raw mouse event
+		-- and does not go through the secure action.
+		local onSecureClick = function(self, mouseButton)
+			if self.bag == nil or mouseButton ~= "RightButton" then return end
+			if self.readonly then
+				WR:Print("that is the saved bank snapshot: nothing is really there to move")
+				return
+			end
+			if self.dragged or DragJustEnded(self) then
+				self.dragged = nil
+				WR:BagsUpdate()
+				return
+			end
+			-- a bank slot is a shelf, not a potion: the right button takes it out
+			local personal = Num(_G.NUM_BAG_SLOTS) or 4
+			local inBank = (self.bag < 0) or (self.bag > personal)
+			if inBank then
+				BagCall("PickupContainerItem", self.bag, self.slot, "withdraw")
+			elseif self.secureMacro then
+				WR:NoteSecureUse(self)
+			else
+				WR:UseSlot(self)
+			end
+			WR:BagsUpdate()
+		end
+		local onMouseUp = function(self, mouseButton)
+			if mouseButton ~= "LeftButton" or self.bag == nil then return end
+			if self.readonly then
+				WR:Print("that is the saved bank snapshot: nothing is really there to move")
+				return
+			end
+			if self.dragged or DragJustEnded(self) then
+				self.dragged = nil
+				WR:BagsUpdate()
+				return
+			end
+			BagCall("PickupContainerItem", self.bag, self.slot, "pick up")
+			WR:BagsUpdate()
+		end
 		if secureSlots then
-			button:HookScript("OnClick", onClick)
+			button:SetScript("OnMouseUp", onMouseUp)
+			button:HookScript("OnClick", onSecureClick)
 		else
 			button:SetScript("OnClick", onClick)
 		end
@@ -2193,18 +2293,27 @@ local function BuildBags()
 		end)
 		button:SetScript("OnDragStop", function(self)
 			self.dragged = nil
+			self.dragEndedAt = (_G.GetTime and GetTime()) or 0
 			WR:BagsUpdate()
 		end)
 		button:SetScript("OnReceiveDrag", function(self)
 			if self.bag == nil or self.readonly then return end
 			self.dragged = nil
+			self.dragEndedAt = (_G.GetTime and GetTime()) or 0
 			BagCall("PickupContainerItem", self.bag, self.slot, "drop")
 			WR:BagsUpdate()
 		end)
-		-- button-up clicks where the client has them, plain clicks where it does not
+		-- A secure slot registers the right button only: its `type = "macro"` is the
+		-- right-click action, and registering the left button would run the same macro when
+		-- the player picks the item up. The left button is handled on mouse-up instead.
 		if button.RegisterForClicks then
-			local ok = pcall(function() button:RegisterForClicks("LeftButtonUp", "RightButtonUp") end)
-			if not ok then pcall(function() button:RegisterForClicks("LeftButton", "RightButton") end) end
+			if secureSlots then
+				local ok = pcall(function() button:RegisterForClicks("RightButtonUp") end)
+				if not ok then pcall(function() button:RegisterForClicks("RightButton") end) end
+			else
+				local ok = pcall(function() button:RegisterForClicks("LeftButtonUp", "RightButtonUp") end)
+				if not ok then pcall(function() button:RegisterForClicks("LeftButton", "RightButton") end) end
+			end
 		end
 		if button.RegisterForDrag then pcall(function() button:RegisterForDrag("LeftButton") end) end
 		if button.EnableMouse then button:EnableMouse(true) end
@@ -2220,7 +2329,9 @@ local function BuildBags()
 	end
 	-- what the pane can tell `/wr diag` about the buttons themselves
 	WR.slotButtonsSecure = secureSlots
-	WR.slotHandler = secureSlots and "hooked after the client's secure OnClick" or "set (plain button)"
+	WR.slotHandler = secureSlots and
+		"secure action on our own slot (type=macro, RightButtonUp) · left click on mouse-up" or
+		"set (plain button)"
 
 	-- Buying a bank slot is the one thing Blizzard's bank window still does better, so
 	-- our pane keeps a door back to it instead of pretending the feature does not exist.
@@ -2237,11 +2348,13 @@ local function BuildBags()
 		end
 		shopLabel:SetPoint("CENTER", bankShopButton, "CENTER", 0, 0)
 		shopLabel:SetText(GOLD .. "Bank slots…|r")
-		-- Nothing here touches the client's bank window: showing it is what tainted it, and a
-		-- tainted bank window cannot buy slots. The window is already on screen at the banker.
+		-- The pane hides the client's bank window while it is the bank, so the purchase has
+		-- one door: this button gives the window back until the pane is opened again.
 		bankShopButton:SetScript("OnClick", function()
-			WR:Print("buy bank slots in the client's own bank window " .. GREY ..
-				"— the Purchase row there stays usable because WarRoom never touches that window|r")
+			WR.bankUIReleased = true
+			pcall(function() WR:RestoreClientBankUI("shop") end)
+			WR:Print("the client's own bank window is back " .. GREY ..
+				"— buy the slots there; our pane takes the screen again next time it opens|r")
 		end)
 		bankShopButton:SetScript("OnEnter", function(self)
 			if _G.GameTooltip and GameTooltip.SetOwner then
@@ -2280,9 +2393,12 @@ local function BuildBags()
 	frame:RegisterEvent("BANKFRAME_OPENED")
 	frame:RegisterEvent("BANKFRAME_CLOSED")
 	frame:SetScript("OnEvent", function(_, event)
+		local restoredOnClose = false
 		if event == "BANKFRAME_OPENED" then
 			bankOpen = true
 			WR.bankVisit = true
+			WR.bankOpenedAt = (_G.GetTime and GetTime()) or 0
+			WR.bankUIReleased = false
 			-- the client has opened its bank: ours takes the screen instead
 			pcall(function() WR:OpenBags("bank") end)
 		elseif event == "BANKFRAME_CLOSED" then
@@ -2290,16 +2406,26 @@ local function BuildBags()
 			bankOpen = false
 			WR.bankVisit = false
 			WR.bankDrawn = nil
+			WR.bankOpenedAt = nil
 			WR.allowBankFrame = false
+			-- the bank is over: give the bag windows back, and leave BankFrame to the client,
+			-- which has put it away
+			pcall(function() WR:RestoreClientBankUI("bankclosed") end)
+			restoredOnClose = true
 			if frame and frame:IsShown() then WR:BagsUpdate() end
 		end
 		if event == "PLAYER_LOGOUT" then
 			WR:SaveBankSnapshot()
+			-- never leave a client window hidden behind us
+			pcall(function() WR:RestoreClientBankUI("logout") end)
+			restoredOnClose = true
 		elseif bankOpen then
 			WR:SaveBankSnapshot()
 		end
 		if frame and frame:IsShown() then
-			WR:HideBlizzardBags()
+			-- the bank closing just gave the client's windows back: do not hide them again
+			-- in the same breath (a later bag update is ours to manage as usual)
+			if not restoredOnClose then WR:HideBlizzardBags() end
 			WR:BagsUpdate()
 		end
 	end)
@@ -2550,8 +2676,25 @@ function WR:KeepBagFramesOpen()
 	return (db and db.keepBagOpen) and true or false
 end
 
+-- Hide one of the client's windows, remembering it only if it was actually on screen and
+-- only once: closing our pane gives back exactly what was there, and a window the client had
+-- hidden stays hidden.
+local function HideClientFrame(name)
+	local clientFrame = _G[name]
+	if type(clientFrame) ~= "table" or type(clientFrame.Hide) ~= "function" then return end
+	WR.clientUIHidden = WR.clientUIHidden or {}
+	if not WR.clientUIHidden[name] and type(clientFrame.IsShown) == "function" then
+		local ok, shown = pcall(function() return clientFrame:IsShown() end)
+		if ok and shown then WR.clientUIHidden[name] = clientFrame end
+	end
+	pcall(function() clientFrame:Hide() end)
+end
+
 function WR:HideBlizzardBags()
 	if WR:LeaveClientBags() then return false end
+	-- the client's windows were just given back (bank closed, pane closed, Bank slots):
+	-- a following BagsUpdate must not take them away again
+	if WR.clientUIRestored then return false end
 	-- `/wr use openbag` leaves the client's own bag frames alone. Some clients only accept a use
 	-- while the bag is open in *their* window; ours hides those frames, so the theory is "the use
 	-- needs the window" rather than "the use is refused". Off by default: the window is the thing
@@ -2566,8 +2709,9 @@ function WR:HideBlizzardBags()
 				-- the client's own window for a bag we are drawing: left open, because some
 				-- clients only accept a use while it is
 				if blizzard.Show then pcall(function() blizzard:Show() end) end
-			elseif blizzard.Hide then
-				pcall(function() blizzard:Hide() end)
+				if WR.clientUIHidden then WR.clientUIHidden["ContainerFrame" .. index] = nil end
+			else
+				HideClientFrame("ContainerFrame" .. index)
 			end
 		end
 	end
@@ -2577,10 +2721,7 @@ function WR:HideBlizzardBags()
 	-- functions are called as well, so the window that opens is ours alone.
 	for _, name in ipairs({ "ContainerFrameCombinedBags", "ContainerFrameBagsBar", "BackpackFrame",
 		"BagsFrame", "ContainerFrame1Tab", "ContainerFrameCombinedBagsTab" }) do
-		local frame = _G[name]
-		if type(frame) == "table" and frame.Hide then
-			pcall(function() frame:Hide() end)
-		end
+		HideClientFrame(name)
 	end
 	-- the client's own close functions, as they were before we replaced them: closing a bag that
 	-- is already closed is free, and it catches the window we cannot name
@@ -2591,9 +2732,9 @@ function WR:HideBlizzardBags()
 			if type(fn) == "function" then pcall(fn) end
 		end
 	end
-	-- the bank frame is made invisible, never hidden: hiding it ends the bank session on
-	-- this client, and an ended session is an empty pane that never closes
-	if self.TuckBankFrame then pcall(function() self:TuckBankFrame() end) end
+	-- At the bank our pane is the only bank window: hide the client's bank and bag windows,
+	-- remembering exactly which ones were on screen so they can be given back on close.
+	if self.HideClientBankUI then pcall(function() self:HideClientBankUI() end) end
 end
 
 -- mode: "bags" (default) or "bank". `bank` shows the live bank when it is open,
@@ -2601,6 +2742,10 @@ end
 function WR:OpenBags(mode)
 	local built = BuildBags()
 	if not built then return false end
+	-- opening our pane is a fresh decision to be the bag/bank window: the Bank slots
+	-- button's release lasts until the pane is opened again
+	self.clientUIRestored = false
+	self.bankUIReleased = false
 	bankSnapshotMode = (mode == "bank") and not (self.BankIsOpen and self:BankIsOpen())
 	self:ApplyBagsPosition()
 	frame:Show()
@@ -2619,9 +2764,13 @@ function WR:CloseBank()
 	self.allowBankFrame = false
 	bankOpen = false
 	WR.bankFrameTucked = false
+	WR.bankOpenedAt = nil
 	WR.bankSignature = nil
-	-- the client's window is left exactly as it is: hiding it here is what tainted it, and a
-	-- tainted bank window cannot buy slots
+	-- Give the client its bank/bag windows back. If the bank is still open (the player closed
+	-- our pane at the banker) BankFrame comes back with them; if the bank has already closed,
+	-- it stays with the client, which has put it away.
+	pcall(function() WR:RestoreClientBankUI(open and "pane" or "bankclosed") end)
+	WR.bankUIReleased = false
 	if self.bagsShown and frame and frame:IsShown() then pcall(function() WR:BagsUpdate() end) end
 	return open and true or false
 end
@@ -2635,6 +2784,8 @@ function WR:CloseBags()
 	if self.BankIsOpen and self:BankIsOpen() then
 		pcall(function() self:CloseBank() end)
 	end
+	-- and the client's windows are never left hidden behind our closed pane
+	pcall(function() self:RestoreClientBankUI("pane") end)
 	return true
 end
 
@@ -2671,11 +2822,10 @@ function WR:BagFrameTick()
 end
 
 -- ------------------------------------------------------------------ the bank
--- The bank is open when the client's own bank frame is shown — never because we remember
--- opening it. On this client hiding `BankFrame` ends the bank session while our pane stays
--- on screen: empty slots that look like an empty bank, and a pane that never closes. So the
--- frame is never hidden; it is made invisible (alpha 0, mouse off) so ours is the only one
--- on screen, and it keeps the session alive.
+-- The bank is open when the client says so: BANKFRAME_OPENED starts the visit and
+-- BANKFRAME_CLOSED ends it. While our pane is the bank window the client's own BankFrame is
+-- hidden — which is why `IsShown()` cannot be the test during that time: the frame is hidden
+-- *because* we are showing the bank, and the events are the only honest answer left.
 local function BankFrame()
 	local bank = _G.BankFrame
 	if type(bank) == "table" then return bank end
@@ -2683,6 +2833,10 @@ local function BankFrame()
 end
 
 function WR:BankIsOpen()
+	if self.bankUIHidden then
+		-- we hid the client's frame: its IsShown is our doing, not the client's answer
+		return bankOpen and true or false
+	end
 	local bank = BankFrame()
 	if bank and bank.IsShown then
 		local ok, shown = pcall(function() return bank:IsShown() end)
@@ -2691,23 +2845,67 @@ function WR:BankIsOpen()
 	return bankOpen
 end
 
--- Blizzard's bank window is *never touched*: no alpha, no mouse, no hide, no show, no move.
--- Any one of those from our code taints the window, and a tainted bank window is a bank the
--- player cannot buy slots from — the client answers `WarRoom has been blocked from an action
--- only available to the Blizzard UI: PurchaseBankTab()` and the Purchase button dies.
---
--- The cost is that the client's own bank window stays on screen at the banker, which is also
--- where the Purchase button lives. That is the honest trade: one extra window, and a bank you
--- can actually enlarge.
-local function TuckBankFrame()
-	return false
-end
-WR.TuckBankFrame = function(self) return TuckBankFrame() end
+-- The client's bank window, and the bag windows that come with it, while our pane is the one
+-- on screen. Only frames that are actually shown are remembered, and only those are given
+-- back — a frame the client had hidden stays hidden.
+local CLIENT_BANK_WINDOWS = { "BankFrame", "ContainerFrameCombinedBags", "ContainerFrameBagsBar",
+	"BackpackFrame", "BagsFrame", "ContainerFrame1Tab", "ContainerFrameCombinedBagsTab" }
 
-function WR:RestoreBankFrame()
-	WR.bankFrameTucked = false
-	return false
+function WR:HideClientBankUI()
+	if self:LeaveClientBags() then return false end
+	if self:KeepBagFramesOpen() then return false end
+	if self.bankUIReleased then return false end
+	-- the visit starts with the client's event, not with a BankFrame that happens to be on
+	-- screen: a frame shown for some other reason is not a bank to hide. Once we have
+	-- hidden it, its IsShown is our own doing, so BankIsOpen follows the event instead.
+	if not bankOpen then return false end
+	if not (self.BankIsOpen and self:BankIsOpen()) then return false end
+	self.clientUIHidden = self.clientUIHidden or {}
+	for _, name in ipairs(CLIENT_BANK_WINDOWS) do HideClientFrame(name) end
+	for index = 1, 13 do HideClientFrame("ContainerFrame" .. index) end
+	-- only a BankFrame we actually put away makes the event the authority: a bank whose
+	-- frame has not answered yet is still measured by IsShown (and shows the snapshot)
+	self.bankUIHidden = self.clientUIHidden.BankFrame ~= nil
+	-- the name the rest of the file and `/wr diag` know this by
+	self.bankFrameTucked = self.bankUIHidden
+	return true
 end
+
+-- Give the client its windows back. `reason` decides the one case that is not a plain
+-- restore: when the bank has closed, the client has already put BankFrame away, and showing
+-- it would leave a bank window on screen with no bank behind it. It is released (forgotten)
+-- instead, so the next BANKFRAME_OPENED shows it normally.
+function WR:RestoreClientBankUI(reason)
+	local hidden = self.clientUIHidden
+	self.clientUIHidden = {}
+	self.bankUIHidden = false
+	self.bankFrameTucked = false
+	-- the BagsUpdate that follows a bank close (or the Bank slots button) must not take
+	-- the windows straight back; a plain pane close hides our frame, so it needs no guard
+	if reason == "bankclosed" or reason == "shop" then self.clientUIRestored = true end
+	-- the Bank slots release lasts while the pane is open; any other restore ends it
+	if reason ~= "shop" then self.bankUIReleased = false end
+	if type(hidden) ~= "table" then return false end
+	local showBank = reason ~= "bankclosed"
+	-- our OnShow hook hides a container frame the moment it appears and opens our pane; a
+	-- restore is the one time that must not happen
+	self.suspendBagHook = true
+	for name, clientFrame in pairs(hidden) do
+		if name ~= "BankFrame" or showBank then
+			pcall(function()
+				if type(clientFrame) == "table" and type(clientFrame.Show) == "function" then
+					clientFrame:Show()
+				end
+			end)
+		end
+	end
+	self.suspendBagHook = false
+	return true
+end
+
+-- Kept as the name the ticker and older callers use.
+WR.TuckBankFrame = function(self) return self:HideClientBankUI() end
+WR.RestoreBankFrame = function(self) return self:RestoreClientBankUI("pane") end
 
 -- What the bank holds, as a cheap signature: the count of readable items and the total
 -- of their stacks. Changes when the client fills the bank in, which is what the grid
@@ -2737,29 +2935,35 @@ function WR:BankTick()
 	if open and not bankOpen then
 		bankOpen = true
 		self.bankVisit = true
+		self.bankOpenedAt = (_G.GetTime and GetTime()) or 0
 		-- which container the bank really is (the items are not always in -1)
 		pcall(function() WR:ProbeBanks() end)
 		self.bankProbeAt = (_G.GetTime and GetTime()) or 0
 		if self.bagsShown and frame then pcall(function() WR:OpenBags("bank") end) end
 	end
 	if not open and bankOpen then
+		-- a client can fire BANKFRAME_OPENED a moment before its frame answers IsShown.
+		-- Give it that moment: closing on the first unanswered tick would empty the pane
+		-- of a bank that is really there.
+		local now = (_G.GetTime and GetTime()) or 0
+		if self.bankOpenedAt and now > 0 and (now - self.bankOpenedAt) < 2 then return nil end
 		self.bankVisit = false
 		self.bankDrawn = nil
+		self.bankOpenedAt = nil
 		WR.allowBankFrame = false
 		pcall(function() WR:SaveBankSnapshot() end)
 		bankOpen = false
-		if WR.bankFrameTucked then pcall(function() WR:RestoreBankFrame() end) end
+		pcall(function() WR:RestoreClientBankUI("bankclosed") end)
 		if self.bagsShown and frame then pcall(function() WR:BagsUpdate() end) end
 		return "closed"
 	end
 	if not open then return nil end
 	if not self.bagsShown or not frame then
 		-- nothing of ours is on screen: the client's bank is the bank the player uses
-		if WR.bankFrameTucked then pcall(function() WR:RestoreBankFrame() end) end
+		pcall(function() WR:RestoreClientBankUI("pane") end)
 		return nil
 	end
-	pcall(function() TuckBankFrame() end)
-	WR.bankFrameTucked = true
+	pcall(function() WR:HideClientBankUI() end)
 	-- the client can fill the bank a moment after the window opens, and on a custom client
 	-- the items can appear in a different container than the one probed at open
 	local now = (_G.GetTime and GetTime()) or 0
@@ -2957,8 +3161,8 @@ end
 -- client's frames, but it does hide them and hook them, which is the same class of touch.
 --
 -- So there is a mode where the client's window is the one that opens, untouched, and our pane
--- simply follows it. `/wr bags client` switches it on; the update after that, right click is the
--- client's own code path from the client's own buttons.
+-- simply follows it. `/wr bags client` switches it on. Right click in our pane is now WarRoom's
+-- own secure slot button, so it does not depend on that window either way.
 local BAG_KEY_NAMES = { "ToggleBackpack", "OpenBackpack", "CloseBackpack", "OpenAllBags",
 	"CloseAllBags", "ToggleBag", "OpenBag", "CloseBag" }
 
@@ -3020,6 +3224,8 @@ function WR:HookBlizzardFrames()
 			pcall(function()
 				container:HookScript("OnShow", function(self)
 					if WR.allowBankFrame then return end
+					-- giving the client its windows back is the one time a show is ours to make
+					if WR.suspendBagHook then return end
 					-- `/wr bags client` and `/wr use openbag`: the client's window is meant to be
 					-- there, so our hook does nothing at all
 					if WR.LeaveClientBags and WR:LeaveClientBags() then return end
@@ -3030,11 +3236,9 @@ function WR:HookBlizzardFrames()
 			end)
 		end
 	end
-	-- Blizzard's bank window is not hooked either: a script of ours attached to it taints it just
-	-- as surely as fading it did, and a tainted bank window answers
-	-- `this client protects PurchaseBankTab()` when the player buys slots. The bank is followed
-	-- through the BANKFRAME_OPENED / BANKFRAME_CLOSED events and by reading IsShown, which taints
-	-- nothing.
+	-- The bank window is not hooked: a script of ours attached to the client's bank window
+	-- would taint it, and the bank is followed through BANKFRAME_OPENED / BANKFRAME_CLOSED.
+	-- While our pane is the bank the client's frame is hidden by name, not by a hook.
 	self.blizzardFramesHooked = true
 	return true
 end

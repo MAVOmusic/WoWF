@@ -345,7 +345,19 @@ local function NewFrame(frameType, name, parent)
 	function frame:GetParent() return self.parent end
 	function frame:GetChildren() return self.children end
 	function frame:GetName() return self.name end
-	function frame:RegisterForClicks() end
+	function frame:RegisterForClicks(...)
+		self.registeredClicks = { ... }
+	end
+	-- A plain button can be pressed by name (`/click`), which is how an armed macro reports
+	-- itself. The secure template replaces this with its own Click below.
+	function frame:Click(mouseButton)
+		mouseButton = mouseButton or "LeftButton"
+		local script = self.scripts and self.scripts["OnClick"]
+		if script then script(self, mouseButton) end
+		for _, fn in ipairs((self.hooks and self.hooks["OnClick"]) or {}) do
+			fn(self, mouseButton)
+		end
+	end
 	function frame:EnableMouseWheel() end
 	function frame:SetScrollChild(child) self.scrollChild = child end
 	function frame:GetVerticalScroll() return self.vscroll or 0 end
@@ -422,6 +434,9 @@ end
 -- client where UseContainerItem is protected.
 Harness.secureUsed = {}
 Harness.secureTemplateAvailable = true
+-- 0.5.25 armed `type2`; the probe proved the client never ran the macro. This client's
+-- secure template executes `type`/`macrotext` only.
+Harness.secureType2Works = false
 function CreateFrame(frameType, name, parent, template)
 	if template == "SecureActionButtonTemplate" then
 		if not Harness.secureTemplateAvailable then
@@ -439,6 +454,18 @@ function CreateFrame(frameType, name, parent, template)
 		function frame:Click(mouseButton)
 			mouseButton = mouseButton or "LeftButton"
 			Harness.secureClicks = (Harness.secureClicks or 0) + 1
+			-- RegisterForClicks decides whether the click reaches OnClick at all: a secure
+			-- button registered for the right button only never runs its action for a left
+			-- click, which is what leaves the left button free for pick-up.
+			local registered = self.registeredClicks
+			if type(registered) == "table" and #registered > 0 then
+				local hit = false
+				for _, name in ipairs(registered) do
+					if name == mouseButton or name == (mouseButton .. "Up") or
+						name == "AnyUp" or name == "AnyDown" then hit = true end
+				end
+				if not hit then return end
+			end
 			-- no template script, no secure action: this is what 0.5.16–0.5.23 did by setting
 			-- their own OnClick handler over the template's
 			if self.templateOnClick == false then
@@ -449,10 +476,18 @@ function CreateFrame(frameType, name, parent, template)
 				end
 				return
 			end
-			-- attributes may be per mouse button ("type2" is the right button), which is how
-			-- a slot button says "right click drinks what is in me"
+			-- On this client the secure template executes `type`/`macrotext`; the per-button
+			-- `type2` attribute is ignored (0.5.25 armed it and the client never ran the
+			-- macro). Set Harness.secureType2Works to model a client that honours it.
 			local suffix = (mouseButton == "RightButton") and "2" or "1"
-			local kind = self.attributes["type" .. suffix] or self.attributes.type
+			local kind, text
+			if Harness.secureType2Works then
+				kind = self.attributes["type" .. suffix] or self.attributes.type
+				text = self.attributes["macrotext" .. suffix] or self.attributes.macrotext
+			else
+				kind = self.attributes.type
+				text = self.attributes.macrotext
+			end
 			if kind == "item" and not Harness.ignoreSecureItem then
 				-- "type = item" with the plain bag/slot attributes: the client uses that copy
 				local bag = self.attributes["bag" .. suffix] or self.attributes.bag
@@ -471,37 +506,43 @@ function CreateFrame(frameType, name, parent, template)
 				for _, fn in ipairs((self.hooks and self.hooks["OnClick"]) or {}) do fn(self, mouseButton) end
 				return
 			end
-			local text = self.attributes["macrotext" .. suffix] or self.attributes.macrotext
 			if kind == "macro" and text and not Harness.ignoreSecureMacro then
 				-- a macro is a list of lines: `/click <button>` runs that button's OnClick, which
-				-- is how an addon can tell whether the client actually ran the macro it armed
+				-- is how an addon can tell whether the client actually ran the macro it armed;
+				-- `/use <link>` / `/use item:<id>` / `/use <bag> <slot>` consume the item.
+				local done = false
 				for line in string.gmatch(text, "[^\n]+") do
 					local target = string.match(line, "^/click%s+(%S+)$")
 					if target then
 						local clicked = _G[target]
 						Harness.macroClicks = (Harness.macroClicks or 0) + 1
 						if clicked and clicked.Click then clicked:Click("LeftButton") end
-					end
-				end
-				local name = string.match(text, "/use%s+([^\n]+)")
-				if name then
-					local wanted = string.match(name, "%[(.-)%]") or name
-					local done = false
-					for bag, items in pairs(Harness.bags) do
-						for slot, item in pairs(items) do
-							if type(slot) == "number" and type(item) == "table" and not done then
-								local link = GetContainerItemLink(bag, slot)
-								local shown = type(link) == "string" and string.match(link, "%[(.-)%]")
-								if shown == wanted or name == ("item:" .. tostring(item.itemID)) then
-									table.insert(Harness.secureUsed, { item = name, bag = bag, slot = slot })
-									local count = (tonumber(item.count) or 1) - 1
-									if count <= 0 then items[slot] = nil else item.count = count end
-									done = true
+					else
+						local name = string.match(line, "^/use%s+(.+)$")
+						if name and not done then
+							local bagText, slotText = string.match(name, "^(%d+)%s+(%d+)$")
+							local wanted = string.match(name, "%[(.-)%]") or name
+							for bag, items in pairs(Harness.bags) do
+								for slot, item in pairs(items) do
+									if type(slot) == "number" and type(item) == "table" and not done then
+										local link = GetContainerItemLink(bag, slot)
+										local shown = type(link) == "string" and string.match(link, "%[(.-)%]")
+										local isSeat = bagText and tonumber(bagText) == bag and
+											tonumber(slotText) == slot
+										if isSeat or shown == wanted or
+											name == ("item:" .. tostring(item.itemID)) then
+											table.insert(Harness.secureUsed,
+												{ item = name, bag = bag, slot = slot })
+											local count = (tonumber(item.count) or 1) - 1
+											if count <= 0 then items[slot] = nil else item.count = count end
+											done = true
+										end
+									end
 								end
-							end
 						end
 					end
-				end
+			end
+			end
 			end
 			local script = self.scripts and self.scripts["OnClick"]
 			if script then script(self, mouseButton) end
@@ -923,9 +964,11 @@ BankFrame:Hide()
 
 NUM_BAG_SLOTS = 4
 
+-- The client's bag windows start closed, as they do in game: a test that wants one open
+-- shows it, and WarRoom's job is to hide it again.
 for index = 1, 13 do
 	local container = CreateFrame("Frame", "ContainerFrame" .. index, UIParent)
-	container:Show()
+	container:Hide()
 end
 
 -- Take the use API away for a while, the way a client that offers none would: the functions are

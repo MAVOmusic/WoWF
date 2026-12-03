@@ -5,9 +5,34 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.35 — 2026-12-03 — "WarRoom 0.5.26: the right click is our own secure button"
+
+**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.26**
+**Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.5.26.zip`
+**WarRoom sha256:** `9271bfed36a0de288b5557f97e43c710ebfa9a1f2fab0afc56c825ae4e65c05a`
+
+### Fixed
+- **The right click is WarRoom's own secure slot button.** `type = "macro"` on the slot the
+  player actually clicks, registered for `RightButtonUp` only. 0.5.25 armed `type2` and hooked
+  our handler after the client's; the probe proved the client never ran that macro.
+- **The left button still picks the item up** — it is not registered for clicks, and an insecure
+  `OnMouseUp` does the `PickupContainerItem`.
+- **The client's bank UI no longer sits on top of ours at the bank**: `BankFrame` and the bag
+  windows are hidden while the pane is the bank, and restored on pane close, bank close and
+  logout.
+
+### Added
+- **The honest use verdict.** `/wr diag` now distinguishes "the client did not run the armed
+  macro — this client does not permit addon-driven item use" from "the client ran the armed
+  macro, but its `/use` did nothing".
+- **`bank window:` in `/wr diag`** — which client windows are hidden and that they are restored
+  on close.
+
+---
+
 ## v0.7.34 — 2026-11-27 — "WarRoom 0.5.25: the bank's phantom container"
 
-**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.25**
+**Status:** shipped · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.25**
 **Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.5.25.zip`
 
 ### Fixed
