@@ -9,6 +9,25 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-11-27 — v0.7.25 — WarRoom 0.5.16: the overlay goes, the click comes back
+
+- `[fix]` **the secure overlay is gone** (`WR.secureSlots == false`). Laid over the slot it took the
+  *left* click and the drag as well as the right one — 0.5.15 cost the player "cannot move items in
+  bag again or consume". The slot button is ours again, with pick-up, drag, drop and a right click
+  that walks the cascade `blizzard → global → namespace → byname` and says which one the client took.
+- `[fix]` **a use is counted only when the stack moves** — nothing is claimed in chat before that, and
+  a mechanism that silently does nothing is dropped and the next one tried, once, in words.
+- `[fix]` **bank bags are judged by Bagnon's rule**: `ContainerIDToInventoryID` +
+  `GetInventoryItemTexture`. A container the client answers for, with no bag equipped in that bank
+  slot, is invented and is not drawn — not in the grid, not in the snapshot, not in the diag count.
+  The item scan stays only as the fallback for a client without the texture API.
+- `[fix]` `use: secure slot did nothing` / `blizzard refused` chat is gone; an item that leaves the
+  bags by another door is reported as `using the game itself`.
+- `[tooling]` the stub models the equipped-bag texture (`Harness.bankBagTextures`), so the phantom-bank
+  case is a test, not a guess: empty textures → 58, two equipped → 58 + their sizes.
+
+---
+
 ## 2026-12-03 — v0.7.24 — WarRoom 0.5.15: the secure button must not be ours to script
 
 - `[fix]` **right click uses items through a script-free secure overlay.** A single insecure script

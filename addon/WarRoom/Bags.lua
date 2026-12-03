@@ -155,6 +155,22 @@ local function ScanBank(bag, limit)
 	return used, high
 end
 
+-- Bagnon's rule, and the one that matches the player's own bank window: a bank bag exists
+-- only if a bag is actually *equipped* in that slot. On this client the ids for bank bags
+-- answered with the personal bags' sizes and contents, so every one of them was drawn on
+-- top of a pinned bank (58 + 58 = 116 slots).
+local function BankBagEquipped(bag)
+	if type(_G.ContainerIDToInventoryID) ~= "function" or
+		type(_G.GetInventoryItemTexture) ~= "function" then
+		return nil
+	end
+	local ok, invID = pcall(_G.ContainerIDToInventoryID, bag)
+	if not ok or not invID then return nil end
+	local ok2, texture = pcall(_G.GetInventoryItemTexture, "player", invID)
+	if not ok2 then return nil end
+	return texture and true or false
+end
+
 -- Does this bank bag hold anything? That is the only evidence that it exists at all.
 local function BankBagHasItems(bag, slots)
 	local limit = math.min(slots, BANK_SCAN_LIMIT)
@@ -198,6 +214,17 @@ local function RealSlots(bag, reported)
 	WR.bankHonest = WR.bankHonest or {}
 	WR.bankHonest[bag] = honest
 	return honest, free
+end
+
+-- Does a bank-bag container really hold a bag? Bagnon's rule is the answer: an equipped bag
+-- has an inventory texture, and nothing else does. The item scan is only the fallback for a
+-- client whose texture API is missing.
+local function BankBagExists(bag, slots)
+	slots = slots or RealSlots(bag)
+	if slots <= 0 then return false end
+	local equipped = BankBagEquipped(bag)
+	if equipped ~= nil then return equipped end
+	return BankBagHasItems(bag, slots)
 end
 
 -- The honest size and why: what the sources claimed, what free+items said, and the last
@@ -332,7 +359,10 @@ function WR:SaveBankSnapshot()
 	end
 	record(WR:BankContainer())
 	local maxBag = Num(_G.NUM_BAG_SLOTS) or 4
-	for bag = maxBag + 1, maxBag + 7 do record(bag) end
+	for bag = maxBag + 1, maxBag + 7 do
+		-- a container the client invents is not part of the bank, so it is not photographed
+		if BankBagExists(bag) then record(bag) end
+	end
 	if #bags == 0 then return false end
 	local db = self:DB()
 	db.bankSnapshot = { at = time and time() or 0, bags = bags, items = items }
@@ -359,11 +389,11 @@ function WR:BagGroups()
 		local bankSlots = RealSlots(bankBag)
 		if bankSlots > 0 then bank[#bank + 1] = { bag = bankBag, slots = bankSlots } end
 		for bag = maxBag + 1, maxBag + 7 do
-			-- A bank bag is drawn only when it is *shown to exist*, by holding an item.
-			-- On the player's client these ids answered with sizes that were really the
-			-- personal bags', and pinning the main bank to 58 drew 116 slots in total.
+			-- A bank bag is drawn only when it is *shown to exist*: an equipped bag, per
+			-- Bagnon's rule. On the player's client these ids answered with sizes that were
+			-- really the personal bags', and pinning the main bank to 58 drew 116 slots.
 			local slots = RealSlots(bag)
-			if slots > 0 and BankBagHasItems(bag, slots) then
+			if BankBagExists(bag, slots) then
 				bank[#bank + 1] = { bag = bag, slots = slots }
 			end
 		end
@@ -552,52 +582,9 @@ end
 -- The critical part is that the secure button carries no script of ours: our overlay is created,
 -- armed and shown, and never touched on click, so nothing taints the hardware event.
 local function ArmSecure(button, item, readonly)
-	if not button then return false end
-	local overlay = button.secure
-	if not overlay or WR.secureTemplateMissing then
-		button.secureUse = nil
-		if overlay then overlay:Hide() end
-		return false
-	end
-	local function disarm()
-		pcall(function()
-			overlay:SetAttribute("type2", nil)
-			overlay:SetAttribute("item", nil)
-			overlay:SetAttribute("item2", nil)
-			overlay:SetAttribute("bag", nil)
-			overlay:SetAttribute("slot", nil)
-			overlay:Hide()
-		end)
-		button.secureUse, button.armedKey = nil, nil
-		return false
-	end
-	if readonly then return disarm() end
-	-- in combat lockdown attributes are frozen; the previous arming stays, which is right
-	if InCombat() then return button.secureUse and true or false end
-	-- a bank slot is never "used": right click there withdraws
-	local personal = Num(_G.NUM_BAG_SLOTS) or 4
-	local bag = button.bag
-	if bag == nil or bag < 0 or bag > personal then return disarm() end
-	local itemID = item and Num(item.itemID)
-	local link = item and item.itemLink
-	local value = itemID and ("item:" .. tostring(itemID)) or link
-	if not value then return disarm() end
-	local key = tostring(bag) .. ":" .. tostring(button.slot) .. ":" .. tostring(value)
-	if button.armedKey == key and button.secureUse then return true end
-	local ok = pcall(function()
-		overlay:SetAttribute("type2", "item")
-		-- both names: FrameXML reads the unmodified attribute for the item itself
-		overlay:SetAttribute("item", value)
-		overlay:SetAttribute("item2", value)
-		overlay:SetAttribute("bag", bag)
-		overlay:SetAttribute("bag2", bag)
-		overlay:SetAttribute("slot", button.slot)
-		overlay:SetAttribute("slot2", button.slot)
-		overlay:Show()
-	end)
-	button.armedKey = ok and key or nil
-	button.secureUse = ok and true or nil
-	return ok
+	-- nothing to arm: the secure button is not used (see the slot buttons above)
+	if button then button.secureUse = nil end
+	return false
 end
 
 -- Bagnon's answer, and the one that works on this client: Blizzard's own bag-slot click
@@ -703,7 +690,15 @@ local function TryMechanism(name, button)
 		local api = _G.C_Container
 		local fn = api and api.UseContainerItem
 		if type(fn) ~= "function" then return false, "missing" end
-		return pcall(fn, bag, slot)
+		-- the player's client is a Mainline-derived one: the call takes four arguments
+		-- there, and a two-argument call can be a silent no-op
+		local ok, err = pcall(fn, bag, slot)
+		if ok then return true end
+		local ok2, err2 = pcall(fn, bag, slot, nil, 0)
+		if ok2 then return true end
+		local ok3, err3 = pcall(fn, bag, slot, false, 1)
+		if ok3 then return true end
+		return false, tostring(err3 or err2 or err)
 	end
 	if name == "byname" then
 		local fn = _G.UseItemByName
@@ -737,7 +732,7 @@ function WR:BankSlotsReport()
 	local bags, slots = 0, 0
 	for bag = maxBag + 1, maxBag + 7 do
 		local count = RealSlots(bag)
-		if count > 0 then
+		if count > 0 and BankBagExists(bag, count) then
 			bags = bags + 1
 			slots = slots + count
 		end
@@ -750,13 +745,11 @@ end
 function WR:UseItemStatus()
 	local winner = self.useWinner
 	local parts = {}
-	if self.secureTemplateMissing then
-		parts[#parts + 1] = RED .. "no secure template|r"
-	elseif self.secureSlots or SecureButton() then
-		-- a script-free secure button on top of every filled slot does the right click
+	if self.secureSlots then
 		parts[#parts + 1] = "secure item buttons"
 	else
-		parts[#parts + 1] = RED .. "no secure click|r"
+		-- the slot button is ours and the right click walks the cascade, saying what it tried
+		parts[#parts + 1] = "click cascade " .. GREY .. "blizzard → global → namespace → byname|r"
 	end
 	if winner then
 		parts[#parts + 1] = "using " .. tostring(winner)
@@ -1068,31 +1061,12 @@ local function BuildBags()
 	-- the item; button 1 (left, pick up) is left to our own script.
 	for index = 1, MAX_SLOT_BUTTONS do
 		local button = CreateFrame("Button", "WarRoomBagSlot" .. index, frame)
-		-- The button the addon owns stays insecure: icons, tooltip, drag, left click.
-		-- The right click is handled by a *separate* secure button laid over it that has
-		-- no script of ours on it at all — a single insecure script on a secure frame
-		-- taints it, and a tainted secure button performs no protected action (which is
-		-- why the previous "secure slot" attempts did nothing at all).
-		local ok, overlay = pcall(function()
-			local created = CreateFrame("Button", "WarRoomBagSlot" .. index .. "Use", button,
-				"SecureActionButtonTemplate")
-			if not created or type(created.SetAttribute) ~= "function" then return nil end
-			created:SetAllPoints(button)
-			created:RegisterForClicks("RightButtonUp")
-			if created.EnableMouseMotion then created:EnableMouseMotion(false) end
-			if created.SetFrameLevel and button.GetFrameLevel then
-				created:SetFrameLevel(button:GetFrameLevel() + 2)
-			end
-			created:Hide()
-			return created
-		end)
-		if ok and overlay then
-			button.secure = overlay
-			WR.secureSlots = (WR.secureSlots ~= false) and true or false
-		else
-			WR.secureTemplateMissing = true
-			WR.secureSlots = false
-		end
+		-- The slot button is ours and only ours: icons, tooltip, drag, pick-up, and the
+		-- right click that starts the use cascade. A secure overlay was tried on top of it
+		-- (0.5.15) and took the right click away from the addon while using nothing on this
+		-- client, so it is gone: a click that does nothing and says nothing is worse than a
+		-- click that reports what it tried.
+		WR.secureSlots = false
 		button:SetSize(SLOT_SIZE, SLOT_SIZE)
 		local bg = button:CreateTexture("WarRoomBagSlot" .. index .. "Bg", "BACKGROUND")
 		bg:SetTexture("Interface\\Buttons\\WHITE8X8")
@@ -1464,10 +1438,10 @@ function WR:BagsUpdate()
 		WR.bagsFree = free
 	end
 
-	-- A secure right click runs the client's own code, so there is no script of ours in the
-	-- click path to report it. What is left is the evidence: a stack that went down while
-	-- none of our own mechanisms was busy.
-	if self.secureSlots and self.TrackSecureUses then pcall(function() self:TrackSecureUses() end) end
+	-- An item can also leave the bags without our button: Blizzard's own window, a macro, the
+	-- auction house. There is no script of ours in that path, so the only evidence is a stack
+	-- that went down while none of our own mechanisms was busy.
+	if self.TrackSecureUses then pcall(function() self:TrackSecureUses() end) end
 
 	lastState = { shown = shown, used = used, total = total, groups = #layout }
 	self.bagsState = lastState
@@ -1475,7 +1449,8 @@ function WR:BagsUpdate()
 end
 
 -- Did anything leave the bags since the last look? If yes and no mechanism of ours was
--- running, the secure button did it — which is what the diag reports as `using secure item`.
+-- running, the client did it by some other door — which is what the diag reports as
+-- `using the game itself`.
 function WR:TrackSecureUses()
 	if self.pendingUse then self.bagCounts = nil; return nil end
 	local personal = Num(_G.NUM_BAG_SLOTS) or 4
@@ -1497,7 +1472,7 @@ function WR:TrackSecureUses()
 	local known = self.bagCounts ~= nil
 	self.bagCounts = counts
 	if went and known then
-		self.useWinner = "secure item"
+		self.useWinner = "the game itself"
 		self.usedCount = (self.usedCount or 0) + 1
 		return went
 	end

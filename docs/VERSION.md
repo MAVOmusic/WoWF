@@ -5,9 +5,24 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.25 — 2026-11-27 — "WarRoom 0.5.16: the overlay goes, the click comes back"
+
+**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.16**
+**Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.5.16.zip`
+
+### Fixed
+- **No secure overlay**: it swallowed the left click and the drag, so the bag could not be used at
+  all. The slot button keeps every click; the right click runs the four-mechanism cascade.
+- **A use is believed only when the stack moves**, and the report is one line, once.
+- **Bank bags are drawn only when a bag is equipped there** (Bagnon's `ContainerIDToInventoryID` +
+  `GetInventoryItemTexture`), so `/wr bankslots 58` is exactly 58 cells and `auto` stops claiming
+  90 / 114 / 116.
+
+---
+
 ## v0.7.24 — 2026-12-03 — "WarRoom 0.5.15: the secure button must not be ours to script"
 
-**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.15**
+**Status:** superseded · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.15**
 **Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.5.15.zip`
 
 ### Fixed
