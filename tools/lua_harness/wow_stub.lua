@@ -26,13 +26,44 @@ GameFontHighlightSmall = {}
 Harness.tooltipLines = {}
 Harness.shiftDown = false
 
+-- The tooltip keeps a width the way the client does: it is measured when the item is
+-- drawn, and anything added later is drawn outside the border unless somebody grows it.
+Harness.tooltipBaseWidth = 200
+
+local function ClearTooltipRegions()
+	for index = 1, 40 do _G["GameTooltipTextLeft" .. index] = nil end
+end
+
+local function TooltipLine(text)
+	local plain = tostring(text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+	local line = { text = text }
+	line.GetText = function(self) return self.text end
+	line.GetStringWidth = function(self) return #plain * 7.5 end
+	return line
+end
+
 GameTooltip = {
 	lines = {},
-	SetOwner = function(self) self.lines = {} Harness.tooltipLines = self.lines end,
-	ClearLines = function(self) self.lines = {} Harness.tooltipLines = self.lines end,
+	width = 200,
+	GetName = function(self) return "GameTooltip" end,
+	GetWidth = function(self) return self.width end,
+	SetWidth = function(self, value) self.width = value end,
+	SetOwner = function(self)
+		self.lines = {}
+		self.width = Harness.tooltipBaseWidth
+		-- the client clears every line region when an item is put on the tooltip
+		ClearTooltipRegions()
+		Harness.tooltipLines = self.lines
+	end,
+	ClearLines = function(self)
+		self.lines = {}
+		ClearTooltipRegions()
+		Harness.tooltipLines = self.lines
+	end,
 	AddLine = function(self, text)
-		local line = { text = text }
+		local line = TooltipLine(text)
 		table.insert(self.lines, line)
+		_G["GameTooltipTextLeft" .. #self.lines] = line
 		Harness.tooltipLines = self.lines
 	end,
 	AddDoubleLine = function(self, left, right)
@@ -47,15 +78,20 @@ GameTooltip = {
 	GetItem = function(self) return self.itemName, self.itemLink end,
 	SetHyperlink = function(self, link)
 		self.lines = {}
+		ClearTooltipRegions()
 		Harness.tooltipLines = self.lines
 		self.itemLink = link
 		self.itemName = link
+		-- the client writes the item's name as the first line
+		local name = type(link) == "string" and string.match(link, "%[(.-)%]") or nil
+		if name then self:AddLine(name) end
 		if self.scripts and self.scripts["OnTooltipSetItem"] then
 			self.scripts["OnTooltipSetItem"](self)
 		end
 	end,
 	SetBagItem = function(self, bag, slot)
 		self.lines = {}
+		ClearTooltipRegions()
 		Harness.tooltipLines = self.lines
 		local entry = Harness.bags[bag] and Harness.bags[bag][slot]
 		if not entry then return end
@@ -225,6 +261,7 @@ local function NewRegion(kind, template)
 	end
 	function region:SetWidth() end
 	function region:SetHeight() end
+	function region:SetSize(width, height) self.width, self.height = width, height end
 	function region:GetWidth() return self.width or 100 end
 	function region:GetHeight() return self.height or 20 end
 	function region:SetAllPoints() end
@@ -365,6 +402,17 @@ function CreateFrame(frameType, name, parent)
 	return NewFrame(frameType, name, parent)
 end
 
+-- The gossip window a banker puts up, and the one option that matters.
+Harness.gossipOptions = {}
+Harness.gossipPicked = nil
+function GetNumGossipOptions() return #Harness.gossipOptions end
+function SelectGossipOption(index) Harness.gossipPicked = index end
+for index = 1, 8 do
+	local button = CreateFrame("Button", "GossipTitleButton" .. index, UIParent)
+	button.gossipIndex = index
+	button.GetText = function(self) return Harness.gossipOptions[self.gossipIndex] end
+end
+
 function Harness:GetChatText()
 	return table.concat(chat, "\n")
 end
@@ -447,6 +495,9 @@ function GetAddOnMetadata(_, field)
 	return nil
 end
 function UnitName() return "Mavo Music" end
+Harness.unitClass = "Warrior"
+Harness.unitClassToken = "WARRIOR"
+function UnitClass() return Harness.unitClass, Harness.unitClassToken end
 
 -- Bags and items: filled by the harness, read by the addon like the real API.
 Harness.bags = {}

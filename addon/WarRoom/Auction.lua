@@ -807,31 +807,118 @@ local SLOT_BY_EQUIP = {
 	INVTYPE_WEAPONOFFHAND = 17, INVTYPE_HOLDABLE = 17,
 }
 
--- A level-27 warrior wears cloth, leather and mail; plate starts at 40.
-local ARMOR_OK = { Cloth = true, Leather = true, Mail = true }
+-- What a character can actually wear, worked out from class + level instead of being
+-- hard-coded to one alt. Armour is the *best* tier available right now (a level 27
+-- warrior wears mail, not leather), plate unlocks at 40.
+local ARMOR_TIERS = { "Cloth", "Leather", "Mail", "Plate" }
+local ARMOR_BEST = {
+	WARRIOR = 4, PALADIN = 4, HUNTER = 3, SHAMAN = 3, ROGUE = 3, DRUID = 2,
+	PRIEST = 1, MAGE = 1, WARLOCK = 1,
+}
+local PLATE_LEVEL = 40
+local MAIL_LEVEL = 40
 
-local function EquippedLevel(slot)
-	if not slot or not _G.GetInventoryItemLink then return nil end
+-- Weapons a dual-wielding fury warrior can hold. Two-handers and staves are out: on
+-- this server two-handed fury does not exist, so listing them is noise.
+local ONE_HANDED = {
+	["One-Handed Axes"] = true, ["One-Handed Maces"] = true, ["One-Handed Swords"] = true,
+	["Daggers"] = true, ["Fist Weapons"] = true,
+}
+local TWO_HANDED = {
+	["Two-Handed Axes"] = true, ["Two-Handed Maces"] = true, ["Two-Handed Swords"] = true,
+	["Polearms"] = true, ["Staves"] = true,
+}
+
+function WR:ClassToken()
+	if _G.UnitClass then
+		local ok, _, token = pcall(UnitClass, "player")
+		if ok and type(token) == "string" and token ~= "" then return token end
+	end
+	local db = self:DB()
+	return db and db.character and db.character.class or "WARRIOR"
+end
+
+function WR:SpecName()
+	local db = self:DB()
+	local spec = db and db.character and db.character.spec
+	if type(spec) == "string" and spec ~= "" then return spec end
+	local data = _G.WarRoomData
+	return data and data.character and data.character.spec or nil
+end
+
+-- Fury warriors use two one-handers here; every other warrior build may use two-handers
+-- and shields. Anything we cannot identify is treated as fury (the safer, narrower list).
+function WR:DualWield()
+	local token = self:ClassToken()
+	if token == "ROGUE" then return true end
+	if token ~= "WARRIOR" then return false end
+	local spec = tostring(self:SpecName() or ""):lower()
+	if spec == "" then return true end
+	return spec:find("fury") ~= nil or spec:find("dual") ~= nil
+end
+
+local function GearProfileFor(token, level, dual)
+	level = tonumber(level) or 0
+	local best = ARMOR_BEST[token] or 0
+	if best >= 3 and level < MAIL_LEVEL and best == 2 then best = 2 end
+	if best == 4 and level < PLATE_LEVEL then best = 3 end
+	local armor = ARMOR_TIERS[best] or "Cloth"
+	return {
+		class = token, level = level, dual = dual and true or false,
+		armor = armor,
+		-- the tier itself plus everything below it is *wearable*, but the shop only
+		-- offers the best tier: a mail wearer does not want to buy leather
+		armorOk = { [armor] = true },
+		weapons = dual and ONE_HANDED or nil,
+		twoHanded = not dual,
+		shield = not dual,
+	}
+end
+
+function WR:GearProfile()
+	local token, level, dual = self:ClassToken(), self:Level() or 0, self:DualWield()
+	local key = tostring(token) .. ":" .. tostring(level) .. ":" .. tostring(dual)
+	if self.gearProfile and self.gearProfile.key == key then return self.gearProfile end
+	local profile = GearProfileFor(token, level, dual)
+	profile.key = key
+	self.gearProfile = profile
+	return profile
+end
+
+local function EquippedInfo(slot)
+	if not slot then return nil end
+	-- the live client is asked first; the character scan answers when the client hides
+	-- a slot (the paper doll can be empty while everything is actually worn)
+	if WR and WR.Equipped then return WR:Equipped(slot) end
+	if not _G.GetInventoryItemLink then return nil end
 	local ok, link = pcall(GetInventoryItemLink, "player", slot)
 	if not ok or type(link) ~= "string" then return nil end
 	local itemID = tonumber(string.match(link, "item:(%d+)"))
 	local meta = itemID and ItemInfo(itemID)
-	return meta and meta.iLevel or nil
+	return { itemID = itemID, link = link, name = meta and meta.name or nil,
+		iLevel = meta and meta.iLevel or nil }
 end
 
--- What to buy: gear from the scan that is within two levels of the player, that a
--- warrior can actually wear, and that beats what is equipped. Ranked by item level
+local function EquippedLevel(slot)
+	local info = EquippedInfo(slot)
+	return info and info.iLevel or nil
+end
+
+-- What to buy: gear from the scan that is within two levels of the player, that this
+-- character can actually wear, and that beats what is equipped. Ranked by item level
 -- gained per copper spent, so the cheapest useful upgrade is first.
 function WR:ShoppingRows()
 	local rows = {}
 	local level = self:Level() or 0
+	local profile = self:GearProfile()
 	local db = self:DB()
 	local book = db.prices
 	local scan = db.lastScan
 
+	local weaponText = profile.dual and "dual 1H" or "1H + 2H + shield"
 	rows[#rows + 1] = {
-		title = GOLD .. "Upgrades for level " .. tostring(level) .. "|r " ..
-			GREY .. "(±2 levels, warrior)|r",
+		title = GOLD .. "Upgrades for level " .. tostring(level) .. "|r " .. GREY ..
+			"(" .. tostring(profile.armor) .. " · " .. weaponText .. ")|r",
 		detail = GREY .. "gear from your scan, ranked by item level per copper|r",
 		kind = "info",
 	}
@@ -842,7 +929,7 @@ function WR:ShoppingRows()
 		return rows
 	end
 
-	local key = tostring(scan and scan.at or 0) .. ":" .. tostring(level)
+	local key = tostring(scan and scan.at or 0) .. ":" .. tostring(level) .. ":" .. tostring(profile.key)
 	if self.shopCache and self.shopCache.key == key then
 		return self.shopCache.rows
 	end
@@ -854,22 +941,48 @@ function WR:ShoppingRows()
 			local equipLoc = meta and meta.equipLoc or nil
 			local slot = equipLoc and SLOT_BY_EQUIP[equipLoc] or nil
 			if slot and meta then
+				local subclass = meta.subclass or ""
 				local usable = false
 				if meta.class == "Weapon" then
-					usable = (meta.subclass ~= "Wands")
+					if profile.weapons then
+						-- fury/dual wield: one-handers only, and only in a hand slot
+						usable = ONE_HANDED[subclass] and true or false
+						if equipLoc == "INVTYPE_2HWEAPON" or equipLoc == "INVTYPE_STAFF" or
+							equipLoc == "INVTYPE_RANGED" or equipLoc == "INVTYPE_RANGEDRIGHT" or
+							equipLoc == "INVTYPE_THROWN" or equipLoc == "INVTYPE_RELIC" then
+							usable = false
+						end
+					else
+						usable = (subclass ~= "Wands" and subclass ~= "Staves") and
+							not (equipLoc == "INVTYPE_RANGED" or equipLoc == "INVTYPE_THROWN")
+					end
 				elseif meta.class == "Armor" then
-					usable = ARMOR_OK[meta.subclass or ""] and true or false
+					usable = profile.armorOk[subclass] and true or false
 				elseif meta.class == "Shields" then
-					usable = true
+					usable = profile.shield and true or false
 				end
 				local required = meta.reqLevel or 0
 				if usable and required >= level - 2 and required <= level + 2 then
-					local current = EquippedLevel(slot) or 0
-					local gain = (meta.iLevel or 0) - current
+					-- a dual wielder compares a WEAPON against the weaker hand: that is the
+					-- hand an upgrade would actually replace. Armour compares to its slot.
+					local worn, current
+					if meta.class == "Weapon" and profile.weapons then
+						local main = EquippedLevel(16) or 0
+						local off = EquippedLevel(17) or 0
+						if main <= off then
+							worn, current = EquippedInfo(16), main
+						else
+							worn, current = EquippedInfo(17), off
+						end
+					else
+						worn, current = EquippedInfo(slot), EquippedLevel(slot) or 0
+					end
+					local gain = (meta.iLevel or 0) - (current or 0)
 					if gain > 0 then
 						candidates[#candidates + 1] = {
 							itemID = itemID, meta = meta, price = entry.value,
-							gain = gain, slot = slot, current = current,
+							gain = gain, slot = slot, current = current or 0,
+							worn = worn, link = meta.link,
 						}
 					end
 				end
@@ -895,16 +1008,25 @@ function WR:ShoppingRows()
 	else
 		rows[#rows + 1] = {
 			title = GREEN .. tostring(#candidates) .. " possible upgrades|r",
-			detail = GREY .. "shift-free list: cheapest useful item per copper first|r",
+			detail = GREY .. "hover a row for its full tooltip · click to repeat it in chat|r",
 			kind = "info",
 		}
 		for index = 1, math.min(#candidates, 14) do
 			local candidate = candidates[index]
 			local meta = candidate.meta
 			local color = QUALITY[meta.quality or 1] or WHITE
-			local detail = string.format("%s · +%d item level (yours: %s) · req %s",
-				self:PriceText(candidate.price), candidate.gain,
-				tostring(candidate.current and candidate.current > 0 and candidate.current or "empty"),
+			local worn = candidate.worn
+			local wornText
+			if worn and worn.name then
+				wornText = "worn: " .. tostring(worn.name) ..
+					(worn.iLevel and (" · iLvl " .. tostring(worn.iLevel)) or "")
+			elseif candidate.slot == 16 or candidate.slot == 17 then
+				wornText = "worn: empty hand"
+			else
+				wornText = "worn: empty slot"
+			end
+			local detail = string.format("%s · +%d item level · %s · req %s",
+				self:PriceText(candidate.price), candidate.gain, wornText,
 				tostring(meta.reqLevel or 0))
 			rows[#rows + 1] = {
 				title = color .. tostring(meta.name or ("item:" .. tostring(candidate.itemID))) .. "|r " ..
@@ -912,6 +1034,9 @@ function WR:ShoppingRows()
 				detail = GREY .. detail .. "|r",
 				kind = "shopping",
 				itemID = candidate.itemID,
+				icon = meta.texture,
+				link = meta.link,
+				gain = candidate.gain,
 			}
 		end
 	end

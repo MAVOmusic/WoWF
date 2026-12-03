@@ -9,6 +9,41 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — v0.7.13 — WarRoom 0.5.4: prices that stay in the box, bags that answer, a character scan
+
+Seven screenshots and one request: the hover prices fell off the tooltip, drag and right-click in the
+new bag window still did nothing, right-clicking a banker no longer opened a bank, the bank snapshot's
+items explained nothing on hover, the money and free-slot numbers were too small and too low, the
+upgrade list needed real icons and a comparison, and the addon should be able to read whoever is
+playing.
+
+- `[fix]` **the tooltip grows instead of clipping.** A vanilla tooltip measures its width when Blizzard
+  draws it; every price line we add afterwards was drawn outside the border. `WR:FitTooltip` measures
+  the longest line after we add ours and widens the box to hold it, and `WR:UnfitTooltip` puts the
+  client's own width back before the next item — so the box is snug again on the next hover.
+- `[fix]` **the bags answer the mouse.** Drag and click no longer both pick the same stack up (the
+  drag marks the slot and the click that follows it is ignored), the slots sit at a higher frame level
+  than the window, and every client call goes through `BagCall`, which reports a refusal in chat
+  instead of failing silently.
+- `[fix]` **right-clicking a banker opens the bank.** The gossip option is chosen for you on
+  `GOSSIP_SHOW` (bank keywords only, so no other NPC is touched), and `BANKFRAME_OPENED` now opens our
+  window instead of Blizzard's.
+- `[fix]` **a bank snapshot explains itself**: hovering a saved bank item shows that item's own
+  tooltip (it used to ask the client about an empty bank slot and show nothing), plus its stack size
+  and a line saying it is a snapshot. A filtered-out slot no longer keeps the previous item's link.
+- `[fix]` **money and free space are 16pt, outlined, on their own band** above the bag bar, with the
+  footer grown to fit them.
+- `[new]` **Scan me** in the panel header (and `/wr scanchar`): reads name, class, level, spec and every
+  worn slot, caches the gear profile, and re-renders the panel for that character.
+- `[new]` upgrade rows carry their **real item icon** and open the item's **own tooltip on hover**, with
+  the comparison repeated underneath (`+10 item level · worn: Old Helm · iLvl 20`); texture ids are
+  accepted as numbers as well as paths.
+- `[docs]` decisions **D39–D41**: a hover that does not fit is our bug; the bags own the mouse
+  and the client is only asked; the addon reads the character, not the other way round.
+- `[tooling]` stub models tooltip width/line regions, gossip options and `UnitClass`; harness 274 →
+  **293 checks** (tooltip fits and grows, banker gossip picked, our bank on `BANKFRAME_OPENED`,
+  snapshot hover, scan me, row hover + icons), `run_harness.py` still 47/47.
+
 ## 2026-12-03 — v0.7.12 — WarRoom 0.5.3: Rebuild survives a client that refuses the anchor
 
 Report: pressing **Rebuild** gave `shell: UI.lua:833: Action[SetPoint] failed because[SetPoint would

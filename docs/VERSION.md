@@ -5,9 +5,34 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.13 — 2026-12-03 — "WarRoom 0.5.4: readable prices, working bags, Scan me"
+
+**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.4**
+**Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.5.4.zip`
+
+### Fixed
+- **Tooltips no longer clip**: the box is measured after our price lines are added and widened to fit,
+  then restored to the client's width before the next item.
+- **Bags are interactive**: drag marks the slot so the following click does not put the stack back,
+  slots are above the window in frame level, and a client refusal is reported instead of ignored.
+- **Right-clicking a banker opens our bank**: the deposit gossip option is chosen automatically and
+  `BANKFRAME_OPENED` opens our window.
+- **Bank snapshots explain themselves on hover** (item tooltip, stack size, "bank snapshot" line), and
+  a search-filtered slot can no longer keep a stale link.
+- **Money and free slots** are 16pt, outlined, on their own band with a taller footer.
+
+### Added
+- **Scan me** button + `/wr scanchar`: name, class, level, spec, worn gear → the panel refits itself.
+- Upgrade rows show the item's **real icon** and open its **own tooltip on hover**, comparison included.
+
+### Tooling
+- Harness 274 → **293 checks**; `run_harness.py` 47/47.
+
+---
+
 ## v0.7.12 — 2026-12-03 — "WarRoom 0.5.3: Rebuild always gives you a panel"
 
-**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.3**
+**Status:** superseded · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.3**
 **Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.5.3.zip`
 
 ### Fixed

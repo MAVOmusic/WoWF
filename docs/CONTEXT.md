@@ -4,7 +4,7 @@
 > It is not a summary of the code — it is the memory of *why* the repo exists.
 > Never delete entries. Append, then correct.
 
-Last updated: **2026-12-02** · Repo version: **v0.3.0**
+Last updated: **2026-12-03** · Repo version: **v0.7.13**
 
 ---
 
@@ -520,3 +520,48 @@ Rules that came out of it:
 | `verification` | Provenance tag (see D3) |
 | `priority` (1–5) | 1 = do immediately, 5 = ignore until later levels |
 | `gap` | Empty or weak slot relative to level |
+
+## D39 — A hover that does not fit is our bug, not the client's (2026-12-03)
+
+*"Info falls off from the box… We should have the look like on the second image."*
+
+- **The client measures a tooltip once.** On this client the box keeps the width Blizzard chose when
+  the item was drawn; anything added later is painted outside the border. So after our price lines are
+  in, `WR:FitTooltip` measures the longest line (over the tooltip's own `TextLeftN`/`TextRightN`
+  regions) and grows the box to hold it.
+- **The box is not left stretched.** `WR:UnfitTooltip` runs at the start of every wrapped `Set*Item`
+  and restores the client's width, so the next hover is snug again. A permanently wide tooltip is its
+  own kind of bug.
+- **Never `AddDoubleLine` for a price.** One line, one string: the right-hand column of a double line is
+  clipped on this client, and a price nobody can read is the same as no price.
+- **The same rule covers every tooltip we build**: item rows and bag slots call `FitTooltip` too, so a
+  tooltip whose lines we wrote ourselves cannot fall off either.
+
+## D40 — The bags own the mouse; the client only gets asked (2026-12-03)
+
+*"Still cannot drag anything from the new backpack or right click drink/eat/use."*
+
+- **One action per gesture.** A drag lifts the item in `OnDragStart` and marks the slot (`dragged`); the
+  `OnClick` that follows the drag is ignored, then the mark is cleared on `OnDragStop` and on every
+  `BagsUpdate`. Picking up twice put the stack straight back and looked like a dead window.
+- **Slots are above their window** (`SetFrameLevel(frame + 3)`) and re-assert `EnableMouse`, so nothing
+  the panel draws later can swallow the click.
+- **Every container call goes through `BagCall`**, which names the failure in chat once every few
+  seconds (`client refused to pick up bag 0 slot 3`) instead of returning silently. A silent refusal is
+  indistinguishable from a dead addon, and it is what cost us three reports.
+- **Right-clicking a banker is a bank.** On `GOSSIP_SHOW` the deposit option is chosen for the player —
+  matched on bank keywords only, so no other NPC is touched — and `BANKFRAME_OPENED` opens *our* window.
+- **A snapshot is a picture, and says so**: saved items hover from their stored link (the live slot is
+  empty, which is why hovering showed nothing), with stack size and an explicit "bank snapshot" line.
+
+## D41 — Scan me: the addon reads the character, not the other way round (2026-12-03)
+
+- **One button, one truth.** `WR:ScanCharacter()` (panel header **Scan me**, `/wr scanchar`) reads name,
+  class, level, spec and all 18 worn slots, stores them in `WarRoomDB.character` / `.equipment`, throws
+  away the gear profile and the shopping cache, and re-renders.
+- **Live first, scan second.** `WR:Equipped(slot)` asks the client, then falls back to the scan — a
+  paper doll that hides a slot must not be read as an empty slot.
+- **Why it matters:** the panel is meant to be handed to a friend at any level. Anything hardcoded to
+  level 27 / fury warrior is a bug (see D-level gear rules in `Auction.lua`), and every cache that
+  depends on the character has to be dropped the moment the character changes.
+

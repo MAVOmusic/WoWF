@@ -39,7 +39,7 @@ def main() -> int:
     lua = lupa.LuaRuntime(unpack_returned_tuples=True)
     lua.execute(STUB.read_text(encoding="utf-8"))
     harness = lua.globals().Harness
-    harness.addonVersion = "0.5.3"
+    harness.addonVersion = "0.5.4"
     # Real clients pass ("<AddonName>", privateTable) as varargs to every addon file.
     loader = lua.eval("function(source, name, ns) local chunk = assert(load(source, '@' .. name))"
                       " return chunk(ns, nil) end")
@@ -224,7 +224,7 @@ def main() -> int:
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("diag")')
     text = harness.GetChatText(harness)
-    check("/wr diag reports the version", "0.5.3" in text, text[:80])
+    check("/wr diag reports the version", "0.5.4" in text, text[:80])
     check("/wr diag reports the panel state", "panel" in text.lower())
 
     harness.ResetChat(harness)
@@ -627,13 +627,22 @@ def main() -> int:
         Harness.items[61003] = { name = "Cheap Leather Helm", quality = 1, iLevel = 25,
             reqLevel = 27, class = "Armor", subclass = "Leather", equipLoc = "INVTYPE_HEAD",
             sellPrice = 500 }
+        Harness.items[61004] = { name = "Big Two-Hander", quality = 2, iLevel = 40,
+            reqLevel = 27, class = "Weapon", subclass = "Two-Handed Swords",
+            equipLoc = "INVTYPE_2HWEAPON", sellPrice = 4000 }
+        Harness.items[61005] = { name = "Sharp One-Hander", quality = 2, iLevel = 32,
+            reqLevel = 27, class = "Weapon", subclass = "One-Handed Swords",
+            equipLoc = "INVTYPE_WEAPON", sellPrice = 3000 }
         Harness.items[5000] = { name = "Old Helm", quality = 1, iLevel = 20, reqLevel = 20,
             class = "Armor", subclass = "Mail", equipLoc = "INVTYPE_HEAD", sellPrice = 100 }
         Harness.links[1] = Harness.MakeLink(5000, "Old Helm")
         WarRoom:SetPrice(61001, 2000, "scan")
         WarRoom:SetPrice(61002, 900000, "scan")
         WarRoom:SetPrice(61003, 500, "scan")
+        WarRoom:SetPrice(61004, 4000, "scan")
+        WarRoom:SetPrice(61005, 3000, "scan")
         WarRoom.shopCache = nil
+        WarRoom.gearProfile = nil
     """)
     shop_rows = wr.ShoppingRows(wr)
     shop = [shop_rows[i + 1] for i in range(len(shop_rows))]
@@ -641,19 +650,46 @@ def main() -> int:
     check("the shopping list is built from the scan", "upgrades for level" in titles.lower(), titles[:120])
     check("an affordable upgrade is listed",
           any("Bloodspattered" in str(row["title"]) for row in shop), titles[:160])
-    check("a cheap small upgrade is listed",
-          any("Cheap Leather" in str(row["title"]) for row in shop), titles[:160])
+    check("leather is not offered to a mail wearer",
+          not any("Cheap Leather" in str(row["title"]) for row in shop), titles[:200])
+    check("a two-hander is not offered to a dual wielder",
+          not any("Two-Hander" in str(row["title"]) for row in shop), titles[:200])
+    check("a one-hander is offered",
+          any("One-Hander" in str(row["title"]) for row in shop), titles[:200])
+    check("the header names the armour and the weapon style",
+          "Mail" in titles and "dual 1H" in titles, titles[:120])
     check("items above the level window are left out",
           not any("Out of Reach" in str(row["title"]) for row in shop), titles[:200])
     head_row = next((row for row in shop if "Bloodspattered" in str(row["title"])), None)
     check("the upgrade says how much item level it adds",
           head_row is not None and "+10 item level" in str(head_row["detail"]),
           str(head_row and head_row["detail"]))
+    check("the upgrade compares against what is worn",
+          head_row is not None and "worn: Old Helm" in str(head_row["detail"]),
+          str(head_row and head_row["detail"]))
+    check("the upgrade carries an item link and an icon",
+          head_row is not None and head_row["link"] is not None and head_row["icon"] is not None,
+          str(head_row["link"] if head_row is not None else None))
     lua.execute('SlashCmdList["WARROOM"]("tabs all")')
     harness.FireScript(harness, "WarRoomTab7", "OnClick")
     check("the shopping tab renders", "upgrades for level" in
           (lua.globals().WarRoomRow1Title.GetText(lua.globals().WarRoomRow1Title) or "").lower(),
           str(lua.globals().WarRoomRow1Title.GetText(lua.globals().WarRoomRow1Title))[:80])
+    # ---- hover an upgrade: the item's own tooltip, and why it is better
+    hover_texts, hover_icons = [], []
+    for index in range(1, 7):
+        hovered = harness.FireScript(harness, f"WarRoomRow{index}", "OnEnter")
+        if hovered:
+            hover_texts.append(tooltip_text())
+        icon = lua.globals()[f"WarRoomRow{index}Icon"]
+        hover_icons.append(bool(icon and icon.texture and icon.IsShown(icon)))
+    hover_all = " || ".join(hover_texts)
+    check("an upgrade row shows its real item icon", any(hover_icons), str(hover_icons))
+    check("hovering an upgrade opens that item's tooltip",
+          "Bloodspattered" in hover_all, hover_all[:160])
+    check("and repeats the comparison in plain words",
+          "worn:" in hover_all and "item level" in hover_all, hover_all[-200:])
+    harness.FireScript(harness, "WarRoomRow2", "OnLeave")
     lua.execute('WarRoom:SetTab("ah") WarRoom.shopCache = nil')
 
     print("\nAuction: prices")
@@ -1200,6 +1236,115 @@ def main() -> int:
     check("the panel anchors to a named frame, never implicitly",
           new_frame.relTo is not None and new_frame.point in ("TOPLEFT", "CENTER", "TOPRIGHT"),
           f"{new_frame.point} -> {new_frame.relTo}")
+
+    print("\nBanker, snapshot tooltips, character scan")
+
+    # ---- right-clicking a banker picks the deposit option for you
+    lua.execute("Harness.gossipOptions = { 'I would like to make a deposit.' } Harness.gossipPicked = nil")
+    fired = harness.FireEventOn(harness, "WarRoomBankerWatch", "GOSSIP_SHOW")
+    check("the banker's deposit option is chosen for you",
+          lua.globals().Harness.gossipPicked == 1,
+          f"picked={lua.globals().Harness.gossipPicked} fired={fired} "
+          f"opts={lua.eval('#Harness.gossipOptions')} "
+          f"text={lua.eval('GossipTitleButton1 and GossipTitleButton1:GetText()')}")
+    lua.execute("Harness.gossipOptions = { 'Train me in the ways of war.' } Harness.gossipPicked = nil")
+    harness.FireEventOn("WarRoomBankerWatch", "GOSSIP_SHOW")
+    check("every other gossip window is left alone",
+          lua.globals().Harness.gossipPicked is None, str(lua.globals().Harness.gossipPicked))
+
+    # ---- the client's bank opening brings our bank up instead
+    lua.execute("""
+        WarRoom:CloseBags()
+        WarRoomDB.bankSnapshot = nil
+        Harness.bags[-1] = { [1] = { itemID = 77777, count = 6 } }
+        Harness:FireEventOn('WarRoomBags', 'BANKFRAME_OPENED')
+    """)
+    bank_frame = lua.globals().WarRoomBags
+    check("the client's bank opens our window", bank_frame.IsShown(bank_frame) is True)
+    state = lua.globals().WarRoom.bagsState
+    check("with the bank's own grid in it", int(state["groups"]) == 2, str(state["groups"]))
+    check("and the visit is snapshotted", lua.globals().WarRoomDB.bankSnapshot is not None)
+
+    # ---- a snapshot item explains itself on hover
+    lua.execute("""
+        Harness:FireEventOn('WarRoomBags', 'BANKFRAME_CLOSED')
+        Harness.bags[-1] = nil
+        for bag = 0, 6 do Harness.bags[bag] = nil end
+        WarRoom.bagsSearch = ''
+        WarRoom:OpenBags('bank')
+    """)
+    harness.FireScript(harness, "WarRoomBagSlot1", "OnEnter")
+    snapshot_text = tooltip_text()
+    check("hovering a bank-snapshot item names the item",
+          "Linen Cloth" in snapshot_text, snapshot_text[:120])
+    check("and says it is a snapshot, not the live bank",
+          "snapshot" in snapshot_text.lower(), snapshot_text[:160])
+    harness.FireScript(harness, "WarRoomBagSlot1", "OnLeave")
+    lua.execute("WarRoom:CloseBags() WarRoomDB.bankSnapshot = nil")
+
+    # ---- the tooltip grows instead of clipping the price off the box
+    measure = lua.eval("""function()
+        local widest = 0
+        for _, line in ipairs(GameTooltip.lines) do
+            local width = line.GetStringWidth(line)
+            if width > widest then widest = width end
+        end
+        return widest, GameTooltip.width
+    end""")
+    lua.execute("Harness.bags[0] = Harness.bags[0] or { [1] = { itemID = 24680, count = 4 } }")
+    harness.shiftDown = False
+    lua.execute("GameTooltip:SetOwner(UIParent, 'ANCHOR_CURSOR') GameTooltip:ClearLines()"
+                " GameTooltip:SetBagItem(0, 1) GameTooltip:Show()")
+    plain_widest, plain_width = measure()
+    check("every price line fits inside the tooltip box",
+          plain_width >= plain_widest, f"lines {plain_widest} in box {plain_width}")
+    harness.shiftDown = True
+    lua.execute("Harness:FireScript('WarRoomTooltipWatch', 'OnUpdate')")
+    shift_widest, shift_width = measure()
+    check("the box grows when the stack lines make it longer",
+          shift_width > plain_width and shift_width >= shift_widest,
+          f"{plain_width} -> {shift_width}, lines {shift_widest}")
+    harness.shiftDown = False
+    lua.execute("Harness:FireScript('WarRoomTooltipWatch', 'OnUpdate')")
+    back_widest, back_width = measure()
+    check("and is never wider than the text needs once Shift is released",
+          back_width >= back_widest and back_width <= back_widest + 40,
+          f"{shift_width} -> {back_width}, lines {back_widest}")
+
+    # ---- the numbers on the bag window are big and clear
+    money_font = lua.globals().WarRoomBagsMoney.fontSize
+    free_font = lua.globals().WarRoomBagsFree.fontSize
+    check("money and free space are set in a readable size",
+          money_font == 16 and free_font == 16, f"{money_font}/{free_font}")
+
+    # ---- scan me: read the character and fit the panel to it
+    lua.execute("""
+        WarRoomDB.character = nil
+        WarRoomDB.equipment = nil
+        WarRoom.shopCache = nil
+        WarRoom.gearProfile = nil
+        Harness.unitLevel = 27
+        Harness.unitClass = "Warrior"
+        Harness.unitClassToken = "WARRIOR"
+        Harness.links[1] = Harness.MakeLink(5000, "Old Helm")
+        Harness:FireScript('WarRoomScanMe', 'OnClick', 'LeftButton')
+    """)
+    character = lua.globals().WarRoomDB.character
+    check("scan me records the character it was handed",
+          character is not None and int(character["level"]) == 27 and
+          character["class"] == "WARRIOR", str(character and dict(character)))
+    check("the scan records what is worn", lua.globals().WarRoomDB.equipment is not None and
+          lua.globals().WarRoomDB.equipment[1] is not None)
+    profile = lua.globals().WarRoom.gearProfile
+    check("the gear profile follows the scan", profile is not None and
+          profile["armor"] == "Mail" and profile["dual"] is True, str(profile and dict(profile)))
+    chat_before = len(harness.GetChatText(harness).splitlines())
+    lua.execute("SLASH_WARROOM1 = SLASH_WARROOM1 SlashCmdList['WARROOM']('scanchar')")
+    check("/wr scanchar does the same thing",
+          len(harness.GetChatText(harness).splitlines()) > chat_before)
+    rows = lua.eval("WarRoom:ShoppingRows()")
+    header = rows[1]["title"]
+    check("the shopping list is built for the scanned level", "27" in header, header)
 
     print("\nClose/refresh")
     lua.execute("WarRoom:Show()")

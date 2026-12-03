@@ -321,6 +321,28 @@ function WR:Refresh()
 				row.entry = entry
 				row.title:SetText(entry.title or "")
 				row.detail:SetText(entry.detail or "")
+				local icon = row.icon
+				-- a texture can be a path or a fileID, depending on the client
+				local iconKind = type(entry.icon)
+				local hasIcon = entry.icon ~= nil and (iconKind == "string" or iconKind == "number")
+				if icon then
+					if hasIcon then
+						icon:SetTexture(entry.icon)
+						icon:Show()
+						if icon.SetVertexColor and entry.iconTint then
+							icon:SetVertexColor(entry.iconTint[1], entry.iconTint[2], entry.iconTint[3])
+						elseif icon.SetVertexColor then
+							icon:SetVertexColor(1, 1, 1)
+						end
+					else
+						icon:Hide()
+					end
+				end
+				-- the icon takes the left column, so the words start after it
+				row.title:ClearAllPoints()
+				row.title:SetPoint("TOPLEFT", row, "TOPLEFT", hasIcon and 38 or 4, -1)
+				row.detail:ClearAllPoints()
+				row.detail:SetPoint("TOPLEFT", row, "TOPLEFT", hasIcon and 38 or 20, -20)
 				row:Show()
 				row.title:Show()
 				row.detail:Show()
@@ -952,6 +974,26 @@ function WR:Build(force)
 			if _G.GameTooltip and GameTooltip.Hide then GameTooltip:Hide() end
 		end)
 
+		-- Scan me: read class, level, spec and everything worn, then fit the whole panel
+		-- to that character. The addon is meant to be handed to anyone, at any level.
+		local scanMe = MakeButton("WarRoomScanMe", frame, 66, 22, "Scan me", 13)
+		scanMe:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -272, -11)
+		scanMe:SetScript("OnClick", function()
+			if WR.ScanCharacter then WR:ScanCharacter() end
+		end)
+		scanMe:SetScript("OnEnter", function()
+			if _G.GameTooltip and GameTooltip.SetOwner then
+				GameTooltip:SetOwner(scanMe, "ANCHOR_TOP")
+				GameTooltip:AddLine("Scan this character", 1, 0.82, 0)
+				GameTooltip:AddLine("Class, level, spec and what is worn — then the panel " ..
+					"fits itself to whoever is playing.", 1, 1, 1)
+				GameTooltip:Show()
+			end
+		end)
+		scanMe:SetScript("OnLeave", function()
+			if _G.GameTooltip and GameTooltip.Hide then GameTooltip:Hide() end
+		end)
+
 		local close = CreateFrame("Button", "WarRoomClose", frame)
 		close:SetSize(24, 24)
 		close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -10, -10)
@@ -1055,6 +1097,13 @@ function WR:Build(force)
 			row.title:SetJustifyH("LEFT")
 			if row.title.SetWordWrap then row.title:SetWordWrap(false) end
 			if row.title.SetTextHeight then row.title:SetTextHeight(16) end
+			-- an item icon, when the row has one (the shopping list does)
+			local icon = row:CreateTexture("WarRoomRow" .. index .. "Icon", "ARTWORK")
+			icon:SetSize(26, 26)
+			icon:SetPoint("TOPLEFT", row, "TOPLEFT", 6, -6)
+			if icon.SetTexCoord then icon:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
+			icon:Hide()
+			row.icon = icon
 			row.detail = FontString(row, "WarRoomRow" .. index .. "Detail", "GameFontHighlightSmall", 14)
 			row.detail:SetPoint("TOPLEFT", row, "TOPLEFT", 20, -20)
 			row.detail:SetWidth(260)
@@ -1062,6 +1111,26 @@ function WR:Build(force)
 			if row.detail.SetWordWrap then row.detail:SetWordWrap(false) end
 			if row.detail.SetTextHeight then row.detail:SetTextHeight(14) end
 			row:SetScript("OnClick", function(self, button) WR:RowClicked(self, button) end)
+			-- every row carries its item link when it has one: hovering gives the real
+			-- Blizzard tooltip (stats, damage, armour) so an upgrade can be judged
+			row:SetScript("OnEnter", function(self)
+				local entry = self.entry
+				if not entry or not entry.link then return end
+				if _G.GameTooltip and GameTooltip.SetOwner then
+					GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+					local ok = pcall(function() GameTooltip:SetHyperlink(entry.link) end)
+					if not ok then GameTooltip:AddLine(entry.title or "item", 1, 1, 1) end
+					if entry.detail then
+						GameTooltip:AddLine(" ")
+						GameTooltip:AddLine(entry.detail, 0.6, 0.6, 0.6)
+					end
+					GameTooltip:Show()
+					if WR.FitTooltip then pcall(function() WR:FitTooltip(GameTooltip) end) end
+				end
+			end)
+			row:SetScript("OnLeave", function()
+				if _G.GameTooltip and GameTooltip.Hide then GameTooltip:Hide() end
+			end)
 			rows[index] = row
 		end
 	end
@@ -1189,6 +1258,7 @@ function WR:Rebuild()
 			"WarRoomTabLabelText", "WarRoomScroll", "WarRoomContent", "WarRoomScrollBar",
 			"WarRoomHint", "WarRoomStatus", "WarRoomResize", "WarRoomReload", "WarRoomRebuild",
 			"WarRoomReloadLabel", "WarRoomRebuildLabel", "WarRoomBagsBtn", "WarRoomBagsBtnLabel",
+			"WarRoomScanMe", "WarRoomScanMeLabel",
 		}) do
 			_G[name] = nil
 		end

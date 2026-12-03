@@ -8,7 +8,7 @@ if type(WR) ~= "table" then
 end
 _G.WarRoom = WR
 
-WR.version = "0.5.3"
+WR.version = "0.5.4"
 WR.displayName = "|cffffd200War|r|cffffffffRoom|r"
 
 local Data = _G.WarRoomData
@@ -77,6 +77,106 @@ function WR:Level()
 		return Data and Data.character and Data.character.level or nil
 	end
 	return level
+end
+
+-- Scan the character: class, level, and everything worn. The panel then adapts itself
+-- to whoever is playing, which is what makes it safe to hand to a friend.
+local EQUIP_SLOTS = {
+	{ slot = 1, name = "Head" }, { slot = 2, name = "Neck" }, { slot = 3, name = "Shoulder" },
+	{ slot = 5, name = "Chest" }, { slot = 6, name = "Waist" }, { slot = 7, name = "Legs" },
+	{ slot = 8, name = "Feet" }, { slot = 9, name = "Wrist" }, { slot = 10, name = "Hands" },
+	{ slot = 11, name = "Ring 1" }, { slot = 12, name = "Ring 2" }, { slot = 13, name = "Trinket 1" },
+	{ slot = 14, name = "Trinket 2" }, { slot = 15, name = "Back" }, { slot = 16, name = "Main hand" },
+	{ slot = 17, name = "Off hand" }, { slot = 18, name = "Ranged" },
+}
+WR.EQUIP_SLOTS = EQUIP_SLOTS
+
+function WR:ScanCharacter()
+	local db = self:DB()
+	local okName, name = pcall(function() return UnitName("player") end)
+	local okClass, localised, token = pcall(function() return UnitClass("player") end)
+	local level = self:Level()
+	local spec = self:SpecName()
+
+	db.character = db.character or {}
+	if okName and type(name) == "string" and name ~= "" then db.character.name = name end
+	if okClass and type(token) == "string" and token ~= "" then
+		db.character.class = token
+		if type(localised) == "string" then db.character.className = localised end
+	end
+	db.character.class = db.character.class or "WARRIOR"
+	db.character.level = tonumber(level) or db.character.level
+	db.character.spec = spec
+	db.character.scannedAt = time and time() or 0
+
+	-- what is worn, slot by slot: item, item level, quality
+	local worn, equipped = {}, 0
+	for _, info in ipairs(EQUIP_SLOTS) do
+		local link
+		if _G.GetInventoryItemLink then
+			local ok, value = pcall(GetInventoryItemLink, "player", info.slot)
+			if ok then link = value end
+		end
+		if type(link) == "string" and link ~= "" then
+			local itemID = tonumber(string.match(link, "item:(%d+)"))
+			local meta
+			if itemID and self.ItemInfo then meta = self:ItemInfo(itemID) end
+			worn[info.slot] = {
+				itemID = itemID, link = link, name = meta and meta.name or nil,
+				iLevel = meta and meta.iLevel or nil, quality = meta and meta.quality or nil,
+			}
+			equipped = equipped + 1
+		end
+	end
+	db.equipment = worn
+	self.equipment = worn
+	self.equippedCount = equipped
+
+	-- the data table is what the panel header and the plan read
+	if Data then
+		Data.character = Data.character or {}
+		Data.character.name = db.character.name
+		Data.character.level = db.character.level
+		Data.character.class = db.character.class
+		Data.character.spec = db.character.spec
+		Data.character.generatedAt = Data.character.generatedAt or nil
+	end
+
+	-- everything cached about this character is stale now
+	self.gearProfile = nil
+	self.shopCache = nil
+
+	local profile = {}
+	if self.GearProfile then profile = self:GearProfile() or {} end
+	self:Print(GOLD .. tostring(db.character.name or "?") .. "|r " .. GREY ..
+		"level " .. tostring(db.character.level or "?") .. " " ..
+		tostring(spec or "") .. " " .. tostring(db.character.className or db.character.class or "?") ..
+		"|r")
+	self:Config(GOLD .. "wears|r " .. tostring(profile.armor or "?") .. GREY ..
+		" · " .. (profile.dual and "dual 1H" or "1H + 2H + shield") .. "|r")
+	self:Config(string.format("%d of %d gear slots filled", equipped, #EQUIP_SLOTS))
+	if self.Refresh and _G.WarRoomFrame and _G.WarRoomFrame:IsShown() then self:Refresh() end
+	return db.character, worn
+end
+
+-- What is worn in a slot, from the last character scan (the live API wins when it
+-- answers, so the scan is only a fallback for a slot the client hides).
+function WR:Equipped(slot)
+	local live
+	if _G.GetInventoryItemLink then
+		local ok, link = pcall(GetInventoryItemLink, "player", slot)
+		if ok and type(link) == "string" and link ~= "" then live = link end
+	end
+	local db = self:DB()
+	local saved = db.equipment and db.equipment[slot] or nil
+	local link = live or (saved and saved.link) or nil
+	if not link then return nil end
+	local itemID = tonumber(string.match(link, "item:(%d+)"))
+	local meta
+	if itemID and self.ItemInfo then meta = self:ItemInfo(itemID) end
+	return { itemID = itemID, link = link, name = (meta and meta.name) or (saved and saved.name),
+		iLevel = (meta and meta.iLevel) or (saved and saved.iLevel),
+		quality = (meta and meta.quality) or (saved and saved.quality) }
 end
 
 function WR:Data()
@@ -528,6 +628,7 @@ function WR:Help()
 	self:Config("/wr size · size reset · size <width> <height>")
 	self:Config("/wr reload (whole UI, like /reload) · rebuild (this panel only)")
 	self:Config("/wr bags — one window for every bag (also the B key) · bank")
+	self:Config("/wr scanchar — read this character and fit the panel to it")
 	self:Config("/wr price <itemID|link> — what the scan knows about one item")
 end
 
@@ -555,6 +656,8 @@ local COMMANDS = {
 	reload = function(self) self:ReloadUI() end,
 	reloadui = function(self) self:ReloadUI() end,
 	rebuild = function(self) self:Rebuild() end,
+	scanchar = function(self) self:ScanCharacter() end,
+	scanme = function(self) self:ScanCharacter() end,
 	refresh = function(self) self:Rebuild() end,
 	tabs = function(self, rest) self:TabsCommand(rest) end,
 	tab = function(self, rest) self:TabsCommand(rest) end,
