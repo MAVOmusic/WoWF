@@ -1019,3 +1019,39 @@ bank-bag slot with no bag behind it. Two fixes, and one of them is the general r
   half a second instead of standing until the next bag event.
 - `/wr diag` prints `pane N slots` — the number the pane actually drew — beside the measured total, so
   a caption and a diag line can never tell two stories again without one of them saying so.
+
+## D72 — Three silences are not an answer: a trial command, and the client's own button (2026-11-27)
+
+0.5.19 wrote `not used yet · refused: blizzard` and that was all it could say, because the cascade
+tries mechanisms until one works and "did nothing" from three of them is indistinguishable from
+"was refused" to a player reading a chat line. Facts from the same session: `C_Container.UseContainerItem`
+exists and answers **nothing** to three shapes of the call; `UseContainerItem` raises a block;
+`UseItemByName` is missing; Blizzard's `ContainerFrameItemButton_OnClick` dies on a nil call at
+`ContainerFrame.lua:155x`; the hotbar works; a third-party bag addon works.
+
+- **`/wr use` is the report that ends the guessing**: one item, every way in on its own, and for each
+  — used it / did nothing / raised *this* / made the client pop a block over *this*. It also prints
+  what `C_Container.UseContainerItem` *returns*, because a client that refuses quietly usually says so
+  in its return values. It is a command, not something that happens during play, so it never spams.
+- **The client's own button is a mechanism**, not a fallback: `ContainerFrame<bag+1>Item<slot>` is a
+  button the client made, on a frame the client made, wired to the client's own handler with the
+  client's own state. Guessing an API's shape is what has failed five releases running.
+- **The last untested theory is "the bag must be open"**: our pane hides the client's own bag frames,
+  and some clients only accept a use while the bag is open in their window. `/wr use openbag` keeps
+  them on screen (and stops the OnShow hook from hiding them again) so the theory can be tested by one
+  command rather than another release.
+
+## D73 — A caption laid out in the gap between the event and the frame (2026-11-27)
+
+`pane 80 slots` beside `main 32 → 32` was the whole diagnosis, and it was ours. `RealSlots` decides
+whether to measure by asking `BankIsOpen()`, which reads `BankFrame:IsShown()`. `BANKFRAME_OPENED`
+arrives **before** `IsShown()` starts answering true, and in that gap `RealSlots` fell back to
+"remembered, else the client's own claim" — which on this client is 80 for a bank of 32. The pane was
+laid out in exactly that gap, once, and nothing re-laid it out because the signature only watched
+items (a bank with no items in it never changes).
+
+- **A visit starts at the event**: `WR.bankVisit` is set by `BANKFRAME_OPENED` and cleared by
+  `BANKFRAME_CLOSED`, and `RealSlots` measures on either signal.
+- **The drawn count is part of the signature**, so a caption can never outlive the measurement that
+  produced it by more than half a second — and `/wr diag` prints `pane N slots` so a difference is
+  visible instead of being argued about.

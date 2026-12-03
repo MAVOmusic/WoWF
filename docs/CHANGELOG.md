@@ -9,6 +9,36 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-11-27 — v0.7.29 — WarRoom 0.5.20: the client's own button, and a trial that answers
+
+0.5.19's report was precise for once: `use api: C.UseContainerItem · UseItemByName missing`,
+`blocked by client: UseContainerItem(), fn()`, and `not used yet · refused: blizzard`. So the
+namespace call was made, three shapes of it, and the client answered **nothing at all** — no error, no
+pop-up, stack unchanged — while the global call raised a block and Blizzard's handler died on a nil
+call. Three ways in, three silences, and no way to tell which silence meant what.
+
+- `[fix]` **`BANK 80 slots` for a measured 32, for real this time.** 0.5.19 printed `pane 80 slots`
+  next to `main 32` and that was the clue: the pane was laid out **in the gap between
+  `BANKFRAME_OPENED` and `BankFrame:IsShown()` answering true**, and in that gap `RealSlots` fell back
+  to the client's own claim (80). A bank *visit* now starts at the event, not at `IsShown`, so the
+  first layout already measures. The drawn row count is also part of the bank signature, so a caption
+  that ever does fall behind corrects itself within half a second.
+- `[fix]` **a fourth way in: the client's own item button.** `ContainerFrame<bag+1>Item<slot>` —
+  pressing the button Blizzard made, on the frame Blizzard made it on, instead of guessing an API's
+  shape. This is what a bag addon that works on a locked-down client does, and it is tried in the
+  click like everything else.
+- `[new]` **`/wr use` — the trial that answers "why did my right click do nothing".** One item, every
+  way in tried on its own, what each one answered: used it, did nothing, raised this, or made the
+  client pop a block. It also reports what `C_Container.UseContainerItem` *returns* (a client that
+  refuses quietly often says so in its return values), and it tests the last untested theory —
+  **the use with the client's own bag window open**.
+- `[new]` **`/wr use openbag`** keeps the client's bag frames on screen instead of hiding them, for
+  clients that only accept a use while the bag is open in their own window. Off by default; one
+  command to try, and the trial says whether it is what made the difference.
+- `[tooling]` harness 449/449 + 47/47.
+
+---
+
 ## 2026-11-27 — v0.7.28 — WarRoom 0.5.19: the API first, from the click itself
 
 0.5.18's report settled the argument. The secure slot was armed exactly as Blizzard documents it

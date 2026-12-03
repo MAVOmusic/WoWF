@@ -8,7 +8,7 @@ if type(WR) ~= "table" then
 end
 _G.WarRoom = WR
 
-WR.version = "0.5.19"
+WR.version = "0.5.20"
 WR.displayName = "|cffffd200War|r|cffffffffRoom|r"
 
 local Data = _G.WarRoomData
@@ -699,6 +699,8 @@ function WR:Help()
 	self:Config("/wr reload (re-reads every addon, like /reload)")
 	self:Config("/wr bags — one window for every bag (also the B key) · bank")
 	self:Config("/wr bankslots <n> — pin the bank grid size when the client lies · bankslots auto")
+	self:Config("/wr use — try every way of using one item and say what this client answers · " ..
+		"use openbag to keep the client's bag window open")
 	self:Config("/wr bagviews — columns, scale and place for each kind (bags · bank · guild) · " ..
 		"bagviews columns 14 · bagviews bank columns 16 · bagviews reset")
 	self:Config("/wr scanchar — read this character and fit the panel to it")
@@ -768,6 +770,9 @@ local COMMANDS = {
 	bagviews = function(self, rest) self:BagViewCommand(rest) end,
 	bankslots = function(self, rest) self:BankSlotsCommand(rest) end,
 	banksize = function(self, rest) self:BankSlotsCommand(rest) end,
+	-- one item, every way in, what this client says to each: the report that answers "why did
+	-- my right click do nothing" without a round trip
+	use = function(self, rest) self:UseTrialCommand(rest) end,
 	diag = function(self) self:Diag() end,
 	help = function(self) self:Help() end,
 	reset = function(self) self:Reset(); self:Print("milestones reset") end,

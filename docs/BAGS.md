@@ -531,3 +531,55 @@ still answers `GetInventoryItemTexture` for a bank-bag slot with no bag in it.
   from the client's first answer corrects itself within half a second.
 - **`/wr diag` prints `pane N slots`** beside the measured number — the number the caption drew — so the
   two can never disagree without saying so.
+
+## /wr use — the report that answers "why did my right click do nothing" (0.5.20)
+
+`not used yet · refused: blizzard` is the most a cascade can say while it is trying things. `/wr use`
+says what actually happened, one mechanism at a time, on one item:
+
+```
+use trial: Scroll of Intellect at bag 0 slot 1
+  namespace    · did nothing (no error, stack unchanged)
+  global       · this client protects UseContainerItem()
+  clientbutton · used it
+  ...
+```
+
+- **`did nothing`** — the call returned cleanly and the stack never moved. That is the client refusing
+  quietly, and it is the shape of failure that has no error to read.
+- **`the client popped a block: <action>`** — `ADDON_ACTION_BLOCKED` arrived during that attempt, which
+  means the client refused it and told the user so.
+- **`returned …`** — the namespace call's return values, printed separately, because a client that
+  refuses quietly often explains itself there.
+- **`open bag first`** — the same use attempted with the client's own bag window open. Some clients
+  only accept a use while the bag is open in *their* window, and our pane hides those frames.
+
+`/wr use openbag` turns "keep the client's bag window open" on and off. When it is on, our pane stops
+hiding `ContainerFrame1…5` and the client's OnShow hook stops taking the screen back — so the window
+sits behind the pane instead of being replaced by it. If the trial says the use works with the window
+open, that is the price of using items at all on that client.
+
+## The fourth way in: the client's own button (0.5.20)
+
+```
+clientbutton · ContainerFrame<bag+1>Item<slot>:Click("RightButton")
+```
+
+Five releases have been spent guessing the shape of a use API on a client that answers all of them
+with silence. A bag addon that works on that client does not call an API at all: it presses the button
+the client made, on the frame the client made, so the client runs its own code with its own state.
+That is now a mechanism like any other — tried in the click, verified by the stack, remembered when it
+works.
+
+## The bank visit starts at the event, not at IsShown (0.5.20)
+
+`pane 80 slots` beside `main 32 → 32` in the same diag line was the diagnosis: the pane had been laid
+out in the gap between `BANKFRAME_OPENED` and `BankFrame:IsShown()` answering true, where `RealSlots`
+has nothing measured to go on and takes the client's word — 80, for a bank of 32.
+
+- `WR.bankVisit` is set by the event and cleared by `BANKFRAME_CLOSED`; `RealSlots` measures on either
+  signal, so the first layout is already a measurement.
+- The drawn row count is part of the bank signature, so the caption cannot outlive the measurement
+  that produced it by more than the half-second tick.
+- `/wr diag` prints `pane N slots` beside the measured number: if they ever differ, the report says so
+  instead of the two being argued about in a screenshot.
