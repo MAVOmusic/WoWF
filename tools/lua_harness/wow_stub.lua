@@ -473,7 +473,17 @@ function CreateFrame(frameType, name, parent, template)
 			end
 			local text = self.attributes["macrotext" .. suffix] or self.attributes.macrotext
 			if kind == "macro" and text and not Harness.ignoreSecureMacro then
-				local name = string.match(text, "^/use%s+(.+)$")
+				-- a macro is a list of lines: `/click <button>` runs that button's OnClick, which
+				-- is how an addon can tell whether the client actually ran the macro it armed
+				for line in string.gmatch(text, "[^\n]+") do
+					local target = string.match(line, "^/click%s+(%S+)$")
+					if target then
+						local clicked = _G[target]
+						Harness.macroClicks = (Harness.macroClicks or 0) + 1
+						if clicked and clicked.Click then clicked:Click("LeftButton") end
+					end
+				end
+				local name = string.match(text, "/use%s+([^\n]+)")
 				if name then
 					local wanted = string.match(name, "%[(.-)%]") or name
 					local done = false

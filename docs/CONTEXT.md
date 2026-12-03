@@ -1141,3 +1141,28 @@ creation, and `button:SetScript("OnClick", ours)` replaces exactly that script.
   raises the same block window twice — the pop-up is the player's screen, and repeating it is the
   bug, not the report.
 
+## D80 — A container that answers is not a container that can be used (2026-11-27)
+
+`-1` answers 32 slots and 32 free and refuses every deposit; the bank's real storage is another
+48-slot container, and the bank bags the player buys are further containers that answer with their
+own free-slot counts. Drawing `-1` because it answered put 32 unusable slots at the top of a filled
+bank; skipping an empty 12-slot bank bag because it held nothing made a bag the player had just
+bought invisible.
+
+- **An empty container is not drawn.** One item is proof a container is real; a free-slot count on
+  its own is not (it is what the decoy answers).
+- **A bank *bag* with free slots is drawn** even when empty — free + used is the size, and a bag
+  slot that was not bought answers nothing at all on this client.
+
+## D81 — A macro can tell you whether it ran (2026-11-27)
+
+A secure action that does nothing has two possible causes — the client never ran the macro, or the
+macro ran and its `/use` did nothing — and they need opposite fixes. A macro line `/click
+WarRoomSecureProbe` settles it: the probe is a button of ours, so if it fires, the client ran the
+macro.
+
+- **The armed text is `<probe> /use <link> /use <bag> <slot>`**, the last line being the oldest form
+  of the command, for the exact slot the player clicked.
+- **`/wr use` never calls a protected API unless asked**: `/wr use force` is the form that tries the
+  mechanisms, once each, because every one of them pops the client's block window.
+

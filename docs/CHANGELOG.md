@@ -9,6 +9,36 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-11-27 — v0.7.34 — WarRoom 0.5.25: the bank's phantom container, and a macro that
+reports itself
+
+Two things the player's own window had been saying all along. The bank stores its items in one
+container of 48 slots, plus bank bags that really are bought (12 slots, bought in this session) —
+and `-1` answers "32 slots, 32 free" while refusing every deposit. That empty 32 was being drawn at
+the top of a filled bank, and the empty 12-slot bag was being skipped because it had nothing in it.
+
+- `[fix]` **a bank container with nothing in it is not drawn.** The client's `-1` claims 32 free
+  slots and cannot be deposited into; it appears only when something is really inside it.
+  `/wr diag` says `container -1 holds nothing: not drawn` in words.
+- `[fix]` **a bank bag the client answers a bag capacity for is drawn even when it is empty** — the
+  12-slot bag the player bought was invisible until they moved an item into it, which is the one
+  thing an empty bag cannot do for itself. Its free-slot count (12, 14, 18, 20 — never 1, never 48)
+  is believed before the "this bag repeats the bank" tests, which misfire on two empty containers.
+- `[fix]` **a bank-bag slot echoing the bank's own numbers is not a bag**: `#5 48 slots, 1 free,
+  47 items` was being counted as a second 48-slot bank; a bag capacity is never 48.
+- `[new]` **the armed macro reports itself.** Its first line is `/click WarRoomSecureProbe`, a
+  button of ours: if the client runs the macro at all, that button fires and `/wr diag` says
+  `the client ran the armed macro`. That is the difference between a client that ignores secure
+  actions and a macro whose `/use` line did nothing — a difference four versions guessed at.
+- `[new]` **the armed macro now also carries `/use <bag> <slot>`**, the oldest form in the game, for
+  the slot the player clicked.
+- `[fix]` **`/wr use` calls no protected API unless asked.** Every mechanism in it pops the client's
+  block window on the player's screen; the plain command now reports what it knows and what a right
+  click runs, and `/wr use force` is the version that tries the mechanisms (once each).
+- `[tooling]` harness 477/477 + 47/47.
+
+---
+
 ## 2026-11-27 — v0.7.33 — WarRoom 0.5.24: the secure action was armed into a script we had
 replaced
 

@@ -692,3 +692,29 @@ button:HookScript("OnClick", onClick)  -- the client acts first; we look at the 
 - **The harness models the rule**: `SetScript("OnClick", …)` on a secure button in the stub now
   disables the secure action, so a regression fails the suite instead of the player's click.
 
+## 0.5.25 — the container that answers and cannot be used, and a macro that reports itself
+
+**The bank.** This client's bank stores its items in one 48-slot container, plus bank bags that are
+really bought (12 slots). The `-1` container answers "32 slots, 32 free" and refuses every deposit:
+it is a decoy that made a filled bank start with 32 empty slots.
+
+- **An empty bank container is not drawn**, however many slots it claims;
+  `/wr diag` says `container -1 holds nothing: not drawn`.
+- **An empty bank bag the client answers free slots for *is* drawn** — the player's new 12-slot bag
+  was invisible until something was moved into it.
+
+**The use.** Four versions could not tell "this client ignores secure actions" from "the macro ran
+and its `/use` line did nothing". Now the armed macro says which:
+
+```
+/click WarRoomSecureProbe        <- a button of ours: if it fires, the client ran the macro
+/use |cff…|Hitem:…|h[Name]|h|r
+/use <bag> <slot>                <- the oldest form of the command, for the slot that was clicked
+```
+
+`/wr diag` then reports `the client ran the armed macro` (or `the client has not run it yet`).
+
+**`/wr use`** no longer calls a protected API unless asked: plain `/wr use` reports what it knows and
+what the right click runs; `/wr use force` tries each mechanism once and records what the client
+answers. The block window is the player's screen, not a diagnostic.
+
