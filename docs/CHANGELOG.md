@@ -9,6 +9,23 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — v0.7.22 — WarRoom 0.5.13: the bank cannot be smaller than its last item
+
+Three numbers from one bank in one session: `90` when the window opened, `32` a moment later, and 58
+in the player's own bank window. The client does not answer honestly, so the size is inferred.
+
+- `[fix]` **the last occupied slot is evidence.** A bank that claims 32 while holding an item in slot
+  58 is drawn 58 wide; the scan reaches past the claim (up to 200 slots) to find it.
+- `[fix]` **free slots + readable items stays the size**, capped by the largest claim any source
+  made — and never below the last item.
+- `[fix]` **the grid follows the bank**: the ticker re-measures while the window is open, so a bank
+  that fills in after opening is no longer frozen at the size it had when empty.
+- `[new]` **`/wr bankslots 58` pins the size** for clients that lie about everything, per character;
+  `/wr bankslots auto` hands it back to the inference. The pane, the snapshot and the diag all obey it.
+- `[diag]` `bank size:` line explains the number: `32 free + 20 items · last item in 58 · honest 58`.
+
+---
+
 ## 2026-12-03 — v0.7.21 — WarRoom 0.5.12: the smallest answer is the container
 
 The pane caption said `BANK 90 slots` while the diag said `main 32→32`: one source, trusted once.

@@ -84,42 +84,124 @@ local function BagFree(bag)
 	return free
 end
 
--- The bank over-reports its slots on this client: `BANK 90 slots` while the player owns 58,
--- and dragging into the extra ones answers "That item doesn't go in that container". Free
--- slots plus the items we can actually see is the honest total, so a container is only ever
--- *shrunk* to that — never grown.
+-- The bank's size is not something this client answers honestly. What we have seen:
+--   * GetContainerNumSlots(-1) answers the maximum the client supports (90) right after the
+--     window opens, and a smaller, wrong number (32) a moment later
+--   * the player's own bank window draws 58 slots, with items sitting in the last row
+-- So the size is *inferred*: every source, the free-slot count, and — the part that cannot
+-- be argued with — the highest slot that actually has an item in it. A bank cannot be
+-- smaller than the last item you put in it.
+local BANK_SCAN_LIMIT = 200
+
+local function BankPin(bag)
+	local db = WR.DB and WR:DB()
+	local pinned = db and type(db.bankSlots) == "table" and tonumber(db.bankSlots[tostring(bag)])
+	if pinned and pinned > 0 then return pinned end
+	return nil
+end
+
+-- The highest slot in the container that holds something: free slots plus these prove size.
+local function ScanBank(bag, limit)
+	local used, high = 0, 0
+	for slot = 1, limit do
+		if BagItem(bag, slot) then
+			used = used + 1
+			if slot > high then high = slot end
+		end
+	end
+	return used, high
+end
+
+-- Free slots plus the items we can see, and never less than the last occupied slot.
 local function RealSlots(bag, reported)
 	reported = reported or BagSlots(bag)
-	if reported <= 0 then return 0, nil end
-	-- only the bank over-reports (personal bags matched the client exactly)
 	local personal = Num(_G.NUM_BAG_SLOTS) or 4
 	if bag >= 0 and bag <= personal then return reported, BagFree(bag) end
-	-- A closed bank is not measurable: free slots for a container the client stopped
-	-- tracking come back as nonsense (32 for a bank holding 58), so the honest size is
-	-- taken while the bank is open and remembered for everything that asks later.
+	local pinned = BankPin(bag)
+	if pinned then return pinned, BagFree(bag) end
+	if reported <= 0 then return 0, nil end
 	if not (WR.BankIsOpen and WR:BankIsOpen()) then
 		local remembered = WR.bankHonest and WR.bankHonest[bag]
-		if remembered then return math.min(reported, remembered), nil end
+		if remembered then return remembered, nil end
+		-- nothing measured yet: the smallest answer any source gave, never a maximum
 		return reported, nil
 	end
+	local claimMax = (WR.ContainerSlotMax and WR:ContainerSlotMax(bag)) or reported
+	if claimMax < reported then claimMax = reported end
+	local limit = math.min(BANK_SCAN_LIMIT, math.max(claimMax, 64))
+	-- the scan costs the same order as the layout scan above (one read per slot), and a
+	-- stale answer here is a hole in the pane, so it is simply done every time
+	local used, high = ScanBank(bag, limit)
 	local free = BagFree(bag)
-	if not free then return reported, nil end
-	-- read every slot any source admits to, so an occupied slot above a smaller claim is
-	-- still counted
-	local ceiling = (WR.ContainerSlotMax and WR:ContainerSlotMax(bag)) or reported
-	if ceiling < reported then ceiling = reported end
-	local used = 0
-	for slot = 1, ceiling do
-		if BagItem(bag, slot) then used = used + 1 end
+	local honest
+	if free then
+		-- free slots + readable items is the size, capped by the largest claim any source made
+		honest = math.min(claimMax, free + used)
+	else
+		honest = math.min(claimMax, reported)
 	end
-	-- free slots plus the items that are really there is the size of the container: a
-	-- client that claims more than it gives back is shrunk, never trusted
-	local honest = math.min(ceiling, free + used)
+	-- the last occupied slot outranks both: the client cannot argue with an item
+	if high > honest then honest = high end
+	if honest > limit then honest = limit end
 	WR.bankHonest = WR.bankHonest or {}
 	WR.bankHonest[bag] = honest
 	return honest, free
 end
 
+-- The honest size and why: what the sources claimed, what free+items said, and the last
+-- occupied slot. This is the line the next screenshot has to be able to explain.
+function WR:BankSizeReport(bag)
+	bag = bag or -1
+	local reported = BagSlots(bag)
+	local personal = Num(_G.NUM_BAG_SLOTS) or 4
+	local isBank = bag < 0 or bag > personal
+	local parts = {}
+	if isBank then
+		local pinned = BankPin(bag)
+		if pinned then parts[#parts + 1] = "pinned " .. tostring(pinned) end
+		local claimMax = (self.ContainerSlotMax and self:ContainerSlotMax(bag)) or reported
+		if not pinned then
+			local limit = math.min(BANK_SCAN_LIMIT, math.max(claimMax, 64))
+			local used, high = ScanBank(bag, limit)
+			local free = BagFree(bag)
+			if free then parts[#parts + 1] = tostring(free) .. " free + " .. tostring(used) .. " items" end
+			if high > 0 then parts[#parts + 1] = "last item in " .. tostring(high) end
+			if self.BankIsOpen and self:BankIsOpen() then
+				parts[#parts + 1] = "honest " .. tostring(RealSlots(bag))
+			elseif self.bankHonest and self.bankHonest[bag] then
+				parts[#parts + 1] = "measured at the bank: " .. tostring(self.bankHonest[bag])
+			end
+		end
+	end
+	return table.concat(parts, " · ")
+end
+
+-- /wr bankslots 58 keeps a client that lies out of the pane; /wr bankslots auto gives the
+-- inference back. Saved per character, because the bank is per character.
+function WR:BankSlotsCommand(rest)
+	rest = tostring(rest or ""):lower():gsub("%s+$", "")
+	local db = self:DB()
+	if not db then return end
+	if rest == "" or rest == "auto" or rest == "off" then
+		db.bankSlots = nil
+		self.bankHonest = nil
+		self:Print("bank slots: inferred again " .. GREY .. "(the client's own numbers)|r")
+	else
+		local value = tonumber(rest)
+		if not value or value < 1 or value > BANK_SCAN_LIMIT then
+			self:Print("usage: /wr bankslots 58 · /wr bankslots auto")
+			return
+		end
+		db.bankSlots = db.bankSlots or {}
+		db.bankSlots["-1"] = math.floor(value)
+		self.bankHonest = nil
+		self:Print("bank slots pinned to " .. math.floor(value) .. GREY ..
+			" · the pane now draws that many, /wr bankslots auto undoes it|r")
+	end
+	if self.Refresh and _G.WarRoomBags and _G.WarRoomBags:IsShown() then
+		pcall(function() WR:BagsUpdate() end)
+	end
+end
 
 function WR:BagSlots(bag)
 	return BagSlots(bag)
