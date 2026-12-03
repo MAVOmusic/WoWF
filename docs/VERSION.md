@@ -5,9 +5,27 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.8 — 2026-12-02 — "WarRoom 0.4.8: names in front of the icons"
+
+**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.4.8**
+**Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.4.8.zip`
+
+### Fixed
+- **The tab name is no longer painted behind its icon.** The box lives at frame level +8, the icons at
+  +4, so the text is always on top.
+- **The box sits above the icon** (2 px gap) instead of 10 px inside it.
+- **Even spacing**: the icon column now spaces itself from the panel height — 24 px gaps between icons
+  on a tall panel (was 6 px), tightening to 46 px steps on a short one so the strip never spills past
+  the bottom border. The name box slides onto the icon's top edge only when the strip is tight.
+
+### Tooling
+- Harness 205 → **211 checks**.
+
+---
+
 ## v0.7.7 — 2026-12-02 — "WarRoom 0.4.7: one name per icon"
 
-**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.4.7**
+**Status:** superseded · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.4.7**
 **Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.4.7.zip`
 
 ### Fixed
