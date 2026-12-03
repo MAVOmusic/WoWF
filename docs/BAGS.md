@@ -1,19 +1,21 @@
 # Bags — one window, the way Bagnon does it
 
-**Status: 0.5.32 (partially live-verified; bank right-click transfer unresolved).** Opened with
-**B**, the panel's **Bags** button, or `/wr bags`. Harness: **549/549 + 47/47** (simulated only).
-The user's latest live report confirms scroll use, Craftsman's Writ right-click behavior, food
-consumption, Bright Baubles right-click behavior, item switching after a bad attempt, no extra black
-spaces, no error/chat spam or visible macro behavior, and stable bank placements. Bank↔bag
-right-click transfer itself remains in question and is not accepted until a correct destination move
-is confirmed.
+**Status: 0.5.33 candidate; the WarRoom transfer route still needs live confirmation.** Opened with
+**B**, the panel's **Bags** button, or `/wr bags`. Harness: **556/556 + 47/47** (simulated only).
+The user confirmed that right-clicking in the native client bank UI transfers items in both directions.
+WarRoom 0.5.33 routes its secure right-click through a hidden Blizzard item-button template and checks
+for both a source decrease and a destination increase. The simulated tests cover bag→bank, bank→bag,
+partial stack merging, and full destinations. **Those tests do not prove the proxy route works in the
+live client; don't call it accepted until the user verifies a destination change in WarRoom itself.**
 
-> **Right click, 0.5.32.** Outside banking, a slot runs a fixed secure `/use <bag> <slot>` macro;
-> unchanged slots are recorded quietly and do not trigger fallback forms. During a bank visit,
-> WarRoom does not arm item use or pick items up on right-click: this client has no safe transfer
-> route, and the pane/diag says so. Drag/drop or left-pickup remains available. B is a toggle, the
-> red X stays closed until reopened, and client bag frames use their client close path. BankFrame
-> remains shown but transparent/mouse-disabled until `BANKFRAME_CLOSED` or logout.
+> **Right click, 0.5.33 candidate.** Away from banking, a slot keeps its fixed secure
+> `/use <bag> <slot>` macro. At the bank, the secure macro `/click`s an addon-owned proxy created from
+> `ContainerFrameItemButtonTemplate`, asking the client's own handler to transfer the exact source.
+> WarRoom does not call a protected transfer API, use `/use`, or pick up an item as a substitute.
+> A transfer is counted only after the source changes and the destination-side total for that item
+> increases; unchanged source/destination is reported as unverified. If no secure slot action is
+> available, use the native bank UI or drag/drop. B is a toggle, the red X stays closed until reopened,
+> and BankFrame remains shown but transparent/mouse-disabled until `BANKFRAME_CLOSED` or logout.
 
 Bagnon's `.toc` says `## X-License: All Rights Reserved` (Bagnon, BagBrother, Bagnon_Bank,
 Bagnon_Config, Bagnon_GuildBank — every one of them). So nothing of Bagnon's is inside WarRoom: this is

@@ -5,6 +5,27 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.42 — 2026-12-03 — "WarRoom 0.5.33: secure native bank-transfer candidate"
+
+**Status:** candidate; native Blizzard transfer behavior confirmed by user, WarRoom proxy not live-verified · **Addon:** WarRoom 0.5.33
+**Package:** `release/WarRoom-0.5.33.zip` · SHA-256 `6c2dc911b62caae8a307286b97f4ea61d2f941145103cfeab6e6033c36b6ff9a`
+
+### Fixed / changed
+- Bank slot right-click uses a secure macro `/click` to an addon-owned proxy created from
+  `ContainerFrameItemButtonTemplate`. No direct protected item-transfer API is called.
+- Transfer diagnostics require both the source stack to decrease/disappear and the intended
+  destination-side count of that item to increase. Failure/no-op remains explicitly unverified.
+- The harness simulates bag→bank and bank→bag, partial-stack merge, and a full target on both sides.
+
+### Evidence and acceptance gate
+- The user confirmed right-click transfers in the native client bank UI work in both directions.
+- WarRoom's proxy implementation still needs live verification: test an actual destination change
+  for bag→bank and bank→bag, including a stack. Do not count pickup, use, unchanged contents, or
+  harness-only moves as acceptance.
+- **556/556 WarRoom + 47/47 general harness checks pass** (simulated only).
+
+---
+
 ## v0.7.41 — 2026-12-03 — "WarRoom 0.5.32: stable bank rows, quiet exact-slot use"
 
 **Status:** partially live-verified; bank right-click transfer unresolved · **Addons:** ForeverCompanion 0.2.2 +

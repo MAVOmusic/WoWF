@@ -538,11 +538,11 @@ function CreateFrame(frameType, name, parent, template)
 				-- `/use <link>` / `/use item:<id>` / `/use <bag> <slot>` consume the item.
 				local done = false
 				for line in string.gmatch(text, "[^\n]+") do
-					local target = string.match(line, "^/click%s+(%S+)$")
+					local target, clickButton = string.match(line, "^/click%s+(%S+)%s*(%S*)$")
 					if target then
 						local clicked = _G[target]
 						Harness.macroClicks = (Harness.macroClicks or 0) + 1
-						if clicked and clicked.Click then clicked:Click("LeftButton") end
+						if clicked and clicked.Click then clicked:Click(clickButton ~= "" and clickButton or "LeftButton") end
 					else
 						local name = string.match(line, "^/use%s+(.+)$")
 						if name and not done then
@@ -584,6 +584,15 @@ function CreateFrame(frameType, name, parent, template)
 	-- the template a frame was created from, which is how a test tells a plain button from one
 	-- that carries the client's own bag-slot behaviour
 	frame.template = template
+	if template == "ContainerFrameItemButtonTemplate" then
+		frame.templateOnClick = true
+		frame:SetScript("OnClick", function(self, mouseButton)
+			local previous = _G.this
+			_G.this = self
+			ContainerFrameItemButton_OnClick(mouseButton)
+			_G.this = previous
+		end)
+	end
 	return frame
 end
 
@@ -871,6 +880,42 @@ function Harness.containerUse(bag, slot)
 	if Harness.useEffect then Harness.useEffect(bag, slot) end
 end
 
+-- Simulate the client's native bank-button right-click. The harness only enables this
+-- behavior in transfer-specific tests; a destination total must rise and the source fall
+-- before WarRoom is allowed to report a verified transfer.
+Harness.bankTransferWorks = false
+Harness.bankTransferBlocked = false
+Harness.transferSlots = { [0] = 8, [-1] = 48 }
+Harness.transferMaxStack = 20
+function Harness.bankTransfer(bag, slot)
+	if Harness.bankTransferBlocked then return false end
+	local source = Harness.bags[bag] and Harness.bags[bag][slot]
+	if not source then return false end
+	local personal = NUM_BAG_SLOTS or 4
+	local destinationBag = (tonumber(bag) and (tonumber(bag) < 0 or tonumber(bag) > personal)) and 0 or -1
+	local destination = Harness.bags[destinationBag] or {}
+	Harness.bags[destinationBag] = destination
+	local maximum = tonumber(Harness.transferMaxStack) or 20
+	for targetSlot, target in pairs(destination) do
+		if target.itemID == source.itemID and (tonumber(target.count) or 1) < maximum then
+			local moved = math.min(tonumber(source.count) or 1, maximum - (tonumber(target.count) or 1))
+			target.count = (tonumber(target.count) or 1) + moved
+			local left = (tonumber(source.count) or 1) - moved
+			if left <= 0 then Harness.bags[bag][slot] = nil else source.count = left end
+			return true
+		end
+	end
+	local limit = tonumber(Harness.transferSlots[destinationBag]) or 0
+	for targetSlot = 1, limit do
+		if destination[targetSlot] == nil then
+			destination[targetSlot] = { itemID = source.itemID, count = source.count, quality = source.quality }
+			Harness.bags[bag][slot] = nil
+			return true
+		end
+	end
+	return false
+end
+
 -- Vanilla's other way in: use the first matching item by name.
 Harness.usedByName = 0
 function UseItemByName(name)
@@ -919,7 +964,12 @@ function ContainerFrameItemButton_OnClick(mouseButton)
 	if Harness.handlerNeedsTemplate and button.template ~= "ContainerFrameItemButtonTemplate" then
 		return
 	end
-	if mouseButton ~= "RightButton" or not Harness.blizzardUseWorks then return end
+	if mouseButton ~= "RightButton" then return end
+	if BankFrame and BankFrame.IsShown and BankFrame:IsShown() then
+		if Harness.bankTransferWorks then Harness.bankTransfer(bag, slot) end
+		return
+	end
+	if not Harness.blizzardUseWorks then return end
 	-- On the way to the use call the real handler leans on a few modern globals. A client that
 	-- lacks them dies on a nil call *before* the item is used; `Harness.handlerNeedsDeps` models
 	-- that client, and a caller that supplies the missing ones survives it.
