@@ -9,6 +9,26 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-02 — v0.7.10 — WarRoom 0.5.1: the price is the point (tooltip values actually render)
+
+Report with two screenshots: `Vendor` and `Auction` appeared in the tooltip with **nothing after
+them**, and "it's not fetching the scanned price info". The scan was fine — the price was being drawn
+in a column the client threw away.
+
+- `[fix]` **the tooltip no longer uses `AddDoubleLine`**. On this client the right-hand column is
+  clipped to the width Blizzard gave the tooltip before we appended, so every value vanished. Each
+  price is now a single coloured line (`Vendor 1s 25c`, `Auction 3s 99c`) that cannot be dropped.
+- `[fix]` **the auction line always says something**: `3s 99c  7 on the AH · 5m ago`, or
+  `no price yet  /wr scan · /wr ah import` — never a bare label.
+- `[new]` **price source priority**: `manual > scan > import`. An Auctionator import that arrives at
+  login can no longer overwrite a fresher scan (this was silently undoing scans).
+- `[new]` **Auctionator's database is imported at login** when it exists on the client, instead of
+  waiting for `/wr ah import`.
+- `[new]` **`/wr price <itemID | link>`** prints exactly what we know: price, source, how many are
+  listed, how old the scan is, vendor price, and how many are in the bags.
+- `[tooling]` harness 238 → **248 checks** (values rendered as single lines, listings + age suffix,
+  "no price yet", source priority in both directions, `/wr price`).
+
 ## 2026-12-02 — v0.7.9 — WarRoom 0.5.0: Bags, the Bagnon replacement
 
 The player uploaded Bagnon and asked for the same behaviour. Bagnon is **All Rights Reserved**

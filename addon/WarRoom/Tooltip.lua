@@ -49,16 +49,35 @@ function WR:BagCount(itemID)
 	return fresh or cached or 0
 end
 
-local function AddPriceLine(tooltip, label, value, color)
-	value = tostring(value)
-	if tooltip.AddDoubleLine then
-		local ok = pcall(function() tooltip:AddDoubleLine(label, value, 1, 1, 1, color[1], color[2], color[3]) end)
-		if ok then return end
-	end
-	pcall(function() tooltip:AddLine(label .. "  " .. value, color[1], color[2], color[3]) end)
+-- How old the price is, in the player's terms. A stale price shown as fresh is worse
+-- than no price at all.
+local function Clock(seconds)
+	seconds = tonumber(seconds) or 0
+	if seconds < 60 then return "now" end
+	local minutes = math.floor(seconds / 60)
+	if minutes < 60 then return minutes .. "m ago" end
+	local hours = math.floor(minutes / 60)
+	if hours < 48 then return hours .. "h ago" end
+	return math.floor(hours / 24) .. "d ago"
 end
 
--- The two lines Auctionator is known for. Safe to call on any tooltip.
+-- ONE line, ONE string. `AddDoubleLine`'s right-hand column is clipped on vanilla
+-- clients — the tooltip keeps the width it had when Blizzard drew it, so the price
+-- ends up outside the frame. A price the player cannot read is the same as no price.
+local function PriceLine(tooltip, label, value, color, suffix)
+	local text = GOLD .. label .. "|r " .. color .. tostring(value) .. "|r"
+	if suffix and suffix ~= "" then
+		text = text .. GREY .. "  " .. suffix .. "|r"
+	end
+	pcall(function() tooltip:AddLine(text, 1, 1, 1) end)
+end
+
+local WHITE_TEXT = "|cffffffff"
+local GREEN_TEXT = "|cff40ff40"
+local GREY_TEXT = "|cff9d9d9d"
+
+-- The two lines Auctionator is known for, plus what the scan knows about the stack:
+-- how many are listed and how old the number is.
 function WR:EnhanceTooltip(tooltip, link)
 	tooltip = tooltip or _G.GameTooltip
 	if not tooltip then return end
@@ -71,7 +90,8 @@ function WR:EnhanceTooltip(tooltip, link)
 
 	local meta = self.ItemInfo and self:ItemInfo(itemID) or nil
 	local vendor = meta and meta.sellPrice or 0
-	local market = self.MarketValue and self:MarketValue(itemID) or nil
+	local entry = self.PriceEntry and self:PriceEntry(itemID) or nil
+	local market = entry and entry.value or nil
 	if (not vendor or vendor <= 0) and not market then return end
 
 	local count = 0
@@ -79,32 +99,43 @@ function WR:EnhanceTooltip(tooltip, link)
 		count = self:BagCount(itemID)
 	end
 
+	-- what the scan knows beyond the price
+	local suffix = ""
+	if entry and market then
+		local parts = {}
+		local qty = tonumber(entry.qty) or tonumber(entry.listings)
+		if qty and qty > 0 then parts[#parts + 1] = qty .. " on the AH" end
+		if entry.seen and _G.time then
+			parts[#parts + 1] = Clock(time() - entry.seen)
+		end
+		suffix = table.concat(parts, " · ")
+	end
+
 	if vendor and vendor > 0 then
 		if count > 1 then
-			AddPriceLine(tooltip, GOLD .. "Vendor x" .. count .. "|r",
-				self:PriceText(vendor * count), { 1, 1, 1 })
-			AddPriceLine(tooltip, GREY .. "Vendor each|r", self:PriceText(vendor), { 0.72, 0.72, 0.72 })
+			PriceLine(tooltip, "Vendor x" .. count, self:PriceText(vendor * count), WHITE_TEXT)
+			PriceLine(tooltip, "Vendor each", self:PriceText(vendor), GREY_TEXT)
 		else
-			AddPriceLine(tooltip, GOLD .. "Vendor|r", self:PriceText(vendor), { 1, 1, 1 })
+			PriceLine(tooltip, "Vendor", self:PriceText(vendor), WHITE_TEXT)
 		end
 	end
 
 	if market then
 		if count > 1 then
-			AddPriceLine(tooltip, GOLD .. "Auction x" .. count .. "|r",
-				self:PriceText(market * count), { 0.4, 1, 0.4 })
-			AddPriceLine(tooltip, GREY .. "Auction each|r", self:PriceText(market), { 0.72, 0.72, 0.72 })
+			PriceLine(tooltip, "Auction x" .. count, self:PriceText(market * count), GREEN_TEXT, suffix)
+			PriceLine(tooltip, "Auction each", self:PriceText(market), GREY_TEXT)
 		else
-			AddPriceLine(tooltip, GOLD .. "Auction|r", self:PriceText(market), { 0.4, 1, 0.4 })
+			PriceLine(tooltip, "Auction", self:PriceText(market), GREEN_TEXT, suffix)
 		end
-	elseif self.PriceCount and self:PriceCount() > 0 then
-		AddPriceLine(tooltip, GREY .. "Auction|r", GREY .. "not in the price book|r",
-			{ 0.72, 0.72, 0.72 })
+	else
+		-- say so, never leave an empty column: an empty "Auction" line reads as a bug
+		PriceLine(tooltip, "Auction", "no price yet", GREY_TEXT,
+			"/wr scan · /wr ah import")
 	end
 
 	if count > 1 and market then
 		pcall(function()
-			tooltip:AddLine(GREY .. "shift: whole stack of " .. count .. " in your bags|r", 1, 1, 1)
+			tooltip:AddLine(GREY .. "whole stack: " .. count .. " in your bags|r", 1, 1, 1)
 		end)
 	end
 end

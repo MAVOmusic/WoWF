@@ -122,14 +122,18 @@ state prints what was read (`scanned 6 bags · 84 slots · 0 items`).
 
 ## Tooltip prices (Auctionator's most-used feature)
 
-`Tooltip.lua` appends two lines to any item tooltip:
+`Tooltip.lua` appends two lines to any item tooltip — **one `AddLine` each**, never `AddDoubleLine`
+(its right column is clipped on this client, which is exactly how prices went missing in 0.5.0):
 
 ```
-Vendor      1s 25c
-Auction     3s 99c
+Vendor 1s 25c
+Auction 3s 99c  7 on the AH · 5m ago
 ```
 
-Hold **Shift** and they become whole-bag totals for that item (`Vendor x5 6s 25c`). The auction number
+If the book has no price the line says so: `Auction no price yet  /wr scan · /wr ah import`. Sources
+are ranked `manual > scan > auctionator`, so an import can never undo a fresher scan. Hold **Shift**
+and the lines become whole-bag totals (`Vendor x5 6s 25c`). `/wr price <itemID|link>` prints the same
+information in chat. The auction number
 comes from our price book (scan / import / manual); the vendor number is `GetItemInfo`'s sell price.
 Hook: `GameTooltip:HookScript("OnTooltipSetItem")`, with `SetBagItem`/`SetInventoryItem`/`SetHyperlink`
 wrappers as a fallback for clients without `HookScript`.

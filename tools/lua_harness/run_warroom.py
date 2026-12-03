@@ -39,7 +39,7 @@ def main() -> int:
     lua = lupa.LuaRuntime(unpack_returned_tuples=True)
     lua.execute(STUB.read_text(encoding="utf-8"))
     harness = lua.globals().Harness
-    harness.addonVersion = "0.5.0"
+    harness.addonVersion = "0.5.1"
     # Real clients pass ("<AddonName>", privateTable) as varargs to every addon file.
     loader = lua.eval("function(source, name, ns) local chunk = assert(load(source, '@' .. name))"
                       " return chunk(ns, nil) end")
@@ -224,7 +224,7 @@ def main() -> int:
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("diag")')
     text = harness.GetChatText(harness)
-    check("/wr diag reports the version", "0.5.0" in text, text[:80])
+    check("/wr diag reports the version", "0.5.1" in text, text[:80])
     check("/wr diag reports the panel state", "panel" in text.lower())
 
     harness.ResetChat(harness)
@@ -475,7 +475,53 @@ def main() -> int:
     text = tooltip_text()
     check("shift shows the whole-stack vendor total", "Vendor x5" in text and "6s 25c" in text, text)
     check("shift shows the whole-stack auction total", "Auction x5" in text and "19s 95c" in text, text)
+    check("prices are drawn as one line each, never as a clipped right column",
+          int(lua.globals().Harness.doubleLines or 0) == 0, str(lua.globals().Harness.doubleLines))
     lua.execute("Harness.shiftDown = false")
+
+    # what the scan knows about the stack: how many are listed and how fresh the number is
+    lua.execute("""
+        local entry = WarRoomDB.prices[5555]
+        entry.qty = 7
+        entry.seen = (time and time() or 0) - 300
+        GameTooltip:ClearLines()
+        GameTooltip:SetBagItem(0, 1)
+    """)
+    text = tooltip_text()
+    check("the auction line says how many are listed", "7 on the AH" in text, text)
+    check("the auction line says how old the price is", "5m ago" in text, text)
+
+    lua.execute("""
+        Harness.items[424242] = { name = "Fresh Fish", quality = 1, sellPrice = 25 }
+        GameTooltip:ClearLines()
+        GameTooltip:SetHyperlink(Harness.MakeLink(424242, "Fresh Fish"))
+    """)
+    text = tooltip_text()
+    check("an item with no price says so instead of showing an empty column",
+          "no price yet" in text, text)
+    check("the unknown item still shows its vendor price", "Vendor" in text and "25c" in text, text)
+
+    # a scan must never be undone by an Auctionator import that arrives later
+    lua.execute("WarRoom:SetPrice(12345, 42000, 'scan') WarRoom:SetPrice(12345, 999, 'auctionator')")
+    check("a scan price outranks a later import",
+          int(wr.MarketValue(wr, 12345)) == 42000, str(wr.MarketValue(wr, 12345)))
+    check("a typed price outranks a scan", bool(lua.eval(
+        "function() WarRoom:SetPrice(12345, 50000, 'manual') "
+        "WarRoom:SetPrice(12345, 111, 'scan') return WarRoom:MarketValue(12345) == 50000 end")) is True)
+
+    lua.execute("WarRoomDB.prices[12345].qty = 9 WarRoomDB.prices[12345].listings = 3")
+    harness.ResetChat(harness)
+    lua.execute('SlashCmdList["WARROOM"]("price 12345")')
+    report = harness.GetChatText(harness)
+    check("/wr price reports the price and its source",
+          "auction:" in report and "on the auction house" in report and
+          ("scan" in report or "manual" in report), repr(report)[-220:])
+    check("/wr price reports the vendor price", "vendor:" in report, repr(report)[-220:])
+    harness.ResetChat(harness)
+    lua.execute('SlashCmdList["WARROOM"]("price")')
+    check("/wr price without an item explains itself",
+          "usage" in harness.GetChatText(harness).lower(), harness.GetChatText(harness)[-120:])
+
     lua.execute("""
         Harness.bags = {
           [0] = {

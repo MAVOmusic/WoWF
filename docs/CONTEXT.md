@@ -278,6 +278,22 @@ Rule from now on: **panel construction is staged, and a stage failure must destr
 Corollary: every optional client feature (minimap button, textures, tooltips) is `pcall`-wrapped and
 degrades to "not created", never to "addon broken".
 
+## D36 — A price the player cannot read is not a price (2026-12-02)
+
+*"It not fetching the scanned price info from the auctionator… I need to know real time from scanned
+data whenever I do fish or find an item how much is in auction."*
+
+- The data was there; the **display** was not. `AddDoubleLine` puts its right column at the tooltip's
+  right edge, and this client keeps the width it had when Blizzard drew the tooltip, so the value fell
+  outside the frame. **One `AddLine` per price**, coloured, is the rule now.
+- **Never a bare label.** A line either carries a number with its freshness (`3s 99c  7 on the AH ·
+  5m ago`) or says `no price yet` with the command that fixes it.
+- **Sources are ranked**: `manual(4) > scan(3) > auctionator(2)`. An import arriving at login used to
+  overwrite fresher scan prices — that is what "not fetching the scan" felt like from the player side.
+- Auctionator's database, when the client has one, is **imported at login**; a scan still wins.
+- `/wr price <itemID|link>` prints the whole story of one item so a bad number can be diagnosed
+  without guesswork.
+
 ## D35 — Bagnon is the behaviour to match, never the code to copy (2026-12-02)
 
 *"Do exact the same thing Bagnon does. If no all rights reserved you can just literally insert it

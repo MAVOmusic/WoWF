@@ -8,7 +8,7 @@ if type(WR) ~= "table" then
 end
 _G.WarRoom = WR
 
-WR.version = "0.5.0"
+WR.version = "0.5.1"
 WR.displayName = "|cffffd200War|r|cffffffffRoom|r"
 
 local Data = _G.WarRoomData
@@ -525,6 +525,7 @@ function WR:Help()
 	self:Config("/wr size · size reset · size <width> <height>")
 	self:Config("/wr reload (whole UI, like /reload) · rebuild (this panel only)")
 	self:Config("/wr bags — one window for every bag (also the B key) · bank")
+	self:Config("/wr price <itemID|link> — what the scan knows about one item")
 end
 
 -- ------------------------------------------------------------------ slash
@@ -556,6 +557,7 @@ local COMMANDS = {
 	tab = function(self, rest) self:TabsCommand(rest) end,
 	resetpos = function(self) self:ResetPanelPosition() end,
 	buttonpos = function(self) self:MinimapReset() end,
+	price = function(self, rest) self:PriceReport(rest) end,
 	bags = function(self)
 		if self.ToggleBags then return self:ToggleBags() end
 	end,
@@ -653,6 +655,18 @@ events:SetScript("OnEvent", function(_, event, arg1)
 			end
 			if WarRoom.MinimapButton then
 				WarRoom:MinimapButton(WarRoom:DB().minimap ~= false)
+			end
+			-- If Auctionator's database happens to be installed, take its prices at
+			-- login instead of waiting for a command. A scan outranks an import, so this
+			-- can never overwrite fresher numbers (SetPrice keeps the better source).
+			if WarRoom.ImportAuctionatorDatabase then
+				local okImport, imported = pcall(function()
+					return WarRoom:ImportAuctionatorDatabase()
+				end)
+				if okImport and type(imported) == "number" and imported > 0 then
+					WarRoom.importedAtLogin = imported
+					WarRoom:Config("Auctionator prices taken at login: " .. imported)
+				end
 			end
 			WarRoom:Print("ready — /wr opens the panel, /wr help lists commands")
 		end
