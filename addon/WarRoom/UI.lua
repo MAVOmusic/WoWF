@@ -928,6 +928,24 @@ function WR:Build(force)
 			if _G.GameTooltip and GameTooltip.Hide then GameTooltip:Hide() end
 		end)
 
+		-- One key window for the whole inventory, a click away from the panel.
+		local bagsBtn = MakeButton("WarRoomBagsBtn", frame, 62, 22, "Bags", 13)
+		bagsBtn:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -206, -11)
+		bagsBtn:SetScript("OnClick", function()
+			if WR.ToggleBags then WR:ToggleBags() end
+		end)
+		bagsBtn:SetScript("OnEnter", function()
+			if _G.GameTooltip and GameTooltip.SetOwner then
+				GameTooltip:SetOwner(bagsBtn, "ANCHOR_TOP")
+				GameTooltip:AddLine("Bags", 1, 0.82, 0)
+				GameTooltip:AddLine("Every bag in one window. The B key opens it too.", 1, 1, 1)
+				GameTooltip:Show()
+			end
+		end)
+		bagsBtn:SetScript("OnLeave", function()
+			if _G.GameTooltip and GameTooltip.Hide then GameTooltip:Hide() end
+		end)
+
 		local close = CreateFrame("Button", "WarRoomClose", frame)
 		close:SetSize(24, 24)
 		close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -10, -10)
@@ -1142,7 +1160,7 @@ function WR:Rebuild()
 			"WarRoomHeader", "WarRoomClose", "WarRoomCloseLabel", "WarRoomTabLabel",
 			"WarRoomTabLabelText", "WarRoomScroll", "WarRoomContent", "WarRoomScrollBar",
 			"WarRoomHint", "WarRoomStatus", "WarRoomResize", "WarRoomReload", "WarRoomRebuild",
-			"WarRoomReloadLabel", "WarRoomRebuildLabel",
+			"WarRoomReloadLabel", "WarRoomRebuildLabel", "WarRoomBagsBtn", "WarRoomBagsBtnLabel",
 		}) do
 			_G[name] = nil
 		end

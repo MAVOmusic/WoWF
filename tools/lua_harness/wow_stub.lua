@@ -232,7 +232,7 @@ local function NewRegion(kind, template)
 	function region:SetAlpha() end
 	function region:SetScale() end
 	function region:SetTexCoord() end
-	function region:SetVertexColor() end
+	function region:SetVertexColor(r, g, b, a) self.vertexColor = { r, g, b, a } end
 	function region:SetJustifyV() end
 	function region:SetShadowOffset() end
 	function region:Show() self.shown = true end
@@ -291,6 +291,15 @@ local function NewFrame(frameType, name, parent)
 	function frame:SetValue(value) self.value = value end
 	function frame:GetValue() return self.value or 0 end
 	function frame:RegisterEvent(event) self.events[event] = true end
+	function frame:UnregisterEvent(event) self.events[event] = nil end
+	function frame:SetAutoFocus(value) self.autoFocus = value end
+	function frame:SetTextInsets() end
+	function frame:SetMaxLetters() end
+	function frame:SetFocus() self.focused = true end
+	function frame:ClearFocus() self.focused = false end
+	function frame:HighlightText() end
+	function frame:GetText() return self.text end
+	function frame:SetText(value) self.text = value end
 	function frame:SetFrameLevel(level) self.frameLevel = level end
 	function frame:GetFrameLevel() return self.frameLevel or 1 end
 	function frame:SetNormalTexture(value)
@@ -477,6 +486,44 @@ function GetContainerItemInfo(bag, slot)
 	if not entry then return nil end
 	local meta = Harness.items[entry.itemID] or {}
 	return 134939, entry.count, false, entry.quality or meta.quality or 1, false, false
+end
+
+-- Bag moving/using, money, and the Blizzard windows the bag frame has to replace.
+Harness.picked = {}
+Harness.used = {}
+Harness.money = 12345
+
+function PickupContainerItem(bag, slot)
+	table.insert(Harness.picked, { bag = bag, slot = slot })
+end
+
+function UseContainerItem(bag, slot)
+	table.insert(Harness.used, { bag = bag, slot = slot })
+end
+
+function GetMoney() return Harness.money end
+
+function GetInventoryItemTexture(_, slot)
+	return "Interface\\Icons\\INV_Misc_Bag_08"
+end
+
+function GetItemIcon() return nil end
+
+UISpecialFrames = {}
+
+-- The client's bag key functions, replaced by the addon under test.
+Harness.blizzardBagCalls = 0
+function ToggleBackpack() Harness.blizzardBagCalls = Harness.blizzardBagCalls + 1 end
+function OpenBackpack() Harness.blizzardBagCalls = Harness.blizzardBagCalls + 1 end
+function CloseBackpack() Harness.blizzardBagCalls = Harness.blizzardBagCalls + 1 end
+function OpenAllBags() Harness.blizzardBagCalls = Harness.blizzardBagCalls + 1 end
+function CloseAllBags() Harness.blizzardBagCalls = Harness.blizzardBagCalls + 1 end
+
+NUM_BAG_SLOTS = 4
+
+for index = 1, 13 do
+	local container = CreateFrame("Frame", "ContainerFrame" .. index, UIParent)
+	container:Show()
 end
 
 function Harness.setContainerApi(mode)

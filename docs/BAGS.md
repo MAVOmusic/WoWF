@@ -1,0 +1,48 @@
+# Bags — one window, the way Bagnon does it
+
+**Status: 0.5.0.** Opened with **B**, the panel's **Bags** button, or `/wr bags`.
+
+Bagnon's `.toc` says `## X-License: All Rights Reserved` (Bagnon, BagBrother, Bagnon_Bank,
+Bagnon_Config, Bagnon_GuildBank — every one of them). So nothing of Bagnon's is inside WarRoom: this is
+the same behaviour, written from scratch against the vanilla container API. Their art, Lua and saved
+data stay theirs (the standing third-party rule, D22).
+
+## What it does — and what it deliberately does not
+
+| Bagnon does | WarRoom 0.5.0 |
+|---|---|
+| One frame holding the backpack and all bags in a single grid | **yes** — 12 columns, backpack then bags 1–4 |
+| Bank window (bank slots + bank bags) | **yes** — its own pane while the bank is open |
+| Stack counts, quality-coloured slots, junk greyed | **yes** |
+| Search box that dims what does not match | **yes** |
+| Money and free-slot count on the frame | **yes** |
+| Bag bar with the equipped bags | **yes** (icons from the player's bag slots) |
+| Replaces Blizzard's bag frames, B opens it | **yes** — `ToggleBackpack`/`OpenBackpack`/`CloseBackpack`/`OpenAllBags`/`CloseAllBags` are taken over, and any `ContainerFrame1..13` is hidden while ours is up |
+| Remembers position | **yes** — `WarRoomDB.bagsPosition` |
+| Sort / Clean Up | **no** — a vanilla 1.12 client has no server-side sort; moving items by hand would be a bot, not a UI |
+| Offline data for other characters (BagBrother) | **no** — that needs a bank of saved variables from characters we have not added yet |
+| Guild bank | **no** — no guild bank on this client |
+
+## Controls
+
+| input | result |
+|---|---|
+| Left click a slot | pick the stack up (`PickupContainerItem`) |
+| Right click a slot | use one (`UseContainerItem`) |
+| Hover a slot | normal item tooltip **plus** Vendor / Auction prices, Shift for stack totals |
+| Type in the search box | everything that does not match fades out |
+| B / `/wr bags` / the panel's Bags button | open or close |
+| Escape | close |
+| Drag the frame | move it; the position is saved |
+
+## How it is built
+
+`addon/WarRoom/Bags.lua`, loaded after `Auction.lua` (it reuses `WR.ContainerSlots` and
+`WR.ContainerItem`, the same shims the bag scan uses, so both always agree on what is in a slot).
+
+- `WR:BagGroups()` — the bags (and bank bags when open) with their slot counts.
+- `WR:BagLayout()` — every slot in reading order, each with its item or `nil`.
+- `WR:BagsUpdate()` — positions the slot buttons, sets icons/counts/quality, money, free slots.
+- `WR:OpenBags/CloseBags/ToggleBags` — the window; `WR:TakeOverBagKeys()` — the B key.
+
+Nothing else in WarRoom depends on it: if `Bags.lua` fails to load, the panel still builds.

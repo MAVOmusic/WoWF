@@ -54,6 +54,7 @@ next open milestone, plus `Next`, `Reset` and `Help`. Progress is saved per char
 - `Auction.lua` — bag sync, price book, sell sheet, posting
 - `Scan.lua` — the auction house scanner + the War Room tab on the AH frame
 - `Tooltip.lua` — Vendor / Auction prices on item tooltips (Shift = bag totals)
+- `Bags.lua` — the Bagnon-style bag window (B, `/wr bags`, or the Bags button)
 - `Data.lua` — **generated** by `scripts/build_warroom.py`, never edited by hand
 - `Minimap.lua` — the minimap button (left = panel, right = auction tab; drag it anywhere, a
   drag never counts as a click)
