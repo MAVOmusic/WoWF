@@ -4,7 +4,7 @@
 > It is not a summary of the code — it is the memory of *why* the repo exists.
 > Never delete entries. Append, then correct.
 
-Last updated: **2026-12-03** · Repo version: **v0.7.15**
+Last updated: **2026-12-03** · Repo version: **v0.7.16**
 
 ---
 
@@ -607,3 +607,33 @@ carried `0` and filtered for *Poor* items. In Lua `nil and x or y` is `y` by con
 express "nil here, a value there" with `and/or`** — use an `if`. The same trap had already been
 recorded for the panel code and it was walked into again in a new file; the harness check ("All clears
 the quality filter") is what caught it.
+
+## D45 — The client's container actions are not globals (2026-12-03)
+
+*"Still cannot move, cannot use items."* — the chat log answered it: `WarRoom: this client has no
+PickupContainerItem`, on every click, while the same window could read every slot perfectly.
+
+- **Reading and acting are different APIs.** `C_Container.GetContainerItemInfo` answers happily on this
+  client, but `PickupContainerItem` / `UseContainerItem` do not exist as globals at all. Every container
+  action therefore goes through `WR.ContainerAction`, which asks the namespace, then the globals.
+- **"Missing" must be distinguishable from "refused".** The shim returns `false, "missing"` when the
+  client has neither form, and the bag window says so once with a pointer to `/wr diag` instead of
+  printing it on every click.
+- **`/wr diag` names the resolution** (`containers: C_Container.PickupContainerItem · global
+  UseContainerItem`), so the next "cannot move items" report is a one-line diagnosis.
+- **The stub starts in the modern shape** — no global actions at all — so the harness would have caught
+  this, and will catch it again if a shim regresses to `_G` only.
+
+## D46 — A tooltip measures its own lines, and its box is re-laid out after ours (2026-12-03)
+
+Two reports, one root: the tooltip's geometry is the client's, not ours.
+
+- **Measure `NumLines()`, never a fixed 40.** The client keeps its text regions between items, so walking
+  all of them let a previously hovered long item set the width — a fish tooltip came out as wide as the
+  screen. Cap the growth as well (460 px), or "fit the text" becomes "a wall of text".
+- **The frame's width is not the box's width.** Growing the frame leaves the border where the client drew
+  it, so Shift showed words outside the box until the next hover. After changing the lines, ask the
+  client to re-lay out (`GameTooltip_CalculatePadding`, else hide/show) — the same thing a re-hover does,
+  just immediately.
+- **Never write the item's name ourselves when the client already did.** The duplicate `Rockscale Cod`
+  line was ours; the name is only added when the tooltip is empty.

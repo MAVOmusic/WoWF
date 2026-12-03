@@ -151,6 +151,12 @@ wrappers as a fallback for clients without `HookScript`.
 
 Only the body pieces (head, shoulder, chest, waist, legs, feet, wrist, hands) have an armour tier;
 neck, ring, trinket and cloak are class `Armor` but wear on anyone, so they are never tier-gated.
+**Shields and off-hand frills are class `Armor` too** (subclass `Shields`) — they follow the shield
+rule, so a dual wielder is never offered one.
+
+**Poor (grey) and Common (white) gear is ignored from level 15 on.** It is starter kit, it is
+everywhere in the world, and a shopping list that includes it is noise. Below 15 it is still
+offered, because at that level it *is* the upgrade.
 
 Ranking is `item level gained / copper`, so the cheapest useful upgrade is first. Rows show the price,
 the gain, your current item level in that slot and the item's required level; clicking one echoes the

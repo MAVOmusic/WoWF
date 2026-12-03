@@ -49,3 +49,28 @@ data stay theirs (the standing third-party rule, D22).
 - `WR:OpenBags/CloseBags/ToggleBags` — the window; `WR:TakeOverBagKeys()` — the B key.
 
 Nothing else in WarRoom depends on it: if `Bags.lua` fails to load, the panel still builds.
+
+## Container actions — the client keeps them in C_Container (0.5.7)
+
+Reading a slot and *moving* one are different APIs, and on this client they are in different
+places: `C_Container.GetContainerItemInfo` answers, while `PickupContainerItem` and
+`UseContainerItem` are **not globals at all**. The bag window printed
+`this client has no PickupContainerItem` on every click because it only ever asked `_G`.
+
+- `WR.ContainerAction(name, ...)` looks in `C_Container` first, then the globals, and returns
+  `false, "missing"` when neither answers — which is reported once, in words, instead of a
+  window that looks dead.
+- Drag, drop, left click and right click all go through it. `/wr diag` prints which form each
+  action resolved to, so the report "cannot move items" is answerable in one line.
+
+## The footer is the numbers, nothing else (0.5.7)
+
+The five bag icons along the bottom were removed: they only printed a slot count and the
+player asked twice. Money (left) and free slots (right) are 16 pt, outlined, at the bottom of
+a 62 px footer.
+
+## The bank snapshot keeps its pictures (0.5.7)
+
+A snapshot stores each item's icon alongside its link. A bank item that is not in the client's
+item cache has no texture to look up later — that is why `/wr bank` showed empty squares for
+items it could name.

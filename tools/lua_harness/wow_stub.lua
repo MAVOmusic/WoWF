@@ -30,10 +30,6 @@ Harness.shiftDown = false
 -- drawn, and anything added later is drawn outside the border unless somebody grows it.
 Harness.tooltipBaseWidth = 200
 
-local function ClearTooltipRegions()
-	for index = 1, 40 do _G["GameTooltipTextLeft" .. index] = nil end
-end
-
 local function TooltipLine(text)
 	local plain = tostring(text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
 	local line = { text = text }
@@ -51,13 +47,11 @@ GameTooltip = {
 	SetOwner = function(self)
 		self.lines = {}
 		self.width = Harness.tooltipBaseWidth
-		-- the client clears every line region when an item is put on the tooltip
-		ClearTooltipRegions()
 		Harness.tooltipLines = self.lines
 	end,
+	NumLines = function(self) return #self.lines end,
 	ClearLines = function(self)
 		self.lines = {}
-		ClearTooltipRegions()
 		Harness.tooltipLines = self.lines
 	end,
 	AddLine = function(self, text)
@@ -72,13 +66,18 @@ GameTooltip = {
 		table.insert(self.lines, line)
 		Harness.tooltipLines = self.lines
 	end,
-	Show = function(self) self.shown = true end,
-	Hide = function(self) self.shown = false end,
+	Show = function(self)
+		self.shown = true
+		Harness.tooltipShows = (Harness.tooltipShows or 0) + 1
+	end,
+	Hide = function(self)
+		self.shown = false
+		Harness.tooltipHides = (Harness.tooltipHides or 0) + 1
+	end,
 	IsShown = function(self) return self.shown and true or false end,
 	GetItem = function(self) return self.itemName, self.itemLink end,
 	SetHyperlink = function(self, link)
 		self.lines = {}
-		ClearTooltipRegions()
 		Harness.tooltipLines = self.lines
 		self.itemLink = link
 		self.itemName = link
@@ -91,7 +90,6 @@ GameTooltip = {
 	end,
 	SetBagItem = function(self, bag, slot)
 		self.lines = {}
-		ClearTooltipRegions()
 		Harness.tooltipLines = self.lines
 		local entry = Harness.bags[bag] and Harness.bags[bag][slot]
 		if not entry then return end
@@ -405,12 +403,40 @@ end
 -- The gossip window a banker puts up, and the one option that matters.
 Harness.gossipOptions = {}
 Harness.gossipPicked = nil
-function GetNumGossipOptions() return #Harness.gossipOptions end
-function SelectGossipOption(index) Harness.gossipPicked = index end
+Harness.gossipModern = false
+function GetNumGossipOptions()
+	if Harness.gossipModern then return 0 end
+	return #Harness.gossipOptions
+end
+function SelectGossipOption(index)
+	if Harness.gossipModern then error("classic gossip API used on a modern client") end
+	Harness.gossipPicked = index
+end
+C_GossipInfo = nil
+function Harness.SetModernGossip(on)
+	Harness.gossipModern = on and true or false
+	if not Harness.gossipModern then
+		C_GossipInfo = nil
+		return
+	end
+	C_GossipInfo = {
+		GetOptions = function()
+			local options = {}
+			for index, text in ipairs(Harness.gossipOptions) do
+				options[#options + 1] = { name = text, icon = 1, gossipOptionID = index }
+			end
+			return options
+		end,
+		SelectOption = function(index) Harness.gossipPicked = index end,
+	}
+end
 for index = 1, 8 do
 	local button = CreateFrame("Button", "GossipTitleButton" .. index, UIParent)
 	button.gossipIndex = index
-	button.GetText = function(self) return Harness.gossipOptions[self.gossipIndex] end
+	button.GetText = function(self)
+		if Harness.gossipModern then return nil end
+		return Harness.gossipOptions[self.gossipIndex]
+	end
 end
 
 function Harness:GetChatText()
@@ -555,6 +581,8 @@ local ModernContainer = {
 		if not entry then return nil end
 		return MakeLink(entry.itemID, (Harness.items[entry.itemID] or {}).name or "item")
 	end,
+	PickupContainerItem = function(bag, slot) Harness.containerPickup(bag, slot) end,
+	UseContainerItem = function(bag, slot) Harness.containerUse(bag, slot) end,
 }
 
 C_Container = ModernContainer
@@ -582,11 +610,18 @@ Harness.picked = {}
 Harness.used = {}
 Harness.money = 12345
 
-function PickupContainerItem(bag, slot)
+function ClassicPickup(bag, slot) Harness.containerPickup(bag, slot) end
+function ClassicUse(bag, slot) Harness.containerUse(bag, slot) end
+PickupContainerItem, UseContainerItem = ClassicPickup, ClassicUse
+
+-- The two functions above are the classic shape. A modern client has no such globals at
+-- all: the actions live in C_Container (or nowhere), which is what the player's client
+-- does — "this client has no PickupContainerItem" while the bags read perfectly.
+function Harness.containerPickup(bag, slot)
 	table.insert(Harness.picked, { bag = bag, slot = slot })
 end
 
-function UseContainerItem(bag, slot)
+function Harness.containerUse(bag, slot)
 	table.insert(Harness.used, { bag = bag, slot = slot })
 end
 
@@ -625,10 +660,19 @@ function Harness.setContainerApi(mode)
 	Harness.containerApi = mode
 	if mode == "modern" then
 		_G.C_Container = ModernContainer
+		-- the client does not expose these globals at all
+		_G.PickupContainerItem = nil
+		_G.UseContainerItem = nil
 	else
 		_G.C_Container = nil
+		_G.PickupContainerItem = ClassicPickup
+		_G.UseContainerItem = ClassicUse
 	end
 end
+
+-- The player's client is the modern shape: start there, so every bag test exercises the
+-- tolerant shim instead of a global that does not exist in game.
+Harness.setContainerApi("modern")
 
 -- Modern auction house surface, shaped like the retail client.
 ItemLocation = {

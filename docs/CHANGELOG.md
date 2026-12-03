@@ -9,6 +9,38 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — v0.7.16 — WarRoom 0.5.7: the bags move again, tooltips that stay in their box
+
+Five reports and five screenshots. The chat log said it plainly: `WarRoom: this client has no
+PickupContainerItem` on every click — the bags could *read* items and not *touch* them.
+
+- `[fix]` **moving and using items works.** `PickupContainerItem`/`UseContainerItem` are not globals on
+  this client; they live in `C_Container`. All container actions now go through
+  `WR.ContainerAction`, which asks the namespace first and the globals second, and reports a real
+  refusal in words. `/wr diag` prints which form each action resolved to.
+- `[fix]` **the tooltip box follows its text.** A tooltip keeps its width and its background from the
+  moment Blizzard drew it, so lines added on Shift were written outside the border until the next
+  hover. The box is now re-laid out (`GameTooltip_CalculatePadding`, or a hide/show) the moment the
+  lines change — pressing Shift is enough.
+- `[fix]` **no more screen-wide tooltips.** The fitter walked all 40 text regions, so the *previous*
+  long item decided the width: a fish tooltip came out as wide as the display. It now measures only
+  `NumLines()` (capped at 460 px), and the duplicate item-name line is gone.
+- `[fix]` **the bag icons under the money are gone** (asked twice): the footer is money on the left,
+  free slots on the right, 16 pt, in a 62 px band.
+- `[fix]` **`/wr bank` shows the snapshot's icons.** The snapshot now saves each item's icon with its
+  link; a bank item the client has no texture for used to draw as an empty square.
+- `[new]` **the shopping chips are drawn straight on the panel** (frame level +6, with a dark strip and
+  SHOW/TYPE captions) instead of inside an invisible parent, and **`/wr shop <rare|epic|helm|all>`**
+  does the same from chat — the fallback if a chip is ever not on screen.
+- `[fix]` **starter gear is ignored from level 15**, and **shields / off-hand frills are no longer
+  offered to a dual wielder** (they are class `Armor` with subclass `Shields`, which slipped past the
+  armour-tier rule).
+- `[fix]` **the banker opens the bank on a modern gossip window too** (`C_GossipInfo.GetOptions` /
+  `SelectOption`, `GossipOptionButton`), and when no option matches the gossip it is written to
+  `/wr diag` so the next report says what the NPC actually offered.
+- `[tooling]` the stub models a modern client: no global container actions (only `C_Container`), modern
+  gossip, stale tooltip line regions, `NumLines`. Harness 314 → **333 checks**.
+
 ## 2026-12-03 — v0.7.15 — WarRoom 0.5.6: shopping filters by quality and by equipment type
 
 Request: *"shopping recommendation should have their own button where the person can select from

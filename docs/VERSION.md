@@ -5,9 +5,36 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.16 — 2026-12-03 — "WarRoom 0.5.7: the bags move again"
+
+**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.7**
+**Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.5.7.zip`
+
+### Fixed
+- **Dragging and right-click use work**: container actions are resolved through `C_Container` first
+  (they are not globals on this client); `/wr diag` says which form each one resolved to.
+- **Tooltip boxes follow their text** — re-laid out as soon as our lines change, so Shift is immediate.
+- **Tooltips are no longer screen-wide**: only the tooltip's own lines are measured (460 px cap), and the
+  duplicate item-name line is gone.
+- **The bag bar under the money is removed**; money and free slots are 16 pt in a 62 px footer.
+- **`/wr bank` draws the snapshot's icons** (the icon is saved with each snapshot item).
+- **Starter gear is ignored from level 15**; **shields and off-hand frills** are no longer offered to a
+  dual wielder.
+- **The banker opens the bank on modern gossip windows** too; unmatched gossip is written to `/wr diag`.
+
+### Added
+- The shopping chips are drawn directly on the panel with a backing strip and captions, and
+  **`/wr shop <rare|epic|helm|all>`** sets the same filter from chat.
+
+### Tooling
+- Stub models a modern client (namespace-only container actions, modern gossip, stale tooltip regions);
+  harness 314 → **333 checks**, `run_harness.py` 47/47.
+
+---
+
 ## v0.7.15 — 2026-12-03 — "WarRoom 0.5.6: shopping filters by quality and type"
 
-**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.6**
+**Status:** superseded · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.6**
 **Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.5.6.zip`
 
 ### Added

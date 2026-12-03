@@ -8,7 +8,7 @@ if type(WR) ~= "table" then
 end
 _G.WarRoom = WR
 
-WR.version = "0.5.6"
+WR.version = "0.5.7"
 WR.displayName = "|cffffd200War|r|cffffffffRoom|r"
 
 local Data = _G.WarRoomData
@@ -177,6 +177,45 @@ function WR:Equipped(slot)
 	return { itemID = itemID, link = link, name = (meta and meta.name) or (saved and saved.name),
 		iLevel = (meta and meta.iLevel) or (saved and saved.iLevel),
 		quality = (meta and meta.quality) or (saved and saved.quality) }
+end
+
+-- /wr shop [all|common|uncommon|rare|epic|<category>]
+-- The same two filters the chips set, for anyone who prefers typing — and the fastest way
+-- to tell me whether the chips are on screen at all (it prints their state).
+function WR:ShopCommand(rest)
+	local word = tostring(rest or ""):lower()
+	word = word:gsub("^%s+", ""):gsub("%s+$", "")
+	local qualities = { all = nil, poor = 0, common = 1, uncommon = 2, rare = 3, epic = 4 }
+	if word == "" then
+		self:Print(GOLD .. "shopping filter|r " .. WHITE .. self:ShopFilterSummary() .. "|r")
+		self:Config("chips: quality " .. #(self.QUALITY_FILTERS or {}) .. ", type " ..
+			#(self.CATEGORY_FILTERS or {}) .. " · " ..
+			(self:ActiveTab() == "shopping" and "shown" or "only on the Shopping tab"))
+		self:Config("/wr shop all|common|uncommon|rare|epic|<Helm, Trinket, Armor…>")
+		return true
+	end
+	if word == "all" or word == "none" or word == "clear" then
+		local filters = self:ShopFilters()
+		filters.quality, filters.category = nil, nil
+		self.shopCache = nil
+		self:Print("shopping filter cleared")
+		if self.Refresh then self:Refresh() end
+		return true
+	end
+	if qualities[word] ~= nil or word == "poor" then
+		self:SetShopFilter("quality", qualities[word])
+		self:Print("shopping quality: " .. WHITE .. self:ShopFilterSummary() .. "|r")
+		return true
+	end
+	for _, label in ipairs(self.CATEGORY_FILTERS or {}) do
+		if string.lower(label) == word then
+			self:SetShopFilter("category", label)
+			self:Print("shopping type: " .. WHITE .. self:ShopFilterSummary() .. "|r")
+			return true
+		end
+	end
+	self:Print(RED .. "unknown filter '" .. word .. "'|r — try rare, epic, helm, trinket, all")
+	return false
 end
 
 function WR:Data()
@@ -584,6 +623,17 @@ function WR:Diag()
 	self:Config("build stage: " .. tostring(self.buildStage or "?") ..
 		(self.buildError and (" · |cffff4040" .. tostring(self.buildError) .. "|r") or " · no error"))
 	self:Config("scan: " .. tostring(self:ScanStatus()))
+	-- the bag window can only move and use items if the client exposes these somewhere
+	local function actionWhere(name)
+		local api = _G.C_Container
+		if api and type(api[name]) == "function" then return "C_Container." .. name end
+		if type(_G[name]) == "function" then return "global " .. name end
+		return "|cffff4040missing|r"
+	end
+	self:Config("containers: " .. actionWhere("PickupContainerItem") .. " · " ..
+		actionWhere("UseContainerItem"))
+	self:Config("shopping filter: " .. self:ShopFilterSummary() .. " · " ..
+		(#(self.QUALITY_FILTERS or {}) + #(self.CATEGORY_FILTERS or {})) .. " chips")
 	self:Config("panel position: " .. (self:DB().position and "saved" or "default centre"))
 	local sizeOk, width, height = pcall(function()
 		return _G.WarRoomFrame and _G.WarRoomFrame:GetWidth(), _G.WarRoomFrame and _G.WarRoomFrame:GetHeight()
@@ -629,6 +679,7 @@ function WR:Help()
 	self:Config("/wr reload (whole UI, like /reload) · rebuild (this panel only)")
 	self:Config("/wr bags — one window for every bag (also the B key) · bank")
 	self:Config("/wr scanchar — read this character and fit the panel to it")
+	self:Config("/wr shop [rare|epic|helm|all] — the shopping filter chips, in chat")
 	self:Config("/wr price <itemID|link> — what the scan knows about one item")
 end
 
@@ -657,6 +708,8 @@ local COMMANDS = {
 	reloadui = function(self) self:ReloadUI() end,
 	rebuild = function(self) self:Rebuild() end,
 	scanchar = function(self) self:ScanCharacter() end,
+	shop = function(self, rest) self:ShopCommand(rest) end,
+	shopfilter = function(self, rest) self:ShopCommand(rest) end,
 	scanme = function(self) self:ScanCharacter() end,
 	refresh = function(self) self:Rebuild() end,
 	tabs = function(self, rest) self:TabsCommand(rest) end,

@@ -128,6 +128,22 @@ local function ContainerItem(bag, slot)
 	}
 end
 
+-- Moving and using items is the same story as reading them: modern clients keep the
+-- actions in C_Container, older ones expose them as globals, and at least one client in
+-- the wild has neither. "this client has no PickupContainerItem" printed while the bags
+-- were plainly readable was exactly this: we only ever looked at _G.
+local function ContainerAction(name, ...)
+	local api = _G.C_Container
+	local fn = api and api[name]
+	if type(fn) ~= "function" then fn = _G[name] end
+	if type(fn) ~= "function" then return false, "missing" end
+	local ok, err = pcall(fn, ...)
+	if not ok then return false, tostring(err) end
+	return true
+end
+
+WR.ContainerAction = ContainerAction
+
 -- The bag window (Bags.lua) reads slots through the same tolerant shims, so a client
 -- whose container API is half-modern does not get a second, different answer.
 WR.ContainerSlots, WR.ContainerItem = ContainerSlots, ContainerItem
@@ -982,6 +998,13 @@ local function EquippedLevel(slot)
 	return info and info.iLevel or nil
 end
 
+-- Grey (Poor, 0) and white (Common, 1) gear is what questing hands out. From level 15
+-- on, a shopping list that includes it is noise: the point is the upgrade you cannot
+-- find in the world.
+local STARTER_LEVEL = 15
+local STARTER_QUALITY = 1
+WR.STARTER_LEVEL = STARTER_LEVEL
+
 -- The armour slots that actually have a cloth/leather/mail/plate tier. Everything else
 -- class "Armor" — neck, ring, trinket, cloak — is wearable by anyone.
 local BODY_SLOTS = { [1] = true, [3] = true, [5] = true, [6] = true, [7] = true, [8] = true,
@@ -1024,17 +1047,24 @@ local function ShopCandidates(self)
 						usable = (subclass ~= "Wands" and subclass ~= "Staves") and
 							not (equipLoc == "INVTYPE_RANGED" or equipLoc == "INVTYPE_THROWN")
 					end
-				elseif meta.class == "Armor" then
+				elseif meta.class == "Armor" or meta.class == "Shields" then
 					-- only the body pieces have an armour tier: a ring, a neck, a trinket or
-					-- a cloak is class "Armor" too, and any class may wear it
-					if BODY_SLOTS[slot] then
+					-- a cloak is class "Armor" too, and any class may wear it. Shields and
+					-- off-hand frills are ALSO class "Armor" in the client's data (subclass
+					-- "Shields"), which is how a fury warrior was being offered shields.
+					if meta.class == "Shields" or subclass == "Shields" or
+						equipLoc == "INVTYPE_SHIELD" or equipLoc == "INVTYPE_HOLDABLE" then
+						usable = profile.shield and true or false
+					elseif BODY_SLOTS[slot] then
 						usable = profile.armorOk[subclass] and true or false
 					else
 						usable = true
 					end
-				elseif meta.class == "Shields" then
-					usable = profile.shield and true or false
 				end
+				-- Poor and Common gear is starter kit: from level 15 on it is never the
+				-- upgrade worth walking to the auction house for.
+				local quality = Num(meta.quality) or 1
+				if level >= STARTER_LEVEL and quality <= STARTER_QUALITY then usable = false end
 				local required = meta.reqLevel or 0
 				if usable and required >= level - 2 and required <= level + 2 then
 					-- a dual wielder compares a WEAPON against the weaker hand: that is the

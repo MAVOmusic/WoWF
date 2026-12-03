@@ -30,7 +30,7 @@ local COLUMNS = 12
 local SLOT_SIZE = 36
 local SLOT_GAP = 2
 local HEADER = 34
-local FOOTER = 78
+local FOOTER = 62
 -- backpack + 4 bags + bank (24) + 6 bank bags of 18 = 212 on a full vanilla character
 local MAX_SLOT_BUTTONS = 260
 
@@ -44,7 +44,7 @@ local QUALITY = {
 	[6] = { 0.9, 0.8, 0.5 },
 }
 
-local frame, searchBox, moneyText, freeText, bagBar
+local frame, searchBox, moneyText, freeText
 local bankSnapshotMode = false
 local bankShopButton
 local slotButtons = {}
@@ -134,6 +134,10 @@ function WR:SaveBankSnapshot()
 				record_.items[slot] = {
 					itemID = item.itemID, count = item.stackCount,
 					quality = item.quality, link = item.itemLink,
+					-- the icon is saved with the snapshot: a bank item that is not in the
+					-- client's item cache has no texture to look up later, which is why the
+					-- snapshot grid showed empty squares
+					icon = item.iconTexture,
 				}
 			end
 		end
@@ -189,7 +193,8 @@ function WR:BagLayout()
 					local saved = holder.snapshot[slot]
 					if saved then
 						item = { itemID = saved.itemID, stackCount = saved.count,
-							quality = saved.quality, itemLink = saved.link }
+							quality = saved.quality, itemLink = saved.link,
+							iconTexture = saved.icon }
 					end
 				else
 					item = BagItem(holder.bag, slot)
@@ -227,23 +232,29 @@ end
 -- reported once instead of failing silently and looking like a dead window.
 local refusedAt = 0
 local function BagCall(what, bag, slot, verb)
-	local fn = _G[what]
-	if type(fn) ~= "function" then
-		WR:Print(RED .. "this client has no " .. what .. "|r")
-		return false
+	-- C_Container first: on this client PickupContainerItem/UseContainerItem are not
+	-- globals at all, which is why every click printed "this client has no …".
+	local ok, err = false, "missing"
+	if WR.ContainerAction then
+		ok, err = WR.ContainerAction(what, bag, slot)
+	else
+		local fn = _G[what]
+		if type(fn) == "function" then ok, err = pcall(fn, bag, slot) else err = "missing" end
 	end
-	local ok, err = pcall(fn, bag, slot)
-	if not ok then
-		local now = (_G.time and time()) or 0
-		if now - refusedAt > 4 then
-			refusedAt = now
+	if ok then return true end
+	local now = (_G.time and time()) or 0
+	if now - refusedAt > 4 then
+		refusedAt = now
+		if err == "missing" then
+			WR:Print(RED .. "this client has no " .. what .. "|r " .. GREY ..
+				"(looked in C_Container and the globals) — /wr diag records it|r")
+		else
 			WR:Print(RED .. "client refused to " .. verb .. " bag " .. tostring(bag) ..
 				" slot " .. tostring(slot) .. "|r")
 			if err then WR:Print(GREY .. tostring(err) .. "|r") end
 		end
-		return false
 	end
-	return true
+	return false
 end
 WR.BagCall = function(self, what, bag, slot, verb) return BagCall(what, bag, slot, verb) end
 
@@ -329,7 +340,7 @@ local function BuildBags()
 	if not moneyText then
 		moneyText = frame:CreateFontString("WarRoomBagsMoney", "OVERLAY", "GameFontNormalSmall")
 	end
-	moneyText:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 20, 46)
+	moneyText:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 20, 18)
 	if moneyText.SetFont then
 		pcall(function()
 			moneyText:SetFont(_G.STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 16, "OUTLINE")
@@ -340,7 +351,7 @@ local function BuildBags()
 	if not freeText then
 		freeText = frame:CreateFontString("WarRoomBagsFree", "OVERLAY", "GameFontNormalSmall")
 	end
-	freeText:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -20, 46)
+	freeText:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -20, 18)
 	if freeText.SetFont then
 		pcall(function()
 			freeText:SetFont(_G.STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 16, "OUTLINE")
@@ -400,8 +411,15 @@ local function BuildBags()
 					local okLink = pcall(function() GameTooltip:SetHyperlink(self.link) end)
 					okTip = okLink and true or false
 				end
+				-- only name the item when the client drew nothing: it already writes the
+				-- item's own name, and a second one looked like a bug in the box
+				local drawn = 0
+				if GameTooltip.NumLines then
+					local okLines, lines = pcall(function() return GameTooltip:NumLines() end)
+					if okLines and type(lines) == "number" then drawn = lines end
+				end
 				local name = NameOf(self.link)
-				if name then
+				if name and drawn == 0 then
 					GameTooltip:AddLine(GREY .. name .. "|r", 1, 1, 1)
 				end
 				if self.count_value and tonumber(self.count_value) and tonumber(self.count_value) > 1 then
@@ -505,34 +523,6 @@ local function BuildBags()
 			if _G.GameTooltip and GameTooltip.Hide then GameTooltip:Hide() end
 		end)
 		bankShopButton:Hide()
-	end
-
-	-- the bag bar: the backpack and the four bag slots the player has equipped
-	bagBar = {}
-	for index = 0, (Num(_G.NUM_BAG_SLOTS) or 4) do
-		local button = CreateFrame("Button", "WarRoomBagButton" .. index, frame)
-		button:SetSize(28, 28)
-		local icon = button:CreateTexture("WarRoomBagButton" .. index .. "Icon", "ARTWORK")
-		icon:SetAllPoints(button)
-		if icon.SetTexCoord then icon:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
-		icon:SetTexture("Interface\\Icons\\INV_Misc_Bag_08")
-		button.icon = icon
-		button.bag = index
-		button:SetScript("OnClick", function()
-			WR:Print("bag " .. tostring(index) .. ": " .. tostring(WR:BagSlots(index)) .. " slots")
-		end)
-		button:SetScript("OnEnter", function(self)
-			if _G.GameTooltip and GameTooltip.SetOwner then
-				GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-				GameTooltip:AddLine(index == 0 and "Backpack" or ("Bag " .. index), 1, 0.82, 0)
-				GameTooltip:AddLine(GREY .. tostring(self.slots or 0) .. " slots|r", 1, 1, 1)
-				GameTooltip:Show()
-			end
-		end)
-		button:SetScript("OnLeave", function()
-			if _G.GameTooltip and GameTooltip.Hide then GameTooltip:Hide() end
-		end)
-		bagBar[index] = button
 	end
 
 	-- Escape closes it, like every other Blizzard window
@@ -719,25 +709,6 @@ function WR:BagsUpdate()
 		WR.bagsFree = free
 	end
 
-	-- bag bar along the bottom
-	for bagIndex = 0, (Num(_G.NUM_BAG_SLOTS) or 4) do
-		local button = bagBar and bagBar[bagIndex]
-		if button then
-			button:ClearAllPoints()
-			button:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 20 + (bagIndex * 32), 10)
-			button.slots = BagSlots(bagIndex)
-			local inventorySlot = 19 + bagIndex
-			if bagIndex > 0 then inventorySlot = 19 + bagIndex end
-			local texture
-			if _G.GetInventoryItemTexture then
-				local ok, value = pcall(_G.GetInventoryItemTexture, "player", inventorySlot)
-				if ok then texture = value end
-			end
-			button.icon:SetTexture(texture or "Interface\\Icons\\INV_Misc_Bag_08")
-			button:Show()
-		end
-	end
-
 	lastState = { shown = shown, used = used, total = total, groups = #layout }
 	self.bagsState = lastState
 	return lastState
@@ -805,43 +776,116 @@ end
 
 -- Right-clicking a banker opens the client's gossip window, and the bank only opens
 -- once you have picked "I would like to make a deposit." Nobody wants that click, so
--- the option is chosen for you. Only banker options match, so no other NPC is touched.
+-- the option is chosen for you. Three client shapes are covered:
+--   * C_GossipInfo.GetOptions()      (modern: {name/title, gossipOptionID, icon})
+--   * GossipTitleButton1..8:GetText() (classic)
+--   * GossipOptionButton1..8:GetText() (the newer gossip frame)
+-- and the option is picked through whichever Select call the client has.
 local BANK_WORDS = { "deposit", "einzahlung", "einzahlen", "d\195\169p\195\180t", "depot",
-	"dep\195\179sito", "deposito", "wp\197\130at", "wplat", "\208\178\208\186\208\187\208\176\208\180", "yat\196\177r", "inl\195\165g", "ins\195\164ttning" }
+	"dep\195\179sito", "deposito", "wp\197\130at", "wplat", "\208\178\208\186\208\187\208\176\208\180",
+	"yat\196\177r", "inl\195\165g", "ins\195\164ttning", "bank" }
 
-local function GossipOptionText(index)
-	local button = _G["GossipTitleButton" .. index]
-	if not button or not button.GetText then return nil end
-	local ok, text = pcall(function() return button:GetText() end)
-	if ok and type(text) == "string" and text ~= "" then return text end
-	return nil
+local function BankOption(text)
+	if type(text) ~= "string" or text == "" then return false end
+	local lower = string.lower(text)
+	for _, word in ipairs(BANK_WORDS) do
+		if string.find(lower, word, 1, true) then return true end
+	end
+	return false
 end
 
-local function PickBankGossip()
-	local count = 0
-	if _G.GetNumGossipOptions then
-		local ok, value = pcall(_G.GetNumGossipOptions)
-		if ok then count = tonumber(value) or 0 end
-	end
-	if count <= 0 then count = 8 end
-	for index = 1, count do
-		local text = GossipOptionText(index)
-		if text then
-			local lower = string.lower(text)
-			for _, word in ipairs(BANK_WORDS) do
-				if string.find(lower, word, 1, true) then
-					WR.bankGossip = { index = index, text = text }
-					if not pcall(function() SelectGossipOption(index) end) then
-						WR.bankGossipError = true
-					end
-					return index
-				end
+local function GossipButtonText(index)
+	for _, prefix in ipairs({ "GossipTitleButton", "GossipOptionButton" }) do
+		local button = _G[prefix .. index]
+		if button then
+			if button.GetText then
+				local ok, text = pcall(function() return button:GetText() end)
+				if ok and type(text) == "string" and text ~= "" then return text end
+			end
+			for _, field in ipairs({ "Text", "text", "optionText" }) do
+				if type(button[field]) == "string" and button[field] ~= "" then return button[field] end
 			end
 		end
 	end
 	return nil
 end
+
+local function SelectGossip(index)
+	local api = _G.C_GossipInfo
+	if api and type(api.SelectOption) == "function" then
+		if pcall(api.SelectOption, index) then return true end
+	end
+	if type(_G.SelectGossipOption) == "function" then
+		if pcall(_G.SelectGossipOption, index) then return true end
+	end
+	return false
+end
+
+local function GossipOptions()
+	-- returns a list of { index, text }
+	local out = {}
+	local api = _G.C_GossipInfo
+	if api and type(api.GetOptions) == "function" then
+		local ok, options = pcall(api.GetOptions)
+		if ok and type(options) == "table" then
+			for index, option in ipairs(options) do
+				if type(option) == "table" then
+					out[#out + 1] = { index = index,
+						text = option.name or option.title or option.text }
+				elseif type(option) == "string" then
+					out[#out + 1] = { index = index, text = option }
+				end
+			end
+		end
+	end
+	if #out == 0 then
+		local count = 0
+		if type(_G.GetNumGossipOptions) == "function" then
+			local ok, value = pcall(_G.GetNumGossipOptions)
+			if ok then count = tonumber(value) or 0 end
+		end
+		if count <= 0 then count = 8 end
+		for index = 1, count do
+			out[#out + 1] = { index = index, text = GossipButtonText(index) }
+		end
+	end
+	return out
+end
+
+local function PickBankGossip()
+	for _, option in ipairs(GossipOptions()) do
+		if BankOption(option.text) then
+			WR.bankGossip = { index = option.index, text = option.text }
+			if SelectGossip(option.index) then
+				WR:Config("banker: picked \"" .. tostring(option.text) .. "\"")
+				return option.index
+			end
+			WR.bankGossipError = true
+			WR:Config("banker: found the bank option but the client refused to select it")
+			return nil
+		end
+	end
+	return nil
+end
 WR.PickBankGossip = function() return PickBankGossip() end
+
+-- Called by the watcher; says something useful when nothing matched, because "the banker
+-- does nothing" is impossible to act on without knowing what the gossip offered.
+function WR:HandleGossip()
+	local picked = PickBankGossip()
+	if picked then return picked end
+	local seen = {}
+	for _, option in ipairs(GossipOptions()) do
+		if type(option.text) == "string" and option.text ~= "" then
+			seen[#seen + 1] = tostring(option.index) .. ": " .. option.text
+		end
+	end
+	if #seen > 0 and not self.gossipReported then
+		self.gossipReported = true
+		self:Config("gossip (no bank option): " .. table.concat(seen, " · "))
+	end
+	return nil
+end
 
 function WR:TakeOverBanker()
 	if self.bankerHooked then return true end
@@ -849,7 +893,10 @@ function WR:TakeOverBanker()
 	if not watcher then return false end
 	watcher:RegisterEvent("GOSSIP_SHOW")
 	watcher:SetScript("OnEvent", function(_, event)
-		if event == "GOSSIP_SHOW" then pcall(PickBankGossip) end
+		if event == "GOSSIP_SHOW" then
+			WR.gossipReported = false
+			pcall(function() WR:HandleGossip() end)
+		end
 	end)
 	self.bankerHooked = true
 	self.bankerWatcher = watcher
