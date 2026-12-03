@@ -9,6 +9,30 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — v0.7.38 — WarRoom 0.5.29: the black screen was one rectangle too many
+
+0.5.28 was live-tested: eating from WarRoom works and the red X closes correctly, but `/wr bags`
+(B) and the bank put a black layer over the game, and Blizzard's main bank window stayed visible.
+This entry fixes those two presentation failures without changing the working secure item-use
+path or the bank layout.
+
+- `[fix]` **curtains are regions, not a recursive screen-sized union.** A screen-sized client
+  window is covered from its visible children, nearby children are merged, and panels in
+  different corners get separate curtains. A single curtain is capped at 60% of the screen, so
+  one container can no longer turn the whole game black.
+- `[fix]` **the bank is found even when its window is named `BlizzardBank...`.** Top-level window
+  discovery matches `bank`, `bag`, `backpack` and `containerframe` anywhere in the name, while
+  `WarRoom...` frames are excluded.
+- `[new]` **`/wr curtains` and `/wr windows`** print the live curtain rectangles, strata/levels,
+  and visible top-level client window geometry. They are the evidence for any further
+  black-screen/bank-window report.
+- `[tooling]` harness 544/544 + 47/47. New regressions cover separate corner curtains for a
+  screen-sized container, the non-full-screen bound, `BlizzardBank...` discovery, and
+  WarRoom self-exclusion.
+- `[release]` `release/WarRoom-0.5.29.zip` · sha256 `115e34b38ce6f455b0a56e65d20a2831f5525ad82c977656c89a0037dc436132`.
+
+---
+
 ## 2026-12-03 — v0.7.37 — WarRoom 0.5.28: the pane was never built, and the key was
 not ours
 

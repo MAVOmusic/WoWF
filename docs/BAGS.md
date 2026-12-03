@@ -1,6 +1,9 @@
 # Bags — one window, the way Bagnon does it
 
-**Status: 0.5.28.** Opened with **B**, the panel's **Bags** button, or `/wr bags`. Harness: **535/535 + 47/47** (simulated; live acceptance is a separate step).
+**Status: 0.5.29 (live candidate; not yet live-accepted).** Opened with **B**, the panel's
+**Bags** button, or `/wr bags`. Harness: **544/544 + 47/47** (simulated). 0.5.28 was
+live-confirmed for eating from WarRoom and for the red X; its black screen and residual Blizzard
+bank window are the 0.5.29 fix target.
 
 > **Right click, since 0.5.27.** The old `UseContainerItem` row below is history, not a
 > description of the current path: on this client that call is protected and pops the blocked-action
@@ -840,3 +843,41 @@ so "missing template", "refused in combat", and "created but cannot hold an attr
 longer the same sentence.
 
 Harness: 535/535 + 47/47, still simulated. The live check remains `/wr diag` plus screenshots.
+
+
+## 0.5.29 — the black screen was one rectangle too many, and the bank is a region
+
+The 0.5.28 live report kept the working parts (food is consumed from WarRoom, X closes) and
+rejected the presentation: `/wr bags`/B and the bank put a black layer over the game, and the
+banker also left Blizzard's main bank window on screen.
+
+**The black layer.** D86 covered the union of the target and every visible descendant. One
+screen-sized child — or small children in opposite corners — made that union the whole screen,
+so one curtain painted the game black. The replacement never unions the screen:
+
+- a screen-sized target contributes its visible children, not its own rectangle;
+- nearby children are merged into a region, while panels in different corners stay separate
+  curtains;
+- one curtain can cover at most 60% of the screen, and a screen-sized child is never used as a
+  rectangle;
+- a normal window keeps its own rectangle and absorbs only nearby tabs/bag bars.
+
+**The bank.** Name discovery now matches `bank`, `bag`, `backpack` and `containerframe` anywhere
+in a top-level window's name, not only at the start, so a client window called
+`BlizzardBank...` cannot be left on screen. WarRoom's own `WarRoom...` frames are explicitly
+excluded from cover candidates.
+
+**Evidence in the client.** `/wr curtains` prints each curtain's target, strata/level and
+rectangle; `/wr windows` lists visible top-level windows with geometry. Those two reports answer
+"which rectangle went black" and "what is the bank window called" without guessing from a
+screenshot.
+
+The bank layout is unchanged: 108 slots (48 carried + 48 bank + the bought empty 12-slot bank
+bag), container `-1` is not drawn, and the empty bag is. The bank-purchase limitation is also
+unchanged: `PurchaseBankTab()` is protected, WarRoom never calls it, and the only supported route
+is the player's own click after `Bank slots…`.
+
+Harness: **544/544 + 47/47**, simulated. New regressions cover separate corner curtains for a
+screen-sized container, a never-full-screen rectangle bound, `BlizzardBank...` discovery, and
+WarRoom self-exclusion. The live check remains `/wr diag`, `/wr curtains`, `/wr windows`, and
+screenshots from the client; green simulated checks are not live acceptance.

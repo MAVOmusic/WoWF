@@ -2988,35 +2988,118 @@ local function FrameRect(target)
 	return left, right, top, bottom
 end
 
--- The target and any visible child that sticks out of it (bank tabs, bag bars). The curtain
--- covers the union, so a tab outside the frame's own rectangle is not left on screen.
-local function CoverRect(target)
+local function ScreenSize()
+	if type(UIParent) ~= "table" then return 0, 0 end
+	local ok, width, height = pcall(function()
+		return type(UIParent.GetWidth) == "function" and UIParent:GetWidth() or 0,
+			type(UIParent.GetHeight) == "function" and UIParent:GetHeight() or 0
+	end)
+	if not ok then return 0, 0 end
+	return tonumber(width) or 0, tonumber(height) or 0
+end
+
+local function HugeRect(left, right, top, bottom, screenW, screenH)
+	return screenW > 0 and screenH > 0 and
+		(right - left) >= screenW * 0.9 and (top - bottom) >= screenH * 0.9
+end
+
+-- A curtain may cover a client window, never the whole game. 0.5.28 measured the union of
+-- every visible descendant: one screen-sized child (or children in opposite corners) made the
+-- union 1920x1080, and the "curtain" was the black screen in the live report. The replacement
+-- works in regions:
+--
+--   * a screen-sized target is not a rectangle to cover; its visible children are;
+--   * children that belong together (a panel and its slots) are merged;
+--   * children in different parts of the screen stay separate curtains;
+--   * a single curtain can never exceed 60% of the screen.
+--
+-- A normal window keeps its own rectangle and absorbs nearby tabs/bag bars. A child farther
+-- away gets its own curtain rather than turning the space between them black.
+local MAX_COVER_SCREEN_FRACTION = 0.60
+
+local function RectArea(rect)
+	return math.max(0, rect.right - rect.left) * math.max(0, rect.top - rect.bottom)
+end
+
+local function RectUnion(a, b)
+	return { left = math.min(a.left, b.left), right = math.max(a.right, b.right),
+		top = math.max(a.top, b.top), bottom = math.min(a.bottom, b.bottom) }
+end
+
+local function RectNear(a, b, margin)
+	return not (a.right + margin < b.left or b.right + margin < a.left or
+		a.top + margin < b.bottom or b.top + margin < a.bottom)
+end
+
+local function AddCoverRegion(regions, rect, screenW, screenH)
+	if not rect or rect.right <= rect.left or rect.top <= rect.bottom then return end
+	local limit = screenW * screenH * MAX_COVER_SCREEN_FRACTION
+	if screenW <= 0 or screenH <= 0 or RectArea(rect) > limit then return end
+	local index = 1
+	while index <= #regions do
+		local other = regions[index]
+		if RectNear(rect, other, 12) then
+			local merged = RectUnion(rect, other)
+			if RectArea(merged) <= limit then
+				table.remove(regions, index)
+				rect = merged
+				index = 1
+			else
+				index = index + 1
+			end
+		else
+			index = index + 1
+		end
+	end
+	regions[#regions + 1] = rect
+end
+
+local function CoverRects(target)
 	local left, right, top, bottom = FrameRect(target)
-	if not left then return nil end
-	local function visit(parent, depth)
-		if depth > 4 then return end
-		for _, child in ipairs(ChildFrames(parent)) do
-			if type(child) == "table" then
-				local shown = true
-				if type(child.IsShown) == "function" then
-					local ok, value = pcall(function() return child:IsShown() end)
-					shown = ok and value and true or false
-				end
-				if shown then
-					local cl, cr, ct, cb = FrameRect(child)
-					if cl then
-						left = math.min(left, cl)
-						right = math.max(right, cr)
-						top = math.max(top, ct)
-						bottom = math.min(bottom, cb)
-					end
-					visit(child, depth + 1)
-				end
+	if not left then return {} end
+	local screenW, screenH = ScreenSize()
+	local limit = screenW * screenH * MAX_COVER_SCREEN_FRACTION
+	local own = { left = left, right = right, top = top, bottom = bottom }
+	local ownHuge = HugeRect(left, right, top, bottom, screenW, screenH)
+	local children = {}
+	for _, child in ipairs(ChildFrames(target)) do
+		if type(child) == "table" then
+			local shown = true
+			if type(child.IsShown) == "function" then
+				local okShown, value = pcall(function() return child:IsShown() end)
+				shown = okShown and value and true or false
+			end
+			if shown then
+				local cl, cr, ct, cb = FrameRect(child)
+				if cl and not HugeRect(cl, cr, ct, cb, screenW, screenH) then
+					local rect = { left = cl, right = cr, top = ct, bottom = cb }
+					if RectArea(rect) > 16 then children[#children + 1] = rect end
 			end
 		end
 		end
-	visit(target, 0)
-	return left, right, top, bottom
+	end
+	local regions = {}
+	if ownHuge or (limit > 0 and RectArea(own) > limit) then
+		for _, rect in ipairs(children) do AddCoverRegion(regions, rect, screenW, screenH) end
+		return regions
+	end
+	-- A normal window is one region; nearby children join it, distant ones do not.
+	local base = own
+	regions[1] = base
+	for _, rect in ipairs(children) do
+		if RectNear(base, rect, 160) then
+			local merged = RectUnion(base, rect)
+			if limit <= 0 or RectArea(merged) <= limit then
+				base = merged
+				regions[1] = base
+			else
+				AddCoverRegion(regions, rect, screenW, screenH)
+			end
+		else
+			AddCoverRegion(regions, rect, screenW, screenH)
+		end
+	end
+	return regions
 end
 
 local function RaiseCurtain(curtain, target, deep)
@@ -3055,26 +3138,29 @@ local function RaiseCurtain(curtain, target, deep)
 	end
 end
 
-local function PositionCurtain(curtain, target)
-	local left, right, top, bottom = CoverRect(target)
+local function PositionCurtain(curtain, rect)
+	if not rect then return false end
 	curtain:ClearAllPoints()
-	if left then
-		curtain:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
-		curtain:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMLEFT", right, bottom)
-	else
-		curtain:SetPoint("TOPLEFT", target, "TOPLEFT", 0, 0)
-		curtain:SetPoint("BOTTOMRIGHT", target, "BOTTOMRIGHT", 0, 0)
-	end
+	curtain:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", rect.left, rect.top)
+	curtain:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMLEFT", rect.right, rect.bottom)
+	return true
 end
 
-local function CurtainFor(name)
-	local curtain = clientCurtains[name]
+-- One logical cover per client window, and one curtain per region of it. Most windows need
+-- one; a screen-sized container with panels in two corners needs two, and no longer paints
+-- the space between them.
+local clientCovers = {}
+
+local function CurtainFor(key, owner, primary)
+	local curtain = clientCurtains[key]
 	if curtain then return curtain end
 	local ok, created = pcall(function()
-		return CreateFrame("Frame", "WarRoomClientCurtain" .. tostring(name), UIParent)
+		return CreateFrame("Frame", "WarRoomClientCurtain" .. tostring(key), UIParent)
 	end)
 	if not ok or not created then return nil end
 	curtain = created
+	curtain.owner = owner
+	curtain.coverIndex = tonumber(string.match(tostring(key), "#(%d+)$")) or 1
 	-- Strata/level are set per target in RaiseCurtain: a fixed strata is what left the
 	-- original bank UI visible in 0.5.26.
 	curtain:SetFrameStrata("HIGH")
@@ -3087,47 +3173,100 @@ local function CurtainFor(name)
 	end
 	if curtain.EnableMouse then curtain:EnableMouse(true) end
 	curtain:Hide()
-	curtain:SetScript("OnUpdate", function(self)
-		local target = self.target
-		if not target then
-			self:Hide()
-			return
-		end
-		if type(target.IsShown) == "function" then
-			local okShown, shown = pcall(function() return target:IsShown() end)
-			if not okShown or not shown then
+	if primary then
+		curtain:SetScript("OnUpdate", function(self)
+			local cover = clientCovers[self.owner]
+			local target = cover and cover.target
+			if not target then
 				self:Hide()
 				return
 			end
-		end
-		-- the client can raise, re-stratify, move or resize its window after we covered it
-		RaiseCurtain(self, target, false)
-		local now = (_G.GetTime and GetTime()) or 0
-		if not self.nextPosition or now >= self.nextPosition then
-			self.nextPosition = now + 0.1
-			PositionCurtain(self, target)
-		end
-	end)
-	clientCurtains[name] = curtain
+			if type(target.IsShown) == "function" then
+				local okShown, shown = pcall(function() return target:IsShown() end)
+				if not okShown or not shown then
+					WR:HideClientCover(self.owner)
+					return
+				end
+			end
+			-- the client can raise, re-stratify, move or resize its window after we covered it
+			local now = (_G.GetTime and GetTime()) or 0
+			if not self.nextPosition or now >= self.nextPosition then
+				self.nextPosition = now + 0.1
+				WR:RefreshClientCover(self.owner)
+			end
+		end)
+	end
+	clientCurtains[key] = curtain
 	return curtain
 end
 
--- Cover one client window with one of ours. The client frame is only read: its position is
--- used as an anchor for our curtain, which is a write to our frame and nothing else.
-function WR:CoverClientFrame(name, clientFrame)
-	if type(clientFrame) ~= "table" or type(clientFrame.IsShown) ~= "function" then return false end
+function WR:HideClientCover(name)
+	local cover = clientCovers[name]
+	if cover then cover.target = nil cover.count = 0 end
+	for _, curtain in pairs(clientCurtains) do
+		if curtain.owner == name then
+			curtain.target = nil
+			pcall(function() curtain:Hide() end)
+		end
+	end
+end
+
+-- Cover one client window with our frames. The client frame is only read: its position is
+-- used to place our curtains, which is a write to our frames and nothing else.
+function WR:RefreshClientCover(name)
+	local cover = clientCovers[name]
+	local clientFrame = cover and cover.target
+	if type(clientFrame) ~= "table" or type(clientFrame.IsShown) ~= "function" then
+		self:HideClientCover(name)
+		return false
+	end
 	local ok, shown = pcall(function() return clientFrame:IsShown() end)
-	if not ok or not shown then return false end
-	local curtain = CurtainFor(name)
-	if not curtain then return false end
-	curtain.target = clientFrame
-	RaiseCurtain(curtain, clientFrame, true)
-	PositionCurtain(curtain, clientFrame)
-	curtain:Show()
+	if not ok or not shown then
+		self:HideClientCover(name)
+		return false
+	end
+	local regions = CoverRects(clientFrame)
+	if #regions == 0 then
+		self:HideClientCover(name)
+		return false
+	end
+	for index, rect in ipairs(regions) do
+		local key = index == 1 and name or (name .. "#" .. tostring(index))
+		local curtain = CurtainFor(key, name, index == 1)
+		if not curtain then return false end
+		curtain.target = clientFrame
+		curtain.coverIndex = index
+		RaiseCurtain(curtain, clientFrame, true)
+		if not PositionCurtain(curtain, rect) then
+			curtain:Hide()
+			return false
+		end
+		curtain:Show()
+	end
+	for _, curtain in pairs(clientCurtains) do
+		if curtain.owner == name and curtain.coverIndex > #regions then
+			curtain.target = nil
+			pcall(function() curtain:Hide() end)
+		end
+	end
+	cover.count = #regions
 	return true
 end
 
+function WR:CoverClientFrame(name, clientFrame)
+	if type(clientFrame) ~= "table" or type(clientFrame.IsShown) ~= "function" then return false end
+	local ok, shown = pcall(function() return clientFrame:IsShown() end)
+	if not ok or not shown then
+		self:HideClientCover(name)
+		return false
+	end
+	clientCovers[name] = clientCovers[name] or {}
+	clientCovers[name].target = clientFrame
+	return self:RefreshClientCover(name)
+end
+
 function WR:HideClientCurtains()
+	for name in pairs(clientCovers) do self:HideClientCover(name) end
 	for _, curtain in pairs(clientCurtains) do
 		curtain.target = nil
 		pcall(function() curtain:Hide() end)
@@ -3209,8 +3348,19 @@ end
 
 -- Cover every top-level client window whose name says it is a bag/bank window. The named
 -- lists are the known shapes; the UIParent walk catches a client that names its combined
--- bank or bag window something else. Only windows that are actually shown are covered.
-local function CoverClientWindows(wr, covered, names, prefix)
+-- bank or bag window something else. Matching is anywhere in the name, not just a prefix:
+-- 0.5.28 live left the bank visible, and a `BlizzardBank...` window starts with "Blizzard".
+-- Our own frames are never candidates.
+local function IsOurWindowName(name)
+	return string.sub(name, 1, 7) == "WarRoom"
+end
+
+local function ClientWindowNameMatches(name, needle)
+	if IsOurWindowName(name) then return false end
+	return string.find(string.lower(name), string.lower(needle), 1, true) ~= nil
+end
+
+local function CoverClientWindows(wr, covered, names, needle)
 	for _, name in ipairs(names) do
 		local clientFrame = _G[name]
 		if clientFrame and wr:CoverClientFrame(name, clientFrame) then covered[name] = clientFrame end
@@ -3220,11 +3370,73 @@ local function CoverClientWindows(wr, covered, names, prefix)
 		local ok, name = pcall(function()
 			return type(child.GetName) == "function" and child:GetName() or nil
 		end)
-		if ok and type(name) == "string" and string.find(name, prefix, 1, true) == 1 and
+		if ok and type(name) == "string" and ClientWindowNameMatches(name, needle) and
 			not covered[name] and wr:CoverClientFrame(name, child) then
 			covered[name] = child
 		end
 	end
+end
+
+local function FrameName(frame)
+	if type(frame) ~= "table" or type(frame.GetName) ~= "function" then return "?" end
+	local ok, name = pcall(function() return frame:GetName() end)
+	return ok and tostring(name) or "?"
+end
+
+local function RectText(frame)
+	local left, right, top, bottom = FrameRect(frame)
+	if not left then return "?" end
+	return string.format("%.0f,%.0f,%.0f,%.0f", left, right, top, bottom)
+end
+
+-- Live geometry for the two questions a screenshot cannot answer: which client windows are
+-- covered, and how big the curtains are. `/wr curtains` prints it.
+function WR:CurtainReport()
+	local lines = { "state: bagsShown=" .. tostring(self.bagsShown) ..
+		" bankOpen=" .. tostring(bankOpen) ..
+		" bankUIReleased=" .. tostring(self.bankUIReleased) ..
+		" clientUIRestored=" .. tostring(self.clientUIRestored) }
+	local names = {}
+	for name in pairs(clientCurtains) do names[#names + 1] = name end
+	table.sort(names)
+	if #names == 0 then lines[#lines + 1] = "no curtains created" end
+	for _, name in ipairs(names) do
+		local curtain = clientCurtains[name]
+		local target = curtain.target
+		lines[#lines + 1] = name .. " target=" .. FrameName(target) ..
+			" shown=" .. tostring(curtain:IsShown()) ..
+			" strata=" .. tostring(curtain.GetFrameStrata and curtain:GetFrameStrata()) ..
+			"/" .. tostring(curtain.GetFrameLevel and curtain:GetFrameLevel()) ..
+			" targetStrata=" .. tostring(target and target.GetFrameStrata and target:GetFrameStrata()) ..
+			"/" .. tostring(target and target.GetFrameLevel and target:GetFrameLevel()) ..
+			" curtainRect=" .. RectText(curtain) .. " targetRect=" .. RectText(target)
+	end
+	return lines
+end
+
+-- Every visible top-level window, for the case where the client's bank/bag UI is not named
+-- what this addon expects. `/wr windows` prints it.
+function WR:WindowReport()
+	local lines = {}
+	local seen = {}
+	for _, child in ipairs(ChildFrames(UIParent)) do
+		if type(child) == "table" and not seen[child] then
+			seen[child] = true
+			local shown = true
+			if type(child.IsShown) == "function" then
+				local okShown, value = pcall(function() return child:IsShown() end)
+				shown = okShown and value and true or false
+			end
+			if shown then
+				lines[#lines + 1] = FrameName(child) .. " rect=" .. RectText(child) ..
+					" strata=" .. tostring(child.GetFrameStrata and child:GetFrameStrata()) ..
+					"/" .. tostring(child.GetFrameLevel and child:GetFrameLevel())
+			end
+		end
+	end
+	table.sort(lines)
+	if #lines == 0 then lines[1] = "no visible top-level windows" end
+	return lines
 end
 
 -- What is covered right now. `clientUIHidden` keeps its old name because `/wr diag`, the
@@ -3280,13 +3492,17 @@ function WR:UpdateClientCurtain(forceBags)
 		end
 	end
 	for name, curtain in pairs(clientCurtains) do
-		if not covered[name] then
+		if not covered[curtain.owner] then
 			curtain.target = nil
 			pcall(function() curtain:Hide() end)
 		end
 	end
 	self.clientUIHidden = covered
-	self.bankUIHidden = (bankActive and covered.BankFrame ~= nil) and true or false
+	local bankCovered = false
+	for name in pairs(covered) do
+		if string.find(string.lower(tostring(name)), "bank", 1, true) then bankCovered = true end
+	end
+	self.bankUIHidden = (bankActive and bankCovered) and true or false
 	-- the name the rest of the file and `/wr diag` know this by
 	self.bankFrameTucked = self.bankUIHidden
 	if frame then
@@ -3298,11 +3514,11 @@ function WR:UpdateClientCurtain(forceBags)
 		else
 			-- above the highest curtain, which is above the client window it covers
 			local topStrata, topLevel
-			for name in pairs(covered) do
-				local curtain = clientCurtains[name]
-				local strata = curtain and curtain.curtainStrata
-				local level = curtain and curtain.curtainLevel
-				if strata and level and (not topStrata or
+			for _, curtain in pairs(clientCurtains) do
+				local strata = curtain.curtainStrata
+				local level = curtain.curtainLevel
+				local shown = curtain.IsShown and curtain:IsShown()
+				if shown and strata and level and (not topStrata or
 					STRATA_ORDER[strata] > STRATA_ORDER[topStrata] or
 					(STRATA_ORDER[strata] == STRATA_ORDER[topStrata] and level > topLevel)) then
 					topStrata, topLevel = strata, level

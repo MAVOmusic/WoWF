@@ -5,10 +5,39 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.38 — 2026-12-03 — "WarRoom 0.5.29: the black screen was one rectangle too many"
+
+**Status:** live candidate (not live-accepted) · **Addons:** ForeverCompanion 0.2.2 +
+**WarRoom 0.5.29**
+**Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.5.29.zip`
+**WarRoom sha256:** `115e34b38ce6f455b0a56e65d20a2831f5525ad82c977656c89a0037dc436132`
+
+### Fixed
+- **The black layer over the game.** The old curtain took the union of a client window and every
+  visible descendant. A screen-sized child or children in opposite corners made that union the
+  whole screen. Curtains now cover bounded regions: screen-sized targets contribute their
+  children, nearby children merge, separate panels stay separate, and no single curtain exceeds
+  60% of the screen.
+- **The residual Blizzard bank window.** Top-level discovery matches bank/bag/backpack/
+  container-frame names anywhere in the name, so `BlizzardBank...` is covered. WarRoom's own
+  frames are never candidates. Client bank/bag frames are still only read, never hidden, shown,
+  faded, moved, written to, or hooked.
+
+### Added
+- **`/wr curtains` and `/wr windows`** — live curtain geometry and visible top-level window
+  geometry for a live report that does not depend on guessing from screenshots.
+
+### Verified
+- 544/544 WarRoom checks + 47/47 general checks (simulated; **not** live acceptance).
+- Secure item use (food live-confirmed in 0.5.28), X-close, the 108-slot bank layout, and the
+  protected-purchase limitation are unchanged.
+
+---
+
 ## v0.7.37 — 2026-12-03 — "WarRoom 0.5.28: the pane was never built, and the key was
 not ours"
 
-**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.28**
+**Status:** shipped · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.28**
 **Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.5.28.zip`
 **WarRoom sha256:** `af7f43136895b1fa598675933d5a58f9ee1468b046420f532773cd7fbf57d144`
 
