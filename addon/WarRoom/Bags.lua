@@ -947,25 +947,38 @@ local function SecureButton()
 	if useButton ~= nil then return useButton or nil end
 	useButton = false
 	local created
-	local ok = pcall(function()
+	local ok, err = pcall(function()
 		created = CreateFrame("Button", "WarRoomUseItem", UIParent, "SecureActionButtonTemplate")
 	end)
-	if not ok or not created then return nil end
+	if not ok or not created then
+		-- Keep the client's own reason. "This client has no SecureActionButtonTemplate" is a
+		-- guess; a failed CreateFrame is evidence, and the two need different fixes.
+		WR.secureCreateError = not ok and ("CreateFrame: " .. tostring(err)) or
+			"CreateFrame returned nil"
+		WR.secureTemplateMissing = true
+		return nil
+	end
 	-- a client without secure templates hands back a plain frame (or a stub): the template
 	-- is only real if attributes can be written AND read back
 	if type(created.SetAttribute) ~= "function" or type(created.GetAttribute) ~= "function" then
+		WR.secureCreateError = "created frame has no SetAttribute/GetAttribute"
 		WR.secureTemplateMissing = true
 		return nil
 	end
-	local probe
-	pcall(function()
+	local probe, probeErr
+	local okProbe
+	okProbe, probeErr = pcall(function()
 		created:SetAttribute("warroomprobe", "yes")
 		probe = created:GetAttribute("warroomprobe")
 	end)
-	if probe ~= "yes" then
+	if not okProbe or probe ~= "yes" then
+		WR.secureCreateError = "SetAttribute probe failed" ..
+			(probeErr and (" · " .. tostring(probeErr)) or "")
 		WR.secureTemplateMissing = true
 		return nil
 	end
+	WR.secureCreateError = nil
+	WR.secureTemplateMissing = nil
 	pcall(function()
 		created:SetSize(1, 1)
 		created:SetPoint("TOPLEFT", UIParent, "TOPLEFT", -100, -100)
@@ -1520,6 +1533,56 @@ function WR:BankSlotsReport()
 	return table.concat(parts, " · ")
 end
 
+-- Try the secure-looking templates this client may expose. This is diagnostic: a template that
+-- exists but cannot be created, or refuses an attribute, is a different problem from one that
+-- simply is not there. The frames are 1x1, hidden and mouse-transparent.
+local SECURE_TEMPLATE_PROBES = { "SecureActionButtonTemplate", "SecureHandlerClickTemplate",
+	"SecureHandlerBaseTemplate", "ActionButtonTemplate", "ContainerFrameItemButtonTemplate" }
+local secureProbeAttempt = 0
+
+function WR:SecureTemplateProbe()
+	secureProbeAttempt = secureProbeAttempt + 1
+	local results = {}
+	for index, template in ipairs(SECURE_TEMPLATE_PROBES) do
+		local name = "WarRoomTemplateProbe" .. secureProbeAttempt .. "_" .. index
+		local ok, created = pcall(function()
+			return CreateFrame("Button", name, UIParent, template)
+		end)
+		if not ok then
+			results[#results + 1] = template .. " → error: " .. tostring(created)
+		elseif not created then
+			results[#results + 1] = template .. " → nil"
+		else
+			pcall(function()
+				created:SetSize(1, 1)
+				created:SetPoint("TOPLEFT", UIParent, "TOPLEFT", -200, -200)
+				created:Hide()
+				if created.EnableMouse then created:EnableMouse(false) end
+			end)
+			local attrs = type(created.SetAttribute) == "function" and
+				type(created.GetAttribute) == "function"
+			local probe, probeErr
+			if attrs then
+				local okAttr
+				okAttr, probeErr = pcall(function()
+					created:SetAttribute("warroomprobe", "yes")
+					probe = created:GetAttribute("warroomprobe")
+				end)
+				if not okAttr then probe = nil end
+			end
+			results[#results + 1] = template .. " → created · attrs " ..
+				(attrs and "yes" or "no") .. " · probe " ..
+				(probe == "yes" and "yes" or ("no" .. (probeErr and (" (" .. tostring(probeErr) .. ")") or "")))
+		end
+	end
+	local locked = "unknown"
+	if type(_G.InCombatLockdown) == "function" then
+		local okLock, value = pcall(_G.InCombatLockdown)
+		locked = okLock and (value and "yes" or "no") or "error"
+	end
+	return "in combat " .. locked .. " · " .. table.concat(results, " · ")
+end
+
 -- What /wr diag says about using items, in the player's words.
 function WR:UseItemStatus()
 	local winner = self.useWinner
@@ -1583,6 +1646,9 @@ function WR:UseItemStatus()
 		if useFailed[name] then failed[#failed + 1] = name end
 	end
 	if #failed > 0 then parts[#parts + 1] = RED .. "refused: " .. table.concat(failed, ", ") .. "|r" end
+	if self.SecureTemplateProbe then
+		parts[#parts + 1] = "secure templates " .. GREY .. self:SecureTemplateProbe() .. "|r"
+	end
 	return table.concat(parts, " · ")
 end
 
@@ -2125,6 +2191,13 @@ WR:TakeOverBlockedActions()
 
 local function BuildBags()
 	if frame then return frame end
+	-- Secure action buttons must be made and armed outside combat; a SetAttribute refused
+	-- in lockdown would leave a plain button that can never use an item. If the player opens
+	-- the pane in combat, build it when combat ends instead of caching a broken button.
+	if InCombat() then
+		WR.bagsBuildDeferred = true
+		return nil
+	end
 
 	local api = BackdropTemplateMixin and "BackdropTemplate" or nil
 	frame = CreateFrame("Frame", "WarRoomBags", UIParent, api)
@@ -3265,7 +3338,16 @@ function WR:OpenBags(mode)
 	-- "open two bag windows", so there is no WarRoom bag pane to open in it.
 	if self:LeaveClientBags() then return false end
 	local built = BuildBags()
-	if not built then return false end
+	if not built then
+		self.bagsWanted = mode or "bags"
+		if InCombat() and not self.bagsCombatWarned then
+			self.bagsCombatWarned = true
+			self:Print("the bag pane cannot be prepared in combat " .. GREY ..
+				"— it opens as soon as combat ends|r")
+		end
+		return false
+	end
+	self.bagsWanted = nil
 	-- opening our pane is a fresh decision to be the bag/bank window: the Bank slots
 	-- button's release lasts until the pane is opened again, and a pane the player closed
 	-- is allowed to open again only when the player asks for it
@@ -3807,19 +3889,34 @@ function WR:BagsOnLoad()
 	-- after this point is remembered. Client mode is now "the client's window instead",
 	-- never "both", so it cannot bring the two-window fight back.
 	local db = WR.DB and WR:DB()
-	if db and (tonumber(db.bagsClientReset) or 0) < 2 then
+	if db and (tonumber(db.bagsClientReset) or 0) < 3 then
 		db.leaveClientBags = false
 		db.keepBagOpen = false
-		db.bagsClientReset = 2
+		db.bagsClientReset = 3
 	end
 	self.bagsDismissed = false
 	local watcher = CreateFrame("Frame", "WarRoomBagsWatch", UIParent)
+	watcher:RegisterEvent("ADDON_LOADED")
 	watcher:RegisterEvent("PLAYER_LOGIN")
 	watcher:RegisterEvent("PLAYER_ENTERING_WORLD")
-	watcher:SetScript("OnEvent", function()
-		-- a load-on-demand bag UI can define its key functions after the addon loaded
+	watcher:RegisterEvent("PLAYER_REGEN_ENABLED")
+	watcher:SetScript("OnEvent", function(_, event, arg1)
+		if event == "ADDON_LOADED" and arg1 ~= ADDON then return end
+		-- SavedVariables are only real from ADDON_LOADED on. InitDB clears the old trial
+		-- modes, and taking the keys afterwards is what makes B WarRoom's key again.
+		if WR.InitDB then pcall(function() WR:InitDB() end) end
 		WR:TakeOverBagKeys()
 		WR:HookBlizzardFrames()
+		if event ~= "ADDON_LOADED" then
+			-- Build the secure slot buttons while the player is out of combat. This is what
+			-- keeps the first B press from being the moment SetAttribute is first tried.
+			if not InCombat() then pcall(function() BuildBags() end) end
+		if WR.bagsWanted and not InCombat() then
+			local mode = WR.bagsWanted
+			WR.bagsWanted = nil
+			pcall(function() WR:OpenBags(mode) end)
+		end
+	end
 	end)
 	self.bagsWatcher = watcher
 	pcall(function() WR:TakeOverBagKeys() end)

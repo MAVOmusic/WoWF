@@ -1,6 +1,6 @@
 # Bags — one window, the way Bagnon does it
 
-**Status: 0.5.27.** Opened with **B**, the panel's **Bags** button, or `/wr bags`. Harness: **531/531 + 47/47** (simulated; live acceptance is a separate step).
+**Status: 0.5.28.** Opened with **B**, the panel's **Bags** button, or `/wr bags`. Harness: **535/535 + 47/47** (simulated; live acceptance is a separate step).
 
 > **Right click, since 0.5.27.** The old `UseContainerItem` row below is history, not a
 > description of the current path: on this client that call is protected and pops the blocked-action
@@ -813,3 +813,30 @@ bank bag; container `-1` is not drawn and the empty bag is.
 client close functions calling through globals, and a macro that runs without consuming. 531/531
 + 47/47. This is simulated evidence; the acceptance step is `/wr diag` and screenshots from the
 client.
+
+
+## 0.5.28 — the pane is built before B, and a saved trial cannot hide it
+
+The 0.5.27 live screenshot showed `bank window: bags left to the client (/wr bags client)`,
+`bag keys: the client's bag keys 0/8 wrapped`, and `slot buttons not secure`. Two separate
+causes:
+
+1. **The reset ran before the saved variables existed.** `BagsOnLoad()` runs at file scope. It
+   cleared `leaveClientBags` in the temporary `WarRoomDB`; the client then replaced that table
+   with the saved one, so the old trial came back. The reset now lives in `InitDB()` and runs on
+   `ADDON_LOADED` (and `PLAYER_LOGIN`), before the watcher takes the bag keys. `/wr bags` and
+   `/wr bag` also clear client mode and rewrap the keys, so the player always has a way back.
+2. **The secure buttons were first built lazily, possibly in combat.** `SecureActionButtonTemplate`
+   buttons must be created and armed out of combat. The watcher now builds the frame on
+   login/entering world and on `PLAYER_REGEN_ENABLED`. If B is pressed in combat before the
+   frame exists, the build is deferred until combat ends rather than leaving a plain button that
+   can never use an item.
+
+`secure templates` in `/wr diag` now probes `SecureActionButtonTemplate`,
+`SecureHandlerClickTemplate`, `SecureHandlerBaseTemplate`, `ActionButtonTemplate`, and
+`ContainerFrameItemButtonTemplate`, and prints the combat state plus each template's
+create/attribute result. `SecureButton` also keeps the real `CreateFrame`/`SetAttribute` error,
+so "missing template", "refused in combat", and "created but cannot hold an attribute" are no
+longer the same sentence.
+
+Harness: 535/535 + 47/47, still simulated. The live check remains `/wr diag` plus screenshots.

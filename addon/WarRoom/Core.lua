@@ -8,7 +8,7 @@ if type(WR) ~= "table" then
 end
 _G.WarRoom = WR
 
-WR.version = "0.5.27"
+WR.version = "0.5.28"
 WR.displayName = "|cffffd200War|r|cffffffffRoom|r"
 
 local Data = _G.WarRoomData
@@ -40,6 +40,16 @@ function WR:InitDB()
 		if type(WarRoomDB[key]) ~= type(value) then
 			WarRoomDB[key] = value
 		end
+	end
+	-- 0.5.26's trial modes were saved. A `leaveClientBags` left over from one of them makes
+	-- B open the original backpack and leaves the bank to the client, which looks exactly
+	-- like WarRoom not loading. The reset has to happen here, after the saved variables are
+	-- loaded (ADDON_LOADED), not at file scope where it writes into a table the client is
+	-- about to replace. Version 3 clears the flags 0.5.27 could leave behind.
+	if (tonumber(WarRoomDB.bagsClientReset) or 0) < 3 then
+		WarRoomDB.leaveClientBags = false
+		WarRoomDB.keepBagOpen = false
+		WarRoomDB.bagsClientReset = 3
 	end
 	return WarRoomDB
 end
@@ -723,6 +733,21 @@ end
 
 -- ------------------------------------------------------------------ slash
 
+-- `/wr bags` is the way back to WarRoom's own pane. Client mode is a trial, and a saved
+-- trial must never be able to make the addon look absent.
+local function UseWarRoomBags(self)
+	local db = self:DB()
+	local changed = db.leaveClientBags and true or false
+	db.leaveClientBags = false
+	if self.TakeOverBagKeys then pcall(function() self:TakeOverBagKeys() end) end
+	if self.HookBlizzardFrames then pcall(function() self:HookBlizzardFrames() end) end
+	if changed then
+		self:Print("WarRoom's bag pane is back " .. GREY ..
+			"— B opens it; the client's bag window is closed|r")
+	end
+	return changed
+end
+
 local COMMANDS = {
 	[""] = function(self) if self.Toggle then self:Toggle() end end,
 	button = function(self)
@@ -777,9 +802,11 @@ local COMMANDS = {
 			end
 			return db.leaveClientBags
 		end
+		if rest == "" then UseWarRoomBags(self) end
 		if self.ToggleBags then return self:ToggleBags() end
 	end,
 	bag = function(self)
+		UseWarRoomBags(self)
 		if self.ToggleBags then return self:ToggleBags() end
 	end,
 	bank = function(self)

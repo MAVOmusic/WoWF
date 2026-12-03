@@ -5,10 +5,41 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.37 — 2026-12-03 — "WarRoom 0.5.28: the pane was never built, and the key was
+not ours"
+
+**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.28**
+**Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.5.28.zip`
+**WarRoom sha256:** `af7f43136895b1fa598675933d5a58f9ee1468b046420f532773cd7fbf57d144`
+
+### Fixed
+- **A saved `leaveClientBags` trial flag is cleared after SavedVariables load.** 0.5.27 reset it
+  at file scope, before the client replaced the table with the saved one, so B and the bank were
+  still the client's. `InitDB()` now clears it and `bagsClientReset = 3`; the bag watcher runs
+  the reset on `ADDON_LOADED` and takes the bag keys afterwards.
+- **`/wr bags` and `/wr bag` are always the way back to WarRoom's pane**, clearing client mode
+  and rewrapping the bag keys before toggling.
+- **Secure slot buttons are built out of combat before the first B press.** The watcher builds
+  on login/entering world and `PLAYER_REGEN_ENABLED`; a combat request defers the build instead
+  of caching a button whose `SetAttribute` was refused.
+- **The secure-template error is evidence.** `SecureButton` records the actual `CreateFrame` or
+  `SetAttribute` error rather than the generic "no SecureActionButtonTemplate" guess.
+
+### Added
+- **`secure templates` in `/wr diag`** — combat state and create/attribute results for the
+  secure-looking templates, so the next live report distinguishes "missing" from "refused in
+  combat" and from "created but cannot hold an attribute".
+
+### Verified
+- 535/535 WarRoom checks + 47/47 general checks (simulated; **not** live acceptance).
+- The bank layout and bank-purchase limitation are unchanged.
+
+---
+
 ## v0.7.36 — 2026-12-03 — "WarRoom 0.5.27: the macro runs on the right edge, and the
 client's windows stay away"
 
-**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.27**
+**Status:** shipped · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.27**
 **Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.5.27.zip`
 **WarRoom sha256:** `6dc575d061d983a4c6be636a355bc6b401c50482813cf4e5568de323c7cfe95a`
 

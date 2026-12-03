@@ -39,7 +39,7 @@ def main() -> int:
     lua = lupa.LuaRuntime(unpack_returned_tuples=True)
     lua.execute(STUB.read_text(encoding="utf-8"))
     harness = lua.globals().Harness
-    harness.addonVersion = "0.5.27"
+    harness.addonVersion = "0.5.28"
 
     def slot_click(name, button="RightButton"):
         """Click a slot button the way the client does: the mouse event first, then the click.
@@ -255,7 +255,7 @@ def main() -> int:
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("diag")')
     text = harness.GetChatText(harness)
-    check("/wr diag reports the version", "0.5.27" in text, text[:80])
+    check("/wr diag reports the version", "0.5.28" in text, text[:80])
     check("/wr diag reports the panel state", "panel" in text.lower())
     # three questions every "it does not work" report turns into: can the addon use an
     # item at all, is the banker a click or automatic, and has the client refused anything
@@ -280,6 +280,28 @@ def main() -> int:
           "bank purchase:" in text.lower() and "purchasebanktab" in text.lower() and
           ("protected" in text.lower() or "never calls it" in text.lower()),
           text[-700:])
+    check("/wr diag probes the secure templates and says whether combat is on",
+          "secure templates" in text.lower() and "in combat" in text.lower() and
+          "secureactionbuttontemplate" in text.lower(), text[-900:])
+    lua.execute("Harness.secureTemplateAvailable = false")
+    probe = lua.eval("WarRoom:SecureTemplateProbe()")
+    check("the secure-template probe keeps the client's own error",
+          "SecureActionButtonTemplate" in probe and "error" in probe.lower(),
+          probe[:220])
+    lua.execute("Harness.secureTemplateAvailable = true")
+    # SavedVariables are loaded after the file scope. The reset that matters is InitDB's.
+    lua.execute("""
+        WarRoomDB.leaveClientBags = true
+        WarRoomDB.keepBagOpen = true
+        WarRoomDB.bagsClientReset = 2
+        WarRoom:InitDB()
+    """)
+    check("an old saved client-mode flag cannot make WarRoom look absent",
+          lua.eval("WarRoomDB.leaveClientBags") is False and
+          lua.eval("WarRoomDB.keepBagOpen") is False and
+          int(lua.eval("WarRoomDB.bagsClientReset")) == 3,
+          f"leave={lua.eval('WarRoomDB.leaveClientBags')} "
+          f"keep={lua.eval('WarRoomDB.keepBagOpen')} reset={lua.eval('WarRoomDB.bagsClientReset')}")
 
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("nonsense")')
@@ -2014,6 +2036,19 @@ def main() -> int:
     lua.execute("WarRoomBagsSearch:SetText('') WarRoomBagsSearch:GetScript('OnTextChanged')(WarRoomBagsSearch)")
 
     check("B is taken over from Blizzard", lua.eval("type(ToggleBackpack)") == "function")
+    lua.execute("""
+        WarRoomDB.leaveClientBags = true
+        WarRoom:TakeOverBagKeys()
+        WarRoom:CloseBags()
+        SlashCmdList["WARROOM"]("bags")
+    """)
+    check("/wr bags is the way back from a saved client-mode trial",
+          lua.eval("WarRoomDB.leaveClientBags") is False and
+          lua.eval("WarRoom.bagsShown") is True and
+          bags_frame.IsShown(bags_frame) is True and
+          lua.eval("WarRoom.bagKeysTaken") is True,
+          f"leave={lua.eval('WarRoomDB.leaveClientBags')} "
+          f"shown={lua.eval('WarRoom.bagsShown')} keys={lua.eval('WarRoom.bagKeysTaken')}")
     lua.execute("WarRoom:CloseBags()")
     check("closing hides the window", bags_frame.IsShown(bags_frame) is False)
     lua.execute("ToggleBackpack()")
