@@ -1,9 +1,9 @@
 # Bags — one window, the way Bagnon does it
 
-**Status: 0.5.30 (live candidate; not yet live-accepted).** Opened with **B**, the panel's
-**Bags** button, or `/wr bags`. Harness: **545/545 + 47/47** (simulated). 0.5.29 fixed the
-full-screen black layer for bags and is live-confirmed for that; its bottom-right bag-bar cover,
-residual Blizzard bank window, and first-click macro are the 0.5.30 fix target.
+**Status: 0.5.31 (live candidate; not yet live-accepted).** Opened with **B**, the panel's
+**Bags** button, or `/wr bags`. Harness: **545/545 + 47/47** (simulated). 0.5.30 removed the
+bag-bar curtain; its direct `BankFrame:Hide()` ended the live bank session, so 0.5.31 returns to
+a transparent-but-shown bank frame and a plain-name `/use` first.
 
 > **Right click, since 0.5.27.** The old `UseContainerItem` row below is history, not a
 > description of the current path: on this client that call is protected and pops the blocked-action
@@ -905,3 +905,29 @@ remaining questions:
 Harness: **545/545 + 47/47**, simulated. New regressions cover the bag-bar/micro-menu exclusion,
 the `UIWidgetTopCenterContainerFrame` false positive, direct BankFrame hide/restore/logout, and
 the first-click `/use bag slot` form. Live acceptance remains a separate step.
+
+
+## 0.5.31 — the bank stays alive, and the first `/use` is the item's name
+
+The 0.5.30 live result was mixed:
+
+- **The backpack curtain is gone.** The bag-bar/micro-menu exclusions stay.
+- **Directly hiding `BankFrame` closed the bank.** No WarRoom bank and no Blizzard bank opened.
+  The client still owns BankFrame's shown state now. While WarRoom's bank pane is open, the frame
+  is made transparent (`SetAlpha(0)`, mouse off) and BankFrame's curtain is not created at all.
+  The bank session and its containers stay alive, and the black side block is gone. Alpha and
+  mouse are restored on pane close, `Bank slots…`, bank close, and logout. This is the D68 trade:
+  the alpha write can taint the client's own Purchase button, and `bank purchase:` now says so
+  instead of implying that the route is clean.
+- **The first item-use spelling is the plain name.** `/use Bright Baubles` and
+  `/use Lesser Healing Potion` are the oldest macro form and avoid the raw link's
+  `Unknown macro option`. The exact slot, `item:<id>`, and raw link remain fallbacks. No manual
+  macro assignment is needed.
+
+Two live test conditions matter: Bright Baubles is a targeting/enchantment item, and a healing
+potion used at full health can stay in its slot. Those are not evidence that the secure macro
+did not run. The test is a normal food/drink item, or a potion after taking damage.
+
+Harness: **545/545 + 47/47**, simulated. The bank tests now assert the session-safe contract:
+BankFrame stays shown, alpha is 0 while WarRoom is the bank, no bank curtain exists, and alpha is
+restored on close, purchase release, and logout.
