@@ -1,9 +1,9 @@
 # Bags — one window, the way Bagnon does it
 
-**Status: 0.5.29 (live candidate; not yet live-accepted).** Opened with **B**, the panel's
-**Bags** button, or `/wr bags`. Harness: **544/544 + 47/47** (simulated). 0.5.28 was
-live-confirmed for eating from WarRoom and for the red X; its black screen and residual Blizzard
-bank window are the 0.5.29 fix target.
+**Status: 0.5.30 (live candidate; not yet live-accepted).** Opened with **B**, the panel's
+**Bags** button, or `/wr bags`. Harness: **545/545 + 47/47** (simulated). 0.5.29 fixed the
+full-screen black layer for bags and is live-confirmed for that; its bottom-right bag-bar cover,
+residual Blizzard bank window, and first-click macro are the 0.5.30 fix target.
 
 > **Right click, since 0.5.27.** The old `UseContainerItem` row below is history, not a
 > description of the current path: on this client that call is protected and pops the blocked-action
@@ -881,3 +881,27 @@ Harness: **544/544 + 47/47**, simulated. New regressions cover separate corner c
 screen-sized container, a never-full-screen rectangle bound, `BlizzardBank...` discovery, and
 WarRoom self-exclusion. The live check remains `/wr diag`, `/wr curtains`, `/wr windows`, and
 screenshots from the client; green simulated checks are not live acceptance.
+
+
+## 0.5.30 — hide the bank itself, leave the bag bar alone, and eat on click one
+
+The 0.5.29 live report came with `/wr windows` and `/wr curtains` output. It answered the three
+remaining questions:
+
+- **The bottom-right black cover was `BagsBar`/`MicroButtonAndBagsBar`.** WarRoom was painting
+  over the bag bar and micro menu even though neither is the backpack. Those windows are now
+  explicitly excluded, along with `ContainerFrameBagsBar`. A widget whose name merely ends in
+  `ContainerFrame` is no longer mistaken for a bag either; numeric `ContainerFrame1..13` and the
+  known bag names are still covered/closed.
+- **The bank was still two windows, with a black block beside it.** Covering `BankFrame` left its
+  art on screen and painted only the area around it. The bank window is now hidden directly while
+  WarRoom's bank pane is open, then restored on pane close, `Bank slots…`, and logout. The
+  `BANKFRAME_CLOSED` path does not show it again. Bank snapshots still save before restore.
+- **The first food click was the wrong macro spelling.** 0.5.29 armed `/use <item link>` first;
+  the live client answered `Unknown macro option: <item name>`. The next click used
+  `/use <bag> <slot>` and ate. Fresh sessions now arm `/use bag slot` first, with `item:<id>` and
+  the link as fallbacks. No manual macro assignment is needed or requested.
+
+Harness: **545/545 + 47/47**, simulated. New regressions cover the bag-bar/micro-menu exclusion,
+the `UIWidgetTopCenterContainerFrame` false positive, direct BankFrame hide/restore/logout, and
+the first-click `/use bag slot` form. Live acceptance remains a separate step.

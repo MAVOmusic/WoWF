@@ -1096,11 +1096,13 @@ local function ProbeButton()
 	return button
 end
 
--- The three spellings of "use this item" a macro engine may understand. The client's own
--- macro engine is older than `item:<id>` (D78), so the item's link is the first choice; the
--- exact bag and slot is the fallback when a link is not available. One form per macro: a
--- macro with all three would eat three food if all three worked.
-local SECURE_FORMS = { "link", "slot", "id" }
+-- The three spellings of "use this item" a macro engine may understand. 0.5.29 live showed
+-- the first click printing `Unknown macro option: <item name>`: the item-link form was being
+-- parsed as a macro option and did nothing. The next click used `/use <bag> <slot>` and ate
+-- the food. Start with the form this client actually resolves, so the first click is the one
+-- that eats; the other spellings remain fallbacks. One form per macro: a macro with all three
+-- would eat three food if all three worked.
+local SECURE_FORMS = { "slot", "id", "link" }
 
 local function SecureUseLine(button, item, form)
 	local link = type(item.itemLink) == "string" and item.itemLink or nil
@@ -1126,7 +1128,7 @@ end
 
 function WR:SecureUseForm()
 	local form = self.secureUseForm
-	if form ~= "link" and form ~= "slot" and form ~= "id" then form = "link" end
+	if form ~= "link" and form ~= "slot" and form ~= "id" then form = "slot" end
 	return form
 end
 
@@ -1141,7 +1143,7 @@ function WR:AdvanceSecureUseForm()
 		if form == current then nextForm = SECURE_FORMS[index + 1] end
 	end
 	if not nextForm then
-		-- all three have had their turn: stay on the oldest form and say so
+		-- all three have had their turn: stay on the form this client resolves and say so
 		self.secureUseFormsExhausted = true
 		nextForm = "slot"
 	end
@@ -1888,6 +1890,10 @@ function WR:ClientBankUIStatus()
 	local names = {}
 	for name in pairs(self.clientUIHidden or {}) do names[#names + 1] = name end
 	table.sort(names)
+	if self.clientBankFramesHidden and next(self.clientBankFramesHidden) then
+		return "hidden while our pane is open · BankFrame" ..
+			" · restored on pane close/bank close/logout"
+	end
 	if self.bankUIHidden then
 		return "covered while our pane is open · " ..
 			(#names > 0 and table.concat(names, ", ") or "BankFrame") ..
@@ -2930,8 +2936,8 @@ end
 -- `PurchaseBankTab()` protected. So the original UI is closed with the client's own global
 -- functions, and whatever is left is *covered* by a frame of ours: visually gone, never
 -- touched. The curtain is ours, so it can be shown, moved and hidden freely.
-local CLIENT_BAG_WINDOWS = { "ContainerFrameCombinedBags", "ContainerFrameBagsBar",
-	"BackpackFrame", "BagsFrame", "ContainerFrame1Tab", "ContainerFrameCombinedBagsTab" }
+local CLIENT_BAG_WINDOWS = { "ContainerFrameCombinedBags", "BackpackFrame", "BagsFrame",
+	"ContainerFrame1Tab", "ContainerFrameCombinedBagsTab" }
 local CLIENT_BANK_WINDOWS = { "BankFrame", "BankSlotsFrame", "BankBagItemsFrame",
 	"BankFrameSlotsFrame", "BankFrameMoneyFrame", "BankFramePurchaseButton", "BankBagFrame" }
 local clientCurtains = {}
@@ -3355,8 +3361,21 @@ local function IsOurWindowName(name)
 	return string.sub(name, 1, 7) == "WarRoom"
 end
 
+-- The bag bar and micro menu are not the backpack. 0.5.29 covered them and left two black
+-- rectangles in the bottom-right corner, which the live report correctly rejected. They may
+-- stay on screen; only the actual bag/bank windows are replaced.
+local NEVER_COVER_WINDOWS = {
+	BagsBar = true,
+	MicroButtonAndBagsBar = true,
+	ContainerFrameBagsBar = true,
+}
+
 local function ClientWindowNameMatches(name, needle)
-	if IsOurWindowName(name) then return false end
+	if IsOurWindowName(name) or NEVER_COVER_WINDOWS[name] then return false end
+	if needle == "ContainerFrame" then
+		-- `UIWidgetTopCenterContainerFrame` is not a bag; it only ends with the same word.
+		return string.match(name, "^ContainerFrame%d+$") ~= nil
+	end
 	return string.find(string.lower(name), string.lower(needle), 1, true) ~= nil
 end
 
@@ -3502,7 +3521,8 @@ function WR:UpdateClientCurtain(forceBags)
 	for name in pairs(covered) do
 		if string.find(string.lower(tostring(name)), "bank", 1, true) then bankCovered = true end
 	end
-	self.bankUIHidden = (bankActive and bankCovered) and true or false
+	local bankHidden = self.clientBankFramesHidden and next(self.clientBankFramesHidden) ~= nil
+	self.bankUIHidden = (bankActive and (bankCovered or bankHidden)) and true or false
 	-- the name the rest of the file and `/wr diag` know this by
 	self.bankFrameTucked = self.bankUIHidden
 	if frame then
@@ -3543,6 +3563,12 @@ function WR:HideBlizzardBags()
 	if not WR:LeaveClientBags() and not WR:KeepBagFramesOpen() and
 		not WR.clientUIRestored and WR:AnyClientBagShown() then
 		WR:CloseClientBags()
+	end
+	-- At the bank the client's BankFrame is hidden immediately, not on the next tick: the
+	-- black curtain was only ever a stand-in and the live report saw both windows at once.
+	if bankOpen and not WR.bankUIReleased and not WR:LeaveClientBags() and
+		WR.bagsShown and frame and frame:IsShown() then
+		return WR:HideClientBankUI()
 	end
 	return WR:UpdateClientCurtain()
 end
@@ -3708,24 +3734,53 @@ function WR:BankIsOpen()
 end
 
 -- The client's bank window, and the bag windows that come with it, while our pane is the one
--- on screen. They are covered, never hidden: see UpdateClientCurtain.
+-- on screen. 0.5.29 covered BankFrame with a curtain, but the curtain sat beside/behind the
+-- client's own art: a black block on one side and the bank on the other. The live request is
+-- explicit: hide that UI. BankFrame is therefore hidden itself, and restored on the close
+-- paths. It is a direct Hide(), not a fade/alpha write; the bank events remain the authority
+-- for the visit, and the bank snapshot is saved before anything is restored.
 function WR:HideClientBankUI()
 	if self.bankUIReleased then return false end
 	-- the visit starts with the client's event, not with a BankFrame that happens to be on
-	-- screen: a frame shown for some other reason is not a bank to cover.
+	-- screen: a frame shown for some other reason is not a bank to hide.
 	if not bankOpen then return false end
-	return self:UpdateClientCurtain()
+	local bank = BankFrame()
+	if bank and type(bank.IsShown) == "function" and type(bank.Hide) == "function" then
+		local okShown, shown = pcall(function() return bank:IsShown() end)
+		if okShown and shown then
+			local okHide = pcall(function() bank:Hide() end)
+			if okHide then
+				self.clientBankFramesHidden = self.clientBankFramesHidden or {}
+				self.clientBankFramesHidden[bank] = true
+			end
+		end
+	end
+	local covered = self:UpdateClientCurtain()
+	if self.clientBankFramesHidden and next(self.clientBankFramesHidden) then
+		self.bankUIHidden = true
+		self.bankFrameTucked = true
+		covered = true
+	end
+	return covered
 end
 
--- Give the client its windows back. There is nothing to Show: the client's frames were never
--- hidden, only covered, so this hides our curtains and puts our pane back in its normal
--- strata. `bankclosed` and `shop` leave the pane up without re-covering the client windows;
--- `shop` also keeps our pane behind the client's for the purchase.
+-- Give the client its windows back. `bankclosed` means the client has already ended the visit
+-- and put its own frame away, so it is not shown again; `pane`, `shop`, and `logout` are the
+-- paths that restore a window WarRoom hid. Curtains are always removed.
 function WR:RestoreClientBankUI(reason)
 	self:HideClientCurtains()
 	self.clientUIHidden = {}
 	self.bankUIHidden = false
 	self.bankFrameTucked = false
+	local hidden = self.clientBankFramesHidden
+	self.clientBankFramesHidden = nil
+	if hidden and reason ~= "bankclosed" then
+		for clientFrame in pairs(hidden) do
+			if type(clientFrame) == "table" and type(clientFrame.Show) == "function" then
+				pcall(function() clientFrame:Show() end)
+			end
+		end
+	end
 	-- the BagsUpdate that follows a bank close (or the Bank slots button) must not take
 	-- the windows straight back; a plain pane close hides our frame, so it needs no guard
 	if reason == "bankclosed" or reason == "shop" then self.clientUIRestored = true end

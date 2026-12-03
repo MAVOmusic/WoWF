@@ -39,7 +39,7 @@ def main() -> int:
     lua = lupa.LuaRuntime(unpack_returned_tuples=True)
     lua.execute(STUB.read_text(encoding="utf-8"))
     harness = lua.globals().Harness
-    harness.addonVersion = "0.5.29"
+    harness.addonVersion = "0.5.30"
 
     def slot_click(name, button="RightButton"):
         """Click a slot button the way the client does: the mouse event first, then the click.
@@ -255,7 +255,7 @@ def main() -> int:
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("diag")')
     text = harness.GetChatText(harness)
-    check("/wr diag reports the version", "0.5.29" in text, text[:80])
+    check("/wr diag reports the version", "0.5.30" in text, text[:80])
     check("/wr diag reports the panel state", "panel" in text.lower())
     # three questions every "it does not work" report turns into: can the addon use an
     # item at all, is the banker a click or automatic, and has the client refused anything
@@ -623,15 +623,15 @@ def main() -> int:
         Harness.bankFrameShowCalls = 0
         Harness:FireEventOn('WarRoomBags', 'BANKFRAME_OPENED')
     """)
-    check("Blizzard's bank window is covered, not hidden",
+    check("Blizzard's bank window is hidden while our bank pane is up",
           int(lua.globals().WarRoom.bagsState["groups"]) == 2 and
-          bank_frame.IsShown(bank_frame) is True and
+          bank_frame.IsShown(bank_frame) is False and
           lua.eval("WarRoom.bankUIHidden") is True,
           f"groups={lua.globals().WarRoom.bagsState['groups']} "
-          f"shown={bank_frame.IsShown(bank_frame)} covered={lua.eval('WarRoom.bankUIHidden')}")
-    check("and the client's bank frame is left shown and untouched",
-          bank_frame.IsShown(bank_frame) is True and bank_frame.alpha is None and
-          int(lua.globals().Harness.bankFrameHideCalls) == 0 and
+          f"shown={bank_frame.IsShown(bank_frame)} hidden={lua.eval('WarRoom.bankUIHidden')}")
+    check("and the client's bank frame is hidden, not faded or written to",
+          bank_frame.IsShown(bank_frame) is False and bank_frame.alpha is None and
+          int(lua.globals().Harness.bankFrameHideCalls) == 1 and
           int(lua.globals().Harness.bankFrameShowCalls) == 0,
           f"shown={bank_frame.IsShown(bank_frame)} alpha={bank_frame.alpha} "
           f"hide={lua.globals().Harness.bankFrameHideCalls} "
@@ -762,16 +762,15 @@ def main() -> int:
     bank_frame = lua.globals().BankFrame
     combined = lua.globals().ContainerFrameCombinedBags
     curtain = lua.globals().WarRoomClientCurtainBankFrame
-    check("at the bank, our curtain covers the client's bank window",
-          bank_frame.IsShown(bank_frame) is True and
+    check("at the bank, the client's bank window is hidden, not black-curtained",
+          bank_frame.IsShown(bank_frame) is False and
           lua.eval("WarRoom.bankUIHidden") is True and
-          curtain is not None and curtain.IsShown(curtain) is True,
-          f"shown={bank_frame.IsShown(bank_frame)} covered={lua.eval('WarRoom.bankUIHidden')}")
-    check("the curtain is above the client's bank window in the client's own strata",
-          curtain.GetFrameStrata(curtain) == bank_frame.GetFrameStrata(bank_frame) and
-          int(curtain.GetFrameLevel(curtain)) > int(bank_frame.GetFrameLevel(bank_frame)),
-          f"curtain={curtain.GetFrameStrata(curtain)}/{curtain.GetFrameLevel(curtain)} "
-          f"bank={bank_frame.GetFrameStrata(bank_frame)}/{bank_frame.GetFrameLevel(bank_frame)}")
+          (curtain is None or curtain.IsShown(curtain) is False),
+          f"shown={bank_frame.IsShown(bank_frame)} hidden={lua.eval('WarRoom.bankUIHidden')} "
+          f"curtain={curtain}")
+    check("the bank frame was hidden once, not left beside our pane",
+          int(lua.globals().Harness.bankFrameHideCalls) == 1,
+          f"hide={lua.globals().Harness.bankFrameHideCalls}")
     # A bank tab can sit outside the bank frame's own rectangle and above its strata.
     lua.execute("""
         local tab = CreateFrame('Frame', 'WarRoomHarnessBankTab', BankFrame)
@@ -790,16 +789,13 @@ def main() -> int:
         ghost:Hide()
         WarRoom:BankTick()
     """)
-    check("the curtain rises above a higher-strata child of the bank window",
-          curtain.GetFrameStrata(curtain) == "FULLSCREEN_DIALOG" and
-          int(curtain.GetFrameLevel(curtain)) > 40,
-          f"curtain={curtain.GetFrameStrata(curtain)}/{curtain.GetFrameLevel(curtain)}")
-    check("a hidden child cannot drag the curtain up to tooltip strata",
-          curtain.GetFrameStrata(curtain) != "TOOLTIP",
-          f"curtain={curtain.GetFrameStrata(curtain)}/{curtain.GetFrameLevel(curtain)}")
-    check("and it covers the part of the tab that sticks out of the bank frame",
-          float(curtain.x or -1) >= float(bank_tab.GetRight(bank_tab)),
-          f"curtainRight={curtain.x} tabRight={bank_tab.GetRight(bank_tab)}")
+    check("the bank's tab stays exactly as the client made it",
+          bank_tab.IsShown(bank_tab) is True and
+          bank_tab.GetFrameStrata(bank_tab) == "FULLSCREEN_DIALOG",
+          f"shown={bank_tab.IsShown(bank_tab)} strata={bank_tab.GetFrameStrata(bank_tab)}")
+    check("and no curtain is needed for the hidden bank window",
+          curtain is None or curtain.IsShown(curtain) is False,
+          f"curtain={curtain}")
     lua.execute("""
         WarRoomHarnessBankTab:Hide()
         WarRoomHarnessBankTab:SetFrameStrata('MEDIUM')
@@ -914,6 +910,38 @@ def main() -> int:
     check("WarRoom's own pane is never a cover candidate",
           lua.eval("WarRoom.clientUIHidden.WarRoomBags == nil") is True,
           str(lua.eval("WarRoom.clientUIHidden.WarRoomBags")))
+    lua.execute("""
+        local bar = CreateFrame('Frame', 'BagsBar', UIParent)
+        bar:SetSize(315, 45)
+        bar:SetPoint('BOTTOMRIGHT', UIParent, 'BOTTOMRIGHT', -5, 5)
+        bar:Show()
+        local micro = CreateFrame('Frame', 'MicroButtonAndBagsBar', UIParent)
+        micro:SetSize(232, 80)
+        micro:SetPoint('BOTTOMRIGHT', UIParent, 'BOTTOMRIGHT', -5, 5)
+        micro:Show()
+        local legacy = CreateFrame('Frame', 'ContainerFrameBagsBar', UIParent)
+        legacy:SetSize(200, 40)
+        legacy:Show()
+        local widget = CreateFrame('Frame', 'UIWidgetTopCenterContainerFrame', UIParent)
+        widget:SetSize(40, 20)
+        widget:Show()
+        WarRoom:BankTick()
+    """)
+    check("the bag bar and micro menu are not blacked out",
+          lua.eval("WarRoom.clientUIHidden.BagsBar == nil") is True and
+          lua.eval("WarRoom.clientUIHidden.MicroButtonAndBagsBar == nil") is True and
+          lua.eval("WarRoom.clientUIHidden.ContainerFrameBagsBar == nil") is True,
+          str(lua.eval("WarRoom.clientUIHidden")))
+    check("and a widget whose name merely ends in ContainerFrame is not a bag",
+          lua.eval("WarRoom.clientUIHidden.UIWidgetTopCenterContainerFrame == nil") is True,
+          str(lua.eval("WarRoom.clientUIHidden")))
+    lua.execute("""
+        BagsBar:Hide()
+        MicroButtonAndBagsBar:Hide()
+        ContainerFrameBagsBar:Hide()
+        UIWidgetTopCenterContainerFrame:Hide()
+        WarRoom:BankTick()
+    """)
     lua.execute('SlashCmdList["WARROOM"]("curtains")')
     curtain_text = harness.GetChatText(harness)
     check("/wr curtains prints the live curtain geometry",
@@ -926,23 +954,33 @@ def main() -> int:
           "rect=" in window_text and "strata=" in window_text,
           window_text[-300:])
     harness.ResetChat(harness)
+    lua.execute("""
+        local target = CreateFrame('Frame', 'BagsFrame', UIParent)
+        target:SetSize(180, 120)
+        target:SetPoint('BOTTOMRIGHT', UIParent, 'BOTTOMRIGHT', -20, 80)
+        target:Show()
+        WarRoom:BankTick()
+    """)
+    pane_curtain = lua.globals().WarRoomClientCurtainBagsFrame
     check("and our pane is above the curtain, so the two never fight for pixels",
+          pane_curtain is not None and
           lua.globals().WarRoomBags.GetFrameStrata(lua.globals().WarRoomBags) ==
-          curtain.GetFrameStrata(curtain) and
+          pane_curtain.GetFrameStrata(pane_curtain) and
           int(lua.globals().WarRoomBags.GetFrameLevel(lua.globals().WarRoomBags)) >
-          int(curtain.GetFrameLevel(curtain)),
+          int(pane_curtain.GetFrameLevel(pane_curtain)),
           f"pane={lua.globals().WarRoomBags.GetFrameStrata(lua.globals().WarRoomBags)}/"
           f"{lua.globals().WarRoomBags.GetFrameLevel(lua.globals().WarRoomBags)}")
+    lua.execute("BagsFrame:Hide() WarRoom:BankTick()")
     check("and the client's bag window is closed by the client's own function",
           combined.IsShown(combined) is False and
           int(lua.globals().Harness.blizzardBagCloseCalls) >= 1,
           f"shown={combined.IsShown(combined)} closes={lua.globals().Harness.blizzardBagCloseCalls}")
-    check("and /wr diag says the client's windows are covered, not touched",
-          "covered while our pane is open" in lua.eval("WarRoom:ClientBankUIStatus()") and
-          "client frames untouched" in lua.eval("WarRoom:ClientBankUIStatus()"),
+    check("and /wr diag says the client's bank window is hidden and restored",
+          "hidden while our pane is open" in lua.eval("WarRoom:ClientBankUIStatus()") and
+          "restored on pane close" in lua.eval("WarRoom:ClientBankUIStatus()"),
           lua.eval("WarRoom:ClientBankUIStatus()"))
-    check("the bank frame is never hidden or shown by our code",
-          int(lua.globals().Harness.bankFrameHideCalls) == 0 and
+    check("the bank frame is hidden once and stays hidden while our pane is the bank",
+          int(lua.globals().Harness.bankFrameHideCalls) == 1 and
           int(lua.globals().Harness.bankFrameShowCalls) == 0,
           f"hide={lua.globals().Harness.bankFrameHideCalls} "
           f"show={lua.globals().Harness.bankFrameShowCalls}")
@@ -955,18 +993,16 @@ def main() -> int:
         BankFrame:Show()
         WarRoom:BankTick()
     """)
-    check("a bank frame that appears after BANKFRAME_OPENED is still covered",
+    check("a bank frame that appears after BANKFRAME_OPENED is hidden too",
           lua.eval("WarRoom.bankUIHidden") is True and
-          bank_frame.IsShown(bank_frame) is True and
-          curtain.IsShown(curtain) is True,
-          f"covered={lua.eval('WarRoom.bankUIHidden')} "
+          bank_frame.IsShown(bank_frame) is False,
+          f"hidden={lua.eval('WarRoom.bankUIHidden')} "
           f"bank={bank_frame.IsShown(bank_frame)}")
     lua.execute("WarRoom:CloseBags()")
-    check("closing our pane leaves the client's bank frame exactly as it was",
+    check("closing our pane gives the client's bank frame back",
           bank_frame.IsShown(bank_frame) is True and
-          lua.eval("WarRoom.bankUIHidden") is not True and
-          curtain.IsShown(curtain) is False,
-          f"shown={bank_frame.IsShown(bank_frame)} covered={lua.eval('WarRoom.bankUIHidden')}")
+          lua.eval("WarRoom.bankUIHidden") is not True,
+          f"shown={bank_frame.IsShown(bank_frame)} hidden={lua.eval('WarRoom.bankUIHidden')}")
     check("and no client window is left covered by us",
           lua.eval("next(WarRoom.clientUIHidden or {}) == nil") is True,
           str(lua.eval("WarRoom.clientUIHidden")))
@@ -981,22 +1017,19 @@ def main() -> int:
     """)
     check("closing the bank leaves BankFrame to the client, not shown by us",
           bank_frame.IsShown(bank_frame) is False and
-          lua.eval("WarRoom.bankUIHidden") is not True and
-          curtain.IsShown(curtain) is False,
+          lua.eval("WarRoom.bankUIHidden") is not True,
           f"shown={bank_frame.IsShown(bank_frame)}")
     check("and no client window is left covered by us",
           lua.eval("next(WarRoom.clientUIHidden or {}) == nil") is True,
           str(lua.eval("WarRoom.clientUIHidden")))
-    check("and our code never hid or showed the bank frame on the way out",
-          int(lua.globals().Harness.bankFrameHideCalls) == 1 and
+    check("and our code does not show the bank frame after the client closed it",
           int(lua.globals().Harness.bankFrameShowCalls) == 0,
           f"hide={lua.globals().Harness.bankFrameHideCalls} "
           f"show={lua.globals().Harness.bankFrameShowCalls}")
     lua.execute("WarRoom:BagsUpdate()")
-    check("a later bag update does not cover the client's windows again",
-          lua.eval("WarRoom.bankUIHidden") is not True and
-          curtain.IsShown(curtain) is False,
-          f"covered={lua.eval('WarRoom.bankUIHidden')}")
+    check("a later bag update does not hide the client's windows again",
+          lua.eval("WarRoom.bankUIHidden") is not True,
+          f"hidden={lua.eval('WarRoom.bankUIHidden')}")
     lua.execute("""
         BankFrame:Show()
         ContainerFrameCombinedBags:Show()
@@ -1005,25 +1038,22 @@ def main() -> int:
         Harness:FireEventOn('WarRoomBags', 'BANKFRAME_OPENED')
     """)
     check("the pane is the bank again before the Bank slots button is used",
-          bank_frame.IsShown(bank_frame) is True and
-          lua.eval("WarRoom.bankUIHidden") is True and
-          curtain.IsShown(curtain) is True,
-          f"bank={bank_frame.IsShown(bank_frame)} covered={lua.eval('WarRoom.bankUIHidden')}")
+          bank_frame.IsShown(bank_frame) is False and
+          lua.eval("WarRoom.bankUIHidden") is True,
+          f"bank={bank_frame.IsShown(bank_frame)} hidden={lua.eval('WarRoom.bankUIHidden')}")
     lua.execute("Harness.bankPurchaseCalls = 0 WarRoomBagsShop:Click() WarRoom:BagsUpdate()")
     check("Bank slots gives the client's window back and keeps it back",
           lua.eval("WarRoom.bankUIReleased") is True and
-          bank_frame.IsShown(bank_frame) is True and
-          curtain.IsShown(curtain) is False,
+          bank_frame.IsShown(bank_frame) is True,
           f"released={lua.eval('WarRoom.bankUIReleased')} "
           f"bank={bank_frame.IsShown(bank_frame)}")
-    check("and our ticker does not cover it again",
+    check("and our ticker does not hide or cover it again",
           lua.eval("WarRoom:HideClientBankUI()") is False and
-          bank_frame.IsShown(bank_frame) is True and
-          curtain.IsShown(curtain) is False,
+          bank_frame.IsShown(bank_frame) is True,
           f"bank={bank_frame.IsShown(bank_frame)}")
-    check("the bank frame is still untouched, so PurchaseBankTab is not tainted",
-          int(lua.globals().Harness.bankFrameHideCalls) == 0 and
-          int(lua.globals().Harness.bankFrameShowCalls) == 0,
+    check("the bank frame was restored for the player's own purchase click",
+          int(lua.globals().Harness.bankFrameHideCalls) == 1 and
+          int(lua.globals().Harness.bankFrameShowCalls) == 1,
           f"hide={lua.globals().Harness.bankFrameHideCalls} "
           f"show={lua.globals().Harness.bankFrameShowCalls}")
     check("WarRoom never calls the restricted purchase itself",
@@ -1039,14 +1069,14 @@ def main() -> int:
         Harness:FireEventOn('WarRoomBags', 'BANKFRAME_OPENED')
         Harness:FireEventOn('WarRoomBags', 'PLAYER_LOGOUT')
     """)
-    check("logging out takes our curtain away and leaves the client's window alone",
+    check("logging out gives the client's window back and leaves no curtain",
           bank_frame.IsShown(bank_frame) is True and
-          curtain.IsShown(curtain) is False and
+          (curtain is None or curtain.IsShown(curtain) is False) and
           lua.eval("next(WarRoom.clientUIHidden or {}) == nil") is True,
           f"bank={bank_frame.IsShown(bank_frame)}")
-    check("and still no hide or show of the client's bank frame",
-          int(lua.globals().Harness.bankFrameHideCalls) == 0 and
-          int(lua.globals().Harness.bankFrameShowCalls) == 0,
+    check("and logout restores the bank frame WarRoom hid",
+          int(lua.globals().Harness.bankFrameHideCalls) == 1 and
+          int(lua.globals().Harness.bankFrameShowCalls) == 1,
           f"hide={lua.globals().Harness.bankFrameHideCalls} "
           f"show={lua.globals().Harness.bankFrameShowCalls}")
     lua.execute("WarRoom:CloseBags() _G.ContainerFrameCombinedBags = nil")
@@ -1850,8 +1880,8 @@ def main() -> int:
           "useOnKeyDown=false" in lua.eval("WarRoom:SecureUseEdgeStatus()") and
           "RightButtonDown+Up" in lua.eval("WarRoom:SecureUseEdgeStatus()"),
           str(lua.eval("WarRoom:SecureUseEdgeStatus()")))
-    check("the armed macro uses the item's own link, the form this client resolves",
-          "|Hitem:" in str(slot2.secureUse), str(slot2.secureUse))
+    check("a fresh session arms /use bag slot first, the form this client resolves",
+          "/use 0 2" in str(slot2.secureUse), str(slot2.secureUse))
     check("and it has exactly one /use, so one click cannot eat three food",
           str(slot2.secureUse).count("/use ") == 1, str(slot2.secureUse))
     check("and the probe is after the use, never in front of it",
@@ -1981,8 +2011,8 @@ def main() -> int:
     slot_click("WarRoomBagSlot2", "RightButton")
     lua.execute("WarRoom.pendingForced = true WarRoom:CheckPendingUse()")
     check("a macro that ran without effect advances to the next /use form",
-          lua.eval("WarRoom:SecureUseForm()") == "slot" and
-          "/use 0 2" in str(lua.globals().WarRoomBagSlot2.secureUse),
+          lua.eval("WarRoom:SecureUseForm()") == "id" and
+          "/use item:24680" in str(lua.globals().WarRoomBagSlot2.secureUse),
           f"form={lua.eval('WarRoom:SecureUseForm()')} "
           f"macro={lua.globals().WarRoomBagSlot2.secureUse}")
     check("and the diag says the macro ran but its /use did nothing",
@@ -2002,7 +2032,7 @@ def main() -> int:
           f"count={lua.eval('Harness.bags[0][2].count')} "
           f"macroClicks={lua.eval('Harness.macroClicks or 0')}")
     check("and the form that worked is the one kept",
-          lua.eval("WarRoom:SecureUseForm()") == "slot",
+          lua.eval("WarRoom:SecureUseForm()") == "id",
           str(lua.eval("WarRoom:SecureUseForm()")))
     lua.execute("WarRoom:ResetUseMemory() Harness.secureUseDoesNothing = false")
 
