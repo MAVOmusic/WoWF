@@ -278,6 +278,17 @@ Rule from now on: **panel construction is staged, and a stage failure must destr
 Corollary: every optional client feature (minimap button, textures, tooltips) is `pcall`-wrapped and
 degrades to "not created", never to "addon broken".
 
+## D34 — The icon column owns the vertical rhythm (2026-12-02)
+
+*"Texts behind the icons, also spacing is bad. Fix this."*
+
+- The name box is drawn at **frame level +8** — above the icons (+4) and the panel. Text is never
+  behind a control again: level, not luck.
+- Names sit **above** their icon with a 2 px gap; an icon's face is never covered by its own label.
+- **Spacing is computed, not fixed**: step = (panel height − 48 − 40 − 10) / (enabled − 1), clamped
+  46…64. Tall panel → 24 px gaps; short panel → the box slides onto the icon top instead of hitting
+  the icon above. `Layout` re-runs the strip, so resizing re-spaces it.
+
 ## D33 — One name per icon, and the tooltip is not a second copy (2026-12-02)
 
 *"Now name appeared twice again, both inside the box. Fix this."*

@@ -9,6 +9,22 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-02 — v0.7.8 — WarRoom 0.4.8: names in front of the icons, and room to breathe
+
+Report with two screenshots: "Texts behind the icons, also spacing is bad" — the name box was painted
+by the panel (frame level 0) while the icons sat at +4, so every icon covered its own name.
+
+- `[fix]` **the name box is now frame level +8**: in front of the icons, in front of the panel
+  background. Nothing can paint over the text again.
+- `[fix]` **the box sits above its icon with a 2 px gap**, not 10 px inside it, so the icon's face is
+  never covered by its own name.
+- `[fix]` **the strip spaces itself from the panel height**: step = (height − 48 − 40 − 10) / (n − 1),
+  clamped to 46…64 px. A tall panel gets a 24 px gap between icons (was 6), a short one tightens
+  instead of spilling past the bottom border — and the box slides down onto the icon's top edge rather
+  than landing on the icon above it. Resizing re-spaces the strip.
+- `[tooling]` harness 205 → **211 checks** (z-order, gap above the icon, even spacing, tight-panel
+  behaviour).
+
 ## 2026-12-02 — v0.7.7 — WarRoom 0.4.7: one name per icon
 
 The name was drawn twice — once in the box on the icon, once in the tooltip that the tab button

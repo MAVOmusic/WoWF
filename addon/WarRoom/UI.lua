@@ -16,8 +16,14 @@ local ROW_HEIGHT = 40
 -- Side tab strip: icon buttons OUTSIDE the left border, the tab's name in a black
 -- box beside the icon (the character-pane pattern).
 local TAB_SIZE = 40
+-- Room for the name box above each icon, so the strip breathes when the panel is tall
+-- enough and closes up gracefully when it is not (the name then overlaps the icon's
+-- top edge instead of colliding with the icon above it).
 local TAB_STEP = 46
+local TAB_STEP_MAX = 64
 local TAB_X = -22
+local LABEL_HEIGHT = 22
+local LABEL_GAP = 2
 
 local GOLD = "|cffffd200"
 local WHITE = "|cffffffff"
@@ -521,12 +527,15 @@ local function ShowTabName(tab)
 			local ok, measured = pcall(function() return tabLabel.text:GetStringWidth() end)
 			if ok and type(measured) == "number" and measured > 0 then textWidth = measured end
 		end
-		tabLabel:SetSize(textWidth + 18, 24)
+		tabLabel:SetSize(textWidth + 14, LABEL_HEIGHT)
 		tabLabel:ClearAllPoints()
-		-- on top of the icon, centred: the label belongs to the icon, not to the
-		-- panel border, so nothing can spill out of the icon's column
-		-- sits on the top edge of the icon, the way the sketch has it
-		tabLabel:SetPoint("BOTTOM", tab.button, "TOP", 0, -10)
+		-- Above the icon, centred, with a small gap — and if the strip is too tight for
+		-- that (small panel), the box slides down onto the icon's top edge instead of
+		-- landing on the icon above. It is drawn above the icons, so the text stays
+		-- readable either way.
+		local gap = (WR.tabStep or TAB_STEP) - TAB_SIZE
+		local push = math.max(0, (LABEL_HEIGHT + LABEL_GAP) - gap)
+		tabLabel:SetPoint("BOTTOM", tab.button, "TOP", 0, LABEL_GAP - push)
 		tabLabel:Show()
 	end)
 end
@@ -534,6 +543,22 @@ end
 -- Selected icon is full brightness with a gold edge, the rest are dimmed.
 function WR:StyleTabs(key)
 	key = key or self:ActiveTab()
+	-- Vertical rhythm: use the panel height so a tall window gives the icons room for
+	-- their name boxes, and a short one never pushes the strip off the bottom.
+	local enabledCount = 0
+	for _, tab in ipairs(tabs or {}) do
+		if self:TabEnabled(tab.key) then enabledCount = enabledCount + 1 end
+	end
+	local step = TAB_STEP
+	if frame and enabledCount > 1 then
+		local height = frame:GetHeight() or 700
+		local available = height - math.abs(TAB_TOP) - TAB_SIZE - 10
+		step = available / (enabledCount - 1)
+		if step > TAB_STEP_MAX then step = TAB_STEP_MAX end
+		if step < TAB_STEP then step = TAB_STEP end
+	end
+	self.tabStep = step
+
 	local chosen, slot = nil, 0
 	for _, tab in ipairs(tabs or {}) do
 		if tab.button then
@@ -545,7 +570,7 @@ function WR:StyleTabs(key)
 				pcall(function()
 					tab.button:ClearAllPoints()
 					tab.button:SetPoint("TOPLEFT", frame, "TOPLEFT", TAB_X,
-						TAB_TOP - ((slot - 1) * TAB_STEP))
+						TAB_TOP - ((slot - 1) * step))
 				end)
 				tab.button:Show()
 			else
@@ -712,6 +737,11 @@ function WR:Layout()
 			resizeGrip:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 4, -4)
 		end)
 	end
+	-- Dragging the panel taller/shorter re-spaces the icon column so the name boxes
+	-- keep their room.
+	if tabs then
+		pcall(function() WR:StyleTabs(WR:ActiveTab()) end)
+	end
 	WR:UpdateScrollRange()
 end
 
@@ -856,7 +886,13 @@ function WR:Build(force)
 			tabLabel:SetBackdropColor(0, 0, 0, 0.55)
 			tabLabel:SetBackdropBorderColor(0.55, 0.45, 0.15, 0.9)
 		end
-		tabLabel.text = FontString(tabLabel, "WarRoomTabLabelText", "GameFontNormal", 14)
+		-- Icons are frame level +4; the name box belongs IN FRONT of them or the
+		-- icon paints over the text.
+		pcall(function() tabLabel:SetFrameLevel((frame:GetFrameLevel() or 1) + 8) end)
+		if frame.GetFrameStrata then
+			pcall(function() tabLabel:SetFrameStrata(frame:GetFrameStrata()) end)
+		end
+		tabLabel.text = FontString(tabLabel, "WarRoomTabLabelText", "GameFontNormal", 13)
 		tabLabel.text:SetPoint("CENTER", tabLabel, "CENTER", 0, 0)
 		tabLabel:Hide()
 

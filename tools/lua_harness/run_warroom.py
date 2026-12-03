@@ -39,7 +39,7 @@ def main() -> int:
     lua = lupa.LuaRuntime(unpack_returned_tuples=True)
     lua.execute(STUB.read_text(encoding="utf-8"))
     harness = lua.globals().Harness
-    harness.addonVersion = "0.4.7"
+    harness.addonVersion = "0.4.8"
     # Real clients pass ("<AddonName>", privateTable) as varargs to every addon file.
     loader = lua.eval("function(source, name, ns) local chunk = assert(load(source, '@' .. name))"
                       " return chunk(ns, nil) end")
@@ -224,7 +224,7 @@ def main() -> int:
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("diag")')
     text = harness.GetChatText(harness)
-    check("/wr diag reports the version", "0.4.7" in text, text[:80])
+    check("/wr diag reports the version", "0.4.8" in text, text[:80])
     check("/wr diag reports the panel state", "panel" in text.lower())
 
     harness.ResetChat(harness)
@@ -283,10 +283,23 @@ def main() -> int:
     check("the name lives in a black box beside the tab",
           label_frame is not None and label_frame.IsShown(label_frame) is True and
           label_frame.backdrop is not None, str(label_frame and label_frame.backdrop))
-    check("the box sits on top of the icon, centred",
+    check("the box sits above the icon, centred, with a gap",
           label_frame.point == "BOTTOM" and label_frame.relPoint == "TOP" and
-          label_frame.x == 0 and label_frame.y == -10,
+          label_frame.x == 0 and label_frame.y == 2,
           f"{label_frame.point}/{label_frame.relPoint} {label_frame.x},{label_frame.y}")
+    check("the name box is drawn in front of the icons",
+          label_frame.GetFrameLevel(label_frame) >
+          lua.globals().WarRoomTab1.GetFrameLevel(lua.globals().WarRoomTab1),
+          f"{label_frame.GetFrameLevel(label_frame)} vs {lua.globals().WarRoomTab1.GetFrameLevel(lua.globals().WarRoomTab1)}")
+    check("the strip spaces the icons out when the panel is tall",
+          abs((lua.globals().WarRoom.tabStep or 0) - 64) < 0.01, str(lua.globals().WarRoom.tabStep))
+    ys = sorted(b.y for b in (lua.globals()[f"WarRoomTab{i}"] for i in range(1, 8))
+                if b and b.IsShown(b) is True)
+    step = lua.globals().WarRoom.tabStep
+    gaps = [round(ys[i + 1] - ys[i], 2) for i in range(len(ys) - 1)]
+    check("every enabled icon is exactly one step below the last",
+          ys and abs(ys[-1] + 48) < 0.01 and all(abs(g - step) < 0.01 for g in gaps),
+          f"{ys} step {step}")
     alpha = lua.eval("function() local c = WarRoomTabLabel.backdropColor; return c and c[4] or 1 end")()
     check("the box is see-through", 0.3 <= alpha <= 0.7, str(alpha))
     check("the active tab shows its name in the box", "Gear" in tab_label(), tab_label())
@@ -297,6 +310,19 @@ def main() -> int:
           str(harness.tooltipLines))
     harness.FireScript(harness, "WarRoomTab5", "OnLeave")
     check("leaving a tab restores the active name", "Gear" in tab_label(), tab_label())
+
+    lua.execute("WarRoomFrame:SetHeight(380)")
+    lua.execute("WarRoom:StyleTabs('gear')")
+    tight_step = lua.globals().WarRoom.tabStep
+    tight_label = lua.globals().WarRoomTabLabel
+    check("a short panel tightens the strip instead of spilling past the border",
+          tight_step >= 40 and 48 + tight_step * 6 <= 380, str(tight_step))
+    check("the name box slides onto the icon top rather than the icon above",
+          tight_label.y < 2 and tight_label.y > -24, str(tight_label.y))
+    check("icons never overlap each other",
+          tight_step >= 40, str(tight_step))
+    lua.execute("WarRoomFrame:SetHeight(700)")
+    lua.execute("WarRoom:StyleTabs('gear')")
 
     def label_frames():
         names = []
