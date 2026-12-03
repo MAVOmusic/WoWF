@@ -786,3 +786,18 @@ not used: `secure slot did nothing (stack unchanged)`.
 - **Measure at the bank, remember the number, use it everywhere else** — snapshot, closed pane, diag.
 - **Never let a second, worse measurement overwrite a good one**: a "shrink" derived from noise is
   how a 58-slot bank becomes a 32-slot pane.
+
+## D57 — Ask every source; believe the smallest when the container is the bank (2026-12-03)
+
+`BANK 90 slots` in the pane and `main 32→32` in the diag, from the same bank, minutes apart.
+
+- **"First source that answers" is not a policy, it is a coin flip.** `C_Container` was asked first
+  and its answer was returned untouched even when a second, better-informed function existed.
+- **Containers do not fail symmetrically.** A shim invents slots (the maximum it supports); a classic
+  function under-reports (the base size) or answers nonsense for a container the client stopped
+  tracking. So: bank → smallest positive answer, personal bags → largest, and a *measured* size
+  (`free + readable items`) beats both when the client will give it.
+- **A ceiling, not a size.** The largest claim is only used to reject a nonsense free-slot number;
+  it can never become the grid.
+- **Say the disagreement out loud** in `/wr diag` (`sources C 90 · global 58 → 58`): a number that
+  disagrees with the pane is how this bug survived three releases.

@@ -5,6 +5,20 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.21 — 2026-12-03 — "WarRoom 0.5.12: the smallest answer is the container"
+
+**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.12**
+**Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.5.12.zip`
+
+### Fixed
+- **The bank grid is the size of the bank**: every slot source is compared and the smaller positive
+  answer wins, so a shim claiming 90 no longer draws 32 cells nobody can use.
+- **An under-reporting source cannot shrink a bank that has items**, and **no free-slot answer never
+  means the claimed maximum**.
+- `/wr diag` prints which source claimed what, so the next report is one line.
+
+---
+
 ## v0.7.20 — 2026-12-03 — "WarRoom 0.5.11: the use is a macro"
 
 **Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.11**

@@ -634,6 +634,7 @@ end
 local ModernContainer = {
 	GetContainerNumSlots = function(bag)
 		-- a client may claim the maximum it supports instead of what the player owns
+		if Harness.cSlotClaims and Harness.cSlotClaims[bag] then return Harness.cSlotClaims[bag] end
 		if Harness.slotClaims and Harness.slotClaims[bag] then return Harness.slotClaims[bag] end
 		local slots = Harness.bags[bag]
 		if not slots then return 0 end
@@ -663,6 +664,8 @@ local ModernContainer = {
 	-- GetContainerNumSlots still tells the truth here; tests set Harness.freeSlots to model
 	-- a bank that claims 90 slots while the player owns 58.
 	GetContainerNumFreeSlots = function(bag)
+		-- a client that answers nothing at all for free slots
+		if Harness.noFreeSlots then return nil end
 		local override = Harness.freeSlots[bag]
 		if override then return override.free or 0, 0 end
 		local slots = Harness.bags[bag]
@@ -682,6 +685,9 @@ local ModernContainer = {
 C_Container = ModernContainer
 
 function GetContainerNumSlots(bag)
+	if Harness.globalSlotClaims and Harness.globalSlotClaims[bag] then
+		return Harness.globalSlotClaims[bag]
+	end
 	if Harness.containerApi == "modern" then return 0 end
 	return ModernContainer.GetContainerNumSlots(bag)
 end
