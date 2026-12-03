@@ -9,6 +9,16 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — live report — WarRoom 0.5.32 partially verified
+
+The user's latest live test reports: scroll use, Craftsman's Writ right-click behavior, food consumption,
+Bright Baubles right-click behavior, and switching items after a bad attempt now work. No extra black
+spaces, error/chat messages, or visible macro behavior were observed. Bank placements are now correct.
+Bank right-click transfer remains in question, so that behavior is not marked accepted and no code
+change is inferred from this report.
+
+---
+
 ## 2026-12-03 — v0.7.41 — WarRoom 0.5.32: stable bank rows, quiet exact-slot use, no false Blizzard close
 
 0.5.31 was live-tested and rejected for the right-click bank path, bottom extra slots, bank-close

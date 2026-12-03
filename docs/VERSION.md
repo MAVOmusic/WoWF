@@ -7,7 +7,7 @@ One entry per shipped increment. Newest first. Never delete.
 
 ## v0.7.41 — 2026-12-03 — "WarRoom 0.5.32: stable bank rows, quiet exact-slot use"
 
-**Status:** live candidate, **not live-accepted** · **Addons:** ForeverCompanion 0.2.2 +
+**Status:** partially live-verified; bank right-click transfer unresolved · **Addons:** ForeverCompanion 0.2.2 +
 **WarRoom 0.5.32**
 **Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.5.32.zip`
 **WarRoom sha256:** `1cd59b9d6809ca99238ff461da60d7de8b73e6cba93d5b59aac214146247007a`
@@ -23,12 +23,15 @@ One entry per shipped increment. Newest first. Never delete.
 - While banking, right-click transfer is **reported unavailable**, not emulated by `/use` or pickup.
   The client has not exposed a safe transfer route. Drag/drop and left-pickup remain available.
 
-### Still unresolved / acceptance gate
-- Right-click bank↔bag transfers remain unsupported until a client-supported route is found.
-- Bright Baubles' targeting/character-panel flow, potions, and scrolls need live confirmation.
+### Live evidence and remaining acceptance gate
+- The latest user live report confirms scroll use, Craftsman's Writ right-click behavior, food
+  consumption, Bright Baubles right-click behavior, item switching after a bad attempt, no extra
+  black spaces, no error/chat spam or visible macro behavior, and stable bank placements.
+- **Bank right-click transfer remains unresolved/in question.** Do not infer success from stable slot
+  placement; confirm an actual move to the intended destination in each direction.
 - Bank-slot purchases remain unproven; protected `PurchaseBankTab()` is not called.
-- 549/549 WarRoom + 47/47 general harness checks are simulated only. This version is not a live
-  acceptance claim.
+- 549/549 WarRoom + 47/47 general harness checks are simulated only and are separate from the live
+  evidence above.
 
 ---
 

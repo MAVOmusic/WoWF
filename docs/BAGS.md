@@ -1,12 +1,12 @@
 # Bags — one window, the way Bagnon does it
 
-**Status: 0.5.32 (live candidate; not live-accepted).** Opened with **B**, the panel's **Bags**
-button, or `/wr bags`. Harness: **549/549 + 47/47** (simulated only). This candidate keeps the
-0.5.31 transparent-but-shown `BankFrame` workaround, fixes the close path and stable 48+12 bank
-mapping, and uses a fixed exact-slot `/use` form. Bank right-click transfers are explicitly
-unavailable on the current client rather than being simulated as item use or cursor pickup; the
-pane and `/wr use` say so. Bright Baubles targeting, potion/scroll use, bank purchasing, and all
-bank transfers remain live-acceptance gates.
+**Status: 0.5.32 (partially live-verified; bank right-click transfer unresolved).** Opened with
+**B**, the panel's **Bags** button, or `/wr bags`. Harness: **549/549 + 47/47** (simulated only).
+The user's latest live report confirms scroll use, Craftsman's Writ right-click behavior, food
+consumption, Bright Baubles right-click behavior, item switching after a bad attempt, no extra black
+spaces, no error/chat spam or visible macro behavior, and stable bank placements. Bank↔bag
+right-click transfer itself remains in question and is not accepted until a correct destination move
+is confirmed.
 
 > **Right click, 0.5.32.** Outside banking, a slot runs a fixed secure `/use <bag> <slot>` macro;
 > unchanged slots are recorded quietly and do not trigger fallback forms. During a bank visit,
@@ -953,21 +953,21 @@ containers underneath the grid.
 - **Closing WarRoom's bank does not expose Blizzard's bank.** Pane close saves a snapshot but leaves
   BankFrame transparent/mouse-disabled for the still-open client visit. The bank frame is restored
   only on `BANKFRAME_CLOSED`/logout; the addon does not show the Blizzard frame after that event.
-- **Item-use macros do not adapt or chat on an unchanged slot.** Every normal bag-item right-click
-  uses `/use <bag> <slot>` consistently. No fallback name/id/link cycling occurs; a quiet last-click
-  record is available via `/wr use`. This avoids `Unknown macro option: Bright Baubles` and removes
-  WarRoom's per-click chatter, but does not establish that Bright Baubles opens the paper-doll
-  targeting flow. Food worked in 0.5.31; potions and scrolls still need live confirmation.
-- **Bank right-click transfer remains unsupported.** It is now deliberately not translated into
-  `/use` (which opened the writ quest) or `PickupContainerItem` (which leaves the item on the
-  cursor). The pane and diagnostics state this clearly. Use drag/drop or left-pickup; do not treat
-  this as acceptance of the required right-click transfer behavior.
+- **Item-use behavior received positive live confirmation.** The user reports scrolls used, Craftsman's
+  Writ right-click behavior working, food consumed, Bright Baubles right-click working, and item
+  switching working after a bad attempt. They report no macro behavior, error/chat messages, or extra
+  black spaces. This confirms those flows on the tested client, beyond the simulated checks.
+- **Bank placements received positive live confirmation.** The latest report says placements now work
+  properly. The user separately says bank right-click is still in question, so do not infer that
+  right-click bank↔bag transfer is verified; confirm the actual item and destination in both
+  directions before marking that criterion accepted.
 - **Purchasing remains honestly limited.** `PurchaseBankTab()` is protected, not called, and no
   client-supported purchase route has been verified. This candidate is not live-accepted.
 
 Harness: **549/549 + 47/47** (simulated only). Tests cover fixed row identity, exact 48+12 mapping,
 exclusion of the screenshot's phantom 16-slot container, silent unchanged clicks, and keeping the
-client bank hidden when only WarRoom's pane is closed. Live evidence is still required.
+client bank hidden when only WarRoom's pane is closed. The live report now confirms item-use flows,
+visual cleanup and bank placements; bank right-click transfers remain the open live check.
 
 Package: `release/WarRoom-0.5.32.zip` · SHA-256:
 `1cd59b9d6809ca99238ff461da60d7de8b73e6cba93d5b59aac214146247007a`.
