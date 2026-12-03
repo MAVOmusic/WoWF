@@ -9,6 +9,16 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — v0.7.47 — WarRoom 0.5.37 resizable Cast/Catch Fishing HUD
+
+- `[ui]` Increased the cramped HUD default to 540×156, added a lower-right drag resize grip, saved size and `/wr fishing size <w> <h>|reset`; removed the confusing decorative fish/pole icons and made the two action buttons explicit.
+- `[actions]` Cast uses a secure macro that checks the pole's main-hand temporary enchant state; if absent it uses the strongest selected lure on slot 16, then casts. The separate Apply Best Lure button performs the lure step alone.
+- `[hotkey]` The configured key now overrides to WoW's `INTERACTMOUSEOVER` after cast, so hovering the splash and pressing the same key catches/reels; self-loot, loot-window close, cast failure or timeout restores the key to Cast. The on-screen button cannot interact with a bobber in the world, so the hotkey/mouseover is the catch path.
+- `[test]` WarRoom harness **600/600** and Forever Companion harness **52/52** pass. Simulated only; the actual client's binding/action sequence still needs user retest.
+- `[release]` `release/WarRoom-0.5.37.zip` · SHA-256 `9ee5ec1556ae8365383ccdcf74b8afd02ab8a7dec4aa2f345d5f040eb500c51a`.
+
+---
+
 ## 2026-12-03 — v0.7.46 — WarRoom 0.5.36 compact Fishing control and catch tracking
 
 - `[ui]` Added an always-on compact, draggable Fishing HUD with skill/progress, cast/catch counters, location, pending-bite timer, pole and best-lure indicators; the large Fishing reference/journal page remains available.

@@ -11,7 +11,9 @@ local GOLD, WHITE, GREY = "|cffffd200", "|cffffffff", "|cffb8b8b8"
 local GREEN, RED = "|cff20ff20", "|cffff4040"
 local FISHING_SPELL_ID = 7620
 local SESSION_HISTORY_LIMIT = 12
-local FISHING_HUD_WIDTH, FISHING_HUD_HEIGHT = 330, 92
+local FISHING_HUD_WIDTH, FISHING_HUD_HEIGHT = 540, 156
+local FISHING_HUD_MIN_WIDTH, FISHING_HUD_MIN_HEIGHT = 480, 138
+local FISHING_HUD_MAX_WIDTH, FISHING_HUD_MAX_HEIGHT = 960, 420
 local ZoneName
 local function IsCombat() return _G.InCombatLockdown and InCombatLockdown() end
 
@@ -127,6 +129,7 @@ function WR:StartFishingSession(reason)
     f.session = NewSession()
     self.fishingPendingCast = nil
     self.fishingActiveCastGUID = nil
+    self:SetFishingHotkeyMode(false)
     return f.session
 end
 
@@ -187,12 +190,30 @@ local function IsSelfLoot(message, sender)
     return false
 end
 
+function WR:SetFishingHotkeyMode(catchMode)
+    local hud = self.fishingHUD
+    if not hud or not _G.ClearOverrideBindings then return false end
+    local ok = pcall(ClearOverrideBindings, hud)
+    if not ok then return false end
+    if not catchMode then
+        self.fishingKeyMode = "cast"
+        return true
+    end
+    local key = self.fishingHotkeyBinding
+    if not key or not _G.SetOverrideBinding then return false end
+    local bound = pcall(SetOverrideBinding, hud, true, key, "INTERACTMOUSEOVER")
+    if not bound then return false end
+    self.fishingKeyMode = "catch"
+    return true
+end
+
 function WR:RecordFishingLoot(message, sender)
     local pending = self.fishingPendingCast
     if type(pending) ~= "table" then return false end
     if not IsSelfLoot(message, sender) then return false end
     if CurrentTime() - (pending.startedAt or 0) > 90 then
         self.fishingPendingCast = nil
+        self:SetFishingHotkeyMode(false)
         return false
     end
     if type(message) ~= "string" then return false end
@@ -211,6 +232,7 @@ function WR:RecordFishingLoot(message, sender)
         end
     end
     if next(ids) == nil then return false end
+    self:SetFishingHotkeyMode(false)
 
     local f, session = self:EnsureFishingSession()
     local zone = session.currentZone or "Unknown"
@@ -424,20 +446,25 @@ local function FishingSpellName()
     return "Fishing"
 end
 
-local function FishingItemIcon(itemID)
-    if _G.C_Item and C_Item.GetItemIconByID then
-        local ok, icon = pcall(C_Item.GetItemIconByID, itemID)
-        if ok and icon then return icon end
+local function MainHandLureApplied()
+    if not _G.GetWeaponEnchantInfo then return false, false end
+    local ok, applied = pcall(GetWeaponEnchantInfo)
+    return ok and (applied == true or applied == 1), ok
+end
+
+local function CastFishingMacro(lure, lureApplied)
+    local lines = {}
+    if not lureApplied and lure and lure.itemID then
+        lines[#lines + 1] = "/use item:" .. tostring(lure.itemID)
+        lines[#lines + 1] = "/use 16"
     end
-    if _G.GetItemIcon then
-        local ok, icon = pcall(GetItemIcon, itemID)
-        if ok and icon then return icon end
-    end
-    if _G.GetItemInfo then
-        local values = { pcall(GetItemInfo, itemID) }
-        if values[1] and values[11] then return values[11] end
-    end
-    return nil
+    lines[#lines + 1] = "/cast " .. FishingSpellName()
+    return table.concat(lines, "\n")
+end
+
+local function ApplyFishingLureMacro(lure)
+    if not lure or not lure.itemID then return nil end
+    return "/use item:" .. tostring(lure.itemID) .. "\n/use 16"
 end
 
 local function HUDText(parent, name, size, anchor, x, y, justify)
@@ -452,63 +479,68 @@ end
 function WR:UpdateFishingHUD()
     local hud = self.fishingHUD
     if not hud then return end
-    local f, session = self:EnsureFishingSession()
+    local _, session = self:EnsureFishingSession()
     local profession = self:FishingProfession("fishing")
     local skill, cap = profession and profession.skill or 0, profession and profession.cap or 0
     local zone = ZoneName()
     local pending = self.fishingPendingCast
     if pending and CurrentTime() - (pending.startedAt or 0) > 90 then
         self.fishingPendingCast = nil
+        self:SetFishingHotkeyMode(false)
         pending = nil
     end
     local state = "Ready · " .. zone
     if pending then
         local age = math.max(0, math.floor(CurrentTime() - (pending.startedAt or CurrentTime())))
-        state = pending.recorded and ("Catch recorded · " .. zone) or
-            ("Waiting for bite/loot · " .. age .. "s · " .. zone)
+        state = pending.recorded and ("Catch recorded · press the key to cast again") or
+            ("Bobber out · point at the splash, then press the key to catch · " .. age .. "s")
     elseif session.lastCastAt then
-        state = "Last cast " .. math.max(0, math.floor(CurrentTime() - session.lastCastAt)) .. "s ago · " .. zone
+        state = "Ready to cast again · " .. zone
     end
     hud.skill:SetText("Fishing  " .. tostring(skill) .. " / " .. tostring(cap > 0 and cap or "?") ..
-        "     " .. tostring(session.casts) .. " casts · " .. tostring(session.catches) .. " catches")
+        "       " .. tostring(session.casts) .. " casts · " .. tostring(session.catches) .. " catches")
     hud.state:SetText(state)
     hud.location:SetText(zone)
-    hud.prompt:SetText("Double-click Cast or use hotkey  ·  " .. tostring(self.fishingHotkey or "bind: /wr fishing bind CTRL-F"))
+    hud.prompt:SetText(tostring(self.fishingHotkey or "bind: /wr fishing bind CTRL-F") .. "  ·  CAST → CATCH → CAST")
     local progress = cap > 0 and math.max(0, math.min(1, skill / cap)) or 0
-    hud.skillBar:SetWidth(math.max(1, (FISHING_HUD_WIDTH - 18) * progress))
+    hud.skillBar:SetWidth(math.max(1, ((hud:GetWidth() or FISHING_HUD_WIDTH) - 24) * progress))
 
-    local poleName, poleTexture = "No pole equipped", nil
+    local poleName = "No pole equipped"
     if _G.GetInventoryItemLink then
         local ok, link = pcall(GetInventoryItemLink, "player", 16)
         if ok and type(link) == "string" then poleName = NameFromLink(link) or "Fishing pole equipped" end
     end
-    if _G.GetInventoryItemTexture then
-        local ok, icon = pcall(GetInventoryItemTexture, "player", 16)
-        if ok then poleTexture = icon end
-    end
     local items = self:FishingInventory()
     local lure = self:BestFishingLure(items)
-    hud.gear:SetText("Pole: " .. poleName .. "   ·   Best lure: " .. (lure and tostring(lure.name) or "none in bags"))
-    hud.poleIcon:SetTexture(poleTexture)
-    hud.lureIcon:SetTexture(lure and FishingItemIcon(lure.itemID) or nil)
+    local lureApplied, enchantAPI = MainHandLureApplied()
+    local lureState = lureApplied and "LURE APPLIED" or
+        (lure and "LURE READY · Cast will apply it" or "NO LURE AVAILABLE")
+    if not enchantAPI then lureState = lure and "LURE STATUS UNKNOWN · Cast will apply best" or "NO LURE AVAILABLE" end
+    hud.gear:SetText("Pole: " .. poleName .. "   ·   " .. lureState ..
+        (lure and ("   ·   Best: " .. tostring(lure.name)) or ""))
+
     if not IsCombat() then
         if hud.cast then
-            hud.cast:SetAttribute("type", "spell")
-            hud.cast:SetAttribute("spell", FishingSpellName())
+            hud.cast:SetAttribute("type", "macro")
+            hud.cast:SetAttribute("macrotext", CastFishingMacro(lure, lureApplied))
             hud.cast:SetAttribute("useOnKeyDown", false)
+            hud.cast.label:SetText((lure and not lureApplied) and "Cast + Auto Lure" or "Cast")
         end
         if hud.lure then
-            if lure and lure.bagID ~= nil and lure.slotID ~= nil then
-                hud.lure:SetAttribute("type", "item")
-                hud.lure:SetAttribute("bag", lure.bagID)
-                hud.lure:SetAttribute("slot", lure.slotID)
-                hud.lure:Show()
+            local macro = ApplyFishingLureMacro(lure)
+            if macro then
+                hud.lure:SetAttribute("type", "macro")
+                hud.lure:SetAttribute("macrotext", macro)
+                hud.lure:SetAttribute("useOnKeyDown", false)
+                hud.lure.label:SetText("Apply Best Lure")
+                hud.lure:SetAlpha(1)
             else
                 hud.lure:SetAttribute("type", nil)
-                hud.lure:SetAttribute("bag", nil)
-                hud.lure:SetAttribute("slot", nil)
-                hud.lure:Hide()
+                hud.lure:SetAttribute("macrotext", nil)
+                hud.lure.label:SetText("No Lure Available")
+                hud.lure:SetAlpha(0.55)
             end
+            hud.lure:Show()
         end
     end
 end
@@ -517,59 +549,75 @@ function WR:BuildFishingHUD()
     if self.fishingHUD or not _G.CreateFrame or not _G.UIParent then return self.fishingHUD end
     local ok, hud = pcall(CreateFrame, "Frame", "WarRoomFishingHUD", UIParent)
     if not ok or not hud then return nil end
-    hud:SetSize(FISHING_HUD_WIDTH, FISHING_HUD_HEIGHT)
+    local f = FishingDB(self)
+    local savedSize = type(f.hudSize) == "table" and f.hudSize or {}
+    local width = math.max(FISHING_HUD_MIN_WIDTH, math.min(FISHING_HUD_MAX_WIDTH, Num(savedSize.width) or FISHING_HUD_WIDTH))
+    local height = math.max(FISHING_HUD_MIN_HEIGHT, math.min(FISHING_HUD_MAX_HEIGHT, Num(savedSize.height) or FISHING_HUD_HEIGHT))
+    hud:SetSize(width, height)
     hud:SetPoint("TOP", UIParent, "TOP", 0, -150)
     hud:SetFrameStrata("HIGH")
     hud:SetMovable(true)
+    hud:SetResizable(true)
+    hud:SetMinResize(FISHING_HUD_MIN_WIDTH, FISHING_HUD_MIN_HEIGHT)
+    hud:SetMaxResize(FISHING_HUD_MAX_WIDTH, FISHING_HUD_MAX_HEIGHT)
+    hud:SetClampedToScreen(true)
     hud:EnableMouse(true)
     hud:RegisterForDrag("LeftButton")
     hud:SetScript("OnDragStart", function(frame) frame:StartMoving() end)
     hud:SetScript("OnDragStop", function(frame) frame:StopMovingOrSizing() end)
     local bg = hud:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints(hud)
-    bg:SetColorTexture(0.035, 0.045, 0.055, 0.94)
-    hud.skill = HUDText(hud, "WarRoomFishingHUDSkill", 12, "TOPLEFT", 9, -6)
-    hud.state = HUDText(hud, "WarRoomFishingHUDState", 10, "TOPLEFT", 9, -25)
-    hud.location = HUDText(hud, "WarRoomFishingHUDLocation", 9, "TOPRIGHT", -9, -6, "RIGHT")
-    hud.gear = HUDText(hud, "WarRoomFishingHUDGear", 9, "BOTTOMLEFT", 9, 7)
-    hud.poleIcon = hud:CreateTexture(nil, "OVERLAY")
-    hud.poleIcon:SetSize(16, 16)
-    hud.poleIcon:SetPoint("TOPRIGHT", hud, "TOPRIGHT", -10, -26)
-    hud.lureIcon = hud:CreateTexture(nil, "OVERLAY")
-    hud.lureIcon:SetSize(16, 16)
-    hud.lureIcon:SetPoint("TOPRIGHT", hud.poleIcon, "TOPLEFT", -4, 0)
+    bg:SetColorTexture(0.035, 0.045, 0.055, 0.96)
+    hud.skill = HUDText(hud, "WarRoomFishingHUDSkill", 13, "TOPLEFT", 12, -10)
+    hud.location = HUDText(hud, "WarRoomFishingHUDLocation", 11, "TOPRIGHT", -36, -10, "RIGHT")
+    hud.state = HUDText(hud, "WarRoomFishingHUDState", 11, "TOPLEFT", 12, -36)
     local track = hud:CreateTexture(nil, "ARTWORK")
-    track:SetPoint("TOPLEFT", hud, "TOPLEFT", 9, -43)
-    track:SetSize(FISHING_HUD_WIDTH - 18, 5)
-    track:SetColorTexture(0.18, 0.18, 0.18, 1)
+    track:SetPoint("TOPLEFT", hud, "TOPLEFT", 12, -60)
+    track:SetPoint("TOPRIGHT", hud, "TOPRIGHT", -12, -60)
+    track:SetHeight(9)
+    track:SetColorTexture(0.16, 0.17, 0.18, 1)
+    hud.progressTrack = track
     hud.skillBar = hud:CreateTexture(nil, "OVERLAY")
     hud.skillBar:SetPoint("TOPLEFT", track, "TOPLEFT", 0, 0)
-    hud.skillBar:SetHeight(5)
+    hud.skillBar:SetHeight(9)
     hud.skillBar:SetColorTexture(0.14, 0.67, 0.39, 1)
-    hud.prompt = HUDText(hud, "WarRoomFishingHUDPrompt", 9, "BOTTOMRIGHT", -8, 7, "RIGHT")
+    hud.gear = HUDText(hud, "WarRoomFishingHUDGear", 11, "TOPLEFT", 12, -80)
+    hud.prompt = HUDText(hud, "WarRoomFishingHUDPrompt", 10, "BOTTOMRIGHT", -28, 13, "RIGHT")
 
     local function MakeSecure(name, width, label, x)
         local buttonOK, button = pcall(CreateFrame, "Button", name, hud, "SecureActionButtonTemplate")
         if not buttonOK or not button then return nil end
-        button:SetSize(width, 22)
-        button:SetPoint("BOTTOMLEFT", hud, "BOTTOMLEFT", x, 19)
+        button:SetSize(width, 30)
+        button:SetPoint("BOTTOMLEFT", hud, "BOTTOMLEFT", x, 12)
         if button.SetNormalTexture then button:SetNormalTexture("Interface\\Buttons\\UI-Panel-Button-Up") end
         if button.SetPushedTexture then button:SetPushedTexture("Interface\\Buttons\\UI-Panel-Button-Down") end
         if button.SetHighlightTexture then button:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square") end
         button:RegisterForClicks("LeftButtonUp")
         button:SetAttribute("useOnKeyDown", false)
-        if button.SetText then button:SetText(label) else
-            local labelText = HUDText(button, name .. "Label", 10, "CENTER", 0, 0, "CENTER")
-            labelText:SetText(label)
-        end
+        button.label = HUDText(button, name .. "Label", 11, "CENTER", 0, 0, "CENTER")
+        button.label:SetText(label)
         return button
     end
-    hud.cast = MakeSecure("WarRoomFishingCastButton", 74, "Cast", 8)
-    hud.lure = MakeSecure("WarRoomFishingLureButton", 68, "Use lure", 88)
+    hud.cast = MakeSecure("WarRoomFishingCastButton", 132, "Cast / Auto-lure", 12)
+    hud.lure = MakeSecure("WarRoomFishingLureButton", 150, "Apply Best Lure", 156)
     local close = CreateFrame("Button", nil, hud, "UIPanelCloseButton")
     close:SetSize(20, 20)
     close:SetPoint("TOPRIGHT", hud, "TOPRIGHT", 1, 1)
     close:SetScript("OnClick", function() hud:Hide() end)
+
+    local resize = CreateFrame("Button", nil, hud)
+    resize:SetSize(18, 18)
+    resize:SetPoint("BOTTOMRIGHT", hud, "BOTTOMRIGHT", -2, 2)
+    if resize.SetNormalTexture then resize:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up") end
+    if resize.SetHighlightTexture then resize:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight") end
+    resize:SetScript("OnMouseDown", function(_, mouseButton)
+        if mouseButton == "LeftButton" and not IsCombat() then hud:StartSizing("BOTTOMRIGHT") end
+    end)
+    resize:SetScript("OnMouseUp", function()
+        hud:StopMovingOrSizing()
+        WR:SaveFishingHUDSize()
+    end)
+    hud:SetScript("OnSizeChanged", function() WR:UpdateFishingHUD() end)
     self.fishingHUD = hud
 
     if hud.cast and _G.SetBindingClick and not self.fishingHotkey then
@@ -586,17 +634,52 @@ function WR:BuildFishingHUD()
             end
         end
     end
-    local f = FishingDB(self)
     if f.hudHidden then hud:Hide() else hud:Show() end
     self:UpdateFishingHUD()
     hud:SetScript("OnUpdate", function(_, elapsed)
         hud.updateElapsed = (hud.updateElapsed or 0) + elapsed
-        if hud.updateElapsed >= 1 then
+        if hud.updateElapsed >= 0.5 then
             hud.updateElapsed = 0
             WR:UpdateFishingHUD()
         end
     end)
     return hud
+end
+
+function WR:SaveFishingHUDSize()
+    local hud = self.fishingHUD
+    if not hud then return end
+    local f = FishingDB(self)
+    f.hudSize = { width=math.floor(hud:GetWidth() + 0.5), height=math.floor(hud:GetHeight() + 0.5) }
+end
+
+function WR:SetFishingHUDSize(width, height)
+    if IsCombat() then
+        self:Print("resize the Fishing HUD after combat")
+        return false
+    end
+    local hud = self:BuildFishingHUD()
+    if not hud then return false end
+    if width == "reset" or height == "reset" then
+        width, height = FISHING_HUD_WIDTH, FISHING_HUD_HEIGHT
+    elseif width == nil and height == nil then
+        self:Print("Fishing HUD size: " .. math.floor(hud:GetWidth()) .. " x " .. math.floor(hud:GetHeight()) ..
+            " · drag the bottom-right handle or use /wr fishing size <width> <height>")
+        return true
+    else
+        width, height = Num(width), Num(height)
+        if not width or not height then
+            self:Print("usage: /wr fishing size <width> <height> · /wr fishing size reset")
+            return false
+        end
+    end
+    width = math.floor(math.max(FISHING_HUD_MIN_WIDTH, math.min(FISHING_HUD_MAX_WIDTH, width)))
+    height = math.floor(math.max(FISHING_HUD_MIN_HEIGHT, math.min(FISHING_HUD_MAX_HEIGHT, height)))
+    hud:SetSize(width, height)
+    self:SaveFishingHUDSize()
+    self:UpdateFishingHUD()
+    self:Print("Fishing HUD resized to " .. width .. " x " .. height)
+    return true
 end
 
 function WR:SetFishingHotkey(key)
@@ -611,6 +694,7 @@ function WR:SetFishingHotkey(key)
     end
     if IsCombat() then self:Print("set the fishing hotkey after combat"); return false end
     key = string.upper(tostring(key or "")):gsub("%s+", "")
+    self:SetFishingHotkeyMode(false)
     if key == "OFF" or key == "NONE" or key == "UNBIND" then
         if self.fishingHotkeyBinding and _G.SetBinding then pcall(SetBinding, self.fishingHotkeyBinding) end
         self.fishingHotkey, self.fishingHotkeyBinding = nil, nil
@@ -630,6 +714,9 @@ function WR:SetFishingHotkey(key)
         local set = _G.GetCurrentBindingSet and GetCurrentBindingSet() or 2
         pcall(SaveBindings, set)
     end
+    if self.fishingPendingCast and not self.fishingPendingCast.recorded then
+        self:SetFishingHotkeyMode(true)
+    end
     self:UpdateFishingHUD()
     self:Print("fishing cast hotkey: " .. tostring(self.fishingHotkey or "off"))
     return true
@@ -648,13 +735,14 @@ function WR:FishingBarAction(index)
         ArchiveSession(f, "manual reset")
         f.session = NewSession()
         self.fishingPendingCast = nil
+        self:SetFishingHotkeyMode(false)
         self:Print("fishing session reset; lifetime journal preserved")
     elseif index == 4 then
         f.goals.catches = f.goals.catches + 25
         self:Print("catch goal raised to " .. tostring(f.goals.catches))
     else
         self:Print("/wr fishing [hud|gear|chef|journal|stats|guide|audio|masteries|more]")
-        self:Print("Left-click a lure row to select; right-click to use. Fish loot is counted only when a fishing cast is pending.")
+        self:Print("Cast / Auto-lure uses your chosen key for cast → mouseover bobber catch → cast. Drag the lower-right grip to resize.")
     end
     if self.Refresh then self:Refresh() end
 end
@@ -702,6 +790,7 @@ function WR:FishingRows()
     local castPending = self.fishingPendingCast
     if castPending and CurrentTime() - (castPending.startedAt or 0) > 90 then
         self.fishingPendingCast = nil
+        self:SetFishingHotkeyMode(false)
         castPending = nil
     end
     local pageID = subtab == "hud" and "cast" or (subtab == "more" and "extras" or subtab)
@@ -898,6 +987,9 @@ function WR:HandleFishingCommand(rest)
     elseif action == "bind" then
         self:SetFishingHotkey(arg1)
         return
+    elseif action == "size" then
+        self:SetFishingHUDSize(arg1 ~= "" and arg1 or nil, arg2 ~= "" and arg2 or nil)
+        return
     elseif action == "goal" then
         local goal = string.lower(arg1)
         local value = Num(arg2)
@@ -918,6 +1010,7 @@ function WR:HandleFishingCommand(rest)
         ArchiveSession(f, "manual reset")
         f.session = NewSession()
         self.fishingPendingCast = nil
+        self:SetFishingHotkeyMode(false)
         self:Print("session reset; lifetime journal preserved")
         self:SetTab("fishing")
         self:Show()
@@ -963,7 +1056,7 @@ local events = CreateFrame("Frame", "WarRoomFishingEvents")
 for _, event in ipairs({ "ADDON_LOADED", "PLAYER_LOGIN", "PLAYER_LOGOUT", "BAG_UPDATE",
     "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_STOP",
     "UNIT_SPELLCAST_CHANNEL_STOP", "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_INTERRUPTED",
-    "CHAT_MSG_LOOT", "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED" }) do
+    "CHAT_MSG_LOOT", "LOOT_CLOSED", "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED" }) do
     pcall(function() events:RegisterEvent(event) end)
 end
 events:SetScript("OnEvent", function(_, event, ...)
@@ -994,6 +1087,10 @@ events:SetScript("OnEvent", function(_, event, ...)
             WR:RecordFishingLoot(args[1], args[2])
             WR:UpdateFishingHUD()
             return
+        elseif event == "LOOT_CLOSED" then
+            WR:SetFishingHotkeyMode(false)
+            WR:UpdateFishingHUD()
+            return
         end
         local unit, castGUID, spellID
         if event == "UNIT_SPELLCAST_SENT" then
@@ -1006,10 +1103,18 @@ events:SetScript("OnEvent", function(_, event, ...)
             or event == "UNIT_SPELLCAST_CHANNEL_START" or event == "UNIT_SPELLCAST_SUCCEEDED" then
             if IsFishingSpell(spellID) then
                 WR:RecordFishingCast(castGUID)
+                if WR.fishingPendingCast then WR:SetFishingHotkeyMode(true) end
                 WR:UpdateFishingHUD()
             end
-        elseif event == "UNIT_SPELLCAST_STOP" or event == "UNIT_SPELLCAST_CHANNEL_STOP"
-            or event == "UNIT_SPELLCAST_FAILED" or event == "UNIT_SPELLCAST_INTERRUPTED" then
+        elseif event == "UNIT_SPELLCAST_FAILED" or event == "UNIT_SPELLCAST_INTERRUPTED" then
+            if IsFishingSpell(spellID) and (not castGUID or not WR.fishingActiveCastGUID or
+                WR.fishingActiveCastGUID == castGUID) then
+                WR.fishingActiveCastGUID = nil
+                WR.fishingPendingCast = nil
+                WR:SetFishingHotkeyMode(false)
+            end
+            WR:UpdateFishingHUD()
+        elseif event == "UNIT_SPELLCAST_STOP" or event == "UNIT_SPELLCAST_CHANNEL_STOP" then
             if castGUID and WR.fishingActiveCastGUID == castGUID then WR.fishingActiveCastGUID = nil end
             WR:UpdateFishingHUD()
         end
