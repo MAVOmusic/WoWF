@@ -8,7 +8,7 @@ if type(WR) ~= "table" then
 end
 _G.WarRoom = WR
 
-WR.version = "0.5.21"
+WR.version = "0.5.22"
 WR.displayName = "|cffffd200War|r|cffffffffRoom|r"
 
 local Data = _G.WarRoomData
@@ -701,8 +701,8 @@ function WR:Help()
 	self:Config("/wr bankslots <n> — pin the bank grid size when the client lies · bankslots auto")
 	self:Config("/wr use — try every way of using one item and say what this client answers · " ..
 		"use openbag to keep the client's bag window open")
-	self:Config("/wr bags client — let the client's own bag window open (its buttons are the " ..
-		"client's, which is what using an item needs) · bags to open WarRoom's pane")
+	self:Config("/wr bags client — let the client's own bag window open again (for the trial " ..
+		"only: right click is the client's own /use either way) · bags to open WarRoom's pane")
 	self:Config("/wr bagviews — columns, scale and place for each kind (bags · bank · guild) · " ..
 		"bagviews columns 14 · bagviews bank columns 16 · bagviews reset")
 	self:Config("/wr scanchar — read this character and fit the panel to it")
@@ -756,8 +756,9 @@ local COMMANDS = {
 				self:HookBlizzardFrames()
 				self:HideBlizzardBags()
 				self:Print("the client's own bag window is back: " .. GREY ..
-					"press B (or click a bag) — WarRoom's pane opens with it, and right click " ..
-					"uses the item through the client's own buttons|r")
+					"press B (or click a bag) — WarRoom's pane opens with it. Its four bag " ..
+					"frames come back with it; right click in our pane no longer needs them " ..
+					"(it is the client's own /use on the slot button)|r")
 			else
 				self:Print("WarRoom takes the bag window again " .. GREY ..
 					"— press B to open it|r")

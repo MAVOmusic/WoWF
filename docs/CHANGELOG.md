@@ -9,6 +9,36 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-11-27 — v0.7.31 — WarRoom 0.5.22: the right click is the player's, and the bank bag that
+was the bags again
+
+0.5.21 said the use was a taint problem and gave the client's bag window back. The player got their
+four bag frames back, a pop-up on the first click, and `use: clientbutton did nothing (stack
+unchanged)` — because pressing the client's button from *our* code is still our code. The trial had
+already said it six ways: `C.Container.UseContainerItem` answers nothing, `UseItemByName` does not
+exist on this client, Blizzard's handler raises, and there is no `ContainerFrame1Item1` to press.
+
+- `[fix]` **the right click is a secure `/use item:<id>`, run by the client.** Every bag slot button
+  is a secure action button, and its *right* button is armed with the client's own macro text — the
+  same text a player types. A hardware click on a secure button is not addon code, so the client
+  performs the use itself: no `UseContainerItem` call of ours, and therefore no
+  "WarRoom has been blocked from an action only available to the Blizzard UI".
+- `[fix]` **the previous secure attempt failed for a reason worth writing down**: 0.5.16–0.5.18 sent
+  `type2 = "item"` with `item = "<bag> <slot>"`, and the secure *item* action resolves through
+  `UseItemByName` — which this client does not have. The macro engine is the one path it does have.
+- `[fix]` **a right click the client ignores is reported as such**, in its own words, and WarRoom
+  does not reach for the API behind the player's back: that call is the pop-up.
+- `[fix]` **`BANK 80 slots · 32 + 48 in bank bags`**: the 48-item container was the player's own
+  bags, unioned, handed out under a bank-bag id. `BankBagRepeatsBags` compares the container against
+  all of the player's bags together; a container that is 80%+ of them is not a bank bag.
+- `[fix]` **a bank bag is only a bag if the client says one was bought** (`GetBankBagSlotCount`).
+  When it says none, the extra slots are the rest of the bank and the caption stops splitting them.
+- `[docs]` `/wr diag` prints `bank bag slots bought: N`, each bank-bag container's evidence
+  (`repeats your bags`, `mirror`, …), and `N slot buttons armed` on the use line.
+- `[tooling]` harness 464/464 + 47/47.
+
+---
+
 ## 2026-11-27 — v0.7.30 — WarRoom 0.5.21: the bank bag the window does not draw, and a bag window
 the client can keep
 

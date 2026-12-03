@@ -1086,3 +1086,30 @@ reports).
 - **The next measurement decides**: if use works with the client's window and not without it, the
   default flips in 0.5.22 and the pane is drawn beside the client's window rather than over it.
 
+## D76 — The only click a protected client accepts is one it delivers itself (2026-11-27)
+
+Two secure attempts failed for two different reasons, and only the second one was the client's:
+`type2 = "item"` with `item = "<bag> <slot>"` resolves through `UseItemByName`, which this client
+does not have; and pressing the client's own item button from our handler is our code, whatever the
+button belongs to. Both failures looked like "the client refuses" and neither was.
+
+- **The right button of every bag slot is armed with `macrotext2 = "/use item:<id>"`**, a secure
+  action, so the use runs as the client for a hardware click. Nothing of ours asks for a protected
+  action, so there is no block pop-up to explain away.
+- **A silent click is reported as a silent click** (`the client's own /use did nothing`), and the
+  API is *not* tried after it: that call is precisely what pops the block.
+- **`/wr bags client` stays, but it is no longer what using an item needs.** Its four bag frames
+  coming back was 0.5.21's cost to the player for a theory that did not hold.
+
+## D77 — Two numbers that agree can both be the bags again (2026-11-27)
+
+`#6 48s 0 free 48 items` was read as "a full bank bag". It was the player's own bags, unioned,
+handed out under a bank-bag id — no single container matches it, which is why the per-container
+mirror check walked past it.
+
+- **Compare against the union**: `BankBagRepeatsBags` counts everything in the player's bags into a
+  multiset and a container that is 80%+ of it is not a bank bag.
+- **Ask whether a bag was bought**: `GetBankBagSlotCount()` answering 0 means the seven slots in the
+  client's own window are the locked ones and the extra container is the rest of the bank. The pane
+  then draws the same total without inventing a split.
+
