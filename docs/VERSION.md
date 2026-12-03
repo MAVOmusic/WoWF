@@ -5,9 +5,30 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.10 — 2026-12-02 — "WarRoom 0.5.1: the tooltip price actually renders"
+
+**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.1**
+**Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.5.1.zip`
+
+### Fixed
+- **Vendor/Auction values were invisible**: the tooltip drew them with `AddDoubleLine`, whose right
+  column this client clips. Every price is now one coloured `AddLine` string.
+- **No more bare labels**: the auction line reads `3s 99c  7 on the AH · 5m ago`, or explicitly
+  `no price yet`.
+
+### New
+- **Source priority** `manual > scan > import`, so an Auctionator import at login cannot undo a scan.
+- **Auctionator prices are taken at login** when its database is installed.
+- **`/wr price <itemID | link>`**: price, source, listings, scan age, vendor price, bag count.
+
+### Tooling
+- Harness 238 → **248 checks**.
+
+---
+
 ## v0.7.9 — 2026-12-02 — "WarRoom 0.5.0: Bags, the Bagnon replacement"
 
-**Status:** current · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.0**
+**Status:** superseded · **Addons:** ForeverCompanion 0.2.2 + **WarRoom 0.5.0**
 **Packages:** `release/ForeverCompanion-0.2.2.zip`, `release/WarRoom-0.5.0.zip`
 
 ### New

@@ -184,12 +184,23 @@ function WR:PriceEntry(itemID)
 	return db.prices[itemID]
 end
 
+-- Who wins when two sources disagree: a typed price beats a scan, a scan beats an
+-- import. Without this an Auctionator import at login silently undid the fresh scan.
+local SOURCE_RANK = { manual = 4, scan = 3, auctionator = 2, harvested = 2 }
+
 function WR:SetPrice(itemID, copper, source, samples)
 	copper = Num(copper)
 	if not itemID or not copper or copper <= 0 then return false end
 	local db = self:DB()
 	if type(db.prices) ~= "table" then db.prices = {} end
 	local entry = db.prices[itemID] or {}
+	local incoming = SOURCE_RANK[source or "manual"] or 1
+	local current = SOURCE_RANK[entry.source or ""] or 0
+	if entry.value and entry.value > 0 and current > incoming then
+		-- keep the better source, but remember that we saw this item again
+		entry.samples = (entry.samples or 0) + (samples or 1)
+		return false
+	end
 	entry.value = copper
 	entry.source = source or "manual"
 	entry.seen = time and time() or 0
@@ -490,6 +501,47 @@ function WR:SetDurationHours(hours)
 	end
 	self:DB().durationHours = hours
 	self:Print("auction duration set to " .. hours .. " hours")
+	return true
+end
+
+-- What we actually know about one item: the number, where it came from, how many are
+-- listed and how old it is. This is the "is my price real?" view, on /wr price.
+function WR:PriceReport(argument)
+	local itemID = tonumber(argument)
+	if not itemID and type(argument) == "string" then
+		itemID = tonumber(string.match(argument, "item:(%d+)"))
+	end
+	if not itemID then
+		self:Print("usage: /wr price <itemID | shift-click a link>")
+		self:Config("the tooltip shows the same numbers on every item you hover")
+		return false
+	end
+	local meta = self:ItemInfo(itemID) or {}
+	local name = meta.name or ("item:" .. tostring(itemID))
+	local entry = self:PriceEntry(itemID)
+	self:Print(GOLD .. tostring(name) .. "|r  " .. GREY .. "(" .. tostring(itemID) .. ")|r")
+	if entry and entry.value then
+		self:Config("auction: " .. self:Money(entry.value) .. "  " .. GREY ..
+			"(" .. tostring(entry.source or "?") .. ")" .. "|r")
+		if entry.qty and entry.qty > 0 then
+			self:Config(string.format("%d on the auction house · %d listings", entry.qty,
+				tonumber(entry.listings) or 0))
+		end
+		if entry.seen and _G.time then
+			local age = math.max(0, time() - entry.seen)
+			self:Config("scanned " .. (age < 60 and "just now" or (math.floor(age / 60) .. "m ago")))
+		end
+	else
+		self:Config("auction: " .. GREY .. "nothing yet — /wr scan or /wr ah import|r")
+	end
+	if meta.sellPrice and meta.sellPrice > 0 then
+		self:Config("vendor: " .. self:Money(meta.sellPrice))
+	end
+	local bags
+	if self.FindBagItem then bags = self:FindBagItem(itemID) end
+	if bags then
+		self:Config(string.format("in your bags: %d", tonumber(bags.count) or 0))
+	end
 	return true
 end
 

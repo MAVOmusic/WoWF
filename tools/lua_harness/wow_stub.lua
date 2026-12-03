@@ -29,13 +29,14 @@ Harness.shiftDown = false
 GameTooltip = {
 	lines = {},
 	SetOwner = function(self) self.lines = {} Harness.tooltipLines = self.lines end,
-	ClearLines = function(self) self.lines = {} end,
+	ClearLines = function(self) self.lines = {} Harness.tooltipLines = self.lines end,
 	AddLine = function(self, text)
 		local line = { text = text }
 		table.insert(self.lines, line)
 		Harness.tooltipLines = self.lines
 	end,
 	AddDoubleLine = function(self, left, right)
+		Harness.doubleLines = (Harness.doubleLines or 0) + 1
 		local line = { text = tostring(left) .. "|" .. tostring(right), left = left, right = right }
 		table.insert(self.lines, line)
 		Harness.tooltipLines = self.lines
