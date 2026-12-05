@@ -15,6 +15,8 @@ local SESSION_HISTORY_LIMIT = 12
 local FISHING_HUD_WIDTH, FISHING_HUD_HEIGHT = 600, 180
 local FISHING_HUD_MIN_WIDTH, FISHING_HUD_MIN_HEIGHT = 560, 160
 local FISHING_BITE_WINDOW_SECONDS = 30
+local FISHING_BOBBER_DETECT_GRACE_SECONDS = 4
+local FISHING_BOBBER_MISSING_SECONDS = 1.5
 local FISHING_HUD_MAX_WIDTH, FISHING_HUD_MAX_HEIGHT = 960, 420
 local ZoneName
 local function IsCombat() return _G.InCombatLockdown and InCombatLockdown() end
@@ -308,22 +310,52 @@ function WR:SetFishingHotkeyMode(catchMode)
     return boundAny
 end
 
-local function IsFishingBobberSoftTarget()
+local function FishingBobberSoftTargetGUID()
     if _G.UnitGUID then
         local ok, guid = pcall(UnitGUID, "softinteract")
         if ok and type(guid) == "string" and
             guid:match("^GameObject%-%d+%-%d+%-%d+%-%d+%-(%d+)%-") == "35591" then
-            return true
+            return guid
         end
     end
     if _G.UnitName then
         local ok, name = pcall(UnitName, "softinteract")
         if ok and type(name) == "string" then
             local lower = string.lower(name)
-            if lower:find("fishing bobber", 1, true) or lower == "bobber" then return true end
+            if lower:find("fishing bobber", 1, true) or lower == "bobber" then
+                return "name:" .. lower
+            end
         end
     end
-    return false
+    return nil
+end
+
+local function IsFishingBobberSoftTarget()
+    return FishingBobberSoftTargetGUID() ~= nil
+end
+
+local function UpdateFishingBobberPresence(self, pending, now)
+    if not pending or pending.bobberResolved or not pending.waitStartedAt then return end
+    if not _G.UnitGUID and not _G.UnitName then return end
+    local guid = FishingBobberSoftTargetGUID()
+    if guid then
+        pending.bobberSeen = true
+        pending.bobberGUID = guid
+        pending.bobberLastSeenAt = now
+        pending.bobberMissingSince = nil
+        return
+    end
+    -- Give the just-cast bobber time to appear as the soft-interact target.
+    -- Once it has gone missing (or never becomes interactable), release Catch
+    -- mode so the player's configured key can cast again after retracting/moving.
+    if now - pending.waitStartedAt < FISHING_BOBBER_DETECT_GRACE_SECONDS then return end
+    pending.bobberMissingSince = pending.bobberMissingSince or now
+    if now - pending.bobberMissingSince >= FISHING_BOBBER_MISSING_SECONDS then
+        pending.bobberResolved = true
+        pending.resolutionReason = "bobber_unavailable"
+        self:SetFishingHotkeyMode(false)
+        self:SetFishingNativeCastBarHidden(false)
+    end
 end
 
 function WR:RecordFishingCatch(pending)
@@ -807,6 +839,7 @@ function WR:UpdateFishingHUD()
         self:SetFishingHotkeyMode(false)
         self:SetFishingNativeCastBarHidden(false)
     end
+    if pending then UpdateFishingBobberPresence(self, pending, now) end
 
     local width = hud:GetWidth() or FISHING_HUD_WIDTH
     hud.skill:SetText("Fishing  " .. tostring(skill) .. " / " .. tostring(cap > 0 and cap or "?") ..
@@ -819,6 +852,8 @@ function WR:UpdateFishingHUD()
     if pending and pending.bobberResolved then
         if pending.recorded then
             statusText = "Catch recorded · ready to cast · " .. zone
+        elseif pending.resolutionReason == "bobber_unavailable" then
+            statusText = "Bobber gone · ready to cast · " .. zone
         else
             statusText = "No bite · ready to cast · " .. zone
         end
@@ -1100,7 +1135,8 @@ function WR:SetFishingHotkey(key)
         pcall(SaveBindings, set)
     end
     self:RefreshFishingHotkey()
-    if self.fishingPendingCast and not self.fishingPendingCast.recorded then
+    if self.fishingPendingCast and not self.fishingPendingCast.recorded
+        and not self.fishingPendingCast.bobberResolved then
         self:SetFishingHotkeyMode(true)
     end
     self:UpdateFishingHUD()

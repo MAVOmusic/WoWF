@@ -5,6 +5,22 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.56 — 2026-12-03 — "WarRoom 0.5.46: reset when the bobber is withdrawn"
+
+**Status:** candidate; 621/621 WarRoom and 52/52 Forever Companion simulation checks pass; in-client behavior not verified · **Addon:** WarRoom 0.5.46
+**Package:** `release/WarRoom-0.5.46.zip` · SHA-256 `f0c342a883e2f2454b3b5f0ef163e72dad4fa58b9996f7b703d18d736ea2e615`
+
+### Added / changed
+- Monitor the soft-interact target after a successful cast; when the bobber is no longer available after its spawn grace period, return the timer to Ready and restore the configured key to Cast.
+- Keep the previous catch and 30-second timeout behavior intact. Releasing the key after a manual bobber withdrawal or moving out of interaction range no longer leaves it stuck on Catch.
+- Confirmed `/fstack` identifies the misplaced target display as Blizzard's `TargetFrame` (`TargetFrame.xml`), not a WarRoom frame.
+
+### Verification
+- WarRoom harness: **621/621**; Forever Companion harness: **52/52**. Simulations only.
+- The client still needs to confirm soft-interact bobber-loss behavior.
+
+---
+
 ## v0.7.55 — 2026-12-03 — "WarRoom 0.5.45: Fishing interaction, catch state and counts"
 
 **Status:** candidate; 619/619 WarRoom and 52/52 Forever Companion simulation checks pass; live client behavior not verified · **Addon:** WarRoom 0.5.45

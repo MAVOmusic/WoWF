@@ -9,6 +9,15 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — v0.7.56 — WarRoom 0.5.46 reset when bobber is withdrawn
+
+- `[timer]` Track the soft-interact bobber after cast; after a short spawn grace period, if it disappears for 1.5 seconds, reset to Ready and release the catch binding so the configured key can cast again. This also covers moving out of soft-interact range.
+- `[ui]` `/fstack` identifies the misplaced target display as Blizzard's `TargetFrame` from `TargetFrame.xml`, rather than a WarRoom/addon-created frame.
+- `[test]` WarRoom harness **621/621** and Forever Companion harness **52/52** pass; simulation only.
+- `[release]` `release/WarRoom-0.5.46.zip` · SHA-256 `f0c342a883e2f2454b3b5f0ef163e72dad4fa58b9996f7b703d18d736ea2e615`.
+
+---
+
 ## 2026-12-03 — v0.7.55 — WarRoom 0.5.45 Fishing interaction, catch state and counts
 
 - `[interaction]` Use the built-in `INTERACTTARGET` binding for catching, with temporary soft-interact targeting settings and conditional restoration; this does not require mouseover.

@@ -547,6 +547,7 @@ def main() -> int:
     check("HUD shows CASTING until the bobber is in the water",
           hud.timer.GetText(hud.timer) == "CASTING" and
           abs(hud.skillBar.width - hud.progressTrack.width) < 0.01)
+    lua.execute("UnitGUID = function(unit) if unit == 'softinteract' then return 'GameObject-0-0-0-0-35591-1' end end")
     harness.FireEvent(harness, "UNIT_SPELLCAST_SUCCEEDED", "player", "fish-cast-1", 7620)
     check("Fishing success starts the bobber timer and enables no-hover soft interaction",
           hud.timer.GetText(hud.timer) == "0:30" and
@@ -637,6 +638,18 @@ def main() -> int:
           lua.eval("WarRoomDB.fishing.session.catches") == 3 and
           lua.eval("WarRoomFishingHUD.timer:GetText()") == "READY" and
           lua.eval("WarRoomFishingCastButton.label:GetText()") == "Cast: Q")
+    lua.execute("Harness.time = 230 UnitGUID = function(unit) if unit == 'softinteract' then return 'GameObject-0-0-0-0-35591-2' end end")
+    harness.FireEvent(harness, "UNIT_SPELLCAST_SUCCEEDED", "player", "fish-cast-5", 7620)
+    check("active bobber keeps the catch binding available",
+          lua.eval("Harness.overrideBindings['Q'].action") == "INTERACTTARGET" and
+          lua.eval("WarRoomFishingHUD.timer:GetText()") == "0:30")
+    lua.execute("Harness.time = 236 UnitGUID = function(unit) return nil end WarRoom:UpdateFishingHUD()")
+    lua.execute("Harness.time = 238 WarRoom:UpdateFishingHUD()")
+    check("withdrawing the bobber restores Ready and lets the configured key cast again",
+          lua.eval("WarRoomFishingHUD.timer:GetText()") == "READY" and
+          lua.eval("Harness.overrideBindings['Q'] == nil") and
+          lua.eval("WarRoomFishingCastButton.label:GetText()") == "Cast: Q" and
+          "Bobber gone" in (lua.eval("WarRoomFishingHUD.state:GetText()") or ""))
     lua.execute("UnitGUID = nil")
     lua.execute('SlashCmdList["WARROOM"]("fishing bind ALT-F")')
     check("fishing hotkey can be reassigned by slash command",
