@@ -9,6 +9,17 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — v0.7.55 — WarRoom 0.5.45 Fishing interaction, catch state and counts
+
+- `[interaction]` Use the built-in `INTERACTTARGET` binding for catching, with temporary soft-interact targeting settings and conditional restoration; this does not require mouseover.
+- `[lure]` The configured secure macro applies the lure and attempts pole casting within the same keypress; actual client action sequencing remains unverified.
+- `[catch]` Recognize localized player-loot templates and the confirmed bobber loot window, count one catch per cast, and refresh both the HUD and Fishing tab.
+- `[timer]` Reset to Ready and release catch interaction after catch resolution or the 30-second bobber timeout; suppress/restore the original cast bar during that period.
+- `[test]` WarRoom harness **619/619** and Forever Companion harness **52/52** pass; simulation only.
+- `[release]` `release/WarRoom-0.5.45.zip` · SHA-256 `5a29f74980169133bfcd1b2f1e0cb0434ba75080cf52165e43a7f0fcb7110538`.
+
+---
+
 ## 2026-12-03 — v0.7.54 — WarRoom 0.5.44 live hotkey, lure stage and cast timer
 
 - `[hotkey]` Read all current key(s) bound to the secure Cast button; keep the visible key label and catch-mode override synchronized after rebinds in WoW's keybinding settings.

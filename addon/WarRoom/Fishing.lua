@@ -171,24 +171,29 @@ function WR:RecordFishingCast(castGUID)
 end
 
 local function IsSelfLoot(message, sender)
+    -- Prefer the client's localized self-loot templates: some Forever builds
+    -- provide a sender string that is not identical to UnitName("player").
+    if type(message) == "string" then
+        for _, key in ipairs({ "LOOT_ITEM_SELF", "LOOT_ITEM_PUSHED_SELF" }) do
+            local template = _G[key]
+            if type(template) == "string" then
+                local prefix = template:match("^(.-)%%")
+                if prefix and prefix ~= "" and message:sub(1, #prefix) == prefix then return true end
+            end
+        end
+    end
     local player
     if _G.UnitName then
         local ok, value = pcall(UnitName, "player")
         if ok and type(value) == "string" then player = value end
     end
-    if type(sender) == "string" and sender ~= "" then
-        local shortSender = sender:match("^([^%-]+)") or sender
-        return player and shortSender == player
-    end
-    -- Use localized client templates when the event omits its sender. Only accept
-    -- the self-loot message forms; do not attribute party members' loot to the player.
-    if type(message) ~= "string" then return false end
-    for _, key in ipairs({ "LOOT_ITEM_SELF", "LOOT_ITEM_PUSHED_SELF" }) do
-        local template = _G[key]
-        if type(template) == "string" then
-            local prefix = template:match("^(.-)%%")
-            if prefix and prefix ~= "" and message:sub(1, #prefix) == prefix then return true end
-        end
+    if type(sender) ~= "string" or sender == "" or not player then return false end
+    local senderName = sender:match("^([^%-]+)") or sender
+    local senderLower, playerLower = string.lower(senderName), string.lower(player)
+    if senderLower == playerLower then return true end
+    if senderLower:sub(1, #playerLower) == playerLower then
+        local separator = senderLower:sub(#playerLower + 1, #playerLower + 1)
+        return separator == " " or separator == "-"
     end
     return false
 end
@@ -232,6 +237,50 @@ function WR:RefreshFishingHotkey()
     return keys
 end
 
+local function CVarMatches(value, expected)
+    local left, right = tonumber(value), tonumber(expected)
+    if left and right then return math.abs(left - right) < 0.001 end
+    return tostring(value) == tostring(expected)
+end
+
+function WR:PrepareFishingInteractCVars()
+    if IsCombat() or not _G.GetCVar or not _G.SetCVar then return false end
+    local flags = _G.Enum and Enum.SoftTargetEnableFlags
+    local desired = {
+        softTargetInteract = tostring(flags and flags.Any or 3),
+        SoftTargetInteractArc = "2",
+        SoftTargetInteractRange = "30",
+    }
+    self.fishingInteractCVarRestore = self.fishingInteractCVarRestore or {}
+    for name, target in pairs(desired) do
+        local ok, current = pcall(GetCVar, name)
+        if ok and current ~= nil then
+            local currentNumber, targetNumber = tonumber(current), tonumber(target)
+            if currentNumber and targetNumber and currentNumber < targetNumber then
+                local changed = pcall(SetCVar, name, target)
+                if changed then
+                    self.fishingInteractCVarRestore[name] = { original=current, applied=target }
+                end
+            end
+        end
+    end
+    return true
+end
+
+function WR:RestoreFishingInteractCVars()
+    local saved = self.fishingInteractCVarRestore
+    if not saved then return end
+    if not IsCombat() and _G.GetCVar and _G.SetCVar then
+        for name, state in pairs(saved) do
+            local ok, current = pcall(GetCVar, name)
+            if ok and CVarMatches(current, state.applied) then
+                pcall(SetCVar, name, state.original)
+            end
+        end
+    end
+    self.fishingInteractCVarRestore = nil
+end
+
 function WR:SetFishingHotkeyMode(catchMode)
     local hud = self.fishingHUD
     if not hud or not _G.ClearOverrideBindings then return false end
@@ -239,20 +288,62 @@ function WR:SetFishingHotkeyMode(catchMode)
     if not ok then return false end
     if not catchMode then
         self.fishingKeyMode = "cast"
+        self:RestoreFishingInteractCVars()
         return true
     end
     local keys = FishingBindingKeys(self)
     if #keys == 0 or not _G.SetOverrideBinding then
         self.fishingKeyMode = "cast"
+        self:RestoreFishingInteractCVars()
         return false
     end
+    self:PrepareFishingInteractCVars()
     local boundAny = false
     for _, key in ipairs(keys) do
-        local bound, result = pcall(SetOverrideBinding, hud, true, key, "INTERACTMOUSEOVER")
+        local bound, result = pcall(SetOverrideBinding, hud, true, key, "INTERACTTARGET")
         if bound and result ~= false then boundAny = true end
     end
     self.fishingKeyMode = boundAny and "catch" or "cast"
+    if not boundAny then self:RestoreFishingInteractCVars() end
     return boundAny
+end
+
+local function IsFishingBobberSoftTarget()
+    if _G.UnitGUID then
+        local ok, guid = pcall(UnitGUID, "softinteract")
+        if ok and type(guid) == "string" and
+            guid:match("^GameObject%-%d+%-%d+%-%d+%-%d+%-(%d+)%-") == "35591" then
+            return true
+        end
+    end
+    if _G.UnitName then
+        local ok, name = pcall(UnitName, "softinteract")
+        if ok and type(name) == "string" then
+            local lower = string.lower(name)
+            if lower:find("fishing bobber", 1, true) or lower == "bobber" then return true end
+        end
+    end
+    return false
+end
+
+function WR:RecordFishingCatch(pending)
+    pending = pending or self.fishingPendingCast
+    if type(pending) ~= "table" or pending.recorded then return false end
+    pending.recorded = true
+    pending.bobberResolved = true
+    self.fishingActiveCastGUID = nil
+    self:SetFishingHotkeyMode(false)
+    local f, session = self:EnsureFishingSession()
+    local zone = session.currentZone or "Unknown"
+    session.catches = session.catches + 1
+    f.lifetime.catches = f.lifetime.catches + 1
+    session.byZone[zone] = session.byZone[zone] or { casts=0, catches=0 }
+    session.byZone[zone].catches = session.byZone[zone].catches + 1
+    if self.fishingHUD then self:UpdateFishingHUD() end
+    if self.GetTab and self:GetTab() == "fishing" and _G.WarRoomFrame and WarRoomFrame:IsShown() then
+        self:Refresh()
+    end
+    return true
 end
 
 function WR:RecordFishingLoot(message, sender)
@@ -282,18 +373,10 @@ function WR:RecordFishingLoot(message, sender)
         end
     end
     if next(ids) == nil then return false end
-    self:SetFishingHotkeyMode(false)
-    self.fishingActiveCastGUID = nil
+    self:RecordFishingCatch(pending)
 
     local f, session = self:EnsureFishingSession()
     local zone = session.currentZone or "Unknown"
-    if not pending.recorded then
-        pending.recorded = true
-        session.catches = session.catches + 1
-        f.lifetime.catches = f.lifetime.catches + 1
-        session.byZone[zone] = session.byZone[zone] or { casts=0, catches=0 }
-        session.byZone[zone].catches = session.byZone[zone].catches + 1
-    end
     for id in pairs(ids) do
         pending.itemIDs[id] = true
         local key = tostring(id)
@@ -578,39 +661,65 @@ local function FishingEffects()
 end
 
 local function CastFishingMacro(lure, lureApplied)
-    -- A single WoW hardware action cannot reliably apply a lure and cast in the
-    -- same keypress. Use the first press only for the lure, then expose Fishing
-    -- as the same key's next action once the enchant is visible.
+    -- Keep the lure application and pole use in the same secure macro action.
+    -- On clients that block the follow-up cast until the lure finishes applying,
+    -- the next press sees the enchant and safely casts Fishing directly.
     if lure and lure.itemID and not lureApplied then
-        return "/use item:" .. tostring(lure.itemID) .. "\n/use 16"
+        return "/use item:" .. tostring(lure.itemID) .. "\n/use 16\n/cast " .. FishingSpellName()
     end
     return "/cast " .. FishingSpellName()
 end
 
 function WR:SetFishingNativeCastBarHidden(hidden)
-    local names = { "PlayerCastingBarFrame", "CastingBarFrame" }
+    local names = { "PlayerCastingBarFrame", "CastingBarFrame", "OverlayPlayerCastingBarFrame" }
     if hidden then
+        if IsCombat() then return false end
+        self.fishingNativeCastBarHidden = true
         self.fishingNativeCastBars = self.fishingNativeCastBars or {}
         for _, name in ipairs(names) do
             local bar = _G[name]
-            if bar and self.fishingNativeCastBars[bar] == nil then
-                local shown = false
+            if bar and bar.unit == "player" and bar.SetAndUpdateShowCastbar
+                and bar.showCastbar == true and not (bar.IsProtected and bar:IsProtected())
+                and not bar.isInEditMode and not self.fishingNativeCastBars[bar] then
+                local state = { original = bar.showCastbar, method = true }
+                self.fishingNativeCastBars[bar] = state
+                local ok = pcall(bar.SetAndUpdateShowCastbar, bar, false)
+                if not ok or bar.showCastbar ~= false then self.fishingNativeCastBars[bar] = nil end
+            end
+            -- Older client frames may not expose Blizzard's supported setter.
+            -- Hide only as a fallback, preserving whether they were visible.
+            if bar and not self.fishingNativeCastBars[bar] then
+                local wasShown = false
                 if bar.IsShown then
                     local ok, value = pcall(bar.IsShown, bar)
-                    shown = ok and value and true or false
+                    wasShown = ok and value and true or false
                 end
-                self.fishingNativeCastBars[bar] = shown
-                if bar.Hide then pcall(bar.Hide, bar) end
+                if wasShown then
+                    self.fishingNativeCastBars[bar] = { original = true }
+                    self.fishingNativeCastBarHooks = self.fishingNativeCastBarHooks or {}
+                    if not self.fishingNativeCastBarHooks[bar] and _G.hooksecurefunc then
+                        local ok = pcall(hooksecurefunc, bar, "Show", function(frame)
+                            if WR.fishingNativeCastBarHidden and frame.Hide then pcall(frame.Hide, frame) end
+                        end)
+                        self.fishingNativeCastBarHooks[bar] = ok and true or nil
+                    end
+                    if bar.Hide then pcall(bar.Hide, bar) end
+                end
             end
         end
-        self.fishingNativeCastBarHidden = true
     else
-        for bar, wasShown in pairs(self.fishingNativeCastBars or {}) do
-            if wasShown and bar.Show then pcall(bar.Show, bar) end
+        self.fishingNativeCastBarHidden = false
+        for bar, state in pairs(self.fishingNativeCastBars or {}) do
+            if state.method and bar.showCastbar == false and bar.SetAndUpdateShowCastbar then
+                pcall(bar.SetAndUpdateShowCastbar, bar, state.original)
+            elseif state.original and bar.Show then
+                pcall(bar.Show, bar)
+            end
         end
         self.fishingNativeCastBars = nil
         self.fishingNativeCastBarHidden = false
     end
+    return true
 end
 
 local function HUDText(parent, name, size, anchor, x, y, justify)
@@ -691,6 +800,13 @@ function WR:UpdateFishingHUD()
         pending.waitStartedAt = pending.channelStoppedAt + 0.75
         self:SetFishingHotkeyMode(true)
     end
+    if pending and not pending.bobberResolved and pending.waitStartedAt and
+        now - pending.waitStartedAt >= FISHING_BITE_WINDOW_SECONDS then
+        pending.bobberResolved = true
+        pending.timedOut = true
+        self:SetFishingHotkeyMode(false)
+        self:SetFishingNativeCastBarHidden(false)
+    end
 
     local width = hud:GetWidth() or FISHING_HUD_WIDTH
     hud.skill:SetText("Fishing  " .. tostring(skill) .. " / " .. tostring(cap > 0 and cap or "?") ..
@@ -700,31 +816,28 @@ function WR:UpdateFishingHUD()
 
     local fraction, timerText, statusText = 1, "READY", "Ready · " .. zone
     local barColor = { 0.14, 0.67, 0.39, 1 }
-    if pending and not pending.waitStartedAt then
+    if pending and pending.bobberResolved then
+        if pending.recorded then
+            statusText = "Catch recorded · ready to cast · " .. zone
+        else
+            statusText = "No bite · ready to cast · " .. zone
+        end
+        self:SetFishingNativeCastBarHidden(false)
+    elseif pending and not pending.waitStartedAt then
         timerText = "CASTING"
         statusText = "Casting line · " .. zone
         self:SetFishingNativeCastBarHidden(true)
     elseif pending then
-        self:SetFishingNativeCastBarHidden(false)
+        self:SetFishingNativeCastBarHidden(true)
         local elapsed = math.max(0, now - pending.waitStartedAt)
         local remaining = math.max(0, FISHING_BITE_WINDOW_SECONDS - elapsed)
         fraction = remaining / FISHING_BITE_WINDOW_SECONDS
         timerText = FormatClock(remaining)
-        if pending.recorded then
-            fraction, timerText = 1, "CAUGHT"
-            barColor = { 0.15, 0.95, 0.52, 1 }
-            statusText = "Catch recorded · ready to cast · " .. zone
-        elseif elapsed >= FISHING_BITE_WINDOW_SECONDS then
-            fraction, timerText = 0, "0:00"
-            barColor = { 0.95, 0.28, 0.16, 1 }
-            statusText = "No bite by 0:30 · move over bobber and press " ..
-                tostring(self.fishingHotkey or "key") .. " · " .. zone
-            pending.timedOut = true
-        elseif remaining <= FISHING_BITE_WINDOW_SECONDS / 2 then
+        if remaining <= FISHING_BITE_WINDOW_SECONDS / 2 then
             statusText = "Bite window estimate · press " .. tostring(self.fishingHotkey or "key") ..
-                " at bobber · " .. zone
+                " to reel · " .. zone
         else
-            statusText = "Fishing · press " .. tostring(self.fishingHotkey or "key") .. " at bobber · " .. zone
+            statusText = "Fishing · press " .. tostring(self.fishingHotkey or "key") .. " to reel · " .. zone
         end
     else
         self:SetFishingNativeCastBarHidden(false)
@@ -770,9 +883,14 @@ function WR:UpdateFishingHUD()
     hud.waterBox.label:SetTextColor(effects.waterWalk and 0.98 or 0.65,
         effects.waterWalk and 0.92 or 0.65, effects.waterWalk and 0.62 or 0.65, 1)
 
-    if not pending and lure and not lureApplied then
-        hud.state:SetText("Lure ready · press " .. tostring(self.fishingHotkey or "key") ..
-            " to apply, then press again to cast · " .. zone)
+    if (not pending or pending.bobberResolved) and lure and not lureApplied then
+        local prefix = pending and pending.recorded and "Catch recorded · " or ""
+        hud.state:SetText(prefix .. "Lure ready · " .. tostring(self.fishingHotkey or "key") ..
+            " applies lure and casts · " .. zone)
+    elseif (not pending or pending.bobberResolved) and lureApplied then
+        local prefix = pending and pending.recorded and "Catch recorded · " or ""
+        hud.state:SetText(prefix .. "Lure applied · press " .. tostring(self.fishingHotkey or "key") ..
+            " to cast · " .. zone)
     end
     if hud.cast then
         local actionLabel
@@ -1337,7 +1455,7 @@ local events = CreateFrame("Frame", "WarRoomFishingEvents")
 for _, event in ipairs({ "ADDON_LOADED", "PLAYER_LOGIN", "PLAYER_LOGOUT", "BAG_UPDATE",
     "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_STOP",
     "UNIT_SPELLCAST_CHANNEL_STOP", "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_INTERRUPTED",
-    "CHAT_MSG_LOOT", "CHAT_MSG_SYSTEM", "UI_ERROR_MESSAGE", "LOOT_CLOSED", "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED" }) do
+    "CHAT_MSG_LOOT", "CHAT_MSG_SYSTEM", "UI_ERROR_MESSAGE", "LOOT_OPENED", "LOOT_CLOSED", "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED" }) do
     pcall(function() events:RegisterEvent(event) end)
 end
 events:SetScript("OnEvent", function(_, event, ...)
@@ -1357,6 +1475,8 @@ events:SetScript("OnEvent", function(_, event, ...)
             end
             return
         elseif event == "PLAYER_LOGOUT" then
+            WR:SetFishingHotkeyMode(false)
+            WR:SetFishingNativeCastBarHidden(false)
             local f = FishingDB(WR)
             ArchiveSession(f, "logout")
             return
@@ -1371,6 +1491,13 @@ events:SetScript("OnEvent", function(_, event, ...)
             return
         elseif event == "CHAT_MSG_LOOT" then
             WR:RecordFishingLoot(args[1], args[2])
+            WR:UpdateFishingHUD()
+            return
+        elseif event == "LOOT_OPENED" then
+            local pending = WR.fishingPendingCast
+            if pending and pending.waitStartedAt and not pending.bobberResolved and IsFishingBobberSoftTarget() then
+                WR:RecordFishingCatch(pending)
+            end
             WR:UpdateFishingHUD()
             return
         elseif event == "CHAT_MSG_SYSTEM" or event == "UI_ERROR_MESSAGE" then
@@ -1389,7 +1516,8 @@ events:SetScript("OnEvent", function(_, event, ...)
             end
             return
         elseif event == "LOOT_CLOSED" then
-            WR:SetFishingHotkeyMode(false)
+            local pending = WR.fishingPendingCast
+            if not pending or pending.bobberResolved then WR:SetFishingHotkeyMode(false) end
             WR:UpdateFishingHUD()
             return
         end
