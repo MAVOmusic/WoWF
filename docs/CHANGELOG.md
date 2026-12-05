@@ -9,6 +9,16 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — v0.7.49 — WarRoom 0.5.39 Fishing HUD cleanup and effect timers
+
+- `[ui]` Remove the redundant Apply Best Lure button and the icon clutter. Keep one short, legible **Cast** button; increase the default HUD size and place status text in separate rows to prevent clipping/overlap.
+- `[lure]` Show the main-hand lure enchant's live remaining time; the Cast macro applies the best bagged lure only when no main-hand temporary enchant is active, then casts.
+- `[effects]` Add right-aligned active Fishing-food skill buff and Water Walking aura indicators with duration countdowns when those helpful auras are exposed by the client.
+- `[test]` WarRoom harness **604/604** and Forever Companion harness **52/52** pass.
+- `[release]` `release/WarRoom-0.5.39.zip` · SHA-256 `164c6c1fea4d39da732585c74646a2007b51e8f065d09dc40f94b8227c08c81b`.
+
+---
+
 ## 2026-12-03 — v0.7.48 — WarRoom 0.5.38 Fishing HUD startup and access fix
 
 - `[startup]` Make the compact HUD visible on every login even if an older saved setting marked it hidden; report initialization failures rather than swallowing them.

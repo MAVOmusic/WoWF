@@ -5,6 +5,21 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.49 — 2026-12-03 — "WarRoom 0.5.39: Fishing HUD cleanup and effect timers"
+
+**Status:** candidate; 604/604 WarRoom and 52/52 Forever Companion simulation checks pass; client aura/action behavior not live-verified · **Addon:** WarRoom 0.5.39
+**Package:** `release/WarRoom-0.5.39.zip` · SHA-256 `164c6c1fea4d39da732585c74646a2007b51e8f065d09dc40f94b8227c08c81b`
+
+### Added / changed
+- Keep a single short Cast button; remove the separate lure button and align status text on non-overlapping rows.
+- Display main-hand lure enchant time remaining and retain the apply-if-missing-then-cast macro.
+- Show right-aligned Fishing-food skill buffs and Water Walking auras with time left when detectable through client aura APIs.
+
+### Verification
+- WarRoom harness: **604/604**; Forever Companion harness: **52/52**. Simulated only.
+
+---
+
 ## v0.7.48 — 2026-12-03 — "WarRoom 0.5.38: Fishing HUD startup and access fix"
 
 **Status:** candidate; 603/603 WarRoom and 52/52 Forever Companion simulation checks pass; not live-client verified · **Addon:** WarRoom 0.5.38

@@ -448,7 +448,19 @@ function ClearOverrideBindings(owner)
 		if binding.owner == owner then Harness.overrideBindings[key] = nil end
 	end
 end
-function GetWeaponEnchantInfo() return Harness.mainHandEnchant and true or false end
+function GetWeaponEnchantInfo()
+	local left = (Harness.mainHandEnchantSeconds or 0) -
+		((Harness.time or 0) - (Harness.mainHandEnchantStart or Harness.time or 0))
+	return Harness.mainHandEnchant and true or false,
+		Harness.mainHandEnchant and math.max(0, left) * 1000 or 0,
+		Harness.mainHandEnchant and 1 or 0
+end
+function UnitAura(unit, index, filter)
+	local aura = Harness.auras and Harness.auras[index]
+	if not aura then return nil end
+	return aura.name, aura.icon, aura.count or 0, nil, aura.duration,
+		aura.expirationTime, "player", false, false, false, aura.spellID
+end
 -- The live client's secure template executes the per-button attribute for the button that
 -- was clicked: `type2`/`macrotext2` on a right click. 0.5.26 armed only `type` and the probe
 -- proved the macro never ran. Set this false to model a client that uses the plain name.

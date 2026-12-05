@@ -39,7 +39,7 @@ def main() -> int:
     lua = lupa.LuaRuntime(unpack_returned_tuples=True)
     lua.execute(STUB.read_text(encoding="utf-8"))
     harness = lua.globals().Harness
-    harness.addonVersion = "0.5.38"
+    harness.addonVersion = "0.5.39"
 
     def slot_click(name, button="RightButton"):
         """Click a slot button the way the client does: the mouse event first, then the click.
@@ -137,7 +137,7 @@ def main() -> int:
           compact_hud.IsShown(compact_hud) is True)
     check("compact Fishing HUD is resizable with safe bounds",
           compact_hud.resizable is True and compact_hud.minResize[1] == 480 and
-          compact_hud.minResize[2] == 138)
+          compact_hud.minResize[2] == 160)
     check("cast control is a native secure macro that casts Fishing",
           cast_button.secure is True and cast_button.GetAttribute(cast_button, "type") == "macro" and
           cast_button.GetAttribute(cast_button, "macrotext") == "/cast Fishing",
@@ -303,7 +303,7 @@ def main() -> int:
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("diag")')
     text = harness.GetChatText(harness)
-    check("/wr diag reports the version", "0.5.38" in text, text[:80])
+    check("/wr diag reports the version", "0.5.39" in text, text[:80])
     check("/wr diag reports the panel state", "panel" in text.lower())
     # three questions every "it does not work" report turns into: can the addon use an
     # item at all, is the banker a click or automatic, and has the client refused anything
@@ -564,23 +564,35 @@ def main() -> int:
     auto_lure, manual_lure = wr.BestFishingLure(wr, inventory)
     check("automatic lure mode can be restored", auto_lure.itemID == 6533 and not manual_lure)
     wr.UpdateFishingHUD(wr)
-    lure_button = lua.globals().WarRoomFishingLureButton
     cast_button = lua.globals().WarRoomFishingCastButton
     cast_macro = cast_button.GetAttribute(cast_button, "macrotext")
-    lure_macro = lure_button.GetAttribute(lure_button, "macrotext")
-    check("Cast auto-applies the strongest bagged lure to slot 16 when no enchant is active",
+    check("single Cast button auto-applies the strongest lure to slot 16 before Fishing",
           cast_button.GetAttribute(cast_button, "type") == "macro" and
-          "/use item:6533" in cast_macro and "/use 16" in cast_macro and "/cast Fishing" in cast_macro)
-    check("separate Auto Lure button applies the selected best lure to the pole",
-          lure_button.GetAttribute(lure_button, "type") == "macro" and
-          "/use item:6533" in lure_macro and "/use 16" in lure_macro and
-          "Apply Best Lure" in (lure_button.label.GetText(lure_button.label) or ""))
-    lua.execute("Harness.mainHandEnchant = true WarRoom:UpdateFishingHUD()")
-    check("Cast skips lure use when the pole already has a temporary enchant",
+          "/use item:6533" in cast_macro and "/use 16" in cast_macro and "/cast Fishing" in cast_macro and
+          cast_button.label.GetText(cast_button.label) == "Cast" and
+          lua.globals().WarRoomFishingLureButton is None)
+    lua.execute("Harness.mainHandEnchant = true Harness.mainHandEnchantSeconds = 720 Harness.mainHandEnchantStart = Harness.time WarRoom:UpdateFishingHUD()")
+    check("Cast skips lure use and shows the applied-lure remaining time",
           lua.eval("WarRoomFishingCastButton:GetAttribute('macrotext')") == "/cast Fishing" and
-          "LURE APPLIED" in (lua.globals().WarRoomFishingHUD.gear.GetText(
-              lua.globals().WarRoomFishingHUD.gear) or ""))
-    lua.execute("Harness.mainHandEnchant = false WarRoom:UpdateFishingHUD()")
+          "Lure applied · 12:00" in (lua.globals().WarRoomFishingHUD.lureStatus.GetText(
+              lua.globals().WarRoomFishingHUD.lureStatus) or ""))
+    lua.execute("Harness.time = Harness.time + 3 WarRoom:UpdateFishingHUD()")
+    check("lure countdown ticks down while the HUD is open",
+          "Lure applied · 11:57" in (lua.globals().WarRoomFishingHUD.lureStatus.GetText(
+              lua.globals().WarRoomFishingHUD.lureStatus) or ""),
+          lua.globals().WarRoomFishingHUD.lureStatus.GetText(lua.globals().WarRoomFishingHUD.lureStatus) or "")
+    lua.execute("""
+        Harness.auras = {
+          [1] = { name = "Rumsey's Rum Black Label", duration = 180, expirationTime = Harness.time + 180 },
+          [2] = { name = "Draught of Water Walking", duration = 120, expirationTime = Harness.time + 120 },
+        }
+        WarRoom:UpdateFishingHUD()
+    """)
+    effects_text = lua.globals().WarRoomFishingHUD.effects.GetText(lua.globals().WarRoomFishingHUD.effects) or ""
+    check("HUD lists active fishing-food bonus and Water Walking with remaining times",
+          "Fishing food +10 3:00" in effects_text and "Water walk 2:00" in effects_text,
+          effects_text)
+    lua.execute("Harness.mainHandEnchant = false Harness.auras = nil WarRoom:UpdateFishingHUD()")
     lua.execute('SlashCmdList["WARROOM"]("fishing size 620 190")')
     check("Fishing HUD size command resizes and saves the widget",
           lua.eval("WarRoomFishingHUD:GetWidth()") == 620 and

@@ -16,7 +16,7 @@ on the go), an **in-game addon** (the same plan inside the client), and canonica
 
 ## Download the addon
 
-**[WarRoom-0.5.38.zip](https://github.com/MAVOmusic/WoWF/raw/main/release/WarRoom-0.5.38.zip)** — resizable Fishing HUD that always reappears on login, with `/wr fishing show|hide|widget` commands (also `/wr fishhud show`), Cast/Auto Lure actions and a cast/catch hotkey cycle. WarRoom simulation coverage is 603/603; actual client behavior still needs retesting. Existing bank transfer behavior remains user-confirmed. See [`addon/WarRoom/README.md`](addon/WarRoom/README.md) and [`docs/BAGS.md`](docs/BAGS.md).
+**[WarRoom-0.5.39.zip](https://github.com/MAVOmusic/WoWF/raw/main/release/WarRoom-0.5.39.zip)** — resizable Fishing HUD with one Cast/auto-lure action, a live lure countdown, and right-aligned Fishing-food and Water Walking duration indicators. WarRoom simulation coverage is 604/604; actual client aura/action behavior still needs retesting. Existing bank transfer behavior remains user-confirmed. See [`addon/WarRoom/README.md`](addon/WarRoom/README.md) and [`docs/BAGS.md`](docs/BAGS.md).
 
 **[ForeverCompanion-0.2.3.zip](https://github.com/MAVOmusic/WoWF/raw/main/release/ForeverCompanion-0.2.3.zip)** — the reference panel, including Forever Fishing reference subtabs; contains the `ForeverCompanion/` folder. Both addons install side by side.
 
