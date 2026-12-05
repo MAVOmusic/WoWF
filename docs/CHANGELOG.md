@@ -9,6 +9,16 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — v0.7.52 — WarRoom 0.5.42 Cast styling and bobber hotkey interaction
+
+- `[ui]` Style the secure Cast control to match the other bordered HUD boxes and label it `Cast: <selected key>`.
+- `[hotkey]` Route the selected key to `INTERACTMOUSEOVER` while a cast is pending, returning it to Cast after self-loot, recognized fishing failure messages, or the 90-second safety expiry. The 30-second meter timeout no longer resets the key prematurely.
+- `[scope]` Bobber interaction requires the pointer to be over the bobber; the addon API does not expose a reliable splash event.
+- `[test]` WarRoom harness **612/612** and Forever Companion harness **52/52** pass; simulation only.
+- `[release]` `release/WarRoom-0.5.42.zip` · SHA-256 `c0cce2c7edc66f90f05aa7980f60d3153d389fbdcbe3ff5dab9e91ce0aa6e74b`.
+
+---
+
 ## 2026-12-03 — v0.7.51 — WarRoom 0.5.41 fishing meter and four-box HUD
 
 - `[layout]` Replace floating lure/effect lines and the bottom-right binding prompt with four boxed controls/statuses in the requested order: Cast, lure timer, Fishing-food timer, Water Walking timer. Put ready/zone state under the meter at the right.

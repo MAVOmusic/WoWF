@@ -5,6 +5,22 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.52 — 2026-12-03 — "WarRoom 0.5.42: Cast styling and bobber hotkey interaction"
+
+**Status:** candidate; 612/612 WarRoom and 52/52 Forever Companion simulation checks pass; live rendering/protected actions not verified · **Addon:** WarRoom 0.5.42
+**Package:** `release/WarRoom-0.5.42.zip` · SHA-256 `c0cce2c7edc66f90f05aa7980f60d3153d389fbdcbe3ff5dab9e91ce0aa6e74b`
+
+### Added / changed
+- Style Cast with the same dark bordered-box treatment as the other Fishing HUD boxes and show the configured key in its single-line label.
+- While a cast is pending, override the selected key to interact with the bobber under the mouse instead of recasting; restore its normal Cast binding after loot, failure, or the 90-second safety expiry. Keep interaction mode after the 30-second visual meter expires because the bobber may remain available.
+- Treat the yellow bite-window cue as an estimate; the addon cannot detect the splash itself.
+
+### Verification
+- WarRoom harness: **612/612**; Forever Companion harness: **52/52**. Simulated only.
+- Live client rendering and protected action behavior still require in-game verification.
+
+---
+
 ## v0.7.51 — 2026-12-03 — "WarRoom 0.5.41: fishing meter and four-box HUD"
 
 **Status:** candidate; 609/609 WarRoom and 52/52 Forever Companion simulation checks pass; live layout/timing not verified · **Addon:** WarRoom 0.5.41
