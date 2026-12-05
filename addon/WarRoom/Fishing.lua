@@ -11,8 +11,8 @@ local GOLD, WHITE, GREY = "|cffffd200", "|cffffffff", "|cffb8b8b8"
 local GREEN, RED = "|cff20ff20", "|cffff4040"
 local FISHING_SPELL_ID = 7620
 local SESSION_HISTORY_LIMIT = 12
-local FISHING_HUD_WIDTH, FISHING_HUD_HEIGHT = 540, 156
-local FISHING_HUD_MIN_WIDTH, FISHING_HUD_MIN_HEIGHT = 480, 138
+local FISHING_HUD_WIDTH, FISHING_HUD_HEIGHT = 600, 180
+local FISHING_HUD_MIN_WIDTH, FISHING_HUD_MIN_HEIGHT = 480, 160
 local FISHING_HUD_MAX_WIDTH, FISHING_HUD_MAX_HEIGHT = 960, 420
 local ZoneName
 local function IsCombat() return _G.InCombatLockdown and InCombatLockdown() end
@@ -447,9 +447,77 @@ local function FishingSpellName()
 end
 
 local function MainHandLureApplied()
-    if not _G.GetWeaponEnchantInfo then return false, false end
-    local ok, applied = pcall(GetWeaponEnchantInfo)
-    return ok and (applied == true or applied == 1), ok
+    if not _G.GetWeaponEnchantInfo then return false, false, nil end
+    local ok, applied, expiration = pcall(GetWeaponEnchantInfo)
+    local remaining = Num(expiration)
+    if remaining and remaining > 0 then remaining = remaining / 1000 else remaining = nil end
+    return ok and (applied == true or applied == 1), ok, remaining
+end
+
+local function FormatRemaining(seconds)
+    seconds = Num(seconds)
+    if not seconds or seconds <= 0 then return "Active" end
+    seconds = math.floor(seconds + 0.5)
+    local minutes, rest = math.floor(seconds / 60), seconds % 60
+    return string.format("%d:%02d", minutes, rest)
+end
+
+local function AuraDescription(spellID)
+    if _G.GetSpellDescription then
+        local ok, description = pcall(GetSpellDescription, spellID)
+        if ok and type(description) == "string" then return description end
+    end
+    if _G.C_Spell and C_Spell.GetSpellDescription then
+        local ok, description = pcall(C_Spell.GetSpellDescription, spellID)
+        if ok and type(description) == "string" then return description end
+    end
+    return ""
+end
+
+local function FishingEffects()
+    local found = {}
+    local function add(name, spellID, duration, expiration)
+        if type(name) ~= "string" then return end
+        local lower = string.lower(name)
+        local description = string.lower(AuraDescription(spellID))
+        local waterWalk = lower:find("water walking", 1, true) or lower:find("water-walking", 1, true)
+            or lower:find("waterwalk", 1, true)
+        local fishing = lower:find("fishing", 1, true) or lower:find("rumsey", 1, true)
+            or lower:find("rum black label", 1, true)
+            or description:find("fishing skill", 1, true)
+        if not waterWalk and not fishing then return end
+        local remaining
+        expiration = Num(expiration)
+        duration = Num(duration)
+        if expiration and expiration > 0 then remaining = math.max(0, expiration - CurrentTime())
+        elseif duration and duration > 0 then remaining = duration end
+        local label
+        if waterWalk then
+            label = "Water walk " .. FormatRemaining(remaining)
+        else
+            local bonus = description:match("increas%w*%s+fishing skill by%s+(%d+)")
+                or description:match("(%d+)%s+fishing skill")
+            if not bonus and lower:find("rumsey", 1, true) then bonus = "10" end
+            label = "Fishing food" .. (bonus and (" +" .. bonus) or "") .. " " .. FormatRemaining(remaining)
+        end
+        found[#found + 1] = label
+    end
+
+    if _G.C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
+        for index = 1, 40 do
+            local ok, aura = pcall(C_UnitAuras.GetAuraDataByIndex, "player", index, "HELPFUL")
+            if not ok or not aura then break end
+            add(aura.name, aura.spellId, aura.duration, aura.expirationTime)
+        end
+    elseif _G.UnitAura then
+        for index = 1, 40 do
+            local ok, name, _, _, _, duration, expiration, _, _, _, spellID = pcall(UnitAura, "player", index, "HELPFUL")
+            if not ok or not name then break end
+            add(name, spellID, duration, expiration)
+        end
+    end
+    table.sort(found)
+    return found
 end
 
 local function CastFishingMacro(lure, lureApplied)
@@ -460,11 +528,6 @@ local function CastFishingMacro(lure, lureApplied)
     end
     lines[#lines + 1] = "/cast " .. FishingSpellName()
     return table.concat(lines, "\n")
-end
-
-local function ApplyFishingLureMacro(lure)
-    if not lure or not lure.itemID then return nil end
-    return "/use item:" .. tostring(lure.itemID) .. "\n/use 16"
 end
 
 local function HUDText(parent, name, size, anchor, x, y, justify)
@@ -510,38 +573,29 @@ function WR:UpdateFishingHUD()
         local ok, link = pcall(GetInventoryItemLink, "player", 16)
         if ok and type(link) == "string" then poleName = NameFromLink(link) or "Fishing pole equipped" end
     end
+    hud.pole:SetText("Pole: " .. poleName)
     local items = self:FishingInventory()
     local lure = self:BestFishingLure(items)
-    local lureApplied, enchantAPI = MainHandLureApplied()
-    local lureState = lureApplied and "LURE APPLIED" or
-        (lure and "LURE READY · Cast will apply it" or "NO LURE AVAILABLE")
-    if not enchantAPI then lureState = lure and "LURE STATUS UNKNOWN · Cast will apply best" or "NO LURE AVAILABLE" end
-    hud.gear:SetText("Pole: " .. poleName .. "   ·   " .. lureState ..
-        (lure and ("   ·   Best: " .. tostring(lure.name)) or ""))
+    local lureApplied, enchantAPI, lureSeconds = MainHandLureApplied()
+    local lureState
+    if lureApplied then
+        lureState = "Lure applied · " .. FormatRemaining(lureSeconds)
+    elseif lure then
+        lureState = "Lure ready · " .. tostring(lure.name) .. " (auto on cast)"
+    else
+        lureState = "No lure available"
+    end
+    if not enchantAPI and lureApplied == false then
+        lureState = lure and ("Lure status unknown · " .. tostring(lure.name) .. " (auto on cast)") or "No lure available"
+    end
+    hud.lureStatus:SetText(lureState)
+    local effects = FishingEffects()
+    hud.effects:SetText(#effects > 0 and table.concat(effects, "   |   ") or "No fishing-food / water-walking buffs detected")
 
-    if not IsCombat() then
-        if hud.cast then
-            hud.cast:SetAttribute("type", "macro")
-            hud.cast:SetAttribute("macrotext", CastFishingMacro(lure, lureApplied))
-            hud.cast:SetAttribute("useOnKeyDown", false)
-            hud.cast.label:SetText((lure and not lureApplied) and "Cast + Auto Lure" or "Cast")
-        end
-        if hud.lure then
-            local macro = ApplyFishingLureMacro(lure)
-            if macro then
-                hud.lure:SetAttribute("type", "macro")
-                hud.lure:SetAttribute("macrotext", macro)
-                hud.lure:SetAttribute("useOnKeyDown", false)
-                hud.lure.label:SetText("Apply Best Lure")
-                hud.lure:SetAlpha(1)
-            else
-                hud.lure:SetAttribute("type", nil)
-                hud.lure:SetAttribute("macrotext", nil)
-                hud.lure.label:SetText("No Lure Available")
-                hud.lure:SetAlpha(0.55)
-            end
-            hud.lure:Show()
-        end
+    if not IsCombat() and hud.cast then
+        hud.cast:SetAttribute("type", "macro")
+        hud.cast:SetAttribute("macrotext", CastFishingMacro(lure, lureApplied))
+        hud.cast:SetAttribute("useOnKeyDown", false)
     end
 end
 
@@ -586,8 +640,10 @@ function WR:BuildFishingHUD()
     hud.skillBar:SetPoint("TOPLEFT", track, "TOPLEFT", 0, 0)
     hud.skillBar:SetHeight(9)
     hud.skillBar:SetColorTexture(0.14, 0.67, 0.39, 1)
-    hud.gear = HUDText(hud, "WarRoomFishingHUDGear", 11, "TOPLEFT", 12, -80)
-    hud.prompt = HUDText(hud, "WarRoomFishingHUDPrompt", 10, "BOTTOMRIGHT", -28, 13, "RIGHT")
+    hud.lureStatus = HUDText(hud, "WarRoomFishingHUDLureStatus", 11, "TOPLEFT", 12, -82)
+    hud.effects = HUDText(hud, "WarRoomFishingHUDEffects", 10, "TOPRIGHT", -12, -104, "RIGHT")
+    hud.pole = HUDText(hud, "WarRoomFishingHUDPole", 10, "TOPLEFT", 12, -104)
+    hud.prompt = HUDText(hud, "WarRoomFishingHUDPrompt", 10, "BOTTOMRIGHT", -12, 24, "RIGHT")
 
     local function MakeSecure(name, width, label, x)
         local buttonOK, button = pcall(CreateFrame, "Button", name, hud, "SecureActionButtonTemplate")
@@ -603,8 +659,7 @@ function WR:BuildFishingHUD()
         button.label:SetText(label)
         return button
     end
-    hud.cast = MakeSecure("WarRoomFishingCastButton", 132, "Cast / Auto-lure", 12)
-    hud.lure = MakeSecure("WarRoomFishingLureButton", 150, "Apply Best Lure", 156)
+    hud.cast = MakeSecure("WarRoomFishingCastButton", 150, "Cast", 12)
     local close = CreateFrame("Button", nil, hud, "UIPanelCloseButton")
     close:SetSize(20, 20)
     close:SetPoint("TOPRIGHT", hud, "TOPRIGHT", 1, 1)
