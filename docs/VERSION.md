@@ -5,6 +5,23 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.53 — 2026-12-03 — "WarRoom 0.5.43: one-key cast/catch and live countdown"
+
+**Status:** candidate; 614/614 WarRoom and 52/52 Forever Companion simulation checks pass; live client behavior not verified · **Addon:** WarRoom 0.5.43
+**Package:** `release/WarRoom-0.5.43.zip` · SHA-256 `2f8ba20c68e28f9a0105f8d460af72a3e70f146ae266cafc708168b5f2a9aeac`
+
+### Added / changed
+- Hide the native casting bar only during the initial Fishing line cast; show a `CASTING` state, then begin the custom green 30-second countdown once the channel completes. The bar drains green and turns red only at timeout.
+- Show `Catch: <key>` after the bobber is ready and route that key to Interact With Mouseover; restore `Cast: <key>` after loot or recognized failure.
+- Make the Cast macro strictly `/cast Fishing`; apply lure separately so the keypress can never be consumed using a lure instead of casting.
+- Recognize Fishing spell ranks by spell name as well as spell ID.
+
+### Verification
+- WarRoom harness: **614/614**; Forever Companion harness: **52/52**. Simulated only.
+- The exact in-client cast-bar globals, mouseover bobber interaction and protected key override still need user testing.
+
+---
+
 ## v0.7.52 — 2026-12-03 — "WarRoom 0.5.42: Cast styling and bobber hotkey interaction"
 
 **Status:** candidate; 612/612 WarRoom and 52/52 Forever Companion simulation checks pass; live rendering/protected actions not verified · **Addon:** WarRoom 0.5.42
