@@ -5,6 +5,23 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.55 — 2026-12-03 — "WarRoom 0.5.45: Fishing interaction, catch state and counts"
+
+**Status:** candidate; 619/619 WarRoom and 52/52 Forever Companion simulation checks pass; live client behavior not verified · **Addon:** WarRoom 0.5.45
+**Package:** `release/WarRoom-0.5.45.zip` · SHA-256 `5a29f74980169133bfcd1b2f1e0cb0434ba75080cf52165e43a7f0fcb7110538`
+
+### Added / changed
+- Route catch interaction through `INTERACTTARGET` with temporary soft-interact settings and restore only settings WarRoom changed.
+- Count catches from localized self-loot messages and confirmed bobber loot windows; update the HUD and Fishing-tab totals from the same session data.
+- Reset the timer and catch binding to Ready/Cast after a catch or after the bobber timeout; suppress the native cast bar for the pending bobber and restore it on resolution.
+- Apply lure and attempt pole casting within the same secure macro press; protected in-client behavior still requires verification.
+
+### Verification
+- WarRoom harness: **619/619**; Forever Companion harness: **52/52**. Simulated only.
+- No in-client results have been claimed.
+
+---
+
 ## v0.7.54 — 2026-12-03 — "WarRoom 0.5.44: live hotkey, lure stage and cast timer"
 
 **Status:** candidate; 617/617 WarRoom and 52/52 Forever Companion simulation checks pass; live client behavior not verified · **Addon:** WarRoom 0.5.44

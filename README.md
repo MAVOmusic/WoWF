@@ -16,7 +16,7 @@ on the go), an **in-game addon** (the same plan inside the client), and canonica
 
 ## Download the addon
 
-**[WarRoom-0.5.44.zip](https://github.com/MAVOmusic/WoWF/raw/main/release/WarRoom-0.5.44.zip)** — Four fitted Fishing HUD boxes, a cast timer that begins on cast completion and resets for the next bobber, and one live-read binding that cycles Lure (when needed) → Cast → bobber catch → Cast. The HUD mirrors the current Cast-button binding rather than assuming a default key. WarRoom simulation coverage is 617/617; in-client rendering and protected-action behavior still need verification. Existing bank transfer behavior remains user-confirmed. See [`addon/WarRoom/README.md`](addon/WarRoom/README.md) and [`docs/BAGS.md`](docs/BAGS.md).
+**[WarRoom-0.5.45.zip](https://github.com/MAVOmusic/WoWF/raw/main/release/WarRoom-0.5.45.zip)** — Fishing now uses soft-target interaction instead of mouseover, records catches from self-loot or bobber loot confirmation, restores the meter to Ready after catch/timeout, and suppresses the original cast bar while the bobber is pending. The lure macro attempts lure application and pole cast in one keypress. WarRoom and Forever Companion harnesses pass; this is simulation coverage only, and in-client behavior still needs verification. Existing bank transfer behavior remains user-confirmed. See [`addon/WarRoom/README.md`](addon/WarRoom/README.md) and [`docs/BAGS.md`](docs/BAGS.md).
 
 **[ForeverCompanion-0.2.3.zip](https://github.com/MAVOmusic/WoWF/raw/main/release/ForeverCompanion-0.2.3.zip)** — the reference panel, including Forever Fishing reference subtabs; contains the `ForeverCompanion/` folder. Both addons install side by side.
 
