@@ -5,6 +5,21 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.48 — 2026-12-03 — "WarRoom 0.5.38: Fishing HUD startup and access fix"
+
+**Status:** candidate; 603/603 WarRoom and 52/52 Forever Companion simulation checks pass; not live-client verified · **Addon:** WarRoom 0.5.38
+**Package:** `release/WarRoom-0.5.38.zip` · SHA-256 `ec2667f13fd5aa68cd8ff58c92bad1e43397a36683e3425588ce71210f95f532`
+
+### Added / changed
+- Force the compact HUD visible on login, ignoring stale saved hidden-state values; print an initialization error if the HUD cannot be built.
+- Add direct show/hide/toggle commands and make the bare fishing command open both the HUD and Fishing page. Hiding lasts only until next login.
+- Guard resize calls for client API compatibility.
+
+### Verification
+- WarRoom harness: **603/603**; Forever Companion harness: **52/52**. Simulated only.
+
+---
+
 ## v0.7.47 — 2026-12-03 — "WarRoom 0.5.37: resizable Cast/Catch Fishing HUD"
 
 **Status:** candidate; 600/600 WarRoom and 52/52 Forever Companion simulation checks pass; live-client action/binding behavior still needs testing · **Addon:** WarRoom 0.5.37

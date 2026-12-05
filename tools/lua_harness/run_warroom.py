@@ -39,7 +39,7 @@ def main() -> int:
     lua = lupa.LuaRuntime(unpack_returned_tuples=True)
     lua.execute(STUB.read_text(encoding="utf-8"))
     harness = lua.globals().Harness
-    harness.addonVersion = "0.5.37"
+    harness.addonVersion = "0.5.38"
 
     def slot_click(name, button="RightButton"):
         """Click a slot button the way the client does: the mouse event first, then the click.
@@ -102,6 +102,7 @@ def main() -> int:
     check("ADDON_LOADED initialises the saved variables",
           lua.eval("type(WarRoomDB)") == "table")
     lua.execute("""
+        WarRoomDB.fishing = { hudHidden = true }
         Harness.bindings = {}
         SetBindingClick = function(key, button, mouse)
             Harness.bindings[key] = "CLICK " .. button .. ":" .. (mouse or "LeftButton")
@@ -122,8 +123,18 @@ def main() -> int:
     lua.execute("WarRoom:UpdateFishingHUD()")
     cast_button = lua.globals().WarRoomFishingCastButton
     compact_hud = lua.globals().WarRoomFishingHUD
-    check("compact fishing HUD is immediately visible on login",
+    check("compact fishing HUD is visible on login even if an older saved setting hid it",
           compact_hud is not None and compact_hud.IsShown(compact_hud) is True)
+    lua.execute('SlashCmdList["WARROOM"]("fishing hide")')
+    check("/wr fishing hide hides the HUD",
+          compact_hud.IsShown(compact_hud) is False)
+    lua.execute('SlashCmdList["WARROOM"]("fishing show")')
+    check("/wr fishing show restores the HUD",
+          compact_hud.IsShown(compact_hud) is True)
+    lua.execute('SlashCmdList["WARROOM"]("fishhud hide")')
+    lua.execute('SlashCmdList["WARROOM"]("fishhud show")')
+    check("/wr fishhud show is a shortcut to bring the HUD back",
+          compact_hud.IsShown(compact_hud) is True)
     check("compact Fishing HUD is resizable with safe bounds",
           compact_hud.resizable is True and compact_hud.minResize[1] == 480 and
           compact_hud.minResize[2] == 138)
@@ -292,7 +303,7 @@ def main() -> int:
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("diag")')
     text = harness.GetChatText(harness)
-    check("/wr diag reports the version", "0.5.37" in text, text[:80])
+    check("/wr diag reports the version", "0.5.38" in text, text[:80])
     check("/wr diag reports the panel state", "panel" in text.lower())
     # three questions every "it does not work" report turns into: can the addon use an
     # item at all, is the banker a click or automatic, and has the client refused anything
