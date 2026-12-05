@@ -193,6 +193,45 @@ local function IsSelfLoot(message, sender)
     return false
 end
 
+local FISHING_CLICK_BINDING = "CLICK WarRoomFishingCastButton:LeftButton"
+
+local function PrettyFishingKey(key)
+    if type(key) ~= "string" then return nil end
+    return key:gsub("CTRL%-", "Ctrl+"):gsub("ALT%-", "Alt+")
+        :gsub("SHIFT%-", "Shift+"):gsub("%-", "+")
+end
+
+local function FishingBindingKeys(self)
+    local keys, queried = {}, false
+    if _G.GetBindingKey then
+        local ok, first, second = pcall(GetBindingKey, FISHING_CLICK_BINDING)
+        queried = ok
+        if ok then
+            if type(first) == "string" and first ~= "" then keys[#keys + 1] = first end
+            if type(second) == "string" and second ~= "" and second ~= first then keys[#keys + 1] = second end
+        end
+    end
+    if not queried and self.fishingHotkeyBinding then
+        keys[1] = self.fishingHotkeyBinding
+    end
+    return keys, queried
+end
+
+function WR:RefreshFishingHotkey()
+    local keys = FishingBindingKeys(self)
+    local labels = {}
+    for _, key in ipairs(keys) do labels[#labels + 1] = PrettyFishingKey(key) or key end
+    local newDisplay = #labels > 0 and table.concat(labels, " / ") or nil
+    local changed = self.fishingHotkeyBinding ~= keys[1] or self.fishingHotkey ~= newDisplay
+    self.fishingHotkeyBinding = keys[1]
+    self.fishingHotkey = newDisplay
+    self.fishingHotkeyBindings = keys
+    if changed and self.fishingKeyMode == "catch" then
+        self:SetFishingHotkeyMode(true)
+    end
+    return keys
+end
+
 function WR:SetFishingHotkeyMode(catchMode)
     local hud = self.fishingHUD
     if not hud or not _G.ClearOverrideBindings then return false end
@@ -202,12 +241,18 @@ function WR:SetFishingHotkeyMode(catchMode)
         self.fishingKeyMode = "cast"
         return true
     end
-    local key = self.fishingHotkeyBinding
-    if not key or not _G.SetOverrideBinding then return false end
-    local bound = pcall(SetOverrideBinding, hud, true, key, "INTERACTMOUSEOVER")
-    if not bound then return false end
-    self.fishingKeyMode = "catch"
-    return true
+    local keys = FishingBindingKeys(self)
+    if #keys == 0 or not _G.SetOverrideBinding then
+        self.fishingKeyMode = "cast"
+        return false
+    end
+    local boundAny = false
+    for _, key in ipairs(keys) do
+        local bound, result = pcall(SetOverrideBinding, hud, true, key, "INTERACTMOUSEOVER")
+        if bound and result ~= false then boundAny = true end
+    end
+    self.fishingKeyMode = boundAny and "catch" or "cast"
+    return boundAny
 end
 
 function WR:RecordFishingLoot(message, sender)
@@ -532,9 +577,13 @@ local function FishingEffects()
     return found
 end
 
-local function CastFishingMacro()
-    -- Keep the one-button control strictly one protected action. Using a lure and
-    -- casting Fishing in the same macro can consume the keypress on lure application.
+local function CastFishingMacro(lure, lureApplied)
+    -- A single WoW hardware action cannot reliably apply a lure and cast in the
+    -- same keypress. Use the first press only for the lure, then expose Fishing
+    -- as the same key's next action once the enchant is visible.
+    if lure and lure.itemID and not lureApplied then
+        return "/use item:" .. tostring(lure.itemID) .. "\n/use 16"
+    end
     return "/cast " .. FishingSpellName()
 end
 
@@ -623,6 +672,7 @@ end
 function WR:UpdateFishingHUD()
     local hud = self.fishingHUD
     if not hud then return end
+    self:RefreshFishingHotkey()
     local _, session = self:EnsureFishingSession()
     local profession = self:FishingProfession("fishing")
     local skill, cap = profession and profession.skill or 0, profession and profession.cap or 0
@@ -635,6 +685,11 @@ function WR:UpdateFishingHUD()
         self:SetFishingHotkeyMode(false)
         self:SetFishingNativeCastBarHidden(false)
         pending = nil
+    end
+    if pending and not pending.waitStartedAt and pending.channelStoppedAt and
+        now - pending.channelStoppedAt >= 0.75 then
+        pending.waitStartedAt = pending.channelStoppedAt + 0.75
+        self:SetFishingHotkeyMode(true)
     end
 
     local width = hud:GetWidth() or FISHING_HUD_WIDTH
@@ -715,14 +770,25 @@ function WR:UpdateFishingHUD()
     hud.waterBox.label:SetTextColor(effects.waterWalk and 0.98 or 0.65,
         effects.waterWalk and 0.92 or 0.65, effects.waterWalk and 0.62 or 0.65, 1)
 
+    if not pending and lure and not lureApplied then
+        hud.state:SetText("Lure ready · press " .. tostring(self.fishingHotkey or "key") ..
+            " to apply, then press again to cast · " .. zone)
+    end
     if hud.cast then
-        local actionLabel = self.fishingKeyMode == "catch" and "Catch: " or "Cast: "
+        local actionLabel
+        if self.fishingKeyMode == "catch" then
+            actionLabel = "Catch: "
+        elseif lure and not lureApplied then
+            actionLabel = "Lure: "
+        else
+            actionLabel = "Cast: "
+        end
         hud.cast.label:SetText(actionLabel .. tostring(self.fishingHotkey or "set key"))
         hud.cast.label:SetWidth((hud.cast:GetWidth() or 140) - 12)
     end
     if not IsCombat() and hud.cast then
         hud.cast:SetAttribute("type", "macro")
-        hud.cast:SetAttribute("macrotext", CastFishingMacro())
+        hud.cast:SetAttribute("macrotext", CastFishingMacro(lure, lureApplied))
         hud.cast:SetAttribute("useOnKeyDown", false)
     end
 end
@@ -816,13 +882,16 @@ function WR:BuildFishingHUD()
     end)
     self.fishingHUD = hud
 
-    if hud.cast and _G.SetBindingClick and not self.fishingHotkey then
+    local existingKeys = FishingBindingKeys(self)
+    if #existingKeys > 0 then
+        self:RefreshFishingHotkey()
+    elseif hud.cast and _G.SetBindingClick and not self.fishingHotkey then
         local existing = _G.GetBindingAction and GetBindingAction("CTRL-F") or ""
-        if not existing or existing == "" or existing == "CLICK WarRoomFishingCastButton:LeftButton" then
+        if not existing or existing == "" or existing == FISHING_CLICK_BINDING then
             local bound, result = pcall(SetBindingClick, "CTRL-F", "WarRoomFishingCastButton", "LeftButton")
             if bound and result ~= false then
-                self.fishingHotkey = "Ctrl+F"
                 self.fishingHotkeyBinding = "CTRL-F"
+                self:RefreshFishingHotkey()
                 if _G.SaveBindings then
                     local set = _G.GetCurrentBindingSet and GetCurrentBindingSet() or 2
                     pcall(SaveBindings, set)
@@ -891,27 +960,28 @@ function WR:SetFishingHotkey(key)
     if IsCombat() then self:Print("set the fishing hotkey after combat"); return false end
     key = string.upper(tostring(key or "")):gsub("%s+", "")
     self:SetFishingHotkeyMode(false)
+    local oldKeys = FishingBindingKeys(self)
     if key == "OFF" or key == "NONE" or key == "UNBIND" then
-        if self.fishingHotkeyBinding and _G.SetBinding then pcall(SetBinding, self.fishingHotkeyBinding) end
-        self.fishingHotkey, self.fishingHotkeyBinding = nil, nil
+        if _G.SetBinding then
+            for _, oldKey in ipairs(oldKeys) do pcall(SetBinding, oldKey) end
+        end
+        self.fishingHotkey, self.fishingHotkeyBinding, self.fishingHotkeyBindings = nil, nil, nil
     elseif key == "" or not key:match("^[A-Z0-9%-]+$") then
         self:Print("usage: /wr fishing bind CTRL-F (or bind off)")
         return false
     else
         local ok, result = pcall(SetBindingClick, key, "WarRoomFishingCastButton", "LeftButton")
         if not ok or result == false then self:Print("could not bind " .. key); return false end
-        if self.fishingHotkeyBinding and self.fishingHotkeyBinding ~= key and _G.SetBinding then
-            pcall(SetBinding, self.fishingHotkeyBinding)
+        for _, oldKey in ipairs(oldKeys) do
+            if oldKey ~= key and _G.SetBinding then pcall(SetBinding, oldKey) end
         end
         self.fishingHotkeyBinding = key
-        local displayKey = key:gsub("CTRL%-", "Ctrl+"):gsub("ALT%-", "Alt+")
-        displayKey = displayKey:gsub("SHIFT%-", "Shift+"):gsub("%-", "+")
-        self.fishingHotkey = displayKey
     end
     if _G.SaveBindings then
         local set = _G.GetCurrentBindingSet and GetCurrentBindingSet() or 2
         pcall(SaveBindings, set)
     end
+    self:RefreshFishingHotkey()
     if self.fishingPendingCast and not self.fishingPendingCast.recorded then
         self:SetFishingHotkeyMode(true)
     end
@@ -941,7 +1011,7 @@ function WR:FishingBarAction(index)
         self:Print("catch goal raised to " .. tostring(f.goals.catches))
     else
         self:Print("/wr fishing [hud|gear|chef|journal|stats|guide|audio|masteries|more]")
-        self:Print("Cast / Auto-lure uses your chosen key for cast → mouseover bobber catch → cast. Drag the lower-right grip to resize.")
+        self:Print("Your fishing key applies a lure first when needed, casts on the next press, then catches with the same key. Drag the lower-right grip to resize.")
     end
     if self.Refresh then self:Refresh() end
 end
@@ -1341,9 +1411,9 @@ events:SetScript("OnEvent", function(_, event, ...)
                         pending.channelStarted = true
                     end
                     WR:SetFishingNativeCastBarHidden(true)
-                elseif pending and not pending.channelStarted then
-                    -- Some clients omit channel events for Fishing; use SUCCEEDED as
-                    -- the completion signal only when no channel has started.
+                elseif pending then
+                    -- Fishing's SUCCEEDED event marks the line cast completing on this
+                    -- client. Start the bite timer here; CHANNEL_STOP is a fallback.
                     pending.waitStartedAt = pending.waitStartedAt or CurrentTime()
                     WR:SetFishingNativeCastBarHidden(false)
                     WR:SetFishingHotkeyMode(true)
@@ -1363,8 +1433,7 @@ events:SetScript("OnEvent", function(_, event, ...)
             if IsFishingSpell(spellID) then
                 local pending = WR.fishingPendingCast
                 if pending and (not castGUID or not pending.castGUID or pending.castGUID == castGUID) then
-                    pending.waitStartedAt = pending.waitStartedAt or CurrentTime()
-                    WR:SetFishingHotkeyMode(true)
+                    pending.channelStoppedAt = pending.channelStoppedAt or CurrentTime()
                 end
                 WR:SetFishingNativeCastBarHidden(false)
             end

@@ -9,6 +9,16 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — v0.7.54 — WarRoom 0.5.44 live hotkey, lure stage and cast timer
+
+- `[hotkey]` Read all current key(s) bound to the secure Cast button; keep the visible key label and catch-mode override synchronized after rebinds in WoW's keybinding settings.
+- `[lure]` If no lure enchant is active, use the first press to apply the selected/best bagged lure. Once the enchant is detected, the same key changes to `/cast Fishing`; if a lure is already active, cast immediately. WoW's secure action rules require a second press after applying a lure; addons cannot auto-cast from the same hardware event.
+- `[timer]` Begin the 30-second bobber countdown on Fishing spell success, use a short channel-stop fallback if success is omitted, and start a fresh timer for every new cast.
+- `[test]` WarRoom harness **617/617** and Forever Companion harness **52/52** pass; simulation only.
+- `[release]` `release/WarRoom-0.5.44.zip` · SHA-256 `24180b885125819c69a415f301bd8b4f55eeb2715751a475ed36d038c11978de`.
+
+---
+
 ## 2026-12-03 — v0.7.53 — WarRoom 0.5.43 one-key cast/catch and live countdown
 
 - `[meter]` Start the 30-second countdown after the fishing channel finishes, hide the native Fishing cast bar during that short channel, keep the custom countdown green while it drains, and reserve red for timeout.
