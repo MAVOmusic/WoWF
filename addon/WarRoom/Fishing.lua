@@ -334,7 +334,7 @@ local function IsFishingBobberSoftTarget()
     return FishingBobberSoftTargetGUID() ~= nil
 end
 
-local function UpdateFishingBobberPresence(self, pending, now)
+local function UpdateFishingBobberPresence(self, pending, now, softTargetChanged)
     if not pending or pending.bobberResolved or not pending.waitStartedAt then return end
     if not _G.UnitGUID and not _G.UnitName then return end
     local guid = FishingBobberSoftTargetGUID()
@@ -343,6 +343,13 @@ local function UpdateFishingBobberPresence(self, pending, now)
         pending.bobberGUID = guid
         pending.bobberLastSeenAt = now
         pending.bobberMissingSince = nil
+        return
+    end
+    if softTargetChanged and now - pending.waitStartedAt >= 0.75 then
+        pending.bobberResolved = true
+        pending.resolutionReason = "bobber_unavailable"
+        self:SetFishingHotkeyMode(false)
+        self:SetFishingNativeCastBarHidden(false)
         return
     end
     -- Give the just-cast bobber time to appear as the soft-interact target.
@@ -1491,7 +1498,8 @@ local events = CreateFrame("Frame", "WarRoomFishingEvents")
 for _, event in ipairs({ "ADDON_LOADED", "PLAYER_LOGIN", "PLAYER_LOGOUT", "BAG_UPDATE",
     "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_STOP",
     "UNIT_SPELLCAST_CHANNEL_STOP", "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_INTERRUPTED",
-    "CHAT_MSG_LOOT", "CHAT_MSG_SYSTEM", "UI_ERROR_MESSAGE", "LOOT_OPENED", "LOOT_CLOSED", "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED" }) do
+    "CHAT_MSG_LOOT", "CHAT_MSG_SYSTEM", "UI_ERROR_MESSAGE", "LOOT_OPENED", "LOOT_CLOSED",
+    "PLAYER_SOFT_INTERACT_CHANGED", "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED" }) do
     pcall(function() events:RegisterEvent(event) end)
 end
 events:SetScript("OnEvent", function(_, event, ...)
@@ -1523,6 +1531,11 @@ events:SetScript("OnEvent", function(_, event, ...)
         elseif event == "ZONE_CHANGED" or event == "ZONE_CHANGED_NEW_AREA" then
             local _, session = WR:EnsureFishingSession()
             session.currentZone = ZoneName()
+            WR:UpdateFishingHUD()
+            return
+        elseif event == "PLAYER_SOFT_INTERACT_CHANGED" then
+            local pending = WR.fishingPendingCast
+            if pending then UpdateFishingBobberPresence(WR, pending, CurrentTime(), true) end
             WR:UpdateFishingHUD()
             return
         elseif event == "CHAT_MSG_LOOT" then

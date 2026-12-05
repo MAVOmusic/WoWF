@@ -9,6 +9,14 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — v0.7.57 — WarRoom 0.5.47 immediate recast after bobber withdrawal
+
+- `[timer]` Handle Blizzard's `PLAYER_SOFT_INTERACT_CHANGED` event so disappearance of the bobber restores Ready and Cast immediately instead of waiting for the polling fallback. Covers pulling the bobber and moving out of range.
+- `[test]` WarRoom harness **622/622** and Forever Companion harness **52/52** pass; simulation only.
+- `[release]` `release/WarRoom-0.5.47.zip` · SHA-256 `f2e1abf2c71f65d8c7fced4388272db8e515d68ca05836b5645bd7a71ee4b070`.
+
+---
+
 ## 2026-12-03 — v0.7.56 — WarRoom 0.5.46 reset when bobber is withdrawn
 
 - `[timer]` Track the soft-interact bobber after cast; after a short spawn grace period, if it disappears for 1.5 seconds, reset to Ready and release the catch binding so the configured key can cast again. This also covers moving out of soft-interact range.

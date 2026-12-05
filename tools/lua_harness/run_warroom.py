@@ -643,9 +643,17 @@ def main() -> int:
     check("active bobber keeps the catch binding available",
           lua.eval("Harness.overrideBindings['Q'].action") == "INTERACTTARGET" and
           lua.eval("WarRoomFishingHUD.timer:GetText()") == "0:30")
-    lua.execute("Harness.time = 236 UnitGUID = function(unit) return nil end WarRoom:UpdateFishingHUD()")
-    lua.execute("Harness.time = 238 WarRoom:UpdateFishingHUD()")
-    check("withdrawing the bobber restores Ready and lets the configured key cast again",
+    lua.execute("Harness.time = 231 UnitGUID = function(unit) return nil end")
+    harness.FireEvent(harness, "PLAYER_SOFT_INTERACT_CHANGED")
+    check("soft-target loss immediately releases Q after a manual bobber pull",
+          lua.eval("WarRoomFishingHUD.timer:GetText()") == "READY" and
+          lua.eval("Harness.overrideBindings['Q'] == nil") and
+          lua.eval("WarRoomFishingCastButton.label:GetText()") == "Cast: Q")
+    lua.execute("Harness.time = 240 UnitGUID = function(unit) if unit == 'softinteract' then return 'GameObject-0-0-0-0-35591-3' end end")
+    harness.FireEvent(harness, "UNIT_SPELLCAST_SUCCEEDED", "player", "fish-cast-6", 7620)
+    lua.execute("Harness.time = 246 UnitGUID = function(unit) return nil end WarRoom:UpdateFishingHUD()")
+    lua.execute("Harness.time = 248 WarRoom:UpdateFishingHUD()")
+    check("soft-target polling releases Q after the bobber vanishes while moving away",
           lua.eval("WarRoomFishingHUD.timer:GetText()") == "READY" and
           lua.eval("Harness.overrideBindings['Q'] == nil") and
           lua.eval("WarRoomFishingCastButton.label:GetText()") == "Cast: Q" and

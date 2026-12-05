@@ -5,6 +5,21 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.57 — 2026-12-03 — "WarRoom 0.5.47: immediate recast after bobber withdrawal"
+
+**Status:** candidate; 622/622 WarRoom and 52/52 Forever Companion simulation checks pass; in-client behavior not verified · **Addon:** WarRoom 0.5.47
+**Package:** `release/WarRoom-0.5.47.zip` · SHA-256 `f2e1abf2c71f65d8c7fced4388272db8e515d68ca05836b5645bd7a71ee4b070`
+
+### Added / changed
+- React to Blizzard's soft-interact target-change event to restore Ready/Cast immediately after the bobber disappears; retain the existing polling fallback for clients that do not emit that event.
+- Keep the previous catch and 30-second timeout behavior intact. A quick recast after pulling the bobber or moving away no longer waits for the full detection grace period when the target-change event is available.
+
+### Verification
+- WarRoom harness: **622/622**; Forever Companion harness: **52/52**. Simulated only.
+- Live client event behavior remains unverified.
+
+---
+
 ## v0.7.56 — 2026-12-03 — "WarRoom 0.5.46: reset when the bobber is withdrawn"
 
 **Status:** candidate; 621/621 WarRoom and 52/52 Forever Companion simulation checks pass; in-client behavior not verified · **Addon:** WarRoom 0.5.46
