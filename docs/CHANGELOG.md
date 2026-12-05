@@ -9,6 +9,16 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — v0.7.51 — WarRoom 0.5.41 fishing meter and four-box HUD
+
+- `[layout]` Replace floating lure/effect lines and the bottom-right binding prompt with four boxed controls/statuses in the requested order: Cast, lure timer, Fishing-food timer, Water Walking timer. Put ready/zone state under the meter at the right.
+- `[meter]` Replace the static skill fill as the fishing-status bar with a 30-second cast countdown that drains, turns yellow during the estimated last 15-second bite window, and turns red at timeout. Catch recording turns it bright green.
+- `[scope]` WoW exposes no public bobber-splash event to the addon; the yellow bite-window is explicitly an estimate, not a live bite detector.
+- `[test]` WarRoom harness **609/609** and Forever Companion harness **52/52** pass.
+- `[release]` `release/WarRoom-0.5.41.zip` · SHA-256 `1388f4323fd4c48e0eb5173085604a50cffeb76e56ee85b3c4d0da2af602570d`.
+
+---
+
 ## 2026-12-03 — v0.7.50 — WarRoom 0.5.40 full-width Cast control and timer rows
 
 - `[ui]` Explicitly stretch normal, pressed and hover textures across the secure Cast button's full clickable area; bound its centered, non-wrapping label to the button width.
