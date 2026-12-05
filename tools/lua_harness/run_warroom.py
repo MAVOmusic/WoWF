@@ -39,7 +39,7 @@ def main() -> int:
     lua = lupa.LuaRuntime(unpack_returned_tuples=True)
     lua.execute(STUB.read_text(encoding="utf-8"))
     harness = lua.globals().Harness
-    harness.addonVersion = "0.5.40"
+    harness.addonVersion = "0.5.41"
 
     def slot_click(name, button="RightButton"):
         """Click a slot button the way the client does: the mouse event first, then the click.
@@ -136,7 +136,7 @@ def main() -> int:
     check("/wr fishhud show is a shortcut to bring the HUD back",
           compact_hud.IsShown(compact_hud) is True)
     check("compact Fishing HUD is resizable with safe bounds",
-          compact_hud.resizable is True and compact_hud.minResize[1] == 480 and
+          compact_hud.resizable is True and compact_hud.minResize[1] == 560 and
           compact_hud.minResize[2] == 160)
     check("cast control is a native secure macro that casts Fishing",
           cast_button.secure is True and cast_button.GetAttribute(cast_button, "type") == "macro" and
@@ -303,7 +303,7 @@ def main() -> int:
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("diag")')
     text = harness.GetChatText(harness)
-    check("/wr diag reports the version", "0.5.40" in text, text[:80])
+    check("/wr diag reports the version", "0.5.41" in text, text[:80])
     check("/wr diag reports the panel state", "panel" in text.lower())
     # three questions every "it does not work" report turns into: can the addon use an
     # item at all, is the banker a click or automatic, and has the client refused anything
@@ -505,6 +505,21 @@ def main() -> int:
           lua.eval("WarRoomDB.fishing.session.casts") == 1)
     check("cast hotkey switches to Interact With Mouseover while the bobber is out",
           lua.eval("Harness.overrideBindings['CTRL-F'].action") == "INTERACTMOUSEOVER")
+    wr.UpdateFishingHUD(wr)
+    hud = lua.globals().WarRoomFishingHUD
+    check("fishing countdown starts at thirty seconds with a full green meter",
+          hud.timer.GetText(hud.timer) == "0:30" and
+          abs(hud.skillBar.width - hud.progressTrack.width) < 0.01 and
+          hud.skillBar.color[1] < 0.3)
+    lua.execute("Harness.time = 115 WarRoom:UpdateFishingHUD()")
+    check("late estimated bite window changes the meter to yellow and moves the countdown",
+          hud.timer.GetText(hud.timer) == "0:15" and
+          "Bite window" in (hud.state.GetText(hud.state) or "") and
+          hud.skillBar.color[1] == 1)
+    lua.execute("Harness.time = 130 WarRoom:UpdateFishingHUD()")
+    check("thirty-second timeout empties the bar and reports no catch/recast",
+          hud.timer.GetText(hud.timer) == "0:00" and hud.skillBar.width == 0 and
+          "No catch" in (hud.state.GetText(hud.state) or ""))
     loot1 = "You receive loot: |cff1eff00|Hitem:6303:0:0:0:0:0:0|h[Raw Slitherskin Mackerel]|h|r and |cff1eff00|Hitem:6291:0:0:0:0:0:0|h[Raw Brilliant Smallfish]|h|r."
     harness.FireEvent(harness, "CHAT_MSG_LOOT", loot1, "Mavo Music")
     check("self-loot restores the same key to Cast mode",
@@ -577,15 +592,14 @@ def main() -> int:
           cast_button.label.GetText(cast_button.label) == "Cast" and
           lua.globals().WarRoomFishingLureButton is None)
     lua.execute("Harness.mainHandEnchant = true Harness.mainHandEnchantSeconds = 720 Harness.mainHandEnchantStart = Harness.time WarRoom:UpdateFishingHUD()")
-    check("Cast skips lure use and shows the applied-lure remaining time",
+    check("Cast skips lure use and shows the applied-lure countdown in its own box",
           lua.eval("WarRoomFishingCastButton:GetAttribute('macrotext')") == "/cast Fishing" and
-          "Lure: Aquadynamic Fish Attractor · 12:00" in (lua.globals().WarRoomFishingHUD.lureStatus.GetText(
-              lua.globals().WarRoomFishingHUD.lureStatus) or ""))
+          "Lure 12:00" in (lua.globals().WarRoomFishingHUD.lureBox.label.GetText(
+              lua.globals().WarRoomFishingHUD.lureBox.label) or ""))
     lua.execute("Harness.time = Harness.time + 3 WarRoom:UpdateFishingHUD()")
-    check("lure countdown ticks down while the HUD is open",
-          "Lure: Aquadynamic Fish Attractor · 11:57" in (lua.globals().WarRoomFishingHUD.lureStatus.GetText(
-              lua.globals().WarRoomFishingHUD.lureStatus) or ""),
-          lua.globals().WarRoomFishingHUD.lureStatus.GetText(lua.globals().WarRoomFishingHUD.lureStatus) or "")
+    check("lure countdown ticks down inside the bounded second box",
+          "Lure 11:57" in (lua.globals().WarRoomFishingHUD.lureBox.label.GetText(
+              lua.globals().WarRoomFishingHUD.lureBox.label) or ""))
     lua.execute("""
         Harness.auras = {
           [1] = { name = "Rumsey's Rum Black Label", duration = 180, expirationTime = Harness.time + 180 },
@@ -593,15 +607,16 @@ def main() -> int:
         }
         WarRoom:UpdateFishingHUD()
     """)
-    effects_text = lua.globals().WarRoomFishingHUD.effects.GetText(lua.globals().WarRoomFishingHUD.effects) or ""
-    check("HUD lists active fishing-food bonus and Water Walking with remaining times",
-          "Fishing food +10 3:00" in effects_text and "Water walk 2:00" in effects_text,
-          effects_text)
-    check("lure and effect countdown text stay in single-line HUD regions",
-          lua.globals().WarRoomFishingHUD.lureStatus.width <= 576 and
-          lua.globals().WarRoomFishingHUD.effects.width <= 576 and
-          lua.globals().WarRoomFishingHUD.lureStatus.wordWrap is False and
-          lua.globals().WarRoomFishingHUD.effects.wordWrap is False)
+    hud = lua.globals().WarRoomFishingHUD
+    food_text = hud.foodBox.label.GetText(hud.foodBox.label) or ""
+    water_text = hud.waterBox.label.GetText(hud.waterBox.label) or ""
+    check("third and fourth boxes show food and water-walking time remaining",
+          "Fishing +10 3:00" in food_text and "Walk 2:00" in water_text,
+          f"food={food_text}; water={water_text}")
+    check("all four bottom boxes remain single-line and within the HUD bounds",
+          hud.cast.width + hud.lureBox.width + hud.foodBox.width + hud.waterBox.width + 21 <= hud.width and
+          all(box.label.wordWrap is False and box.label.width <= box.width - 12
+              for box in (hud.lureBox, hud.foodBox, hud.waterBox)))
     lua.execute("Harness.mainHandEnchant = false Harness.auras = nil WarRoom:UpdateFishingHUD()")
     lua.execute('SlashCmdList["WARROOM"]("fishing size 620 190")')
     check("Fishing HUD size command resizes and saves the widget",

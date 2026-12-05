@@ -5,6 +5,21 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.51 — 2026-12-03 — "WarRoom 0.5.41: fishing meter and four-box HUD"
+
+**Status:** candidate; 609/609 WarRoom and 52/52 Forever Companion simulation checks pass; live layout/timing not verified · **Addon:** WarRoom 0.5.41
+**Package:** `release/WarRoom-0.5.41.zip` · SHA-256 `1388f4323fd4c48e0eb5173085604a50cffeb76e56ee85b3c4d0da2af602570d`
+
+### Added / changed
+- Use four aligned boxes for Cast, lure, Fishing-food and Water Walking status/timers. Move ready/zone below the meter on the right; remove pole details and the bottom-right shortcut prompt.
+- Drive a 30-second cast meter from fishing spell events: green draining bar, yellow estimated last-half bite window, red timeout; bright green after recorded catch.
+- A true bobber-splash event is not exposed by the client's public addon API, so the yellow cue is an estimate, not guaranteed bite detection.
+
+### Verification
+- WarRoom harness: **609/609**; Forever Companion harness: **52/52**. Simulated only.
+
+---
+
 ## v0.7.50 — 2026-12-03 — "WarRoom 0.5.40: full-width Cast control and timer rows"
 
 **Status:** candidate; 606/606 WarRoom and 52/52 Forever Companion simulation checks pass; in-client rendering not verified · **Addon:** WarRoom 0.5.40

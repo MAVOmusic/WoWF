@@ -1,4 +1,5 @@
 -- WarRoom / Fishing.lua — live fishing HUD state and safe item helpers.
+-- The late-bite highlight is an estimated timing window: WoW exposes no public bobber-splash event.
 -- All reference copy is generated from the independent WoWF fishing catalog.
 -- No source-addon code, art, or voice assets are included.
 
@@ -12,7 +13,8 @@ local GREEN, RED = "|cff20ff20", "|cffff4040"
 local FISHING_SPELL_ID = 7620
 local SESSION_HISTORY_LIMIT = 12
 local FISHING_HUD_WIDTH, FISHING_HUD_HEIGHT = 600, 180
-local FISHING_HUD_MIN_WIDTH, FISHING_HUD_MIN_HEIGHT = 480, 160
+local FISHING_HUD_MIN_WIDTH, FISHING_HUD_MIN_HEIGHT = 560, 160
+local FISHING_BITE_WINDOW_SECONDS = 30
 local FISHING_HUD_MAX_WIDTH, FISHING_HUD_MAX_HEIGHT = 960, 420
 local ZoneName
 local function IsCombat() return _G.InCombatLockdown and InCombatLockdown() end
@@ -454,12 +456,15 @@ local function MainHandLureApplied()
     return ok and (applied == true or applied == 1), ok, remaining
 end
 
+local function FormatClock(seconds)
+    seconds = math.max(0, math.floor((Num(seconds) or 0) + 0.5))
+    return string.format("%d:%02d", math.floor(seconds / 60), seconds % 60)
+end
+
 local function FormatRemaining(seconds)
     seconds = Num(seconds)
     if not seconds or seconds <= 0 then return "Active" end
-    seconds = math.floor(seconds + 0.5)
-    local minutes, rest = math.floor(seconds / 60), seconds % 60
-    return string.format("%d:%02d", minutes, rest)
+    return FormatClock(seconds)
 end
 
 local function AuraDescription(spellID)
@@ -483,8 +488,7 @@ local function FishingEffects()
         local waterWalk = lower:find("water walking", 1, true) or lower:find("water-walking", 1, true)
             or lower:find("waterwalk", 1, true)
         local fishing = lower:find("fishing", 1, true) or lower:find("rumsey", 1, true)
-            or lower:find("rum black label", 1, true)
-            or description:find("fishing skill", 1, true)
+            or lower:find("rum black label", 1, true) or description:find("fishing skill", 1, true)
         if not waterWalk and not fishing then return end
         local remaining
         expiration = Num(expiration)
@@ -493,14 +497,19 @@ local function FishingEffects()
         elseif duration and duration > 0 then remaining = duration end
         local label
         if waterWalk then
-            label = "Water walk " .. FormatRemaining(remaining)
+            label = "Walk " .. FormatRemaining(remaining)
+            if not found.waterWalk or (remaining or math.huge) > (found.waterWalkRemaining or math.huge) then
+                found.waterWalk, found.waterWalkRemaining = label, remaining
+            end
         else
             local bonus = description:match("increas%w*%s+fishing skill by%s+(%d+)")
                 or description:match("(%d+)%s+fishing skill")
             if not bonus and lower:find("rumsey", 1, true) then bonus = "10" end
-            label = "Fishing food" .. (bonus and (" +" .. bonus) or "") .. " " .. FormatRemaining(remaining)
+            label = "Fishing" .. (bonus and (" +" .. bonus) or "") .. " " .. FormatRemaining(remaining)
+            if not found.food or (remaining or math.huge) > (found.foodRemaining or math.huge) then
+                found.food, found.foodRemaining = label, remaining
+            end
         end
-        found[#found + 1] = label
     end
 
     if _G.C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
@@ -516,7 +525,6 @@ local function FishingEffects()
             add(name, spellID, duration, expiration)
         end
     end
-    table.sort(found)
     return found
 end
 
@@ -539,6 +547,48 @@ local function HUDText(parent, name, size, anchor, x, y, justify)
     return text
 end
 
+local function MakeStatusBox(parent, name, color)
+    local box = CreateFrame("Frame", name, parent)
+    box:SetSize(120, 36)
+    local bg = box:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints(box)
+    bg:SetColorTexture(0.055, 0.065, 0.075, 0.96)
+    local function border(points, dimension, value)
+        local texture = box:CreateTexture(nil, "BORDER")
+        for _, point in ipairs(points) do texture:SetPoint(point, box, point, 0, 0) end
+        if dimension == "width" then texture:SetWidth(value) else texture:SetHeight(value) end
+        texture:SetColorTexture(color[1], color[2], color[3], 0.9)
+    end
+    border({ "TOPLEFT", "TOPRIGHT" }, "height", 1)
+    border({ "BOTTOMLEFT", "BOTTOMRIGHT" }, "height", 1)
+    border({ "TOPLEFT", "BOTTOMLEFT" }, "width", 1)
+    border({ "TOPRIGHT", "BOTTOMRIGHT" }, "width", 1)
+    box.label = HUDText(box, name .. "Label", 10, "CENTER", 0, 0, "CENTER")
+    box.label:SetWidth(108)
+    if box.label.SetWordWrap then box.label:SetWordWrap(false) end
+    return box
+end
+
+local function LayoutFishingBoxes(hud)
+    if not hud or not hud.cast or not hud.lureBox then return end
+    local width = hud:GetWidth() or FISHING_HUD_WIDTH
+    local gap, castWidth = 7, 140
+    local content = math.max(520, width - 24)
+    local statusWidth = math.max(110, (content - castWidth - gap * 3) / 3)
+    local x = 12
+    hud.cast:SetSize(castWidth, 36)
+    hud.cast:ClearAllPoints()
+    hud.cast:SetPoint("BOTTOMLEFT", hud, "BOTTOMLEFT", x, 10)
+    x = x + castWidth + gap
+    for _, box in ipairs({ hud.lureBox, hud.foodBox, hud.waterBox }) do
+        box:SetSize(statusWidth, 36)
+        box:ClearAllPoints()
+        box:SetPoint("BOTTOMLEFT", hud, "BOTTOMLEFT", x, 10)
+        box.label:SetWidth(statusWidth - 12)
+        x = x + statusWidth + gap
+    end
+end
+
 function WR:UpdateFishingHUD()
     local hud = self.fishingHUD
     if not hud then return end
@@ -546,61 +596,86 @@ function WR:UpdateFishingHUD()
     local profession = self:FishingProfession("fishing")
     local skill, cap = profession and profession.skill or 0, profession and profession.cap or 0
     local zone = ZoneName()
+    local now = CurrentTime()
     local pending = self.fishingPendingCast
-    if pending and CurrentTime() - (pending.startedAt or 0) > 90 then
+    if pending and now - (pending.startedAt or 0) > 90 then
         self.fishingPendingCast = nil
         self:SetFishingHotkeyMode(false)
         pending = nil
     end
-    local state = "Ready · " .. zone
-    if pending then
-        local age = math.max(0, math.floor(CurrentTime() - (pending.startedAt or CurrentTime())))
-        state = pending.recorded and ("Catch recorded · press the key to cast again") or
-            ("Bobber out · point at the splash, then press the key to catch · " .. age .. "s")
-    elseif session.lastCastAt then
-        state = "Ready to cast again · " .. zone
-    end
+
+    local width = hud:GetWidth() or FISHING_HUD_WIDTH
     hud.skill:SetText("Fishing  " .. tostring(skill) .. " / " .. tostring(cap > 0 and cap or "?") ..
         "       " .. tostring(session.casts) .. " casts · " .. tostring(session.catches) .. " catches")
-    if hud.skill.SetWidth then hud.skill:SetWidth(math.max(180, (hud:GetWidth() or FISHING_HUD_WIDTH) - 210)) end
+    hud.skill:SetWidth(math.max(180, width - 210))
     if hud.skill.SetWordWrap then hud.skill:SetWordWrap(false) end
-    if hud.state.SetWidth then hud.state:SetWidth(math.max(180, (hud:GetWidth() or FISHING_HUD_WIDTH) - 24)) end
-    if hud.state.SetWordWrap then hud.state:SetWordWrap(false) end
-    hud.state:SetText(state)
-    hud.location:SetText(zone)
-    hud.prompt:SetText(tostring(self.fishingHotkey or "bind: /wr fishing bind CTRL-F") .. "  ·  CAST → CATCH → CAST")
-    local progress = cap > 0 and math.max(0, math.min(1, skill / cap)) or 0
-    hud.skillBar:SetWidth(math.max(1, ((hud:GetWidth() or FISHING_HUD_WIDTH) - 24) * progress))
 
-    local poleName = "No pole equipped"
-    if _G.GetInventoryItemLink then
-        local ok, link = pcall(GetInventoryItemLink, "player", 16)
-        if ok and type(link) == "string" then poleName = NameFromLink(link) or "Fishing pole equipped" end
+    local fraction, timerText, statusText = 1, "READY", "Ready · " .. zone
+    local barColor = { 0.14, 0.67, 0.39, 1 }
+    if pending then
+        local elapsed = math.max(0, now - (pending.startedAt or now))
+        local remaining = math.max(0, FISHING_BITE_WINDOW_SECONDS - elapsed)
+        fraction = remaining / FISHING_BITE_WINDOW_SECONDS
+        timerText = FormatClock(remaining)
+        if pending.recorded then
+            fraction, timerText = 1, "CAUGHT"
+            barColor = { 0.15, 0.95, 0.52, 1 }
+            statusText = "Catch recorded · ready to cast · " .. zone
+        elseif elapsed >= FISHING_BITE_WINDOW_SECONDS then
+            fraction, timerText = 0, "0:00"
+            barColor = { 0.95, 0.28, 0.16, 1 }
+            statusText = "No catch · cast again · " .. zone
+            if not pending.timedOut then
+                pending.timedOut = true
+                self:SetFishingHotkeyMode(false)
+            end
+        elseif remaining <= FISHING_BITE_WINDOW_SECONDS / 2 then
+            barColor = { 1, 0.78, 0.12, 1 }
+            statusText = "Bite window · watch bobber · " .. zone
+        else
+            statusText = "Fishing · watch bobber · " .. zone
+        end
     end
-    hud.pole:SetText("Pole: " .. poleName)
+    hud.state:SetText(statusText)
+    hud.state:SetWidth(math.max(180, width - 24))
+    if hud.state.SetWordWrap then hud.state:SetWordWrap(false) end
+    hud.state:SetJustifyH("RIGHT")
+    hud.timer:SetText(timerText)
+    hud.timer:SetWidth(54)
+    if hud.timer.SetWordWrap then hud.timer:SetWordWrap(false) end
+
+    local trackWidth = math.max(120, width - 84)
+    hud.progressTrack:SetWidth(trackWidth)
+    hud.skillBar:SetWidth(math.max(0, trackWidth * fraction))
+    hud.skillBar:SetColorTexture(barColor[1], barColor[2], barColor[3], barColor[4])
+
     local items = self:FishingInventory()
     local lure = self:BestFishingLure(items)
-    local lureApplied, enchantAPI, lureSeconds = MainHandLureApplied()
-    local lureState
+    local lureApplied, _, lureSeconds = MainHandLureApplied()
     if lureApplied then
-        lureState = "Lure: " .. (lure and tostring(lure.name) or "applied") .. " · " .. FormatRemaining(lureSeconds)
+        local lureLabel = "Lure"
+        if lure and type(lure.name) == "string" and string.lower(lure.name):find("bauble", 1, true) then
+            lureLabel = "Baubles"
+        elseif lure and type(lure.name) == "string" and string.lower(lure.name):find("nightcrawler", 1, true) then
+            lureLabel = "Crawler"
+        end
+        hud.lureBox.label:SetText(lureLabel .. " " .. FormatClock(lureSeconds or 0))
+        hud.lureBox.label:SetTextColor(0.98, 0.92, 0.62, 1)
     elseif lure then
-        lureState = "Lure ready · " .. tostring(lure.name) .. " (auto on cast)"
+        hud.lureBox.label:SetText("Lure ready")
+        hud.lureBox.label:SetTextColor(0.92, 0.88, 0.72, 1)
     else
-        lureState = "No lure available"
+        hud.lureBox.label:SetText("Lure —")
+        hud.lureBox.label:SetTextColor(0.65, 0.65, 0.65, 1)
     end
-    if not enchantAPI and lureApplied == false then
-        lureState = lure and ("Lure status unknown · " .. tostring(lure.name) .. " (auto on cast)") or "No lure available"
-    end
-    hud.lureStatus:SetText(lureState)
-    if hud.lureStatus.SetWidth then hud.lureStatus:SetWidth(math.max(180, (hud:GetWidth() or FISHING_HUD_WIDTH) - 24)) end
-    if hud.lureStatus.SetWordWrap then hud.lureStatus:SetWordWrap(false) end
+
     local effects = FishingEffects()
-    hud.effects:SetText(#effects > 0 and table.concat(effects, "   |   ") or "No fishing-food / water-walking buffs detected")
-    if hud.effects.SetWidth then hud.effects:SetWidth(math.max(180, (hud:GetWidth() or FISHING_HUD_WIDTH) - 24)) end
-    if hud.effects.SetWordWrap then hud.effects:SetWordWrap(false) end
-    if hud.pole.SetWidth then hud.pole:SetWidth(math.max(180, (hud:GetWidth() or FISHING_HUD_WIDTH) - 24)) end
-    if hud.pole.SetWordWrap then hud.pole:SetWordWrap(false) end
+    hud.foodBox.label:SetText(effects.food or "Food —")
+    hud.foodBox.label:SetTextColor(effects.food and 0.98 or 0.65, effects.food and 0.92 or 0.65,
+        effects.food and 0.62 or 0.65, 1)
+    hud.waterBox.label:SetText(effects.waterWalk or "Water walk —")
+    hud.waterBox.label:SetTextColor(effects.waterWalk and 0.98 or 0.65,
+        effects.waterWalk and 0.92 or 0.65, effects.waterWalk and 0.62 or 0.65, 1)
 
     if not IsCombat() and hud.cast then
         hud.cast:SetAttribute("type", "macro")
@@ -638,22 +713,20 @@ function WR:BuildFishingHUD()
     bg:SetAllPoints(hud)
     bg:SetColorTexture(0.035, 0.045, 0.055, 0.96)
     hud.skill = HUDText(hud, "WarRoomFishingHUDSkill", 13, "TOPLEFT", 12, -10)
-    hud.location = HUDText(hud, "WarRoomFishingHUDLocation", 11, "TOPRIGHT", -36, -10, "RIGHT")
-    hud.state = HUDText(hud, "WarRoomFishingHUDState", 11, "TOPLEFT", 12, -36)
+    hud.state = HUDText(hud, "WarRoomFishingHUDState", 10, "TOPRIGHT", -12, -78, "RIGHT")
     local track = hud:CreateTexture(nil, "ARTWORK")
-    track:SetPoint("TOPLEFT", hud, "TOPLEFT", 12, -60)
-    track:SetPoint("TOPRIGHT", hud, "TOPRIGHT", -12, -60)
-    track:SetHeight(9)
+    track:SetPoint("TOPLEFT", hud, "TOPLEFT", 12, -54)
+    track:SetHeight(10)
     track:SetColorTexture(0.16, 0.17, 0.18, 1)
     hud.progressTrack = track
     hud.skillBar = hud:CreateTexture(nil, "OVERLAY")
     hud.skillBar:SetPoint("TOPLEFT", track, "TOPLEFT", 0, 0)
-    hud.skillBar:SetHeight(9)
+    hud.skillBar:SetHeight(10)
     hud.skillBar:SetColorTexture(0.14, 0.67, 0.39, 1)
-    hud.lureStatus = HUDText(hud, "WarRoomFishingHUDLureStatus", 11, "TOPLEFT", 12, -82)
-    hud.effects = HUDText(hud, "WarRoomFishingHUDEffects", 10, "TOPRIGHT", -12, -104, "RIGHT")
-    hud.pole = HUDText(hud, "WarRoomFishingHUDPole", 10, "TOPLEFT", 12, -104)
-    hud.prompt = HUDText(hud, "WarRoomFishingHUDPrompt", 10, "BOTTOMRIGHT", -12, 24, "RIGHT")
+    hud.timer = HUDText(hud, "WarRoomFishingHUDTimer", 11, "TOPLEFT", 12, -54, "CENTER")
+    hud.timer:ClearAllPoints()
+    hud.timer:SetPoint("LEFT", track, "RIGHT", 8, 0)
+    hud.state:SetWidth(width - 24)
 
     local function MakeSecure(name, width, label, x)
         local buttonOK, button = pcall(CreateFrame, "Button", name, hud, "SecureActionButtonTemplate")
@@ -677,7 +750,11 @@ function WR:BuildFishingHUD()
         button.label:SetText(label)
         return button
     end
-    hud.cast = MakeSecure("WarRoomFishingCastButton", 150, "Cast", 12)
+    hud.cast = MakeSecure("WarRoomFishingCastButton", 140, "Cast", 12)
+    hud.lureBox = MakeStatusBox(hud, "WarRoomFishingLureBox", { 0.18, 0.42, 0.95 })
+    hud.foodBox = MakeStatusBox(hud, "WarRoomFishingFoodBox", { 0.9, 0.2, 0.18 })
+    hud.waterBox = MakeStatusBox(hud, "WarRoomFishingWaterBox", { 0.2, 0.62, 0.9 })
+    LayoutFishingBoxes(hud)
     local close = CreateFrame("Button", nil, hud, "UIPanelCloseButton")
     close:SetSize(20, 20)
     close:SetPoint("TOPRIGHT", hud, "TOPRIGHT", 1, 1)
@@ -695,7 +772,10 @@ function WR:BuildFishingHUD()
         hud:StopMovingOrSizing()
         WR:SaveFishingHUDSize()
     end)
-    hud:SetScript("OnSizeChanged", function() WR:UpdateFishingHUD() end)
+    hud:SetScript("OnSizeChanged", function()
+        LayoutFishingBoxes(hud)
+        WR:UpdateFishingHUD()
+    end)
     self.fishingHUD = hud
 
     if hud.cast and _G.SetBindingClick and not self.fishingHotkey then
