@@ -202,6 +202,7 @@ local function TextureHandle(owner, field, coordsField)
 		SetTexCoord = function(_, left, right, top, bottom)
 			owner[coordsField] = { left, right, top, bottom }
 		end,
+		SetAllPoints = function(_, target) owner[field .. "AllPoints"] = target end,
 		GetTexCoord = function() return owner[coordsField] end,
 	}
 end
@@ -268,13 +269,14 @@ local function NewRegion(kind, template)
 		local _, _, _, top = Rect(self)
 		return top
 	end
-	function region:SetWidth() end
-	function region:SetHeight() end
+	function region:SetWidth(value) self.width = value end
+	function region:SetHeight(value) self.height = value end
 	function region:SetSize(width, height) self.width, self.height = width, height end
 	function region:GetWidth() return self.width or 100 end
 	function region:GetHeight() return self.height or 20 end
 	function region:SetAllPoints() end
-	function region:SetJustifyH() end
+	function region:SetJustifyH(value) self.justifyH = value end
+	function region:SetWordWrap(value) self.wordWrap = value end
 	function region:SetTextColor() end
 	function region:SetHighlightTexture(value)
 		self.highlightTexture = value
