@@ -9,6 +9,17 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — v0.7.53 — WarRoom 0.5.43 one-key cast/catch and live countdown
+
+- `[meter]` Start the 30-second countdown after the fishing channel finishes, hide the native Fishing cast bar during that short channel, keep the custom countdown green while it drains, and reserve red for timeout.
+- `[hotkey]` Display `Catch: <key>` when the bobber is ready and cycle the configured key from Fishing cast to Interact With Mouseover and back after loot/failure.
+- `[cast]` Make the secure Cast action a single `/cast Fishing`; lure application is separate so it cannot consume the cast keypress.
+- `[compat]` Match Fishing spell ranks by resolved spell name in addition to base spell ID.
+- `[test]` WarRoom harness **614/614** and Forever Companion harness **52/52** pass; simulation only.
+- `[release]` `release/WarRoom-0.5.43.zip` · SHA-256 `2f8ba20c68e28f9a0105f8d460af72a3e70f146ae266cafc708168b5f2a9aeac`.
+
+---
+
 ## 2026-12-03 — v0.7.52 — WarRoom 0.5.42 Cast styling and bobber hotkey interaction
 
 - `[ui]` Style the secure Cast control to match the other bordered HUD boxes and label it `Cast: <selected key>`.

@@ -499,6 +499,8 @@ def main() -> int:
           lua.eval("WarRoom:FishingProfession('cooking').skill") == 80)
     harness.FireEvent(harness, "UNIT_SPELLCAST_START", "target", "other-cast", 7620)
     check("non-player fishing casts are ignored", lua.eval("WarRoomDB.fishing.session.casts") == 0)
+    lua.execute("GetSpellInfo = function(id) if id == 7620 or id == 7731 then return 'Fishing' end end")
+    lua.execute("CastingBarFrame = CreateFrame('StatusBar', 'CastingBarFrame', UIParent); CastingBarFrame:Show()")
     lua.execute('SlashCmdList["WARROOM"]("fishing bind Q")')
     check("custom Q binding is displayed in the Cast box",
           lua.eval("WarRoomFishingCastButton.label:GetText()") == "Cast: Q" and
@@ -508,25 +510,36 @@ def main() -> int:
     harness.FireEvent(harness, "UNIT_SPELLCAST_CHANNEL_START", "player", "fish-cast-1", 7620)
     check("start/channel notifications count one fishing attempt",
           lua.eval("WarRoomDB.fishing.session.casts") == 1)
-    check("custom Q hotkey switches to Interact With Mouseover while the bobber is out",
-          lua.eval("Harness.overrideBindings['Q'].action") == "INTERACTMOUSEOVER")
+    check("default Fishing cast bar is hidden during the cast channel",
+          lua.eval("not CastingBarFrame:IsShown()") and
+          lua.eval("Harness.overrideBindings['Q'] == nil") and
+          lua.eval("WarRoomFishingCastButton.label:GetText()") == "Cast: Q")
     wr.UpdateFishingHUD(wr)
     hud = lua.globals().WarRoomFishingHUD
-    check("fishing countdown starts at thirty seconds with a full green meter",
+    check("HUD shows CASTING until the bobber is in the water",
+          hud.timer.GetText(hud.timer) == "CASTING" and
+          abs(hud.skillBar.width - hud.progressTrack.width) < 0.01)
+    harness.FireEvent(harness, "UNIT_SPELLCAST_CHANNEL_STOP", "player", "fish-cast-1", 7620)
+    check("the cast bar returns and Q switches to bobber interaction after cast completion",
+          lua.eval("CastingBarFrame:IsShown()") and
+          lua.eval("Harness.overrideBindings['Q'].action") == "INTERACTMOUSEOVER" and
+          lua.eval("WarRoomFishingCastButton.label:GetText()") == "Catch: Q")
+    wr.UpdateFishingHUD(wr)
+    check("bobber countdown starts at thirty seconds with a full green meter",
           hud.timer.GetText(hud.timer) == "0:30" and
           abs(hud.skillBar.width - hud.progressTrack.width) < 0.01 and
           hud.skillBar.color[1] < 0.3)
     lua.execute("Harness.time = 115 WarRoom:UpdateFishingHUD()")
-    check("late estimated bite window changes the meter to yellow and moves the countdown",
+    check("bite-window estimate preserves the descending green meter",
           hud.timer.GetText(hud.timer) == "0:15" and
-          "Bite window" in (hud.state.GetText(hud.state) or "") and
-          hud.skillBar.color[1] == 1)
+          "Bite window estimate" in (hud.state.GetText(hud.state) or "") and
+          hud.skillBar.color[1] < 0.3)
     lua.execute("Harness.time = 130 WarRoom:UpdateFishingHUD()")
-    check("thirty-second timeout empties the bar but keeps the hotkey in catch mode",
+    check("thirty-second timeout empties the bar but keeps Q in catch mode",
           hud.timer.GetText(hud.timer) == "0:00" and hud.skillBar.width == 0 and
           "No bite" in (hud.state.GetText(hud.state) or "") and
           lua.eval("Harness.overrideBindings['Q'].action") == "INTERACTMOUSEOVER" and
-          lua.eval("WarRoomFishingCastButton.label:GetText()") == "Cast: Q")
+          lua.eval("WarRoomFishingCastButton.label:GetText()") == "Catch: Q")
     loot1 = "You receive loot: |cff1eff00|Hitem:6303:0:0:0:0:0:0|h[Raw Slitherskin Mackerel]|h|r and |cff1eff00|Hitem:6291:0:0:0:0:0:0|h[Raw Brilliant Smallfish]|h|r."
     harness.FireEvent(harness, "CHAT_MSG_LOOT", loot1, "Mavo Music")
     check("self-loot restores Q to normal Cast mode",
@@ -553,9 +566,10 @@ def main() -> int:
           lua.eval("WarRoomDB.fishing.session.catches") == 2 and
           lua.eval("WarRoomDB.fishing.byItem['6362'].name") == "Raw Rockscale Cod")
     lua.execute("Harness.time = 200")
-    harness.FireEvent(harness, "UNIT_SPELLCAST_SUCCEEDED", "player", "fish-cast-3", 7620)
-    check("new cast puts Q back into bobber interaction mode",
-          lua.eval("Harness.overrideBindings['Q'].action") == "INTERACTMOUSEOVER")
+    harness.FireEvent(harness, "UNIT_SPELLCAST_SUCCEEDED", "player", "fish-cast-3", 7731)
+    check("ranked Fishing spell also switches Q to bobber interaction",
+          lua.eval("Harness.overrideBindings['Q'].action") == "INTERACTMOUSEOVER" and
+          lua.eval("WarRoomFishingCastButton.label:GetText()") == "Catch: Q")
     harness.FireEvent(harness, "UI_ERROR_MESSAGE", 1, "Your fish got away!")
     check("fish-got-away message restores the hotkey to Cast",
           lua.eval("Harness.overrideBindings['Q']") is None and
@@ -601,9 +615,9 @@ def main() -> int:
           cast_button.background is not None and cast_button.background.color[1] < 0.1 and
           cast_button.label.width == cast_button.width - 12 and cast_button.label.wordWrap is False)
     cast_macro = cast_button.GetAttribute(cast_button, "macrotext")
-    check("single Cast button auto-applies the strongest lure to slot 16 before Fishing",
+    check("Cast macro casts Fishing directly without consuming the press on lure use",
           cast_button.GetAttribute(cast_button, "type") == "macro" and
-          "/use item:6533" in cast_macro and "/use 16" in cast_macro and "/cast Fishing" in cast_macro and
+          cast_macro == "/cast Fishing" and
           cast_button.label.GetText(cast_button.label) == "Cast: Ctrl+F" and
           lua.globals().WarRoomFishingLureButton is None)
     lua.execute("Harness.mainHandEnchant = true Harness.mainHandEnchantSeconds = 720 Harness.mainHandEnchantStart = Harness.time WarRoom:UpdateFishingHUD()")
