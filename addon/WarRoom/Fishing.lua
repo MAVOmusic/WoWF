@@ -547,12 +547,12 @@ local function HUDText(parent, name, size, anchor, x, y, justify)
     return text
 end
 
-local function MakeStatusBox(parent, name, color)
-    local box = CreateFrame("Frame", name, parent)
+local function StyleStatusBox(box, name, color)
     box:SetSize(120, 36)
     local bg = box:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints(box)
     bg:SetColorTexture(0.055, 0.065, 0.075, 0.96)
+    box.background = bg
     local function border(points, dimension, value)
         local texture = box:CreateTexture(nil, "BORDER")
         for _, point in ipairs(points) do texture:SetPoint(point, box, point, 0, 0) end
@@ -569,6 +569,10 @@ local function MakeStatusBox(parent, name, color)
     return box
 end
 
+local function MakeStatusBox(parent, name, color)
+    return StyleStatusBox(CreateFrame("Frame", name, parent), name, color)
+end
+
 local function LayoutFishingBoxes(hud)
     if not hud or not hud.cast or not hud.lureBox then return end
     local width = hud:GetWidth() or FISHING_HUD_WIDTH
@@ -577,6 +581,7 @@ local function LayoutFishingBoxes(hud)
     local statusWidth = math.max(110, (content - castWidth - gap * 3) / 3)
     local x = 12
     hud.cast:SetSize(castWidth, 36)
+    hud.cast.label:SetWidth(castWidth - 12)
     hud.cast:ClearAllPoints()
     hud.cast:SetPoint("BOTTOMLEFT", hud, "BOTTOMLEFT", x, 10)
     x = x + castWidth + gap
@@ -624,16 +629,14 @@ function WR:UpdateFishingHUD()
         elseif elapsed >= FISHING_BITE_WINDOW_SECONDS then
             fraction, timerText = 0, "0:00"
             barColor = { 0.95, 0.28, 0.16, 1 }
-            statusText = "No catch · cast again · " .. zone
-            if not pending.timedOut then
-                pending.timedOut = true
-                self:SetFishingHotkeyMode(false)
-            end
+            statusText = "No bite by 0:30 · " .. tostring(self.fishingHotkey or "key") ..
+                " stays on bobber; click Cast to retry · " .. zone
+            pending.timedOut = true
         elseif remaining <= FISHING_BITE_WINDOW_SECONDS / 2 then
             barColor = { 1, 0.78, 0.12, 1 }
-            statusText = "Bite window · watch bobber · " .. zone
+            statusText = "Bite window · press " .. tostring(self.fishingHotkey or "key") .. " at bobber · " .. zone
         else
-            statusText = "Fishing · watch bobber · " .. zone
+            statusText = "Fishing · press " .. tostring(self.fishingHotkey or "key") .. " at bobber · " .. zone
         end
     end
     hud.state:SetText(statusText)
@@ -677,6 +680,10 @@ function WR:UpdateFishingHUD()
     hud.waterBox.label:SetTextColor(effects.waterWalk and 0.98 or 0.65,
         effects.waterWalk and 0.92 or 0.65, effects.waterWalk and 0.62 or 0.65, 1)
 
+    if hud.cast then
+        hud.cast.label:SetText("Cast: " .. tostring(self.fishingHotkey or "set key"))
+        hud.cast.label:SetWidth((hud.cast:GetWidth() or 140) - 12)
+    end
     if not IsCombat() and hud.cast then
         hud.cast:SetAttribute("type", "macro")
         hud.cast:SetAttribute("macrotext", CastFishingMacro(lure, lureApplied))
@@ -733,20 +740,15 @@ function WR:BuildFishingHUD()
         if not buttonOK or not button then return nil end
         button:SetSize(width, 34)
         button:SetPoint("BOTTOMLEFT", hud, "BOTTOMLEFT", x, 12)
-        if button.SetNormalTexture then button:SetNormalTexture("Interface\\Buttons\\UI-Panel-Button-Up") end
-        if button.SetPushedTexture then button:SetPushedTexture("Interface\\Buttons\\UI-Panel-Button-Down") end
-        if button.SetHighlightTexture then button:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square") end
-        for _, getter in ipairs({ "GetNormalTexture", "GetPushedTexture", "GetHighlightTexture" }) do
-            if button[getter] then
-                local okTexture, texture = pcall(button[getter], button)
-                if okTexture and texture and texture.SetAllPoints then pcall(texture.SetAllPoints, texture, button) end
-            end
-        end
         button:RegisterForClicks("LeftButtonUp")
         button:SetAttribute("useOnKeyDown", false)
-        button.label = HUDText(button, name .. "Label", 12, "CENTER", 0, 0, "CENTER")
-        button.label:SetWidth(width - 16)
-        if button.label.SetWordWrap then button.label:SetWordWrap(false) end
+        StyleStatusBox(button, name, { 0.72, 0.58, 0.2 })
+        if button.SetHighlightTexture then
+            local hover = button:CreateTexture(nil, "HIGHLIGHT")
+            hover:SetAllPoints(button)
+            hover:SetColorTexture(0.24, 0.34, 0.48, 0.28)
+            button:SetHighlightTexture(hover)
+        end
         button.label:SetText(label)
         return button
     end
@@ -866,7 +868,9 @@ function WR:SetFishingHotkey(key)
             pcall(SetBinding, self.fishingHotkeyBinding)
         end
         self.fishingHotkeyBinding = key
-        self.fishingHotkey = key:gsub("%-", "+")
+        local displayKey = key:gsub("CTRL%-", "Ctrl+"):gsub("ALT%-", "Alt+")
+        displayKey = displayKey:gsub("SHIFT%-", "Shift+"):gsub("%-", "+")
+        self.fishingHotkey = displayKey
     end
     if _G.SaveBindings then
         local set = _G.GetCurrentBindingSet and GetCurrentBindingSet() or 2
@@ -1219,7 +1223,7 @@ local events = CreateFrame("Frame", "WarRoomFishingEvents")
 for _, event in ipairs({ "ADDON_LOADED", "PLAYER_LOGIN", "PLAYER_LOGOUT", "BAG_UPDATE",
     "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_STOP",
     "UNIT_SPELLCAST_CHANNEL_STOP", "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_INTERRUPTED",
-    "CHAT_MSG_LOOT", "LOOT_CLOSED", "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED" }) do
+    "CHAT_MSG_LOOT", "CHAT_MSG_SYSTEM", "UI_ERROR_MESSAGE", "LOOT_CLOSED", "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED" }) do
     pcall(function() events:RegisterEvent(event) end)
 end
 events:SetScript("OnEvent", function(_, event, ...)
@@ -1254,6 +1258,21 @@ events:SetScript("OnEvent", function(_, event, ...)
         elseif event == "CHAT_MSG_LOOT" then
             WR:RecordFishingLoot(args[1], args[2])
             WR:UpdateFishingHUD()
+            return
+        elseif event == "CHAT_MSG_SYSTEM" or event == "UI_ERROR_MESSAGE" then
+            local pieces = {}
+            for _, value in pairs(args) do
+                if type(value) == "string" then pieces[#pieces + 1] = string.lower(value) end
+            end
+            local message = table.concat(pieces, " ")
+            if message:find("fish got away", 1, true) or message:find("got away", 1, true)
+                or message:find("didn't catch", 1, true) or message:find("did not catch", 1, true)
+                or message:find("line breaks", 1, true) or message:find("line snapped", 1, true) then
+                WR.fishingPendingCast = nil
+                WR.fishingActiveCastGUID = nil
+                WR:SetFishingHotkeyMode(false)
+                WR:UpdateFishingHUD()
+            end
             return
         elseif event == "LOOT_CLOSED" then
             WR:SetFishingHotkeyMode(false)

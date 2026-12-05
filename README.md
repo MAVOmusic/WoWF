@@ -16,7 +16,7 @@ on the go), an **in-game addon** (the same plan inside the client), and canonica
 
 ## Download the addon
 
-**[WarRoom-0.5.41.zip](https://github.com/MAVOmusic/WoWF/raw/main/release/WarRoom-0.5.41.zip)** — Four fitted Fishing HUD boxes (Cast, lure, food, water-walking), a draining 30-second cast meter with bite-window color cue, and zone/status text below it. WarRoom simulation coverage is 609/609; live rendering and bite timing need client verification. Existing bank transfer behavior remains user-confirmed. See [`addon/WarRoom/README.md`](addon/WarRoom/README.md) and [`docs/BAGS.md`](docs/BAGS.md).
+**[WarRoom-0.5.42.zip](https://github.com/MAVOmusic/WoWF/raw/main/release/WarRoom-0.5.42.zip)** — Four fitted Fishing HUD boxes (Cast, lure, food, water-walking), a draining 30-second cast meter with bite-window color cue, and a configurable key that switches from Cast to bobber mouseover interaction while a cast is pending. WarRoom simulation coverage is 612/612; in-client rendering and protected-action behavior still need verification. Existing bank transfer behavior remains user-confirmed. See [`addon/WarRoom/README.md`](addon/WarRoom/README.md) and [`docs/BAGS.md`](docs/BAGS.md).
 
 **[ForeverCompanion-0.2.3.zip](https://github.com/MAVOmusic/WoWF/raw/main/release/ForeverCompanion-0.2.3.zip)** — the reference panel, including Forever Fishing reference subtabs; contains the `ForeverCompanion/` folder. Both addons install side by side.
 
