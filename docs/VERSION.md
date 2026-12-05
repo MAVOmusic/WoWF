@@ -5,6 +5,22 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.54 — 2026-12-03 — "WarRoom 0.5.44: live hotkey, lure stage and cast timer"
+
+**Status:** candidate; 617/617 WarRoom and 52/52 Forever Companion simulation checks pass; live client behavior not verified · **Addon:** WarRoom 0.5.44
+**Package:** `release/WarRoom-0.5.44.zip` · SHA-256 `24180b885125819c69a415f301bd8b4f55eeb2715751a475ed36d038c11978de`
+
+### Added / changed
+- Read the actual current binding(s) for the Cast control on HUD refresh, keep the key label accurate after external rebinding, and move catch-mode overrides to the live binding.
+- When no lure enchant is active, make the first keypress apply the selected/best lure; after the enchant appears, change the same binding to cast Fishing. An existing lure skips the application stage.
+- Start the bobber timer on Fishing spell success, with a short channel-stop fallback, and ensure each new cast starts a fresh countdown. Revert to Cast after catch/failure resolution.
+
+### Verification
+- WarRoom harness: **617/617**; Forever Companion harness: **52/52**. Simulated only.
+- Client behavior still needs testing. WoW does not permit the addon to issue the second protected cast automatically from the lure-use keypress; when no lure is active, press the same key again after the lure is applied.
+
+---
+
 ## v0.7.53 — 2026-12-03 — "WarRoom 0.5.43: one-key cast/catch and live countdown"
 
 **Status:** candidate; 614/614 WarRoom and 52/52 Forever Companion simulation checks pass; live client behavior not verified · **Addon:** WarRoom 0.5.43

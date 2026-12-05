@@ -110,6 +110,14 @@ def main() -> int:
         end
         SetBinding = function(key) Harness.bindings[key] = nil; return true end
         GetBindingAction = function(key) return Harness.bindings[key] or "" end
+        GetBindingKey = function(action)
+            local keys = {}
+            for key, value in pairs(Harness.bindings) do
+                if value == action then keys[#keys + 1] = key end
+            end
+            table.sort(keys)
+            return keys[1], keys[2]
+        end
         GetCurrentBindingSet = function() return 2 end
         SaveBindings = function() Harness.bindingsSaved = true end
     """)
@@ -505,6 +513,11 @@ def main() -> int:
     check("custom Q binding is displayed in the Cast box",
           lua.eval("WarRoomFishingCastButton.label:GetText()") == "Cast: Q" and
           lua.eval("Harness.bindings['Q']") == "CLICK WarRoomFishingCastButton:LeftButton")
+    lua.execute("Harness.bindings['Q'] = nil Harness.bindings['ALT-R'] = 'CLICK WarRoomFishingCastButton:LeftButton' WarRoom:UpdateFishingHUD()")
+    check("HUD reads a changed key directly from the live binding table",
+          lua.eval("WarRoomFishingCastButton.label:GetText()") == "Cast: Alt+R" and
+          lua.eval("WarRoom.fishingHotkeyBinding") == "ALT-R")
+    lua.execute("Harness.bindings['ALT-R'] = nil Harness.bindings['Q'] = 'CLICK WarRoomFishingCastButton:LeftButton' WarRoom:UpdateFishingHUD()")
     harness.FireEvent(harness, "UNIT_SPELLCAST_SENT", "player", "pool", "fish-cast-1", 7620)
     harness.FireEvent(harness, "UNIT_SPELLCAST_START", "player", "fish-cast-1", 7620)
     harness.FireEvent(harness, "UNIT_SPELLCAST_CHANNEL_START", "player", "fish-cast-1", 7620)
@@ -519,13 +532,20 @@ def main() -> int:
     check("HUD shows CASTING until the bobber is in the water",
           hud.timer.GetText(hud.timer) == "CASTING" and
           abs(hud.skillBar.width - hud.progressTrack.width) < 0.01)
-    harness.FireEvent(harness, "UNIT_SPELLCAST_CHANNEL_STOP", "player", "fish-cast-1", 7620)
-    check("the cast bar returns and Q switches to bobber interaction after cast completion",
+    harness.FireEvent(harness, "UNIT_SPELLCAST_SUCCEEDED", "player", "fish-cast-1", 7620)
+    check("Fishing success starts the bobber timer and switches Q to interaction",
+          hud.timer.GetText(hud.timer) == "0:30" and
           lua.eval("CastingBarFrame:IsShown()") and
           lua.eval("Harness.overrideBindings['Q'].action") == "INTERACTMOUSEOVER" and
           lua.eval("WarRoomFishingCastButton.label:GetText()") == "Catch: Q")
-    wr.UpdateFishingHUD(wr)
-    check("bobber countdown starts at thirty seconds with a full green meter",
+    lua.execute("Harness.bindings['Q'] = nil Harness.bindings['ALT-R'] = 'CLICK WarRoomFishingCastButton:LeftButton' WarRoom:UpdateFishingHUD()")
+    check("live rebind moves the active catch override and HUD label",
+          lua.eval("Harness.overrideBindings['Q'] == nil") and
+          lua.eval("Harness.overrideBindings['ALT-R'].action") == "INTERACTMOUSEOVER" and
+          lua.eval("WarRoomFishingCastButton.label:GetText()") == "Catch: Alt+R")
+    lua.execute("Harness.bindings['ALT-R'] = nil Harness.bindings['Q'] = 'CLICK WarRoomFishingCastButton:LeftButton' WarRoom:UpdateFishingHUD()")
+    harness.FireEvent(harness, "UNIT_SPELLCAST_CHANNEL_STOP", "player", "fish-cast-1", 7620)
+    check("channel-stop fallback does not restart the countdown",
           hud.timer.GetText(hud.timer) == "0:30" and
           abs(hud.skillBar.width - hud.progressTrack.width) < 0.01 and
           hud.skillBar.color[1] < 0.3)
@@ -558,6 +578,9 @@ def main() -> int:
           lua.eval("WarRoomDB.fishing.byItem['6358'].catches") == 1)
     lua.execute("Harness.time = 140")
     harness.FireEvent(harness, "UNIT_SPELLCAST_SUCCEEDED", "player", "fish-cast-2", 7620)
+    check("new cast resets the custom timer for its bobber",
+          lua.eval("WarRoomFishingHUD.timer:GetText()") == "0:30" and
+          lua.eval("WarRoomFishingCastButton.label:GetText()") == "Catch: Q")
     lua.execute("Harness.time = 170")  # 30 seconds after the cast, beyond the previous timeout
     harness.FireEvent(harness, "CHAT_MSG_LOOT",
                       "You receive loot: |cff1eff00|Hitem:6362:0:0:0:0:0:0|h[Raw Rockscale Cod]|h|r.",
@@ -615,14 +638,17 @@ def main() -> int:
           cast_button.background is not None and cast_button.background.color[1] < 0.1 and
           cast_button.label.width == cast_button.width - 12 and cast_button.label.wordWrap is False)
     cast_macro = cast_button.GetAttribute(cast_button, "macrotext")
-    check("Cast macro casts Fishing directly without consuming the press on lure use",
+    check("first hotkey press applies the best lure and clearly prompts for the next press",
           cast_button.GetAttribute(cast_button, "type") == "macro" and
-          cast_macro == "/cast Fishing" and
-          cast_button.label.GetText(cast_button.label) == "Cast: Ctrl+F" and
+          cast_macro == "/use item:6533\n/use 16" and
+          cast_button.label.GetText(cast_button.label) == "Lure: Ctrl+F" and
+          "press again to cast" in (lua.globals().WarRoomFishingHUD.state.GetText(
+              lua.globals().WarRoomFishingHUD.state) or "") and
           lua.globals().WarRoomFishingLureButton is None)
     lua.execute("Harness.mainHandEnchant = true Harness.mainHandEnchantSeconds = 720 Harness.mainHandEnchantStart = Harness.time WarRoom:UpdateFishingHUD()")
-    check("Cast skips lure use and shows the applied-lure countdown in its own box",
+    check("after lure applies, the same key becomes a direct Fishing cast",
           lua.eval("WarRoomFishingCastButton:GetAttribute('macrotext')") == "/cast Fishing" and
+          lua.eval("WarRoomFishingCastButton.label:GetText()") == "Cast: Ctrl+F" and
           "Lure 12:00" in (lua.globals().WarRoomFishingHUD.lureBox.label.GetText(
               lua.globals().WarRoomFishingHUD.lureBox.label) or ""))
     lua.execute("Harness.time = Harness.time + 3 WarRoom:UpdateFishingHUD()")
