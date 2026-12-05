@@ -557,10 +557,15 @@ function WR:BuildFishingHUD()
     hud:SetPoint("TOP", UIParent, "TOP", 0, -150)
     hud:SetFrameStrata("HIGH")
     hud:SetMovable(true)
-    hud:SetResizable(true)
-    hud:SetMinResize(FISHING_HUD_MIN_WIDTH, FISHING_HUD_MIN_HEIGHT)
-    hud:SetMaxResize(FISHING_HUD_MAX_WIDTH, FISHING_HUD_MAX_HEIGHT)
-    hud:SetClampedToScreen(true)
+    if hud.SetResizable then pcall(hud.SetResizable, hud, true) end
+    if hud.SetResizeBounds then
+        pcall(hud.SetResizeBounds, hud, FISHING_HUD_MIN_WIDTH, FISHING_HUD_MIN_HEIGHT,
+            FISHING_HUD_MAX_WIDTH, FISHING_HUD_MAX_HEIGHT)
+    else
+        if hud.SetMinResize then pcall(hud.SetMinResize, hud, FISHING_HUD_MIN_WIDTH, FISHING_HUD_MIN_HEIGHT) end
+        if hud.SetMaxResize then pcall(hud.SetMaxResize, hud, FISHING_HUD_MAX_WIDTH, FISHING_HUD_MAX_HEIGHT) end
+    end
+    if hud.SetClampedToScreen then pcall(hud.SetClampedToScreen, hud, true) end
     hud:EnableMouse(true)
     hud:RegisterForDrag("LeftButton")
     hud:SetScript("OnDragStart", function(frame) frame:StartMoving() end)
@@ -611,7 +616,7 @@ function WR:BuildFishingHUD()
     if resize.SetNormalTexture then resize:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up") end
     if resize.SetHighlightTexture then resize:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight") end
     resize:SetScript("OnMouseDown", function(_, mouseButton)
-        if mouseButton == "LeftButton" and not IsCombat() then hud:StartSizing("BOTTOMRIGHT") end
+        if mouseButton == "LeftButton" and not IsCombat() and hud.StartSizing then hud:StartSizing("BOTTOMRIGHT") end
     end)
     resize:SetScript("OnMouseUp", function()
         hud:StopMovingOrSizing()
@@ -634,7 +639,7 @@ function WR:BuildFishingHUD()
             end
         end
     end
-    if f.hudHidden then hud:Hide() else hud:Show() end
+    hud:Show()
     self:UpdateFishingHUD()
     hud:SetScript("OnUpdate", function(_, elapsed)
         hud.updateElapsed = (hud.updateElapsed or 0) + elapsed
@@ -973,15 +978,20 @@ function WR:HandleFishingCommand(rest)
     rest = string.lower(tostring(rest or "")):gsub("^%s+", ""):gsub("%s+$", "")
     local action, arg1, arg2 = rest:match("^(%S*)%s*(%S*)%s*(.-)$")
     action, arg1, arg2 = action or "", arg1 or "", arg2 or ""
-    if action == "" then
-        self:ShowTab("fishing")
+    if action == "" or action == "show" or action == "open" then
+        local hud = self:BuildFishingHUD()
+        if hud then hud:Show() end
+        FishingDB(self).hudHidden = nil
+        if action == "" then self:ShowTab("fishing") end
         return
-    elseif action == "widget" or action == "compact" then
+    elseif action == "hide" then
+        local hud = self:BuildFishingHUD()
+        if hud then hud:Hide() end
+        return
+    elseif action == "widget" or action == "compact" or action == "toggle" then
         local hud = self:BuildFishingHUD()
         if hud then
-            local f = FishingDB(self)
-            f.hudHidden = hud:IsShown()
-            if f.hudHidden then hud:Hide() else hud:Show() end
+            if hud:IsShown() then hud:Hide() else hud:Show() end
         end
         return
     elseif action == "bind" then
@@ -1068,7 +1078,12 @@ events:SetScript("OnEvent", function(_, event, ...)
             return
         elseif event == "PLAYER_LOGIN" then
             WR:StartFishingSession("reload/login")
-            WR:BuildFishingHUD()
+            local ok, hud = pcall(WR.BuildFishingHUD, WR)
+            if not ok or not hud then
+                WR:Print("Fishing HUD did not initialize" .. (not ok and (": " .. tostring(hud)) or "; use /wr fishing show"))
+            else
+                hud:Show()
+            end
             return
         elseif event == "PLAYER_LOGOUT" then
             local f = FishingDB(WR)

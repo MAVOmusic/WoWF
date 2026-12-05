@@ -9,6 +9,16 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — v0.7.48 — WarRoom 0.5.38 Fishing HUD startup and access fix
+
+- `[startup]` Make the compact HUD visible on every login even if an older saved setting marked it hidden; report initialization failures rather than swallowing them.
+- `[commands]` Add direct `/wr fishing show`, `hide`, `widget` (toggle), and `/wr fishing size` access; `/wr fishing` opens both the page and compact HUD, and `/wr fishhud show` is accepted. Hide is session-only so next login restores the HUD.
+- `[compat]` Guard optional resize APIs and use resize-bounds APIs when exposed, avoiding failure to create the whole HUD on clients with a narrower Frame API.
+- `[test]` WarRoom harness **603/603** and Forever Companion harness **52/52** pass.
+- `[release]` `release/WarRoom-0.5.38.zip` · SHA-256 `ec2667f13fd5aa68cd8ff58c92bad1e43397a36683e3425588ce71210f95f532`.
+
+---
+
 ## 2026-12-03 — v0.7.47 — WarRoom 0.5.37 resizable Cast/Catch Fishing HUD
 
 - `[ui]` Increased the cramped HUD default to 540×156, added a lower-right drag resize grip, saved size and `/wr fishing size <w> <h>|reset`; removed the confusing decorative fish/pole icons and made the two action buttons explicit.
