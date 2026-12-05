@@ -562,6 +562,10 @@ function WR:UpdateFishingHUD()
     end
     hud.skill:SetText("Fishing  " .. tostring(skill) .. " / " .. tostring(cap > 0 and cap or "?") ..
         "       " .. tostring(session.casts) .. " casts · " .. tostring(session.catches) .. " catches")
+    if hud.skill.SetWidth then hud.skill:SetWidth(math.max(180, (hud:GetWidth() or FISHING_HUD_WIDTH) - 210)) end
+    if hud.skill.SetWordWrap then hud.skill:SetWordWrap(false) end
+    if hud.state.SetWidth then hud.state:SetWidth(math.max(180, (hud:GetWidth() or FISHING_HUD_WIDTH) - 24)) end
+    if hud.state.SetWordWrap then hud.state:SetWordWrap(false) end
     hud.state:SetText(state)
     hud.location:SetText(zone)
     hud.prompt:SetText(tostring(self.fishingHotkey or "bind: /wr fishing bind CTRL-F") .. "  ·  CAST → CATCH → CAST")
@@ -579,7 +583,7 @@ function WR:UpdateFishingHUD()
     local lureApplied, enchantAPI, lureSeconds = MainHandLureApplied()
     local lureState
     if lureApplied then
-        lureState = "Lure applied · " .. FormatRemaining(lureSeconds)
+        lureState = "Lure: " .. (lure and tostring(lure.name) or "applied") .. " · " .. FormatRemaining(lureSeconds)
     elseif lure then
         lureState = "Lure ready · " .. tostring(lure.name) .. " (auto on cast)"
     else
@@ -589,8 +593,14 @@ function WR:UpdateFishingHUD()
         lureState = lure and ("Lure status unknown · " .. tostring(lure.name) .. " (auto on cast)") or "No lure available"
     end
     hud.lureStatus:SetText(lureState)
+    if hud.lureStatus.SetWidth then hud.lureStatus:SetWidth(math.max(180, (hud:GetWidth() or FISHING_HUD_WIDTH) - 24)) end
+    if hud.lureStatus.SetWordWrap then hud.lureStatus:SetWordWrap(false) end
     local effects = FishingEffects()
     hud.effects:SetText(#effects > 0 and table.concat(effects, "   |   ") or "No fishing-food / water-walking buffs detected")
+    if hud.effects.SetWidth then hud.effects:SetWidth(math.max(180, (hud:GetWidth() or FISHING_HUD_WIDTH) - 24)) end
+    if hud.effects.SetWordWrap then hud.effects:SetWordWrap(false) end
+    if hud.pole.SetWidth then hud.pole:SetWidth(math.max(180, (hud:GetWidth() or FISHING_HUD_WIDTH) - 24)) end
+    if hud.pole.SetWordWrap then hud.pole:SetWordWrap(false) end
 
     if not IsCombat() and hud.cast then
         hud.cast:SetAttribute("type", "macro")
@@ -648,14 +658,22 @@ function WR:BuildFishingHUD()
     local function MakeSecure(name, width, label, x)
         local buttonOK, button = pcall(CreateFrame, "Button", name, hud, "SecureActionButtonTemplate")
         if not buttonOK or not button then return nil end
-        button:SetSize(width, 30)
+        button:SetSize(width, 34)
         button:SetPoint("BOTTOMLEFT", hud, "BOTTOMLEFT", x, 12)
         if button.SetNormalTexture then button:SetNormalTexture("Interface\\Buttons\\UI-Panel-Button-Up") end
         if button.SetPushedTexture then button:SetPushedTexture("Interface\\Buttons\\UI-Panel-Button-Down") end
         if button.SetHighlightTexture then button:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square") end
+        for _, getter in ipairs({ "GetNormalTexture", "GetPushedTexture", "GetHighlightTexture" }) do
+            if button[getter] then
+                local okTexture, texture = pcall(button[getter], button)
+                if okTexture and texture and texture.SetAllPoints then pcall(texture.SetAllPoints, texture, button) end
+            end
+        end
         button:RegisterForClicks("LeftButtonUp")
         button:SetAttribute("useOnKeyDown", false)
-        button.label = HUDText(button, name .. "Label", 11, "CENTER", 0, 0, "CENTER")
+        button.label = HUDText(button, name .. "Label", 12, "CENTER", 0, 0, "CENTER")
+        button.label:SetWidth(width - 16)
+        if button.label.SetWordWrap then button.label:SetWordWrap(false) end
         button.label:SetText(label)
         return button
     end

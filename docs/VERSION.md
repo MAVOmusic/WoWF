@@ -5,6 +5,20 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.50 — 2026-12-03 — "WarRoom 0.5.40: full-width Cast control and timer rows"
+
+**Status:** candidate; 606/606 WarRoom and 52/52 Forever Companion simulation checks pass; in-client rendering not verified · **Addon:** WarRoom 0.5.40
+**Package:** `release/WarRoom-0.5.40.zip` · SHA-256 `abe7ffb04e352ed791e40e6ccb84d3835bd18b62af567a5bbbab41cc723632b5`
+
+### Added / changed
+- Stretch button state textures to the full clickable rectangle and constrain the short Cast label to a centered, single-line width.
+- Separate fixed-width lure, pole and effect lines; show the lure name with its active countdown and keep food/water-walking durations right aligned.
+
+### Verification
+- WarRoom harness: **606/606**; Forever Companion harness: **52/52**. Simulated only.
+
+---
+
 ## v0.7.49 — 2026-12-03 — "WarRoom 0.5.39: Fishing HUD cleanup and effect timers"
 
 **Status:** candidate; 604/604 WarRoom and 52/52 Forever Companion simulation checks pass; client aura/action behavior not live-verified · **Addon:** WarRoom 0.5.39

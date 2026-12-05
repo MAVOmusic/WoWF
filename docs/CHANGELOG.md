@@ -9,6 +9,16 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — v0.7.50 — WarRoom 0.5.40 full-width Cast control and timer rows
+
+- `[ui]` Explicitly stretch normal, pressed and hover textures across the secure Cast button's full clickable area; bound its centered, non-wrapping label to the button width.
+- `[layout]` Give lure/effect text fixed-width single-line regions and keep Fishing-food / Water Walking indicators right aligned, separate from the pole row.
+- `[timers]` Include the selected lure's name alongside its countdown and retain live aura-duration countdowns for Fishing food and Water Walking.
+- `[test]` WarRoom harness **606/606** and Forever Companion harness **52/52** pass.
+- `[release]` `release/WarRoom-0.5.40.zip` · SHA-256 `abe7ffb04e352ed791e40e6ccb84d3835bd18b62af567a5bbbab41cc723632b5`.
+
+---
+
 ## 2026-12-03 — v0.7.49 — WarRoom 0.5.39 Fishing HUD cleanup and effect timers
 
 - `[ui]` Remove the redundant Apply Best Lure button and the icon clutter. Keep one short, legible **Cast** button; increase the default HUD size and place status text in separate rows to prevent clipping/overlap.
