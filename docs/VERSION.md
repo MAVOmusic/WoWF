@@ -5,6 +5,22 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## LevelXP 0.1.6 — 2026-12-03 — "Compact panel under the player power bar"
+
+**Status:** candidate; XP and power-bar anchor simulation pass; live client layout checked by user · **Addon:** Level XP 0.1.6
+**Package:** `release/LevelXP-0.1.6.zip` · SHA-256 `a7db73eb2767a061a53ba89fd84e9adbca1193bbde2f7c8d864f7094216ce0ff`
+
+### Added / changed
+- Match the frame-local texture and `GameFontNormalSmall` construction used by WarRoom's Fishing HUD.
+- Default-anchor beneath `PlayerFrameManaBar`, sized to its live width; format percent and exact XP remaining on separate lines.
+- Dragging detaches the panel; `/xp reset` returns it under the player power bar.
+
+### Verification
+- Headless test simulates a 136 px power bar and checks matching HUD width, anchor, and text.
+- User screenshot confirms the previous HUD renders; this compact placement remains to be confirmed in game.
+
+---
+
 ## LevelXP 0.1.5 — 2026-12-03 — "Rebuild using the Fishing HUD pattern"
 
 **Status:** candidate; formatting and Fishing-style HUD simulation pass; live rendering unverified · **Addon:** Level XP 0.1.5

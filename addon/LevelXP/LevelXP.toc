@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: Level XP
-## Notes: A bright XP HUD built with the same frame-local rendering approach as the Fishing HUD.
+## Notes: A compact XP HUD sized and anchored beneath the player power bar.
 ## Author: Mavo Music
-## Version: 0.1.5
+## Version: 0.1.6
 ## SavedVariables: LevelXPDB
 ## X-Category: Interface Enhancements
 

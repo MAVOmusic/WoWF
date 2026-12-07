@@ -95,6 +95,8 @@ end
 UIParent = { textureCount = 0, fontStringCount = 0, fontStrings = {} }
 function UIParent:CreateTexture(...) return newTexture(self) end
 function UIParent:CreateFontString(...) return newFontString(self) end
+PlayerFrameManaBar = { width = 136 }
+function PlayerFrameManaBar:GetWidth() return self.width end
 '''
 
 
@@ -121,15 +123,16 @@ def main() -> None:
     events.scripts.OnEvent(events, "PLAYER_LOGIN")
     hud = lua.globals().LevelXP.frame
     assert hud.shown, "HUD should be shown after login"
-    assert hud.width == 520 and hud.height == 100, "saved old layout should upgrade to prominent size"
+    assert hud.width == 136 and hud.height == 48, "HUD should match the rage-bar width"
     assert hud.strata == "HIGH", "HUD should use the working Fishing HUD strata"
-    assert hud.point[1] == "TOP", "HUD should reset to the top-center anchor"
+    assert hud.point[1] == "TOPLEFT" and hud.point[3] == "BOTTOMLEFT" and hud.point[2].width == 136, "HUD should anchor under the power bar"
     assert hud.textureCount >= 7, "HUD frame should own its background, border, and progress textures"
-    assert hud.fontStringCount >= 2, "HUD frame should own its title and XP text"
+    assert hud.fontStringCount >= 3, "HUD frame should own title, percentage, and exact remaining XP text"
     assert hud.fontStrings[2].shown, "frame-local XP text should be shown at login"
     assert lua.globals().LevelXPDB.hidden is False, "upgrade should reveal a previously hidden HUD"
-    assert lua.globals().LevelXPDB.hudVersion == 7, "HUD migration should be marked complete"
-    assert hud.fontStrings[2].value == "62% - (7,655 XP to level up)"
+    assert lua.globals().LevelXPDB.hudVersion == 9, "HUD migration should be marked complete"
+    assert hud.fontStrings[2].value == "62% -"
+    assert hud.fontStrings[3].value == "(7,655 XP to level up)"
 
     print(f"LevelXP: {len(cases)}/{len(cases)} formatting checks + Fishing-style HUD smoke test passed (simulation only)")
 
