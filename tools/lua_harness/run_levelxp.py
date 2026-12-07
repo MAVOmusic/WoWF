@@ -79,7 +79,9 @@ function CreateFrame(kind, name, parent, template)
     function frame:SetScale(value) self.scale = value end
     function frame:GetLeft() return 74 end
     function frame:GetBottom() return 690 end
-    function frame:SetResizeBounds(...) end
+    function frame:SetResizeBounds(minWidth, minHeight, maxWidth, maxHeight)
+        self.resizeBounds = { minWidth, minHeight, maxWidth, maxHeight }
+    end
     function frame:SetClampedToScreen(...) end
     function frame:SetMovable(...) end
     function frame:SetResizable(...) end
@@ -134,28 +136,29 @@ def main() -> None:
     assert hud.width == 136 and hud.height == 48, "HUD should match the rage-bar width"
     assert hud.strata == "HIGH", "HUD should use the working Fishing HUD strata"
     assert hud.point[1] == "TOP" and hud.point[3] == "BOTTOM" and hud.point[2].width == 136, "HUD should center beneath the power bar"
-    assert hud.scale == 1.5, "default whole-HUD scale should be increased"
+    assert hud.scale == 1.0, "default whole-HUD size should exactly match the rage bar"
     resize_grip = lua.globals().LevelXP.resizeGrip
     resize_grip.scripts.OnMouseDown(resize_grip, "LeftButton")
     assert hud.sizing and lua.globals().LevelXPDB.anchorToPowerBar is False, "grip should detach and resize the full HUD"
+    assert hud.resizeBounds[1] == 72 and hud.resizeBounds[2] == 30, "resize minimum should be small enough to fit under the power bar"
     resize_grip.scripts.OnMouseUp(resize_grip)
     lua.globals().SlashCmdList["LEVELXP"]("scale 10")
     assert hud.scale == 0.3, "scale command should clamp at 30%"
     lua.globals().SlashCmdList["LEVELXP"]("scale 250")
     assert hud.scale == 2.0, "scale command should clamp at 200%"
     initial_percent_size = hud.fontStrings[2].fontSize
-    hud.SetWidth(hud, 80)
+    hud.SetWidth(hud, 72)
     hud.SetHeight(hud, 30)
     hud.scripts.OnSizeChanged(hud)
     assert hud.fontStrings[2].fontSize < initial_percent_size, "percentage text should shrink with the frame"
     assert hud.fontStrings[3].fontSize < initial_percent_size, "remaining XP text should shrink with the frame"
-    assert hud.fontStrings[3].width <= 72, "text region must stay inside a narrower frame"
+    assert hud.fontStrings[3].width <= 64, "text region must stay inside a narrower frame"
     assert hud.fontStrings[2].color[2] == 1, "percentage text should be neon green"
     assert hud.textureCount >= 7, "HUD frame should own its background, border, and progress textures"
     assert hud.fontStringCount >= 3, "HUD frame should own title, percentage, and exact remaining XP text"
     assert hud.fontStrings[2].shown, "frame-local XP text should be shown at login"
     assert lua.globals().LevelXPDB.hidden is False, "upgrade should reveal a previously hidden HUD"
-    assert lua.globals().LevelXPDB.hudVersion == 11, "HUD migration should be marked complete"
+    assert lua.globals().LevelXPDB.hudVersion == 12, "HUD migration should be marked complete"
     assert hud.fontStrings[2].value == "62% -"
     assert hud.fontStrings[3].value == "(7,655 XP to level up)"
 

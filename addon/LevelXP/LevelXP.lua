@@ -6,7 +6,7 @@ local DEFAULTS = {
     y = 690,
     width = 140,
     height = 48,
-    scale = 1.5,
+    scale = 1.0,
     anchorToPowerBar = true,
     hidden = false,
     locked = false,
@@ -56,9 +56,9 @@ local function DB()
     end
     -- Reset once for this new frame implementation so it cannot inherit stale
     -- geometry or a hidden flag from the earlier HUD experiments.
-    if LevelXPDB.hudVersion ~= 11 then
+    if LevelXPDB.hudVersion ~= 12 then
         for key, value in pairs(DEFAULTS) do LevelXPDB[key] = value end
-        LevelXPDB.hudVersion = 11
+        LevelXPDB.hudVersion = 12
     end
     return LevelXPDB
 end
@@ -109,9 +109,9 @@ end
 
 local function SetFreeResizeBounds(frame)
     if frame.SetResizeBounds then
-        pcall(frame.SetResizeBounds, frame, 130, 42, 900, 160)
+        pcall(frame.SetResizeBounds, frame, 72, 30, 900, 160)
     else
-        if frame.SetMinResize then pcall(frame.SetMinResize, frame, 130, 42) end
+        if frame.SetMinResize then pcall(frame.SetMinResize, frame, 72, 30) end
         if frame.SetMaxResize then pcall(frame.SetMaxResize, frame, 900, 160) end
     end
 end
