@@ -5,6 +5,21 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.58 — 2026-12-03 — "Standalone Level XP display"
+
+**Status:** candidate; Lua formatting and package smoke-tested; not verified in a live client · **Addon:** Level XP 0.1.0
+**Package:** `release/LevelXP-0.1.0.zip` · SHA-256 `8e44d37a4a06879bb6a58e2a6fa9528ab817c3479227c3980223113fe3ce6400`
+
+### Added / changed
+- Add a separate minimal addon with a movable/resizable display showing rounded level progress and exact XP remaining (for example, `37% - (12,345 XP to level up)`).
+- Persist display position, size, lock state, and visibility; add `/xp` commands for toggle, show/hide, lock/unlock, help, and reset.
+
+### Verification
+- `python3 tools/lua_harness/run_levelxp.py` passes normal, near-level, zero-XP, and unavailable-cap cases; package integrity checked.
+- No in-client appearance or API behavior verification.
+
+---
+
 ## v0.7.57 — 2026-12-03 — "WarRoom 0.5.47: immediate recast after bobber withdrawal"
 
 **Status:** candidate; 622/622 WarRoom and 52/52 Forever Companion simulation checks pass; in-client behavior not verified · **Addon:** WarRoom 0.5.47

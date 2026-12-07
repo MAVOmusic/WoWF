@@ -9,6 +9,15 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — v0.7.58 — Standalone Level XP display
+
+- `[addon]` Add `addon/LevelXP`, a separate movable/resizable display showing rounded XP percentage and exact XP remaining to level.
+- `[commands]` Add `/xp` and `/levelxp` slash commands for toggle/show/hide, lock/unlock, help, and reset. Store frame geometry and display state in `LevelXPDB`.
+- `[test]` Add `tools/lua_harness/run_levelxp.py`; formatting checks pass for standard, near-level, zero-current-XP and max/no-XP cases. Package integrity checked; no live-client verification.
+- `[release]` `release/LevelXP-0.1.0.zip` · SHA-256 `8e44d37a4a06879bb6a58e2a6fa9528ab817c3479227c3980223113fe3ce6400`.
+
+---
+
 ## 2026-12-03 — v0.7.57 — WarRoom 0.5.47 immediate recast after bobber withdrawal
 
 - `[timer]` Handle Blizzard's `PLAYER_SOFT_INTERACT_CHANGED` event so disappearance of the bobber restores Ready and Cast immediately instead of waiting for the polling fallback. Covers pulling the bobber and moving out of range.

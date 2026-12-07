@@ -20,6 +20,8 @@ on the go), an **in-game addon** (the same plan inside the client), and canonica
 
 **[ForeverCompanion-0.2.3.zip](https://github.com/MAVOmusic/WoWF/raw/main/release/ForeverCompanion-0.2.3.zip)** — the reference panel, including Forever Fishing reference subtabs; contains the `ForeverCompanion/` folder. Both addons install side by side.
 
+**[LevelXP-0.1.0.zip](release/LevelXP-0.1.0.zip)** — a separate, compact XP readout showing current-level percent and exact XP remaining. Drag to move, resize from the bottom-right grip, and use `/xp lock`, `/xp unlock`, or `/xp reset`. It installs as the `LevelXP/` folder alongside the other addons.
+
 Windows, from a copy of this repo (uses the newest zip and extracts it into the client):
 
 ```bat
@@ -50,7 +52,8 @@ python3 -c "import sqlite3; ..."       # or just open data/wowf.xlsx
 | Apply your Excel edits | `python3 scripts/import_xlsx.py` (add `--dry-run` first) |
 | Compile addon data | `python3 scripts/build_addon_data.py` |
 | Package the addon zip | `python3 scripts/build_addon_zip.py` |
-| Test the addon headlessly | `python3 tools/lua_harness/run_harness.py` |
+| Test Forever Companion headlessly | `python3 tools/lua_harness/run_harness.py` |
+| Test Level XP formatting | `python3 tools/lua_harness/run_levelxp.py` (format logic only) |
 
 ## Files
 
@@ -72,9 +75,11 @@ data/wowf.db                       generated SQLite database
 data/wowf.xlsx                     generated workbook (16 sheets)
 
 addon/ForeverCompanion/            reference panel: Next / Gear / Farm / Fishing / Profs  (/fw)
+addon/LevelXP/                     standalone movable/resizable XP readout  (/xp)
 data/catalog/forever_fishing.json  independent factual reference model for Fishing subtabs
 addon/WarRoom/                     WarRoom: plans / Auction / Shopping / live Fishing HUD  (/wr)
 release/ForeverCompanion-*.zip     packaged addon, ready to drop into AddOns
+release/LevelXP-*.zip              standalone XP readout, ready to drop into AddOns
 install-addon.bat                  Windows: extract the zip into the client
 tools/lua_harness/                 headless WoW API stub + addon smoke test
 
