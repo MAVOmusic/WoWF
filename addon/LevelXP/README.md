@@ -1,6 +1,6 @@
 # Level XP
 
-A compact WoW Forever XP HUD that sits directly beneath the player's rage/energy/mana bar and matches its width. The percentage and exact XP remaining are split onto two readable lines, for example:
+A WoW Forever XP HUD below the player's rage/energy/mana bar. It defaults to 150% full-HUD scale; the bottom-right grip resizes width and height after detaching, and `/xp scale 75-200` sets the whole panel proportionally. The percentage and exact XP remaining are split onto two lines:
 
 ```text
 37% - (12,345 XP to level up)
@@ -10,19 +10,20 @@ Targets Interface 16001 (Forever 1.60.1 / Midnight client).
 
 ## Install
 
-Copy the `LevelXP` folder into the game's `Interface/AddOns` folder, or extract `release/LevelXP-0.1.6.zip` there. The result should be:
+Copy the `LevelXP` folder into the game's `Interface/AddOns` folder, or extract `release/LevelXP-0.1.7.zip` there. The result should be:
 
 ```text
 .../_forever_/Interface/AddOns/LevelXP/LevelXP.toc
 ```
 
-Enable **Level XP** at character select, then `/reload` or restart if newly installed. On first load, it anchors below `PlayerFrameManaBar` (the player power bar) and sizes itself to that bar's width. Updating to this version resets the previous position and layout once. Dragging detaches it from the power bar; `/xp reset` reattaches it.
+Enable **Level XP** at character select, then `/reload` or restart if newly installed. On first load, it anchors below `PlayerFrameManaBar` and uses the bar's width as its base size, then scales the entire HUD to 150%. Updating to this version resets the previous position and layout once. Dragging or using the resize grip detaches it; `/xp reset` reattaches it.
 
 ## Use
 
-- The compact panel is the same width as the player power bar; the XP percentage and exact remaining XP use two lines.
+- The panel's base width matches the player power bar; its default 150% scale enlarges width, height, text, and bar together.
 - Drag the display to move it away from the power bar.
-- Drag the bottom-right corner to resize it. While power-bar-anchored, its width stays matched to the bar.
+- Drag the bottom-right corner to detach and resize both width and height.
+- `/xp scale 75` through `/xp scale 200` scales the entire HUD proportionally.
 - `/xp` toggles the display.
 - `/xp show` or `/xp hide`
 - `/xp lock` / `/xp unlock` to prevent or allow moving/resizing.

@@ -6,6 +6,7 @@ local DEFAULTS = {
     y = 690,
     width = 140,
     height = 48,
+    scale = 1.5,
     anchorToPowerBar = true,
     hidden = false,
     locked = false,
@@ -55,9 +56,9 @@ local function DB()
     end
     -- Reset once for this new frame implementation so it cannot inherit stale
     -- geometry or a hidden flag from the earlier HUD experiments.
-    if LevelXPDB.hudVersion ~= 9 then
+    if LevelXPDB.hudVersion ~= 10 then
         for key, value in pairs(DEFAULTS) do LevelXPDB[key] = value end
-        LevelXPDB.hudVersion = 9
+        LevelXPDB.hudVersion = 10
     end
     return LevelXPDB
 end
@@ -106,13 +107,38 @@ local function FindPlayerPowerBar()
     return nil, nil
 end
 
+local function SetFreeResizeBounds(frame)
+    if frame.SetResizeBounds then
+        pcall(frame.SetResizeBounds, frame, 130, 42, 900, 160)
+    else
+        if frame.SetMinResize then pcall(frame.SetMinResize, frame, 130, 42) end
+        if frame.SetMaxResize then pcall(frame.SetMaxResize, frame, 900, 160) end
+    end
+end
+
+local function DetachFromPowerBar(frame, db)
+    if not db.anchorToPowerBar then return end
+    local left, bottom
+    if frame.GetLeft then left = frame:GetLeft() end
+    if frame.GetBottom then bottom = frame:GetBottom() end
+    db.anchorToPowerBar = false
+    XP.powerBar = nil
+    frame:ClearAllPoints()
+    if left and bottom then
+        frame:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", left, bottom)
+    else
+        frame:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 74, -82)
+    end
+    SetFreeResizeBounds(frame)
+end
+
 local function PositionHUD(frame, db)
     if db.anchorToPowerBar then
         local powerBar, width = FindPlayerPowerBar()
         if powerBar then
             if XP.powerBar ~= powerBar then
                 frame:ClearAllPoints()
-                frame:SetPoint("TOPLEFT", powerBar, "BOTTOMLEFT", 0, -3)
+                frame:SetPoint("TOP", powerBar, "BOTTOM", 0, -3)
                 XP.powerBar = powerBar
             end
         else
@@ -136,13 +162,9 @@ local function PositionHUD(frame, db)
         frame:ClearAllPoints()
         frame:SetPoint(db.point, UIParent, db.relativePoint, db.x, db.y)
         SetFrameSize(frame, db.width, db.height)
-        if frame.SetResizeBounds then
-            pcall(frame.SetResizeBounds, frame, 130, 42, 900, 160)
-        else
-            if frame.SetMinResize then pcall(frame.SetMinResize, frame, 130, 42) end
-            if frame.SetMaxResize then pcall(frame.SetMaxResize, frame, 900, 160) end
-        end
+        SetFreeResizeBounds(frame)
     end
+    if frame.SetScale then frame:SetScale(db.scale or DEFAULTS.scale) end
 end
 
 local function SetFontSize()
@@ -282,6 +304,7 @@ local function BuildFrame()
     if grip.SetHighlightTexture then grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight") end
     grip:SetScript("OnMouseDown", function(_, button)
         if button == "LeftButton" and not DB().locked and frame.StartSizing then
+            DetachFromPowerBar(frame, DB())
             frame:StartSizing("BOTTOMRIGHT")
         end
     end)
@@ -294,8 +317,7 @@ local function BuildFrame()
 
     frame:SetScript("OnDragStart", function(self)
         if not DB().locked then
-            DB().anchorToPowerBar = false
-            XP.powerBar = nil
+            DetachFromPowerBar(self, DB())
             self:StartMoving()
         end
     end)
@@ -316,7 +338,7 @@ local function BuildFrame()
         GameTooltip:SetOwner(frame, "ANCHOR_TOP")
         GameTooltip:SetText("Level XP")
         GameTooltip:AddLine("Drag to move · drag the bottom-right corner to resize", 0.8, 0.85, 0.9, true)
-        GameTooltip:AddLine("/xp lock · /xp unlock · /xp reset", 0.8, 0.85, 0.9, true)
+        GameTooltip:AddLine("/xp scale 75-200 · /xp reset", 0.8, 0.85, 0.9, true)
         GameTooltip:Show()
     end)
     frame:SetScript("OnLeave", function()
@@ -335,6 +357,7 @@ local function Reset()
     db.point, db.relativePoint = DEFAULTS.point, DEFAULTS.relativePoint
     db.x, db.y = DEFAULTS.x, DEFAULTS.y
     db.width, db.height = DEFAULTS.width, DEFAULTS.height
+    db.scale = DEFAULTS.scale
     db.anchorToPowerBar = true
     db.hidden, db.locked = false, false
     if XP.frame then
@@ -369,6 +392,16 @@ local function HandleCommand(message)
     elseif command == "unlock" then
         SetLocked(false)
         Print("frame unlocked; drag to move or use the bottom-right grip to resize")
+    elseif string.match(command, "^scale") then
+        local percent = SafeNumber(string.match(command, "^scale%s+(%d+)$"))
+        if percent then
+            percent = math.max(75, math.min(200, percent))
+            db.scale = percent / 100
+            if frame.SetScale then frame:SetScale(db.scale) end
+            Print("full HUD scaled to " .. tostring(percent) .. "%")
+        else
+            Print("use /xp scale 75-200 · current scale " .. tostring(math.floor((db.scale or DEFAULTS.scale) * 100)) .. "%")
+        end
     elseif command == "reset" then
         Reset()
         Print("position and size reset")
@@ -378,10 +411,11 @@ local function HandleCommand(message)
             tostring(math.floor(frame:GetWidth())) .. "x" .. tostring(math.floor(frame:GetHeight())) ..
             " · " .. tostring(point) .. " " .. tostring(relativePoint) .. " " ..
             tostring(math.floor(x or 0)) .. "," .. tostring(math.floor(y or 0)) ..
+            " · scale " .. tostring(math.floor((DB().scale or DEFAULTS.scale) * 100)) .. "%" ..
             " · power-bar anchored " .. tostring(DB().anchorToPowerBar) ..
             " · UI version " .. tostring(DB().hudVersion))
     elseif command == "help" then
-        Print("/xp toggles · /xp show · /xp hide · /xp lock · /xp unlock · /xp reset · /xp status")
+        Print("/xp show · /xp hide · /xp scale 75-200 · /xp lock · /xp unlock · /xp reset · /xp status")
     else
         Print("unknown command. Use /xp help")
     end

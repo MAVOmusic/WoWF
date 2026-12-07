@@ -9,6 +9,15 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — LevelXP 0.1.7 — Increase and proportionally resize full HUD
+
+- `[ui]` Increase default HUD scale to 150%, scaling the panel, type, border, and progress bar together while retaining the power-bar anchor.
+- `[resize]` Detach on bottom-right grip drag and restore free width+height resize bounds; add `/xp scale 75-200` for proportional whole-panel scaling.
+- `[test]` Verify power-bar match, 150% default, resize-grip detachment, scale command, and formatting in the Lua simulation.
+- `[release]` `release/LevelXP-0.1.7.zip` · SHA-256 `d8677c0594ef2e3451583b0f75eb9a05696f9bc3a4378c712049811538e57c7e`.
+
+---
+
 ## 2026-12-03 — LevelXP 0.1.6 — Compact HUD under the player power bar
 
 - `[ui]` Match the Fishing HUD's frame-local construction, then size the XP panel to `PlayerFrameManaBar` and anchor it immediately below the resource bar. Use a compact two-line readout and thin progress strip to fit the power bar's width.

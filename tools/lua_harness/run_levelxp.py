@@ -69,9 +69,17 @@ function CreateFrame(kind, name, parent, template)
         self.point = { point, relative, relativePoint, x, y }
     end
     function frame:ClearAllPoints() self.point = nil end
+    function frame:GetPoint()
+        if not self.point then return nil end
+        return self.point[1], self.point[2], self.point[3], self.point[4], self.point[5]
+    end
     function frame:SetFrameStrata(value) self.strata = value end
     function frame:SetToplevel(...) end
     function frame:SetAlpha(value) self.alpha = value end
+    function frame:SetScale(value) self.scale = value end
+    function frame:GetLeft() return 74 end
+    function frame:GetBottom() return 690 end
+    function frame:SetResizeBounds(...) end
     function frame:SetClampedToScreen(...) end
     function frame:SetMovable(...) end
     function frame:SetResizable(...) end
@@ -86,7 +94,7 @@ function CreateFrame(kind, name, parent, template)
     function frame:Hide() self.shown = false end
     function frame:IsShown() return self.shown end
     function frame:StartMoving() end
-    function frame:StartSizing(...) end
+    function frame:StartSizing(...) self.sizing = true end
     function frame:StopMovingOrSizing() end
     if name then MockFrames[name] = frame end
     MockFrameList[#MockFrameList + 1] = frame
@@ -125,16 +133,23 @@ def main() -> None:
     assert hud.shown, "HUD should be shown after login"
     assert hud.width == 136 and hud.height == 48, "HUD should match the rage-bar width"
     assert hud.strata == "HIGH", "HUD should use the working Fishing HUD strata"
-    assert hud.point[1] == "TOPLEFT" and hud.point[3] == "BOTTOMLEFT" and hud.point[2].width == 136, "HUD should anchor under the power bar"
+    assert hud.point[1] == "TOP" and hud.point[3] == "BOTTOM" and hud.point[2].width == 136, "HUD should center beneath the power bar"
+    assert hud.scale == 1.5, "default whole-HUD scale should be increased"
+    resize_grip = lua.globals().LevelXP.resizeGrip
+    resize_grip.scripts.OnMouseDown(resize_grip, "LeftButton")
+    assert hud.sizing and lua.globals().LevelXPDB.anchorToPowerBar is False, "grip should detach and resize the full HUD"
+    resize_grip.scripts.OnMouseUp(resize_grip)
+    lua.globals().SlashCmdList["LEVELXP"]("scale 125")
+    assert hud.scale == 1.25, "scale command should resize the entire HUD proportionally"
     assert hud.textureCount >= 7, "HUD frame should own its background, border, and progress textures"
     assert hud.fontStringCount >= 3, "HUD frame should own title, percentage, and exact remaining XP text"
     assert hud.fontStrings[2].shown, "frame-local XP text should be shown at login"
     assert lua.globals().LevelXPDB.hidden is False, "upgrade should reveal a previously hidden HUD"
-    assert lua.globals().LevelXPDB.hudVersion == 9, "HUD migration should be marked complete"
+    assert lua.globals().LevelXPDB.hudVersion == 10, "HUD migration should be marked complete"
     assert hud.fontStrings[2].value == "62% -"
     assert hud.fontStrings[3].value == "(7,655 XP to level up)"
 
-    print(f"LevelXP: {len(cases)}/{len(cases)} formatting checks + Fishing-style HUD smoke test passed (simulation only)")
+    print(f"LevelXP: {len(cases)}/{len(cases)} formatting checks + power-bar scale/resize HUD smoke test passed (simulation only)")
 
 
 if __name__ == "__main__":
