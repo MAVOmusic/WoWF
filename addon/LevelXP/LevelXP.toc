@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: Level XP
-## Notes: A scalable XP HUD below the player power bar; corner drag resizes the whole panel.
+## Notes: A green, scalable XP HUD below the player power bar; text follows box resizing.
 ## Author: Mavo Music
-## Version: 0.1.7
+## Version: 0.1.8
 ## SavedVariables: LevelXPDB
 ## X-Category: Interface Enhancements
 

@@ -56,9 +56,9 @@ local function DB()
     end
     -- Reset once for this new frame implementation so it cannot inherit stale
     -- geometry or a hidden flag from the earlier HUD experiments.
-    if LevelXPDB.hudVersion ~= 10 then
+    if LevelXPDB.hudVersion ~= 11 then
         for key, value in pairs(DEFAULTS) do LevelXPDB[key] = value end
-        LevelXPDB.hudVersion = 10
+        LevelXPDB.hudVersion = 11
     end
     return LevelXPDB
 end
@@ -169,12 +169,16 @@ end
 
 local function SetFontSize()
     if not XP.frame or not XP.percentText or not XP.remainingText then return end
-    local width = XP.frame:GetWidth()
-    local percentSize = math.max(10, math.min(12, width / 11))
-    local remainingSize = math.max(7, math.min(9, width / 16))
+    local width, height = XP.frame:GetWidth(), XP.frame:GetHeight()
+    local percentSize = math.max(5, math.min(24, math.min(width / 10, height * 0.34)))
+    local remainingSize = math.max(4, math.min(20, math.min(width / 15, height * 0.21)))
+    local titleSize = math.max(4, math.min(14, height * 0.16))
     local font = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
     XP.percentText:SetFont(font, percentSize, "")
     XP.remainingText:SetFont(font, remainingSize, "")
+    if XP.titleText then XP.titleText:SetFont(font, titleSize, "") end
+    XP.percentText:SetWidth(math.max(1, width - 8))
+    XP.remainingText:SetWidth(math.max(1, width - 8))
 end
 
 local function MakeText(parent, size, point, x, y, justify)
@@ -276,6 +280,7 @@ local function BuildFrame()
     XP.titleText = title
 
     local percentText = MakeText(frame, 12, "TOP", 0, -13, "CENTER")
+    percentText:SetTextColor(0.22, 1, 0.08, 1)
     percentText:SetWidth(db.width - 8)
     percentText:SetText("--% -")
     XP.percentText = percentText
@@ -329,8 +334,6 @@ local function BuildFrame()
         local saved = DB()
         saved.width = self:GetWidth()
         saved.height = self:GetHeight()
-        percentText:SetWidth(math.max(110, self:GetWidth() - 8))
-        remainingText:SetWidth(math.max(110, self:GetWidth() - 8))
         SetFontSize()
         XP:Refresh()
     end)
@@ -338,7 +341,7 @@ local function BuildFrame()
         GameTooltip:SetOwner(frame, "ANCHOR_TOP")
         GameTooltip:SetText("Level XP")
         GameTooltip:AddLine("Drag to move · drag the bottom-right corner to resize", 0.8, 0.85, 0.9, true)
-        GameTooltip:AddLine("/xp scale 75-200 · /xp reset", 0.8, 0.85, 0.9, true)
+        GameTooltip:AddLine("/xp scale 30-200 · /xp reset", 0.8, 0.85, 0.9, true)
         GameTooltip:Show()
     end)
     frame:SetScript("OnLeave", function()
@@ -395,12 +398,12 @@ local function HandleCommand(message)
     elseif string.match(command, "^scale") then
         local percent = SafeNumber(string.match(command, "^scale%s+(%d+)$"))
         if percent then
-            percent = math.max(75, math.min(200, percent))
+            percent = math.max(30, math.min(200, percent))
             db.scale = percent / 100
             if frame.SetScale then frame:SetScale(db.scale) end
             Print("full HUD scaled to " .. tostring(percent) .. "%")
         else
-            Print("use /xp scale 75-200 · current scale " .. tostring(math.floor((db.scale or DEFAULTS.scale) * 100)) .. "%")
+            Print("use /xp scale 30-200 · current scale " .. tostring(math.floor((db.scale or DEFAULTS.scale) * 100)) .. "%")
         end
     elseif command == "reset" then
         Reset()
@@ -415,7 +418,7 @@ local function HandleCommand(message)
             " · power-bar anchored " .. tostring(DB().anchorToPowerBar) ..
             " · UI version " .. tostring(DB().hudVersion))
     elseif command == "help" then
-        Print("/xp show · /xp hide · /xp scale 75-200 · /xp lock · /xp unlock · /xp reset · /xp status")
+        Print("/xp show · /xp hide · /xp scale 30-200 · /xp lock · /xp unlock · /xp reset · /xp status")
     else
         Print("unknown command. Use /xp help")
     end
