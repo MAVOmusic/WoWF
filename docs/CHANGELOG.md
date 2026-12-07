@@ -9,6 +9,15 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — LevelXP 0.1.5 — Rebuild using the working Fishing HUD pattern
+
+- `[ui]` Replace the previous drawing experiment with the established WarRoom Fishing HUD construction: normal `UIParent` frame at `HIGH` strata, frame-local background/border/progress textures, `SetColorTexture`, and frame-local `GameFontNormalSmall` font strings.
+- `[migration]` Reset saved position, size, and visibility once more; default position is top-center with a 520×100 panel.
+- `[test]` Smoke-test the Fishing-style frame, text, textures, startup visibility, and XP formatting. Still needs in-client visual confirmation.
+- `[release]` `release/LevelXP-0.1.5.zip` · SHA-256 `bfc82e4b574e852d2d0541c2858976d412040982b31a6013cf1ce37ba757a75c`.
+
+---
+
 ## 2026-12-03 — LevelXP 0.1.4 — Draw HUD on the root UI layer
 
 - `[ui]` The client's status now reports a nonzero 519×100 frame but no visible content. Move the visible title, XP text, background, cyan border, and progress bar out of the control frame and attach them directly to `UIParent`; retain the frame for drag/resize input only.

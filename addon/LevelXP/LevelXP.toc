@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: Level XP
-## Notes: A bright XP HUD rendered directly on the root UI layer, with movable and resizable controls.
+## Notes: A bright XP HUD built with the same frame-local rendering approach as the Fishing HUD.
 ## Author: Mavo Music
-## Version: 0.1.4
+## Version: 0.1.5
 ## SavedVariables: LevelXPDB
 ## X-Category: Interface Enhancements
 

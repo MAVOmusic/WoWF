@@ -10,13 +10,13 @@ Targets Interface 16001 (Forever 1.60.1 / Midnight client).
 
 ## Install
 
-Copy the `LevelXP` folder into the game's `Interface/AddOns` folder, or extract `release/LevelXP-0.1.4.zip` there. The result should be:
+Copy the `LevelXP` folder into the game's `Interface/AddOns` folder, or extract `release/LevelXP-0.1.5.zip` there. The result should be:
 
 ```text
 .../_forever_/Interface/AddOns/LevelXP/LevelXP.toc
 ```
 
-Enable **Level XP** at character select, then `/reload` or restart if newly installed. The bordered HUD appears at the top-center of the screen, above other UI layers. Updating from an earlier version resets its saved position, size, and hidden state once. The visible header, text, border, and progress textures are now attached directly to `UIParent` instead of being children of the control frame; the frame remains only for drag/resize input. It is created without a reusable global name and its dimensions use individual setters. If you hide it later, use `/xp show` to bring it back.
+Enable **Level XP** at character select, then `/reload` or restart if newly installed. The bordered HUD appears at the top-center of the screen, above other UI layers. Updating from an earlier version resets its saved position, size, and hidden state once. The HUD now follows the same working construction pattern as WarRoom's Fishing HUD: a normal `UIParent` child at `HIGH` strata, with frame-local textures, a frame-local `GameFontNormalSmall` font string, and `SetColorTexture` styling. If you hide it later, use `/xp show` to bring it back.
 
 ## Use
 

@@ -20,7 +20,7 @@ on the go), an **in-game addon** (the same plan inside the client), and canonica
 
 **[ForeverCompanion-0.2.3.zip](https://github.com/MAVOmusic/WoWF/raw/main/release/ForeverCompanion-0.2.3.zip)** — the reference panel, including Forever Fishing reference subtabs; contains the `ForeverCompanion/` folder. Both addons install side by side.
 
-**[LevelXP-0.1.4.zip](release/LevelXP-0.1.4.zip)** — a separate, high-contrast XP HUD with its text, border, and bar rendered directly on `UIParent`; the frame handles only drag/resize input. Drag to move, resize from the bottom-right grip, and use `/xp show`, `/xp reset`, or `/xp status`. It installs as the `LevelXP/` folder alongside the other addons.
+**[LevelXP-0.1.5.zip](release/LevelXP-0.1.5.zip)** — a separate XP HUD built with the same frame-local textures, text, high strata, and color texture methods as the working Fishing HUD. Drag to move, resize from the bottom-right grip, and use `/xp show`, `/xp reset`, or `/xp status`. It installs as the `LevelXP/` folder alongside the other addons.
 
 Windows, from a copy of this repo (uses the newest zip and extracts it into the client):
 
