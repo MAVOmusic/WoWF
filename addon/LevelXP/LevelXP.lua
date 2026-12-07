@@ -15,6 +15,7 @@ local XP = {
     frame = nil,
     text = nil,
     progressFill = nil,
+    overlayRegions = {},
     resizeGrip = nil,
     ticker = 0,
 }
@@ -64,7 +65,7 @@ local function DB()
     end
     -- Make the redesigned HUD visible once on upgrade, even if an older saved
     -- toggle state had hidden the text-only display.
-    if LevelXPDB.hudVersion ~= 4 then
+    if LevelXPDB.hudVersion ~= 5 then
         LevelXPDB.hidden = false
         LevelXPDB.point = DEFAULTS.point
         LevelXPDB.relativePoint = DEFAULTS.relativePoint
@@ -72,7 +73,7 @@ local function DB()
         LevelXPDB.y = DEFAULTS.y
         LevelXPDB.width = DEFAULTS.width
         LevelXPDB.height = DEFAULTS.height
-        LevelXPDB.hudVersion = 4
+        LevelXPDB.hudVersion = 5
     end
     return LevelXPDB
 end
@@ -123,6 +124,17 @@ local function CreateSolidTexture(parent, layer, red, green, blue, alpha)
     return texture
 end
 
+local function TrackOverlay(region)
+    XP.overlayRegions[#XP.overlayRegions + 1] = region
+    return region
+end
+
+local function ShowOverlay(shown)
+    for _, region in ipairs(XP.overlayRegions) do
+        if shown then region:Show() else region:Hide() end
+    end
+end
+
 local function UpdateProgress(current, maximum)
     if not XP.frame or not XP.progressFill then return end
     current = SafeNumber(current)
@@ -161,6 +173,11 @@ local function SetLocked(locked)
     end
 end
 
+local function SetHUDVisible(frame, shown)
+    if shown then frame:Show() else frame:Hide() end
+    ShowOverlay(shown)
+end
+
 local function BuildFrame()
     if XP.frame then return XP.frame end
 
@@ -185,34 +202,35 @@ local function BuildFrame()
 
     -- Build the HUD from explicit textures, not backdrop templates. This keeps
     -- the bright border visible on both old and modern WoW frame APIs.
-    local background = CreateSolidTexture(frame, "BACKGROUND", 0.015, 0.025, 0.045, 0.97)
-    background:SetAllPoints(frame)
+    local background = TrackOverlay(CreateSolidTexture(UIParent, "OVERLAY", 0.015, 0.025, 0.045, 0.97))
+    background:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
+    background:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
 
     local border = 4
-    local top = CreateSolidTexture(frame, "OVERLAY", 0.18, 0.78, 1, 1)
+    local top = TrackOverlay(CreateSolidTexture(UIParent, "OVERLAY", 0.18, 0.78, 1, 1))
     top:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
     top:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
     top:SetHeight(border)
-    local bottom = CreateSolidTexture(frame, "OVERLAY", 0.18, 0.78, 1, 1)
+    local bottom = TrackOverlay(CreateSolidTexture(UIParent, "OVERLAY", 0.18, 0.78, 1, 1))
     bottom:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 0, 0)
     bottom:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
     bottom:SetHeight(border)
-    local left = CreateSolidTexture(frame, "OVERLAY", 0.18, 0.78, 1, 1)
+    local left = TrackOverlay(CreateSolidTexture(UIParent, "OVERLAY", 0.18, 0.78, 1, 1))
     left:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
     left:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 0, 0)
     left:SetWidth(border)
-    local right = CreateSolidTexture(frame, "OVERLAY", 0.18, 0.78, 1, 1)
+    local right = TrackOverlay(CreateSolidTexture(UIParent, "OVERLAY", 0.18, 0.78, 1, 1))
     right:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
     right:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
     right:SetWidth(border)
 
-    local header = frame:CreateFontString(nil, "OVERLAY")
+    local header = TrackOverlay(UIParent:CreateFontString(nil, "OVERLAY"))
     header:SetPoint("TOP", frame, "TOP", 0, -8)
     header:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 12, "OUTLINE")
     header:SetTextColor(0.45, 0.86, 1, 1)
     header:SetText("LEVEL XP")
 
-    local text = frame:CreateFontString(nil, "OVERLAY")
+    local text = TrackOverlay(UIParent:CreateFontString(nil, "OVERLAY"))
     text:SetPoint("TOPLEFT", frame, "TOPLEFT", 10, -25)
     text:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -10, 14)
     text:SetJustifyH("CENTER")
@@ -220,11 +238,11 @@ local function BuildFrame()
     text:SetTextColor(1, 1, 1, 1)
     XP.text = text
 
-    local progressTrack = CreateSolidTexture(frame, "ARTWORK", 0.08, 0.14, 0.19, 1)
+    local progressTrack = TrackOverlay(CreateSolidTexture(UIParent, "OVERLAY", 0.08, 0.14, 0.19, 1))
     progressTrack:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 10, 8)
     progressTrack:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -10, 8)
     progressTrack:SetHeight(4)
-    local progressFill = CreateSolidTexture(frame, "OVERLAY", 0.2, 0.82, 1, 1)
+    local progressFill = TrackOverlay(CreateSolidTexture(UIParent, "OVERLAY", 0.2, 0.82, 1, 1))
     progressFill:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 10, 8)
     progressFill:SetHeight(4)
     progressFill:SetWidth(0)
@@ -285,11 +303,7 @@ local function BuildFrame()
     frame:SetPoint(db.point, UIParent, db.relativePoint, db.x, db.y)
     SetFontSize()
     SetLocked(db.locked)
-    if db.hidden then
-        frame:Hide()
-    else
-        frame:Show()
-    end
+    SetHUDVisible(frame, not db.hidden)
     return frame
 end
 
@@ -307,7 +321,7 @@ local function Reset()
         XP.frame:ClearAllPoints()
         XP.frame:SetPoint(db.point, UIParent, db.relativePoint, db.x, db.y)
         SetFrameSize(XP.frame, db.width, db.height)
-        XP.frame:Show()
+        SetHUDVisible(XP.frame, true)
     end
     SetLocked(false)
     SetFontSize()
@@ -321,19 +335,19 @@ local function HandleCommand(message)
 
     if command == "" or command == "toggle" then
         if frame:IsShown() then
-            frame:Hide()
+            SetHUDVisible(frame, false)
             db.hidden = true
         else
-            frame:Show()
+            SetHUDVisible(frame, true)
             db.hidden = false
             XP:Refresh()
         end
     elseif command == "show" then
-        frame:Show()
+        SetHUDVisible(frame, true)
         db.hidden = false
         XP:Refresh()
     elseif command == "hide" then
-        frame:Hide()
+        SetHUDVisible(frame, false)
         db.hidden = true
     elseif command == "lock" then
         SetLocked(true)

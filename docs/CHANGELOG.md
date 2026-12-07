@@ -9,6 +9,15 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — LevelXP 0.1.4 — Draw HUD on the root UI layer
+
+- `[ui]` The client's status now reports a nonzero 519×100 frame but no visible content. Move the visible title, XP text, background, cyan border, and progress bar out of the control frame and attach them directly to `UIParent`; retain the frame for drag/resize input only.
+- `[migration]` Bump saved HUD layout revision to 5 and reset visibility/placement once on upgrade.
+- `[test]` Verify root-layer regions are created, visible at login, and use the compatibility sizing path. Simulation only; live draw order still needs client confirmation.
+- `[release]` `release/LevelXP-0.1.4.zip` · SHA-256 `beb4165bd9c1f98a0e7cf3bf388da785a07fee220893e3fba19c8ec4536ac638`.
+
+---
+
 ## 2026-12-03 — LevelXP 0.1.3 — Fix zero-size frame reported by client
 
 - `[ui]` The in-game `/xp status` output exposed the cause of the invisible HUD: the client reported `shown · 0x0`. Create the display, resize grip, and event frame without named globals, and set frame width and height individually in addition to `SetSize`.

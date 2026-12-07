@@ -5,6 +5,21 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## LevelXP 0.1.4 — 2026-12-03 — "Render HUD regions directly on UIParent"
+
+**Status:** candidate; formatting and root-region simulation pass; live rendering still unverified · **Addon:** Level XP 0.1.4
+**Package:** `release/LevelXP-0.1.4.zip` · SHA-256 `beb4165bd9c1f98a0e7cf3bf388da785a07fee220893e3fba19c8ec4536ac638`
+
+### Added / changed
+- Move the actual text, border, background, and XP bar textures to root `UIParent` regions, with the frame retained as a mouse/drag/resize controller.
+- Reset the stored layout and visibility once more on upgrade.
+
+### Verification
+- Headless test confirms root regions are created and shown at login; client-specific render behavior is not simulated.
+- Awaiting live-client confirmation.
+
+---
+
 ## LevelXP 0.1.3 — 2026-12-03 — "Fix zero-size HUD in client"
 
 **Status:** candidate; formatting and zero-size compatibility simulation pass; not verified in live client · **Addon:** Level XP 0.1.3

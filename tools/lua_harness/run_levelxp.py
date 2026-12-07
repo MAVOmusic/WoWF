@@ -26,6 +26,8 @@ local function newTexture(owner)
     function texture:SetPoint(...) end
     function texture:SetHeight(value) self.height = value end
     function texture:SetWidth(value) self.width = value end
+    function texture:Show() self.shown = true end
+    function texture:Hide() self.shown = false end
     owner.textureCount = owner.textureCount + 1
     return texture
 end
@@ -37,6 +39,8 @@ local function newFontString(owner)
     function text:SetJustifyH(...) end
     function text:SetJustifyV(...) end
     function text:SetText(value) self.value = value end
+    function text:Show() self.shown = true end
+    function text:Hide() self.shown = false end
     owner.fontStringCount = owner.fontStringCount + 1
     owner.fontStrings[#owner.fontStrings + 1] = text
     return text
@@ -84,7 +88,9 @@ function CreateFrame(kind, name, parent, template)
     MockFrameList[#MockFrameList + 1] = frame
     return frame
 end
-UIParent = {}
+UIParent = { textureCount = 0, fontStringCount = 0, fontStrings = {} }
+function UIParent:CreateTexture(...) return newTexture(self) end
+function UIParent:CreateFontString(...) return newFontString(self) end
 '''
 
 
@@ -114,10 +120,13 @@ def main() -> None:
     assert hud.width == 520 and hud.height == 100, "saved old layout should upgrade to prominent size"
     assert hud.strata == "TOOLTIP" and hud.alpha == 1, "HUD should be top-layer and fully opaque"
     assert hud.point[1] == "TOP", "HUD should reset to the top-center anchor"
-    assert hud.textureCount >= 7, "HUD should include background, border, and progress textures"
+    ui_parent = lua.globals().UIParent
+    assert ui_parent.textureCount >= 7, "root HUD should include background, border, and progress textures"
+    assert ui_parent.fontStringCount >= 2, "root HUD should create header and XP text outside the control frame"
+    assert ui_parent.fontStrings[2].shown, "root XP text should be shown at login"
     assert lua.globals().LevelXPDB.hidden is False, "upgrade should reveal a previously hidden HUD"
-    assert lua.globals().LevelXPDB.hudVersion == 4, "HUD migration should be marked complete"
-    assert hud.fontStrings[2].value == "62% - (7,655 XP to level up)"
+    assert lua.globals().LevelXPDB.hudVersion == 5, "HUD migration should be marked complete"
+    assert ui_parent.fontStrings[2].value == "62% - (7,655 XP to level up)"
 
     print(f"LevelXP: {len(cases)}/{len(cases)} formatting checks + visible-size compatibility smoke test passed (simulation only)")
 
