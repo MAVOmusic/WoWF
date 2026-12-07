@@ -10,13 +10,13 @@ Targets Interface 16001 (Forever 1.60.1 / Midnight client).
 
 ## Install
 
-Copy the `LevelXP` folder into the game's `Interface/AddOns` folder, or extract `release/LevelXP-0.1.2.zip` there. The result should be:
+Copy the `LevelXP` folder into the game's `Interface/AddOns` folder, or extract `release/LevelXP-0.1.3.zip` there. The result should be:
 
 ```text
 .../_forever_/Interface/AddOns/LevelXP/LevelXP.toc
 ```
 
-Enable **Level XP** at character select, then `/reload` or restart if newly installed. The bordered HUD appears at the top-center of the screen, above other UI layers. Updating from an earlier version resets its saved position, size, and hidden state once. If you hide it later, use `/xp show` to bring it back.
+Enable **Level XP** at character select, then `/reload` or restart if newly installed. The bordered HUD appears at the top-center of the screen, above other UI layers. Updating from an earlier version resets its saved position, size, and hidden state once. The frame is created without a reusable global name and its width and height are applied with individual setters for client compatibility. If you hide it later, use `/xp show` to bring it back.
 
 ## Use
 
