@@ -5,6 +5,22 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## LevelXP 0.1.3 — 2026-12-03 — "Fix zero-size HUD in client"
+
+**Status:** candidate; formatting and zero-size compatibility simulation pass; not verified in live client · **Addon:** Level XP 0.1.3
+**Package:** `release/LevelXP-0.1.3.zip` · SHA-256 `382fcd578de3a8a40e566da9614e0d807dfe73dc10b362bf0c7f8dc0f41c7a55`
+
+### Added / changed
+- Use unnamed UI frames to avoid collisions with other global frame names.
+- Apply geometry through `SetSize`, `SetWidth`, and `SetHeight`; reset saved placement and visibility once more on upgrade.
+- Expand `/xp status` to display actual versus saved dimensions.
+
+### Verification
+- The LevelXP harness simulates an ineffective `SetSize` implementation and verifies the compatibility setters yield a 520×100 frame.
+- Still needs confirmation in the live client.
+
+---
+
 ## LevelXP 0.1.2 — 2026-12-03 — "Visible top-center HUD and layout diagnostics"
 
 **Status:** candidate; formatting and HUD startup simulation checks pass; not verified in a live client · **Addon:** Level XP 0.1.2

@@ -64,7 +64,7 @@ local function DB()
     end
     -- Make the redesigned HUD visible once on upgrade, even if an older saved
     -- toggle state had hidden the text-only display.
-    if LevelXPDB.hudVersion ~= 3 then
+    if LevelXPDB.hudVersion ~= 4 then
         LevelXPDB.hidden = false
         LevelXPDB.point = DEFAULTS.point
         LevelXPDB.relativePoint = DEFAULTS.relativePoint
@@ -72,7 +72,7 @@ local function DB()
         LevelXPDB.y = DEFAULTS.y
         LevelXPDB.width = DEFAULTS.width
         LevelXPDB.height = DEFAULTS.height
-        LevelXPDB.hudVersion = 3
+        LevelXPDB.hudVersion = 4
     end
     return LevelXPDB
 end
@@ -101,6 +101,15 @@ local function SetFontSize()
     local size = math.floor(math.min(24, math.max(14, math.min(heightSize, widthSize))))
     local font = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
     XP.text:SetFont(font, size, "OUTLINE")
+end
+
+local function SetFrameSize(frame, width, height)
+    -- SetWidth/SetHeight are the most widely supported calls across the
+    -- different Classic/Fork UI builds; apply all three to avoid a zero-size
+    -- frame when a client shim does not implement SetSize consistently.
+    frame:SetSize(width, height)
+    if frame.SetWidth then frame:SetWidth(width) end
+    if frame.SetHeight then frame:SetHeight(height) end
 end
 
 local function CreateSolidTexture(parent, layer, red, green, blue, alpha)
@@ -155,9 +164,11 @@ end
 local function BuildFrame()
     if XP.frame then return XP.frame end
 
-    local ok, frame = pcall(WoWCreateFrame, "Frame", "LevelXPFrame", UIParent, "BackdropTemplate")
+    -- Keep the HUD unnamed so another addon or an older copy cannot reserve
+    -- a named global frame and leave us manipulating a stale zero-sized frame.
+    local ok, frame = pcall(WoWCreateFrame, "Frame", nil, UIParent, "BackdropTemplate")
     if not ok or not frame then
-        frame = WoWCreateFrame("Frame", "LevelXPFrame", UIParent)
+        frame = WoWCreateFrame("Frame", nil, UIParent)
     end
 
     XP.frame = frame
@@ -219,7 +230,7 @@ local function BuildFrame()
     progressFill:SetWidth(0)
     XP.progressFill = progressFill
 
-    local grip = WoWCreateFrame("Button", "LevelXPResizeGrip", frame)
+    local grip = WoWCreateFrame("Button", nil, frame)
     grip:SetSize(16, 16)
     grip:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -2, 2)
     grip:EnableMouse(true)
@@ -269,7 +280,7 @@ local function BuildFrame()
     -- Upgrade older saved layouts so the HUD is not left tiny after updating.
     db.width = math.max(330, math.min(900, SafeNumber(db.width) or DEFAULTS.width))
     db.height = math.max(76, math.min(180, SafeNumber(db.height) or DEFAULTS.height))
-    frame:SetSize(db.width, db.height)
+    SetFrameSize(frame, db.width, db.height)
     frame:ClearAllPoints()
     frame:SetPoint(db.point, UIParent, db.relativePoint, db.x, db.y)
     SetFontSize()
@@ -295,7 +306,7 @@ local function Reset()
     if XP.frame then
         XP.frame:ClearAllPoints()
         XP.frame:SetPoint(db.point, UIParent, db.relativePoint, db.x, db.y)
-        XP.frame:SetSize(db.width, db.height)
+        SetFrameSize(XP.frame, db.width, db.height)
         XP.frame:Show()
     end
     SetLocked(false)
@@ -334,8 +345,9 @@ local function HandleCommand(message)
         Reset()
         Print("position and size reset")
     elseif command == "status" then
-        Print("HUD " .. (frame:IsShown() and "shown" or "hidden") .. " · " ..
+        Print("HUD " .. (frame:IsShown() and "shown" or "hidden") .. " · actual " ..
             tostring(math.floor(frame:GetWidth())) .. "x" .. tostring(math.floor(frame:GetHeight())) ..
+            " · saved " .. tostring(DB().width) .. "x" .. tostring(DB().height) ..
             " · UI version " .. tostring(DB().hudVersion) .. " · use /xp show or /xp reset")
     elseif command == "help" then
         Print("/xp toggles · /xp show · /xp hide · /xp lock · /xp unlock · /xp reset · /xp status")
@@ -344,7 +356,7 @@ local function HandleCommand(message)
     end
 end
 
-local events = WoWCreateFrame("Frame", "LevelXPEvents")
+local events = WoWCreateFrame("Frame", nil)
 events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("PLAYER_ENTERING_WORLD")

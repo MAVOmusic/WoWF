@@ -9,6 +9,15 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — LevelXP 0.1.3 — Fix zero-size frame reported by client
+
+- `[ui]` The in-game `/xp status` output exposed the cause of the invisible HUD: the client reported `shown · 0x0`. Create the display, resize grip, and event frame without named globals, and set frame width and height individually in addition to `SetSize`.
+- `[migration]` Reset saved HUD geometry and visibility once more; report actual and saved dimensions separately in `/xp status`.
+- `[test]` Simulate a client whose `SetSize` call is ineffective and verify the individual width/height compatibility setters produce the intended visible dimensions.
+- `[release]` `release/LevelXP-0.1.3.zip` · SHA-256 `382fcd578de3a8a40e566da9614e0d807dfe73dc10b362bf0c7f8dc0f41c7a55`.
+
+---
+
 ## 2026-12-03 — LevelXP 0.1.2 — Force HUD into a visible, top-center location
 
 - `[ui]` Pin the larger HUD at the top center and raise it to `TOOLTIP` strata; use `SetColorTexture` with a legacy white-texture fallback for the background, border, and progress bar.

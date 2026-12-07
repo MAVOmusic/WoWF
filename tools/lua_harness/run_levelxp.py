@@ -9,6 +9,7 @@ ADDON = ROOT / "addon" / "LevelXP" / "LevelXP.lua"
 
 MOCK_CLIENT = r'''
 MockFrames = {}
+MockFrameList = {}
 LevelXPDB = { hidden = true, width = 390, height = 54 }
 UnitXP = function() return 12345 end
 UnitXPMax = function() return 20000 end
@@ -51,7 +52,11 @@ function CreateFrame(kind, name, parent, template)
     function frame:SetScript(name, callback) self.scripts[name] = callback end
     function frame:CreateTexture(...) return newTexture(self) end
     function frame:CreateFontString(...) return newFontString(self) end
-    function frame:SetSize(width, height) self.width, self.height = width, height end
+    -- Simulate a client shim whose SetSize is ineffective; LevelXP must still
+    -- get non-zero dimensions from the SetWidth/SetHeight compatibility path.
+    function frame:SetSize(width, height) end
+    function frame:SetWidth(width) self.width = width end
+    function frame:SetHeight(height) self.height = height end
     function frame:GetWidth() return self.width end
     function frame:GetHeight() return self.height end
     function frame:SetPoint(point, relative, relativePoint, x, y)
@@ -76,6 +81,7 @@ function CreateFrame(kind, name, parent, template)
     function frame:StartSizing(...) end
     function frame:StopMovingOrSizing() end
     if name then MockFrames[name] = frame end
+    MockFrameList[#MockFrameList + 1] = frame
     return frame
 end
 UIParent = {}
@@ -100,20 +106,20 @@ def main() -> None:
         actual = formatter(current, maximum)
         assert actual == expected, f"{current}/{maximum}: {actual!r} != {expected!r}"
 
-    events = lua.globals().MockFrames["LevelXPEvents"]
+    events = lua.globals().MockFrameList[1]
     events.scripts.OnEvent(events, "ADDON_LOADED", "LevelXP")
     events.scripts.OnEvent(events, "PLAYER_LOGIN")
-    hud = lua.globals().MockFrames["LevelXPFrame"]
+    hud = lua.globals().LevelXP.frame
     assert hud.shown, "HUD should be shown after login"
-    assert hud.width >= 520 and hud.height >= 100, "saved old layout should upgrade to prominent size"
+    assert hud.width == 520 and hud.height == 100, "saved old layout should upgrade to prominent size"
     assert hud.strata == "TOOLTIP" and hud.alpha == 1, "HUD should be top-layer and fully opaque"
     assert hud.point[1] == "TOP", "HUD should reset to the top-center anchor"
     assert hud.textureCount >= 7, "HUD should include background, border, and progress textures"
     assert lua.globals().LevelXPDB.hidden is False, "upgrade should reveal a previously hidden HUD"
-    assert lua.globals().LevelXPDB.hudVersion == 3, "HUD migration should be marked complete"
+    assert lua.globals().LevelXPDB.hudVersion == 4, "HUD migration should be marked complete"
     assert hud.fontStrings[2].value == "62% - (7,655 XP to level up)"
 
-    print(f"LevelXP: {len(cases)}/{len(cases)} formatting checks + visible HUD smoke test passed (simulation only)")
+    print(f"LevelXP: {len(cases)}/{len(cases)} formatting checks + visible-size compatibility smoke test passed (simulation only)")
 
 
 if __name__ == "__main__":

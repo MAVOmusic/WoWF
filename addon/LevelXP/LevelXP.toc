@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: Level XP
-## Notes: A bright, movable and resizable XP HUD, pinned at the top center above other UI.
+## Notes: A bright, movable and resizable XP HUD with robust sizing, pinned at the top center above other UI.
 ## Author: Mavo Music
-## Version: 0.1.2
+## Version: 0.1.3
 ## SavedVariables: LevelXPDB
 ## X-Category: Interface Enhancements
 
