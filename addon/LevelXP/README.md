@@ -1,6 +1,6 @@
 # Level XP
 
-A tiny standalone WoW Forever addon that displays current-level XP progress and the exact XP remaining, for example:
+A standalone WoW Forever addon with a high-contrast, cyan-bordered HUD that stays above normal UI panels and displays current-level XP progress and exact XP remaining, for example:
 
 ```text
 37% - (12,345 XP to level up)
@@ -10,13 +10,13 @@ Targets Interface 16001 (Forever 1.60.1 / Midnight client).
 
 ## Install
 
-Copy the `LevelXP` folder into the game's `Interface/AddOns` folder, or extract `release/LevelXP-0.1.0.zip` there. The result should be:
+Copy the `LevelXP` folder into the game's `Interface/AddOns` folder, or extract `release/LevelXP-0.1.1.zip` there. The result should be:
 
 ```text
 .../_forever_/Interface/AddOns/LevelXP/LevelXP.toc
 ```
 
-Enable **Level XP** at character select, then `/reload` or restart if newly installed.
+Enable **Level XP** at character select, then `/reload` or restart if newly installed. The bordered HUD appears near screen center; updating from an earlier version resets its old hidden state and small size once. If you hide it later, use `/xp show` to bring it back.
 
 ## Use
 

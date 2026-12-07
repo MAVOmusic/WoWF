@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: Level XP
-## Notes: A compact, movable and resizable display of XP progress and XP remaining to the next level.
+## Notes: A bright, bordered, movable and resizable HUD showing XP progress and XP remaining to the next level.
 ## Author: Mavo Music
-## Version: 0.1.0
+## Version: 0.1.1
 ## SavedVariables: LevelXPDB
 ## X-Category: Interface Enhancements
 
