@@ -34,10 +34,10 @@ end
 local function newFontString(owner)
     local text = { owner = owner, shown = true }
     function text:SetPoint(...) end
-    function text:SetFont(...) end
+    function text:SetFont(font, size, flags) self.fontSize = size end
     function text:SetWidth(value) self.width = value end
     function text:SetWordWrap(...) end
-    function text:SetTextColor(...) end
+    function text:SetTextColor(red, green, blue, alpha) self.color = { red, green, blue, alpha } end
     function text:SetJustifyH(...) end
     function text:SetJustifyV(...) end
     function text:SetText(value) self.value = value end
@@ -139,13 +139,23 @@ def main() -> None:
     resize_grip.scripts.OnMouseDown(resize_grip, "LeftButton")
     assert hud.sizing and lua.globals().LevelXPDB.anchorToPowerBar is False, "grip should detach and resize the full HUD"
     resize_grip.scripts.OnMouseUp(resize_grip)
-    lua.globals().SlashCmdList["LEVELXP"]("scale 125")
-    assert hud.scale == 1.25, "scale command should resize the entire HUD proportionally"
+    lua.globals().SlashCmdList["LEVELXP"]("scale 10")
+    assert hud.scale == 0.3, "scale command should clamp at 30%"
+    lua.globals().SlashCmdList["LEVELXP"]("scale 250")
+    assert hud.scale == 2.0, "scale command should clamp at 200%"
+    initial_percent_size = hud.fontStrings[2].fontSize
+    hud.SetWidth(hud, 80)
+    hud.SetHeight(hud, 30)
+    hud.scripts.OnSizeChanged(hud)
+    assert hud.fontStrings[2].fontSize < initial_percent_size, "percentage text should shrink with the frame"
+    assert hud.fontStrings[3].fontSize < initial_percent_size, "remaining XP text should shrink with the frame"
+    assert hud.fontStrings[3].width <= 72, "text region must stay inside a narrower frame"
+    assert hud.fontStrings[2].color[2] == 1, "percentage text should be neon green"
     assert hud.textureCount >= 7, "HUD frame should own its background, border, and progress textures"
     assert hud.fontStringCount >= 3, "HUD frame should own title, percentage, and exact remaining XP text"
     assert hud.fontStrings[2].shown, "frame-local XP text should be shown at login"
     assert lua.globals().LevelXPDB.hidden is False, "upgrade should reveal a previously hidden HUD"
-    assert lua.globals().LevelXPDB.hudVersion == 10, "HUD migration should be marked complete"
+    assert lua.globals().LevelXPDB.hudVersion == 11, "HUD migration should be marked complete"
     assert hud.fontStrings[2].value == "62% -"
     assert hud.fontStrings[3].value == "(7,655 XP to level up)"
 

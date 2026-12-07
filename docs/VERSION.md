@@ -5,6 +5,22 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## LevelXP 0.1.8 — 2026-12-03 — "Responsive text and 30–200% scaling"
+
+**Status:** candidate; scale/resize simulation passes; live-client behavior awaits confirmation · **Addon:** Level XP 0.1.8
+**Package:** `release/LevelXP-0.1.8.zip` · SHA-256 `bc59245b528dcd8c2e94ab863b8950bc032ecf5a77c1e43d95161f9e552dfea2`
+
+### Added / changed
+- Expand `/xp scale` to 30–200%, with proportional scaling applied to the entire HUD.
+- Recompute title, percentage, and remaining-XP font sizes from both frame dimensions on every resize, keeping text inside the resized panel.
+- Render the percentage in neon green.
+
+### Verification
+- Headless simulation exercises both scale limits and checks that smaller boxes result in smaller fonts.
+- Still requires live-client confirmation.
+
+---
+
 ## LevelXP 0.1.7 — 2026-12-03 — "Increase and scale the full HUD"
 
 **Status:** candidate; HUD scale and resize simulation pass; live-client resizing awaits confirmation · **Addon:** Level XP 0.1.7

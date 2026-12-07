@@ -9,6 +9,15 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — LevelXP 0.1.8 — Font follows resize; scale range 30–200%
+
+- `[resize]` Allow proportional full-HUD scaling from 30% to 200%; choose font sizes from both current frame width and height so reduced boxes also reduce their text.
+- `[style]` Color the percentage neon green.
+- `[test]` Cover low/high scale limits, whole-HUD scale updates, small-box font reduction, and green percentage styling in simulation.
+- `[release]` `release/LevelXP-0.1.8.zip` · SHA-256 `bc59245b528dcd8c2e94ab863b8950bc032ecf5a77c1e43d95161f9e552dfea2`.
+
+---
+
 ## 2026-12-03 — LevelXP 0.1.7 — Increase and proportionally resize full HUD
 
 - `[ui]` Increase default HUD scale to 150%, scaling the panel, type, border, and progress bar together while retaining the power-bar anchor.
