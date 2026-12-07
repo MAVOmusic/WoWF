@@ -20,6 +20,7 @@ local function newTexture(owner)
     local texture = { owner = owner, width = 0, height = 0 }
     function texture:SetTexture(...) end
     function texture:SetVertexColor(...) end
+    function texture:SetColorTexture(...) end
     function texture:SetAllPoints(...) end
     function texture:SetPoint(...) end
     function texture:SetHeight(value) self.height = value end
@@ -53,10 +54,13 @@ function CreateFrame(kind, name, parent, template)
     function frame:SetSize(width, height) self.width, self.height = width, height end
     function frame:GetWidth() return self.width end
     function frame:GetHeight() return self.height end
-    function frame:SetPoint(...) end
-    function frame:ClearAllPoints() end
-    function frame:SetFrameStrata(...) end
+    function frame:SetPoint(point, relative, relativePoint, x, y)
+        self.point = { point, relative, relativePoint, x, y }
+    end
+    function frame:ClearAllPoints() self.point = nil end
+    function frame:SetFrameStrata(value) self.strata = value end
     function frame:SetToplevel(...) end
+    function frame:SetAlpha(value) self.alpha = value end
     function frame:SetClampedToScreen(...) end
     function frame:SetMovable(...) end
     function frame:SetResizable(...) end
@@ -101,9 +105,12 @@ def main() -> None:
     events.scripts.OnEvent(events, "PLAYER_LOGIN")
     hud = lua.globals().MockFrames["LevelXPFrame"]
     assert hud.shown, "HUD should be shown after login"
-    assert hud.width >= 460 and hud.height >= 92, "saved old layout should upgrade to prominent size"
+    assert hud.width >= 520 and hud.height >= 100, "saved old layout should upgrade to prominent size"
+    assert hud.strata == "TOOLTIP" and hud.alpha == 1, "HUD should be top-layer and fully opaque"
+    assert hud.point[1] == "TOP", "HUD should reset to the top-center anchor"
     assert hud.textureCount >= 7, "HUD should include background, border, and progress textures"
     assert lua.globals().LevelXPDB.hidden is False, "upgrade should reveal a previously hidden HUD"
+    assert lua.globals().LevelXPDB.hudVersion == 3, "HUD migration should be marked complete"
     assert hud.fontStrings[2].value == "62% - (7,655 XP to level up)"
 
     print(f"LevelXP: {len(cases)}/{len(cases)} formatting checks + visible HUD smoke test passed (simulation only)")

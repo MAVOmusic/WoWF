@@ -5,6 +5,22 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## LevelXP 0.1.2 — 2026-12-03 — "Visible top-center HUD and layout diagnostics"
+
+**Status:** candidate; formatting and HUD startup simulation checks pass; not verified in a live client · **Addon:** Level XP 0.1.2
+**Package:** `release/LevelXP-0.1.2.zip` · SHA-256 `b07eea46c1396af7a76bea0d48d291c125816a4e73b7abafbc51d5792305dd27`
+
+### Added / changed
+- Pin the larger HUD to the top-center UI layer at `TOOLTIP` strata, explicitly set full alpha, and use `SetColorTexture` with a legacy texture fallback.
+- Reset old saved position, dimensions, and visibility once on upgrade to guarantee a clean visible default.
+- Add `/xp status` for frame visibility and dimensions.
+
+### Verification
+- `python3 tools/lua_harness/run_levelxp.py` passes formatting and HUD startup/migration checks in simulation.
+- Still requires confirmation in the live client.
+
+---
+
 ## LevelXP 0.1.1 — 2026-12-03 — "High-visibility bordered HUD"
 
 **Status:** candidate; formatting and HUD simulation checks pass; not verified in a live client · **Addon:** Level XP 0.1.1

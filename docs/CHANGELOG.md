@@ -9,6 +9,15 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — LevelXP 0.1.2 — Force HUD into a visible, top-center location
+
+- `[ui]` Pin the larger HUD at the top center and raise it to `TOOLTIP` strata; use `SetColorTexture` with a legacy white-texture fallback for the background, border, and progress bar.
+- `[migration]` Bump the saved HUD layout version so updating from 0.1.1 resets stale position, size, and hidden state; add `/xp status` to report shown state and dimensions.
+- `[test]` Extend startup simulation to cover the latest migration and visible HUD state; still requires client confirmation.
+- `[release]` `release/LevelXP-0.1.2.zip` · SHA-256 `b07eea46c1396af7a76bea0d48d291c125816a4e73b7abafbc51d5792305dd27`.
+
+---
+
 ## 2026-12-03 — LevelXP 0.1.1 — High-visibility bordered HUD
 
 - `[ui]` Replace the fragile one-pixel backdrop with a self-contained opaque HUD, thick cyan border, `LEVEL XP` header, and live progress bar; raise it to dialog strata and keep it above normal panels.
