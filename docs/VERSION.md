@@ -5,6 +5,22 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## LevelXP 0.1.9 — 2026-12-03 — "Match bar width and shrink below it"
+
+**Status:** candidate; resize-minimum and responsive-font simulation pass; live resize still needs confirmation · **Addon:** Level XP 0.1.9
+**Package:** `release/LevelXP-0.1.9.zip` · SHA-256 `d91fb26969c72196bdbfa16b75d979f6ad65e13ae297ee20f6c20711150049b2`
+
+### Added / changed
+- Default scale is 100% so the visible HUD width matches the power bar.
+- Lower detached resize minimum to 72×30 and preserve responsive fonts; `/xp scale 30-200` remains available.
+- Reset saved geometry and scale once on upgrade.
+
+### Verification
+- Headless test checks the initial power-bar match, 72 px minimum, full-HUD scale limits, and shrinking text in a small box.
+- Awaiting live-client confirmation.
+
+---
+
 ## LevelXP 0.1.8 — 2026-12-03 — "Responsive text and 30–200% scaling"
 
 **Status:** candidate; scale/resize simulation passes; live-client behavior awaits confirmation · **Addon:** Level XP 0.1.8

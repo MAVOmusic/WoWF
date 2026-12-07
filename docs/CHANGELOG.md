@@ -9,6 +9,16 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — LevelXP 0.1.9 — Match power-bar width and lower resize minimum
+
+- `[layout]` Use 100% scale by default so the HUD's visible width matches the rage/power bar instead of extending beyond it.
+- `[resize]` Lower free-resize bounds from 130×42 to 72×30 so the detached panel can shrink to or below the power-bar width. Keep font sizes responsive to both box dimensions.
+- `[migration]` Reset to the bar-matched default on update; retain `/xp scale 30-200` for whole-HUD scaling.
+- `[test]` Cover 72 px resize bounds, bar-width matching, text shrink, and scale limits in simulation.
+- `[release]` `release/LevelXP-0.1.9.zip` · SHA-256 `d91fb26969c72196bdbfa16b75d979f6ad65e13ae297ee20f6c20711150049b2`.
+
+---
+
 ## 2026-12-03 — LevelXP 0.1.8 — Font follows resize; scale range 30–200%
 
 - `[resize]` Allow proportional full-HUD scaling from 30% to 200%; choose font sizes from both current frame width and height so reduced boxes also reduce their text.
