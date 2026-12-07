@@ -1,6 +1,6 @@
 # Level XP
 
-A standalone WoW Forever addon with a high-contrast, cyan-bordered HUD that stays above normal UI panels and displays current-level XP progress and exact XP remaining, for example:
+A standalone WoW Forever addon with a high-contrast, cyan-bordered HUD pinned to the top-center UI layer. It displays current-level XP progress and exact XP remaining, for example:
 
 ```text
 37% - (12,345 XP to level up)
@@ -10,13 +10,13 @@ Targets Interface 16001 (Forever 1.60.1 / Midnight client).
 
 ## Install
 
-Copy the `LevelXP` folder into the game's `Interface/AddOns` folder, or extract `release/LevelXP-0.1.1.zip` there. The result should be:
+Copy the `LevelXP` folder into the game's `Interface/AddOns` folder, or extract `release/LevelXP-0.1.2.zip` there. The result should be:
 
 ```text
 .../_forever_/Interface/AddOns/LevelXP/LevelXP.toc
 ```
 
-Enable **Level XP** at character select, then `/reload` or restart if newly installed. The bordered HUD appears near screen center; updating from an earlier version resets its old hidden state and small size once. If you hide it later, use `/xp show` to bring it back.
+Enable **Level XP** at character select, then `/reload` or restart if newly installed. The bordered HUD appears at the top-center of the screen, above other UI layers. Updating from an earlier version resets its saved position, size, and hidden state once. If you hide it later, use `/xp show` to bring it back.
 
 ## Use
 
@@ -25,7 +25,8 @@ Enable **Level XP** at character select, then `/reload` or restart if newly inst
 - `/xp` toggles the display.
 - `/xp show` or `/xp hide`
 - `/xp lock` / `/xp unlock` to prevent or allow moving/resizing.
-- `/xp reset` restores the default position and size.
+- `/xp reset` restores the top-center position and large default size.
+- `/xp status` reports whether the frame is shown and its dimensions.
 - `/xp help` lists commands.
 
 The display updates on XP/level events and checks once per second as a fallback. Position, size, lock state, and visibility persist between sessions. It reads the player's XP using `UnitXP("player")` and `UnitXPMax("player")`. At max level (or when the client reports no XP cap), it displays `MAX LEVEL`.

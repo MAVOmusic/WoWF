@@ -1,12 +1,12 @@
 local ADDON_NAME = "LevelXP"
 local WoWCreateFrame = CreateFrame
 local DEFAULTS = {
-    point = "CENTER",
-    relativePoint = "CENTER",
+    point = "TOP",
+    relativePoint = "TOP",
     x = 0,
-    y = -145,
-    width = 460,
-    height = 92,
+    y = -120,
+    width = 520,
+    height = 100,
     hidden = false,
     locked = false,
 }
@@ -64,11 +64,15 @@ local function DB()
     end
     -- Make the redesigned HUD visible once on upgrade, even if an older saved
     -- toggle state had hidden the text-only display.
-    if LevelXPDB.hudVersion ~= 2 then
+    if LevelXPDB.hudVersion ~= 3 then
         LevelXPDB.hidden = false
+        LevelXPDB.point = DEFAULTS.point
+        LevelXPDB.relativePoint = DEFAULTS.relativePoint
+        LevelXPDB.x = DEFAULTS.x
+        LevelXPDB.y = DEFAULTS.y
         LevelXPDB.width = DEFAULTS.width
         LevelXPDB.height = DEFAULTS.height
-        LevelXPDB.hudVersion = 2
+        LevelXPDB.hudVersion = 3
     end
     return LevelXPDB
 end
@@ -101,8 +105,12 @@ end
 
 local function CreateSolidTexture(parent, layer, red, green, blue, alpha)
     local texture = parent:CreateTexture(nil, layer)
-    texture:SetTexture("Interface\\Buttons\\WHITE8X8")
-    texture:SetVertexColor(red, green, blue, alpha)
+    if texture.SetColorTexture then
+        texture:SetColorTexture(red, green, blue, alpha)
+    else
+        texture:SetTexture("Interface\\Buttons\\WHITE8X8")
+        texture:SetVertexColor(red, green, blue, alpha)
+    end
     return texture
 end
 
@@ -153,8 +161,9 @@ local function BuildFrame()
     end
 
     XP.frame = frame
-    frame:SetFrameStrata("DIALOG")
+    frame:SetFrameStrata("TOOLTIP")
     if frame.SetToplevel then frame:SetToplevel(true) end
+    if frame.SetAlpha then frame:SetAlpha(1) end
     frame:SetClampedToScreen(true)
     frame:SetMovable(true)
     frame:SetResizable(true)
@@ -324,8 +333,12 @@ local function HandleCommand(message)
     elseif command == "reset" then
         Reset()
         Print("position and size reset")
+    elseif command == "status" then
+        Print("HUD " .. (frame:IsShown() and "shown" or "hidden") .. " · " ..
+            tostring(math.floor(frame:GetWidth())) .. "x" .. tostring(math.floor(frame:GetHeight())) ..
+            " · UI version " .. tostring(DB().hudVersion) .. " · use /xp show or /xp reset")
     elseif command == "help" then
-        Print("/xp toggles the display · /xp show · /xp hide · /xp lock · /xp unlock · /xp reset")
+        Print("/xp toggles · /xp show · /xp hide · /xp lock · /xp unlock · /xp reset · /xp status")
     else
         Print("unknown command. Use /xp help")
     end
