@@ -5,6 +5,22 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## LevelXP 0.1.7 — 2026-12-03 — "Increase and scale the full HUD"
+
+**Status:** candidate; HUD scale and resize simulation pass; live-client resizing awaits confirmation · **Addon:** Level XP 0.1.7
+**Package:** `release/LevelXP-0.1.7.zip` · SHA-256 `d8677c0594ef2e3451583b0f75eb9a05696f9bc3a4378c712049811538e57c7e`
+
+### Added / changed
+- Start at 150% overall scale, proportionally enlarging all panel elements.
+- Make the bottom-right grip detach the panel and resize width and height; add `/xp scale 75-200` for whole-panel percentage scaling.
+- Keep `/xp reset` attached to the player power bar at its matching base width.
+
+### Verification
+- Headless simulation checks rage-bar width matching, proportional scale changes, detachment, free resize, and XP text formatting.
+- User screenshot confirms the current panel renders; new scale/resize behavior needs in-client confirmation.
+
+---
+
 ## LevelXP 0.1.6 — 2026-12-03 — "Compact panel under the player power bar"
 
 **Status:** candidate; XP and power-bar anchor simulation pass; live client layout checked by user · **Addon:** Level XP 0.1.6
