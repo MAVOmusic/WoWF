@@ -5,6 +5,21 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## LevelXP 0.1.1 — 2026-12-03 — "High-visibility bordered HUD"
+
+**Status:** candidate; formatting and HUD simulation checks pass; not verified in a live client · **Addon:** Level XP 0.1.1
+**Package:** `release/LevelXP-0.1.1.zip` · SHA-256 `c80fb5e63c08f9ba44454179cd5e72fc181d054134d85560c01a9104ee71b42f`
+
+### Added / changed
+- Replace the fragile one-pixel backdrop with an opaque, self-contained HUD with a thick cyan border, clear `LEVEL XP` header, live progress bar, and dialog-strata layering.
+- On first load after upgrade, promote older saved dimensions to 460×92 and show the HUD once, resetting any stale hidden state. Later `/xp hide` choices remain saved.
+
+### Verification
+- `python3 tools/lua_harness/run_levelxp.py` passes formatting, visible-at-login, migration, border-texture, and current-XP-text checks in simulation.
+- No in-client appearance or API behavior verification.
+
+---
+
 ## v0.7.58 — 2026-12-03 — "Standalone Level XP display"
 
 **Status:** candidate; Lua formatting and package smoke-tested; not verified in a live client · **Addon:** Level XP 0.1.0

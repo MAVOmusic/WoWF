@@ -4,9 +4,9 @@ local DEFAULTS = {
     point = "CENTER",
     relativePoint = "CENTER",
     x = 0,
-    y = -160,
-    width = 390,
-    height = 54,
+    y = -145,
+    width = 460,
+    height = 92,
     hidden = false,
     locked = false,
 }
@@ -14,6 +14,7 @@ local DEFAULTS = {
 local XP = {
     frame = nil,
     text = nil,
+    progressFill = nil,
     resizeGrip = nil,
     ticker = 0,
 }
@@ -61,6 +62,14 @@ local function DB()
             LevelXPDB[key] = value
         end
     end
+    -- Make the redesigned HUD visible once on upgrade, even if an older saved
+    -- toggle state had hidden the text-only display.
+    if LevelXPDB.hudVersion ~= 2 then
+        LevelXPDB.hidden = false
+        LevelXPDB.width = DEFAULTS.width
+        LevelXPDB.height = DEFAULTS.height
+        LevelXPDB.hudVersion = 2
+    end
     return LevelXPDB
 end
 
@@ -83,9 +92,29 @@ end
 
 local function SetFontSize()
     if not XP.frame or not XP.text then return end
-    local size = math.floor(math.min(22, math.max(12, XP.frame:GetHeight() * 0.38)))
+    local heightSize = XP.frame:GetHeight() * 0.30
+    local widthSize = XP.frame:GetWidth() / 20
+    local size = math.floor(math.min(24, math.max(14, math.min(heightSize, widthSize))))
     local font = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
     XP.text:SetFont(font, size, "OUTLINE")
+end
+
+local function CreateSolidTexture(parent, layer, red, green, blue, alpha)
+    local texture = parent:CreateTexture(nil, layer)
+    texture:SetTexture("Interface\\Buttons\\WHITE8X8")
+    texture:SetVertexColor(red, green, blue, alpha)
+    return texture
+end
+
+local function UpdateProgress(current, maximum)
+    if not XP.frame or not XP.progressFill then return end
+    current = SafeNumber(current)
+    maximum = SafeNumber(maximum)
+    local ratio = 0
+    if current and maximum and maximum > 0 then
+        ratio = math.max(0, math.min(1, current / maximum))
+    end
+    XP.progressFill:SetWidth(math.max(0, (XP.frame:GetWidth() - 20) * ratio))
 end
 
 function XP:Refresh()
@@ -97,9 +126,11 @@ function XP:Refresh()
     end)
     if not ok then
         self.text:SetText("XP unavailable")
+        UpdateProgress(nil, nil)
         return
     end
     self.text:SetText(self.Format(current, maximum))
+    UpdateProgress(current, maximum)
 end
 
 local function SetLocked(locked)
@@ -123,32 +154,61 @@ local function BuildFrame()
 
     XP.frame = frame
     frame:SetFrameStrata("DIALOG")
+    if frame.SetToplevel then frame:SetToplevel(true) end
     frame:SetClampedToScreen(true)
     frame:SetMovable(true)
     frame:SetResizable(true)
-    frame:SetMinResize(260, 42)
+    frame:SetMinResize(330, 76)
     frame:SetMaxResize(900, 180)
     frame:EnableMouse(true)
     frame:RegisterForDrag("LeftButton")
 
-    if frame.SetBackdrop then
-        frame:SetBackdrop({
-            bgFile = "Interface\\Buttons\\WHITE8X8",
-            edgeFile = "Interface\\Buttons\\WHITE8X8",
-            edgeSize = 1,
-            insets = { left = 1, right = 1, top = 1, bottom = 1 },
-        })
-        frame:SetBackdropColor(0.025, 0.035, 0.055, 0.88)
-        frame:SetBackdropBorderColor(0.22, 0.65, 0.86, 0.9)
-    end
+    -- Build the HUD from explicit textures, not backdrop templates. This keeps
+    -- the bright border visible on both old and modern WoW frame APIs.
+    local background = CreateSolidTexture(frame, "BACKGROUND", 0.015, 0.025, 0.045, 0.97)
+    background:SetAllPoints(frame)
+
+    local border = 4
+    local top = CreateSolidTexture(frame, "OVERLAY", 0.18, 0.78, 1, 1)
+    top:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
+    top:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
+    top:SetHeight(border)
+    local bottom = CreateSolidTexture(frame, "OVERLAY", 0.18, 0.78, 1, 1)
+    bottom:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 0, 0)
+    bottom:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
+    bottom:SetHeight(border)
+    local left = CreateSolidTexture(frame, "OVERLAY", 0.18, 0.78, 1, 1)
+    left:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
+    left:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 0, 0)
+    left:SetWidth(border)
+    local right = CreateSolidTexture(frame, "OVERLAY", 0.18, 0.78, 1, 1)
+    right:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
+    right:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
+    right:SetWidth(border)
+
+    local header = frame:CreateFontString(nil, "OVERLAY")
+    header:SetPoint("TOP", frame, "TOP", 0, -8)
+    header:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 12, "OUTLINE")
+    header:SetTextColor(0.45, 0.86, 1, 1)
+    header:SetText("LEVEL XP")
 
     local text = frame:CreateFontString(nil, "OVERLAY")
-    text:SetPoint("TOPLEFT", frame, "TOPLEFT", 10, -4)
-    text:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -10, 4)
+    text:SetPoint("TOPLEFT", frame, "TOPLEFT", 10, -25)
+    text:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -10, 14)
     text:SetJustifyH("CENTER")
     text:SetJustifyV("MIDDLE")
     text:SetTextColor(1, 1, 1, 1)
     XP.text = text
+
+    local progressTrack = CreateSolidTexture(frame, "ARTWORK", 0.08, 0.14, 0.19, 1)
+    progressTrack:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 10, 8)
+    progressTrack:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -10, 8)
+    progressTrack:SetHeight(4)
+    local progressFill = CreateSolidTexture(frame, "OVERLAY", 0.2, 0.82, 1, 1)
+    progressFill:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 10, 8)
+    progressFill:SetHeight(4)
+    progressFill:SetWidth(0)
+    XP.progressFill = progressFill
 
     local grip = WoWCreateFrame("Button", "LevelXPResizeGrip", frame)
     grip:SetSize(16, 16)
@@ -197,6 +257,9 @@ local function BuildFrame()
     end)
 
     local db = DB()
+    -- Upgrade older saved layouts so the HUD is not left tiny after updating.
+    db.width = math.max(330, math.min(900, SafeNumber(db.width) or DEFAULTS.width))
+    db.height = math.max(76, math.min(180, SafeNumber(db.height) or DEFAULTS.height))
     frame:SetSize(db.width, db.height)
     frame:ClearAllPoints()
     frame:SetPoint(db.point, UIParent, db.relativePoint, db.x, db.y)

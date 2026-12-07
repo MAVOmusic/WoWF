@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Smoke-test LevelXP formatting without a live game client."""
+"""Smoke-test LevelXP formatting and HUD construction without a live game client."""
 from pathlib import Path
 
 from lupa import LuaRuntime
@@ -7,14 +7,80 @@ from lupa import LuaRuntime
 ROOT = Path(__file__).resolve().parents[2]
 ADDON = ROOT / "addon" / "LevelXP" / "LevelXP.lua"
 
+MOCK_CLIENT = r'''
+MockFrames = {}
+LevelXPDB = { hidden = true, width = 390, height = 54 }
+UnitXP = function() return 12345 end
+UnitXPMax = function() return 20000 end
+STANDARD_TEXT_FONT = "mock-font"
+SlashCmdList = {}
+
+local function noop() end
+local function newTexture(owner)
+    local texture = { owner = owner, width = 0, height = 0 }
+    function texture:SetTexture(...) end
+    function texture:SetVertexColor(...) end
+    function texture:SetAllPoints(...) end
+    function texture:SetPoint(...) end
+    function texture:SetHeight(value) self.height = value end
+    function texture:SetWidth(value) self.width = value end
+    owner.textureCount = owner.textureCount + 1
+    return texture
+end
+local function newFontString(owner)
+    local text = { owner = owner }
+    function text:SetPoint(...) end
+    function text:SetFont(...) end
+    function text:SetTextColor(...) end
+    function text:SetJustifyH(...) end
+    function text:SetJustifyV(...) end
+    function text:SetText(value) self.value = value end
+    owner.fontStringCount = owner.fontStringCount + 1
+    owner.fontStrings[#owner.fontStrings + 1] = text
+    return text
+end
+
+function CreateFrame(kind, name, parent, template)
+    local frame = {
+        kind = kind, name = name, parent = parent, template = template,
+        width = 0, height = 0, shown = false, scripts = {},
+        textureCount = 0, fontStringCount = 0, fontStrings = {},
+    }
+    function frame:RegisterEvent(...) end
+    function frame:SetScript(name, callback) self.scripts[name] = callback end
+    function frame:CreateTexture(...) return newTexture(self) end
+    function frame:CreateFontString(...) return newFontString(self) end
+    function frame:SetSize(width, height) self.width, self.height = width, height end
+    function frame:GetWidth() return self.width end
+    function frame:GetHeight() return self.height end
+    function frame:SetPoint(...) end
+    function frame:ClearAllPoints() end
+    function frame:SetFrameStrata(...) end
+    function frame:SetToplevel(...) end
+    function frame:SetClampedToScreen(...) end
+    function frame:SetMovable(...) end
+    function frame:SetResizable(...) end
+    function frame:SetMinResize(...) end
+    function frame:SetMaxResize(...) end
+    function frame:EnableMouse(...) end
+    function frame:RegisterForDrag(...) end
+    function frame:SetShown(value) self.shown = value end
+    function frame:Show() self.shown = true end
+    function frame:Hide() self.shown = false end
+    function frame:IsShown() return self.shown end
+    function frame:StartMoving() end
+    function frame:StartSizing(...) end
+    function frame:StopMovingOrSizing() end
+    if name then MockFrames[name] = frame end
+    return frame
+end
+UIParent = {}
+'''
+
 
 def main() -> None:
     lua = LuaRuntime(unpack_returned_tuples=True)
-    lua.execute(
-        "CreateFrame = function() "
-        "return {RegisterEvent=function() end, SetScript=function() end} "
-        "end; UIParent = {}; SlashCmdList = {}"
-    )
+    lua.execute(MOCK_CLIENT)
     lua.execute(ADDON.read_text(encoding="utf-8"))
     formatter = lua.globals().LevelXP.Format
 
@@ -29,7 +95,18 @@ def main() -> None:
     for current, maximum, expected in cases:
         actual = formatter(current, maximum)
         assert actual == expected, f"{current}/{maximum}: {actual!r} != {expected!r}"
-    print(f"LevelXP formatting: {len(cases)}/{len(cases)} checks passed (simulation only)")
+
+    events = lua.globals().MockFrames["LevelXPEvents"]
+    events.scripts.OnEvent(events, "ADDON_LOADED", "LevelXP")
+    events.scripts.OnEvent(events, "PLAYER_LOGIN")
+    hud = lua.globals().MockFrames["LevelXPFrame"]
+    assert hud.shown, "HUD should be shown after login"
+    assert hud.width >= 460 and hud.height >= 92, "saved old layout should upgrade to prominent size"
+    assert hud.textureCount >= 7, "HUD should include background, border, and progress textures"
+    assert lua.globals().LevelXPDB.hidden is False, "upgrade should reveal a previously hidden HUD"
+    assert hud.fontStrings[2].value == "62% - (7,655 XP to level up)"
+
+    print(f"LevelXP: {len(cases)}/{len(cases)} formatting checks + visible HUD smoke test passed (simulation only)")
 
 
 if __name__ == "__main__":

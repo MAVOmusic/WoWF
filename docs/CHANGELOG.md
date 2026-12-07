@@ -9,6 +9,15 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — LevelXP 0.1.1 — High-visibility bordered HUD
+
+- `[ui]` Replace the fragile one-pixel backdrop with a self-contained opaque HUD, thick cyan border, `LEVEL XP` header, and live progress bar; raise it to dialog strata and keep it above normal panels.
+- `[visibility]` Upgrade older saved layouts to a readable 460×92 HUD and reveal it once after upgrading, even if the earlier text-only frame had been hidden. `/xp hide` remains persistent afterward.
+- `[test]` Expand the Lua smoke test to verify startup visibility, saved-layout migration, HUD textures, and current XP text; formatting and HUD simulation checks pass. Not tested in a live client.
+- `[release]` `release/LevelXP-0.1.1.zip` · SHA-256 `c80fb5e63c08f9ba44454179cd5e72fc181d054134d85560c01a9104ee71b42f`.
+
+---
+
 ## 2026-12-03 — v0.7.58 — Standalone Level XP display
 
 - `[addon]` Add `addon/LevelXP`, a separate movable/resizable display showing rounded XP percentage and exact XP remaining to level.
