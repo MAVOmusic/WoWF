@@ -5,6 +5,20 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## LevelXP 0.1.5 — 2026-12-03 — "Rebuild using the Fishing HUD pattern"
+
+**Status:** candidate; formatting and Fishing-style HUD simulation pass; live rendering unverified · **Addon:** Level XP 0.1.5
+**Package:** `release/LevelXP-0.1.5.zip` · SHA-256 `bfc82e4b574e852d2d0541c2858976d412040982b31a6013cf1ce37ba757a75c`
+
+### Added / changed
+- Rebuild the visual layer to match `WR:BuildFishingHUD`: normal `UIParent` child, `HIGH` strata, frame-local `BACKGROUND`/`BORDER`/`ARTWORK` textures, `SetColorTexture`, and frame-local font strings.
+- Reset saved layout to a visible top-center 520×100 HUD on upgrade.
+
+### Verification
+- Headless simulation checks layout construction and XP formatting; appearance still requires live-client confirmation.
+
+---
+
 ## LevelXP 0.1.4 — 2026-12-03 — "Render HUD regions directly on UIParent"
 
 **Status:** candidate; formatting and root-region simulation pass; live rendering still unverified · **Addon:** Level XP 0.1.4

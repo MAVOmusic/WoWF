@@ -18,7 +18,7 @@ SlashCmdList = {}
 
 local function noop() end
 local function newTexture(owner)
-    local texture = { owner = owner, width = 0, height = 0 }
+    local texture = { owner = owner, width = 0, height = 0, shown = true }
     function texture:SetTexture(...) end
     function texture:SetVertexColor(...) end
     function texture:SetColorTexture(...) end
@@ -32,9 +32,11 @@ local function newTexture(owner)
     return texture
 end
 local function newFontString(owner)
-    local text = { owner = owner }
+    local text = { owner = owner, shown = true }
     function text:SetPoint(...) end
     function text:SetFont(...) end
+    function text:SetWidth(value) self.width = value end
+    function text:SetWordWrap(...) end
     function text:SetTextColor(...) end
     function text:SetJustifyH(...) end
     function text:SetJustifyV(...) end
@@ -78,6 +80,8 @@ function CreateFrame(kind, name, parent, template)
     function frame:EnableMouse(...) end
     function frame:RegisterForDrag(...) end
     function frame:SetShown(value) self.shown = value end
+    function frame:SetNormalTexture(...) end
+    function frame:SetHighlightTexture(...) end
     function frame:Show() self.shown = true end
     function frame:Hide() self.shown = false end
     function frame:IsShown() return self.shown end
@@ -118,17 +122,16 @@ def main() -> None:
     hud = lua.globals().LevelXP.frame
     assert hud.shown, "HUD should be shown after login"
     assert hud.width == 520 and hud.height == 100, "saved old layout should upgrade to prominent size"
-    assert hud.strata == "TOOLTIP" and hud.alpha == 1, "HUD should be top-layer and fully opaque"
+    assert hud.strata == "HIGH", "HUD should use the working Fishing HUD strata"
     assert hud.point[1] == "TOP", "HUD should reset to the top-center anchor"
-    ui_parent = lua.globals().UIParent
-    assert ui_parent.textureCount >= 7, "root HUD should include background, border, and progress textures"
-    assert ui_parent.fontStringCount >= 2, "root HUD should create header and XP text outside the control frame"
-    assert ui_parent.fontStrings[2].shown, "root XP text should be shown at login"
+    assert hud.textureCount >= 7, "HUD frame should own its background, border, and progress textures"
+    assert hud.fontStringCount >= 2, "HUD frame should own its title and XP text"
+    assert hud.fontStrings[2].shown, "frame-local XP text should be shown at login"
     assert lua.globals().LevelXPDB.hidden is False, "upgrade should reveal a previously hidden HUD"
-    assert lua.globals().LevelXPDB.hudVersion == 5, "HUD migration should be marked complete"
-    assert ui_parent.fontStrings[2].value == "62% - (7,655 XP to level up)"
+    assert lua.globals().LevelXPDB.hudVersion == 7, "HUD migration should be marked complete"
+    assert hud.fontStrings[2].value == "62% - (7,655 XP to level up)"
 
-    print(f"LevelXP: {len(cases)}/{len(cases)} formatting checks + visible-size compatibility smoke test passed (simulation only)")
+    print(f"LevelXP: {len(cases)}/{len(cases)} formatting checks + Fishing-style HUD smoke test passed (simulation only)")
 
 
 if __name__ == "__main__":
