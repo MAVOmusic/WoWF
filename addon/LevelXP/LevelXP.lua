@@ -1,11 +1,12 @@
 local ADDON_NAME = "LevelXP"
 local DEFAULTS = {
-    point = "TOP",
-    relativePoint = "TOP",
-    x = 0,
-    y = -150,
-    width = 520,
-    height = 100,
+    point = "BOTTOMLEFT",
+    relativePoint = "BOTTOMLEFT",
+    x = 74,
+    y = 690,
+    width = 140,
+    height = 48,
+    anchorToPowerBar = true,
     hidden = false,
     locked = false,
 }
@@ -14,6 +15,10 @@ local XP = {
     frame = nil,
     text = nil,
     progressFill = nil,
+    percentText = nil,
+    remainingText = nil,
+    titleText = nil,
+    powerBar = nil,
     resizeGrip = nil,
     ticker = 0,
 }
@@ -50,9 +55,9 @@ local function DB()
     end
     -- Reset once for this new frame implementation so it cannot inherit stale
     -- geometry or a hidden flag from the earlier HUD experiments.
-    if LevelXPDB.hudVersion ~= 7 then
+    if LevelXPDB.hudVersion ~= 9 then
         for key, value in pairs(DEFAULTS) do LevelXPDB[key] = value end
-        LevelXPDB.hudVersion = 7
+        LevelXPDB.hudVersion = 9
     end
     return LevelXPDB
 end
@@ -63,8 +68,16 @@ local function Print(message)
     end
 end
 
-local function SavePosition(frame)
+local function SavePosition(frame, keepPowerBarAnchor)
     local db = DB()
+    if not keepPowerBarAnchor then
+        db.anchorToPowerBar = false
+        local left, bottom = frame:GetLeft(), frame:GetBottom()
+        if left and bottom then
+            frame:ClearAllPoints()
+            frame:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", left, bottom)
+        end
+    end
     local point, _, relativePoint, x, y = frame:GetPoint(1)
     db.point = point or DEFAULTS.point
     db.relativePoint = relativePoint or DEFAULTS.relativePoint
@@ -81,11 +94,65 @@ local function SetFrameSize(frame, width, height)
     if frame.SetHeight then frame:SetHeight(height) end
 end
 
+local function FindPlayerPowerBar()
+    local names = { "PlayerFrameManaBar", "PlayerFramePowerBar", "PlayerFrameAlternateManaBar" }
+    for _, name in ipairs(names) do
+        local bar = _G[name]
+        if bar and bar.GetWidth then
+            local ok, width = pcall(bar.GetWidth, bar)
+            if ok and type(width) == "number" and width > 80 then return bar, width end
+        end
+    end
+    return nil, nil
+end
+
+local function PositionHUD(frame, db)
+    if db.anchorToPowerBar then
+        local powerBar, width = FindPlayerPowerBar()
+        if powerBar then
+            if XP.powerBar ~= powerBar then
+                frame:ClearAllPoints()
+                frame:SetPoint("TOPLEFT", powerBar, "BOTTOMLEFT", 0, -3)
+                XP.powerBar = powerBar
+            end
+        else
+            if XP.powerBar ~= false then
+                frame:ClearAllPoints()
+                frame:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 74, -82)
+                XP.powerBar = false
+            end
+            width = DEFAULTS.width
+        end
+        db.width = width
+        SetFrameSize(frame, width, db.height)
+        if frame.SetResizeBounds then
+            pcall(frame.SetResizeBounds, frame, width, 42, width, 96)
+        else
+            if frame.SetMinResize then pcall(frame.SetMinResize, frame, width, 42) end
+            if frame.SetMaxResize then pcall(frame.SetMaxResize, frame, width, 96) end
+        end
+    else
+        XP.powerBar = nil
+        frame:ClearAllPoints()
+        frame:SetPoint(db.point, UIParent, db.relativePoint, db.x, db.y)
+        SetFrameSize(frame, db.width, db.height)
+        if frame.SetResizeBounds then
+            pcall(frame.SetResizeBounds, frame, 130, 42, 900, 160)
+        else
+            if frame.SetMinResize then pcall(frame.SetMinResize, frame, 130, 42) end
+            if frame.SetMaxResize then pcall(frame.SetMaxResize, frame, 900, 160) end
+        end
+    end
+end
+
 local function SetFontSize()
-    if not XP.frame or not XP.text then return end
-    local size = math.floor(math.min(24, math.max(14,
-        math.min(XP.frame:GetHeight() * 0.30, XP.frame:GetWidth() / 20))))
-    XP.text:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", size, "")
+    if not XP.frame or not XP.percentText or not XP.remainingText then return end
+    local width = XP.frame:GetWidth()
+    local percentSize = math.max(10, math.min(12, width / 11))
+    local remainingSize = math.max(7, math.min(9, width / 16))
+    local font = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
+    XP.percentText:SetFont(font, percentSize, "")
+    XP.remainingText:SetFont(font, remainingSize, "")
 end
 
 local function MakeText(parent, size, point, x, y, justify)
@@ -112,26 +179,37 @@ local function AddBorder(frame, color)
 end
 
 function XP:Refresh()
-    if not self.text then return end
+    if not self.percentText or not self.remainingText then return end
     local current, maximum
     local ok = pcall(function()
         current = UnitXP("player")
         maximum = UnitXPMax("player")
     end)
     if not ok then
-        self.text:SetText("XP unavailable")
+        self.percentText:SetText("XP unavailable")
+        self.remainingText:SetText("")
         if self.progressFill then self.progressFill:SetWidth(0) end
         return
     end
-    self.text:SetText(self.Format(current, maximum))
     current = SafeNumber(current)
     maximum = SafeNumber(maximum)
-    local ratio = 0
-    if current and maximum and maximum > 0 then
-        ratio = math.max(0, math.min(1, current / maximum))
+    if not current or not maximum or maximum <= 0 then
+        self.percentText:SetText("MAX LEVEL")
+        self.remainingText:SetText("")
+        if self.progressFill then self.progressFill:SetWidth(0) end
+        return
     end
+    current = math.max(0, math.min(current, maximum))
+    local remaining = math.max(0, maximum - current)
+    local percent = math.floor((current / maximum * 100) + 0.5)
+    self.percentText:SetText(string.format("%d%% -", percent))
+    self.remainingText:SetText("(" .. FormatInteger(remaining) .. " XP to level up)")
     if self.progressFill and self.frame then
-        self.progressFill:SetWidth(math.max(0, self.frame:GetWidth() - 24) * ratio)
+        local ratio = current / maximum
+        self.progressFill:SetWidth(math.max(0, self.frame:GetWidth() - 12) * ratio)
+    end
+    if self.frame and DB().anchorToPowerBar then
+        PositionHUD(self.frame, DB())
     end
 end
 
@@ -156,21 +234,12 @@ local function BuildFrame()
     XP.frame = frame
 
     local db = DB()
-    db.width = math.max(330, math.min(900, SafeNumber(db.width) or DEFAULTS.width))
-    db.height = math.max(76, math.min(180, SafeNumber(db.height) or DEFAULTS.height))
-    SetFrameSize(frame, db.width, db.height)
-    frame:ClearAllPoints()
-    frame:SetPoint(db.point, UIParent, db.relativePoint, db.x, db.y)
+    db.height = math.max(42, math.min(96, SafeNumber(db.height) or DEFAULTS.height))
     frame:SetFrameStrata("HIGH")
     frame:SetMovable(true)
     if frame.SetResizable then pcall(frame.SetResizable, frame, true) end
-    if frame.SetResizeBounds then
-        pcall(frame.SetResizeBounds, frame, 330, 76, 900, 180)
-    else
-        if frame.SetMinResize then pcall(frame.SetMinResize, frame, 330, 76) end
-        if frame.SetMaxResize then pcall(frame.SetMaxResize, frame, 900, 180) end
-    end
     if frame.SetClampedToScreen then pcall(frame.SetClampedToScreen, frame, true) end
+    PositionHUD(frame, db)
     frame:EnableMouse(true)
     frame:RegisterForDrag("LeftButton")
 
@@ -179,23 +248,29 @@ local function BuildFrame()
     background:SetColorTexture(0.035, 0.045, 0.055, 0.97)
     AddBorder(frame, { 0.20, 0.78, 1.0 })
 
-    local title = MakeText(frame, 12, "TOP", 0, -9, "CENTER")
+    local title = MakeText(frame, 7, "TOP", 0, -3, "CENTER")
     title:SetTextColor(0.45, 0.86, 1, 1)
     title:SetText("LEVEL XP")
+    XP.titleText = title
 
-    local text = MakeText(frame, 22, "CENTER", 0, 1, "CENTER")
-    text:SetWidth(db.width - 24)
-    if text.SetWordWrap then text:SetWordWrap(false) end
-    XP.text = text
+    local percentText = MakeText(frame, 12, "TOP", 0, -13, "CENTER")
+    percentText:SetWidth(db.width - 8)
+    percentText:SetText("--% -")
+    XP.percentText = percentText
+
+    local remainingText = MakeText(frame, 8, "TOP", 0, -27, "CENTER")
+    remainingText:SetWidth(db.width - 8)
+    if remainingText.SetWordWrap then remainingText:SetWordWrap(false) end
+    XP.remainingText = remainingText
 
     local track = frame:CreateTexture(nil, "ARTWORK")
-    track:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 12, 12)
-    track:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -12, 12)
-    track:SetHeight(8)
+    track:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 8, 5)
+    track:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -8, 5)
+    track:SetHeight(3)
     track:SetColorTexture(0.16, 0.17, 0.18, 1)
     local fill = frame:CreateTexture(nil, "OVERLAY")
     fill:SetPoint("BOTTOMLEFT", track, "BOTTOMLEFT", 0, 0)
-    fill:SetHeight(8)
+    fill:SetHeight(3)
     fill:SetWidth(0)
     fill:SetColorTexture(0.14, 0.67, 0.39, 1)
     XP.progressFill = fill
@@ -212,23 +287,28 @@ local function BuildFrame()
     end)
     grip:SetScript("OnMouseUp", function()
         frame:StopMovingOrSizing()
-        SavePosition(frame)
+        SavePosition(frame, true)
         SetFontSize()
     end)
     XP.resizeGrip = grip
 
     frame:SetScript("OnDragStart", function(self)
-        if not DB().locked then self:StartMoving() end
+        if not DB().locked then
+            DB().anchorToPowerBar = false
+            XP.powerBar = nil
+            self:StartMoving()
+        end
     end)
     frame:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
-        SavePosition(self)
+        SavePosition(self, false)
     end)
     frame:SetScript("OnSizeChanged", function(self)
         local saved = DB()
         saved.width = self:GetWidth()
         saved.height = self:GetHeight()
-        text:SetWidth(math.max(250, self:GetWidth() - 24))
+        percentText:SetWidth(math.max(110, self:GetWidth() - 8))
+        remainingText:SetWidth(math.max(110, self:GetWidth() - 8))
         SetFontSize()
         XP:Refresh()
     end)
@@ -255,11 +335,10 @@ local function Reset()
     db.point, db.relativePoint = DEFAULTS.point, DEFAULTS.relativePoint
     db.x, db.y = DEFAULTS.x, DEFAULTS.y
     db.width, db.height = DEFAULTS.width, DEFAULTS.height
+    db.anchorToPowerBar = true
     db.hidden, db.locked = false, false
     if XP.frame then
-        XP.frame:ClearAllPoints()
-        XP.frame:SetPoint(db.point, UIParent, db.relativePoint, db.x, db.y)
-        SetFrameSize(XP.frame, db.width, db.height)
+        PositionHUD(XP.frame, db)
         SetHUDVisible(XP.frame, true)
     end
     SetLocked(false)
@@ -299,6 +378,7 @@ local function HandleCommand(message)
             tostring(math.floor(frame:GetWidth())) .. "x" .. tostring(math.floor(frame:GetHeight())) ..
             " · " .. tostring(point) .. " " .. tostring(relativePoint) .. " " ..
             tostring(math.floor(x or 0)) .. "," .. tostring(math.floor(y or 0)) ..
+            " · power-bar anchored " .. tostring(DB().anchorToPowerBar) ..
             " · UI version " .. tostring(DB().hudVersion))
     elseif command == "help" then
         Print("/xp toggles · /xp show · /xp hide · /xp lock · /xp unlock · /xp reset · /xp status")
@@ -328,6 +408,8 @@ events:SetScript("OnUpdate", function(_, elapsed)
     XP.ticker = XP.ticker + elapsed
     if XP.ticker >= 1 then
         XP.ticker = 0
+        local db = DB()
+        if XP.frame and db.anchorToPowerBar then PositionHUD(XP.frame, db) end
         XP:Refresh()
     end
 end)

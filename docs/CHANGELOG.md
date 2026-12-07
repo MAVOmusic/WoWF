@@ -9,6 +9,15 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — LevelXP 0.1.6 — Compact HUD under the player power bar
+
+- `[ui]` Match the Fishing HUD's frame-local construction, then size the XP panel to `PlayerFrameManaBar` and anchor it immediately below the resource bar. Use a compact two-line readout and thin progress strip to fit the power bar's width.
+- `[position]` Default to power-bar anchoring; dragging detaches the panel, and `/xp reset` reattaches it. Keep vertical resizing while anchored.
+- `[test]` Simulate a 136 px player resource bar and verify the HUD anchors beneath it at exactly the same width, with both XP lines visible.
+- `[release]` `release/LevelXP-0.1.6.zip` · SHA-256 `a7db73eb2767a061a53ba89fd84e9adbca1193bbde2f7c8d864f7094216ce0ff`.
+
+---
+
 ## 2026-12-03 — LevelXP 0.1.5 — Rebuild using the working Fishing HUD pattern
 
 - `[ui]` Replace the previous drawing experiment with the established WarRoom Fishing HUD construction: normal `UIParent` frame at `HIGH` strata, frame-local background/border/progress textures, `SetColorTexture`, and frame-local `GameFontNormalSmall` font strings.
