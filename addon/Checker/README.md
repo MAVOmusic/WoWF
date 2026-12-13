@@ -1,10 +1,10 @@
 # Checker
 
-A **separate**, read-only auction-house helper for WoW Forever (Interface 16001). It does not modify Auctionator and never buys, bids or posts.
+A **separate**, read-only auction-house helper for WoW Forever (Interface 16001). Checker does not read Auctionator data and never buys, bids or posts.
 
 ## Install
 
-Unzip `release/Checker-0.1.1.zip` into `World of Warcraft\_forever_\Interface\AddOns\` so the client sees `AddOns\Checker\Checker.toc`, then `/reload` or restart the client. Checker loads alongside Auctionator and WarRoom.
+Unzip `release/Checker-0.1.2.zip` into `World of Warcraft\_forever_\Interface\AddOns\` so the client sees `AddOns\Checker\Checker.toc`, then `/reload` or restart the client. Checker can run by itself or alongside other addons.
 
 ## Use
 
@@ -13,11 +13,11 @@ Open the Auction House, then run `/checker scan` or click **Scan AH** in the pan
 `/checker` opens the standalone panel. Tabs:
 
 - **Writs** — all Craftsman's Writs found in the current scan, the requested crafted item inferred from the writ name, writ price, cheapest observed requested-item price and quantity. The initial candidate ceiling is a **combined writ + full required-item cost of up to 3g** (inclusive). The special Crafted Solid Shot order is treated as 200 shots.
-- **BS Plans** — currently listed `Plans:` items at or below the configurable **3g maximum**, sorted cheapest first. If Auctionator has saved price data, Checker also flags a plan priced at or below 60% of that saved minimum as **LOW vs Auct**. It does not claim that a plan will resell for profit; inspect the plan and market before buying.
+- **BS Plans** — currently listed `Plans:` items at or below the configurable **3g maximum**, sorted cheapest first. The panel shows the item’s vendor sell price when known. Learnability, usefulness to your character and resale potential are unverified.
 - **< Vendor** — items whose AH unit price is at least 10% below the item's vendor sell price. This is a potential buy-and-vendor margin before travel/time costs, not an automated transaction.
-- **Low Price** — scanned listings at or below the configurable **3g** AH unit-price ceiling, sorted cheapest first so the tab is useful even when Auctionator has no saved reference data. A **LOW vs Auct** tag means the listing is also at or below 60% of the current-realm saved Auctionator reference. Otherwise it is only a low-price lead; check the item's value and market yourself. Auctionator's saved minimum is not a guaranteed fair price or current median.
+- **Low Price** — scanned listings at or below the configurable **3g** AH unit-price ceiling, sorted cheapest first. A **BELOW VENDOR** tag means the live AH unit price is at least 10% below the item’s vendor sell value; other rows are simply low-price leads and need a value check. Unknown vendor data is shown as unknown, never treated as zero-value proof.
 
-All tabs show only items found in the last AH scan. The panel persists that snapshot across reloads; run a fresh scan for current listings. Click a row to print its details to chat. **Use the normal AH interface to inspect and buy.**
+All tabs show only items found in the last AH scan. The panel persists that snapshot across reloads; run a fresh scan for current listings. Client item names and vendor values are loaded asynchronously; rows update as the client returns item data. Item names are hyperlinks: hover a row for the item tooltip plus Checker’s scanned price/quantity/vendor snapshot, or click a row to echo a clickable item link and details into chat. **Use the normal AH interface to inspect and buy.**
 
 ## Commands
 
@@ -29,7 +29,6 @@ All tabs show only items found in the last AH scan. The panel persists that snap
 | `/checker limit 3` | Combined writ + requested-item cost ceiling in gold |
 | `/checker plancap 3` | “Cheap plan” cap in gold |
 | `/checker dealcap 3` | Low Price tab ceiling in gold |
-| `/checker ratio 0.6` | Threshold for the **LOW vs Auct** tag; valid range is 0–1 |
 | `/checker status` | Print scan status |
 
-Checker reads the current browse results, item names/vendor values, and (if installed and populated) Auctionator's `AUCTIONATOR_PRICE_DATABASE`. It stores its scan under `CheckerDB`. A full browse may take time and behavior depends on the live Forever AH API; the repository Lua harness is simulation coverage, not in-client verification.
+Checker reads the client’s AH browse results and its own client item metadata for names and vendor values. It stores its scan under `CheckerDB`; no other addon’s saved price database is needed. Missing item metadata is requested from the client and applied when `GET_ITEM_INFO_RECEIVED` arrives. A full browse may take time and behavior depends on the live Forever AH API; the repository Lua harness is simulation coverage, not in-client verification.

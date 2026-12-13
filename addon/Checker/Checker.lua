@@ -52,45 +52,71 @@ local function Print(text)
 	end
 end
 
-local function ItemInfo(itemID)
-	if not itemID or type(_G.GetItemInfo) ~= "function" then return nil end
-	local ok, name, link, quality, itemLevel, reqLevel, class, subclass,
-		maxStack, equipLoc, texture, sellPrice = pcall(_G.GetItemInfo, itemID)
-	if not ok or type(name) ~= "string" or name == "" then return nil end
-	return {
-		name = name, link = link, quality = SafeNumber(quality),
-		class = type(class) == "string" and class or nil,
-		subclass = type(subclass) == "string" and subclass or nil,
-		maxStack = SafeNumber(maxStack), sellPrice = SafeNumber(sellPrice) or 0,
-	}
+local function NameFromLink(link)
+	if type(link) ~= "string" then return nil end
+	local name = link:match("%[(.-)%]")
+	return name and name ~= "" and name or nil
 end
 
-local function AuctionatorReference(itemID)
-	local root = _G.AUCTIONATOR_PRICE_DATABASE
-	if type(root) ~= "table" or type(_G.GetRealmName) ~= "function" then return nil end
-	local okRealm, realm = pcall(_G.GetRealmName)
-	if not okRealm or type(realm) ~= "string" or realm == "" then return nil end
-	local entries = root[realm]
-	if type(entries) ~= "table" then return nil end
-	local record = entries[tostring(itemID)] or entries[itemID]
-	if type(record) == "number" then return record > 0 and record or nil end
-	if type(record) ~= "table" then return nil end
-	local best = SafeNumber(record.m)
-	if best and best <= 0 then best = nil end
-	for _, field in ipairs({ "h", "l" }) do
-		local series = record[field]
-		if type(series) == "table" then
-			local newest, value = nil, nil
-			for day, price in pairs(series) do
-				local d, p = tonumber(day), SafeNumber(price)
-				if d and p and p > 0 and (not newest or d > newest) then
-					newest, value = d, p
-				end
-			end
-			if value and (not best or value < best) then best = value end
+local function ItemInfo(itemID)
+	if not itemID then return nil end
+	local api = _G.C_Item
+	local calls = {}
+	if type(_G.GetItemInfo) == "function" then
+		calls[#calls + 1] = function() return _G.GetItemInfo(itemID) end
+	end
+	if type(api) == "table" and type(api.GetItemInfo) == "function" then
+		calls[#calls + 1] = function() return api.GetItemInfo(itemID) end
+	end
+	local result
+	for _, call in ipairs(calls) do
+		local ok, name, link, quality, itemLevel, reqLevel, class, subclass,
+			maxStack, equipLoc, texture, sellPrice = pcall(call)
+		if ok and type(name) == "string" and name ~= "" then
+			result = {
+				name = name, link = type(link) == "string" and link or nil,
+				quality = SafeNumber(quality),
+				class = type(class) == "string" and class or nil,
+				subclass = type(subclass) == "string" and subclass or nil,
+				maxStack = SafeNumber(maxStack), sellPrice = SafeNumber(sellPrice),
+			}
+			break
 		end
 	end
-	return best
+	if not result then result = {} end
+	if type(api) == "table" and type(api.GetItemNameByID) == "function" and not result.name then
+		local ok, name = pcall(api.GetItemNameByID, itemID)
+		if ok and type(name) == "string" and name ~= "" then result.name = name end
+	end
+	if type(api) == "table" and type(api.GetItemLinkByID) == "function" and not result.link then
+		local ok, link = pcall(api.GetItemLinkByID, itemID)
+		if ok and type(link) == "string" then result.link = link end
+	end
+	if not result.name then result.name = NameFromLink(result.link) end
+	if not result.name and not result.link then return nil end
+	result.name = result.name or NameFromLink(result.link)
+	return result
+end
+
+local RequestedItemData = {}
+local function RequestItemData(itemID)
+	if not itemID or RequestedItemData[itemID] then return end
+	RequestedItemData[itemID] = true
+	local api = _G.C_Item
+	if type(api) == "table" and type(api.RequestLoadItemDataByID) == "function" then
+		pcall(api.RequestLoadItemDataByID, itemID)
+		return
+	end
+	if type(_G.Item) == "table" and type(_G.Item.CreateFromItemID) == "function" then
+		local ok, item = pcall(_G.Item.CreateFromItemID, _G.Item, itemID)
+		if ok and item and type(item.ContinueOnItemLoad) == "function" then
+			pcall(item.ContinueOnItemLoad, item, function()
+				if _G.Checker and _G.Checker.ItemInfoReceived then
+					_G.Checker:ItemInfoReceived(itemID, true)
+				end
+			end)
+		end
+	end
 end
 
 local function DefaultDB()
@@ -112,13 +138,13 @@ local function DefaultDB()
 		db.settings.planLimit = savedPlanLimit or (3 * COPPER_PER_GOLD)
 	end
 	db.settings.dealLimit = tonumber(db.settings.dealLimit) or (3 * COPPER_PER_GOLD)
-	db.settings.referenceRatio = tonumber(db.settings.referenceRatio) or 0.60
 	db.items = type(db.items) == "table" and db.items or {}
 	return db
 end
 
 local db = DefaultDB()
 C.scan = { running = false, items = {}, pages = 0, listings = 0 }
+C.savedItemsByID = {}
 C.activeTab = "writs"
 C.page = 1
 
@@ -172,8 +198,8 @@ function C:Collect(results)
 		local price = UnitPrice(row, quantity)
 		if itemID and quantity > 0 and price then
 			local info = ItemInfo(itemID)
-			local itemName = (type(row.itemKey) == "table" and
-				(row.itemKey.itemName or row.itemKey.name)) or row.itemName or (info and info.name)
+			local itemName = (info and info.name) or (type(row.itemKey) == "table" and
+				(row.itemKey.itemName or row.itemKey.name)) or row.itemName
 			local existing = scan.items[itemID]
 			if not existing then
 				existing = {
@@ -184,12 +210,21 @@ function C:Collect(results)
 					listings = 0,
 					offers = {},
 					vendor = info and info.sellPrice or 0,
+					vendorKnown = info and info.sellPrice ~= nil or false,
 					class = info and info.class or "",
 					subclass = info and info.subclass or "",
-					reference = AuctionatorReference(itemID),
+					link = info and info.link or nil,
 				}
 				scan.items[itemID] = existing
 			end
+			if info then
+				existing.vendor = info.sellPrice or existing.vendor or 0
+				existing.vendorKnown = info.sellPrice ~= nil
+				existing.class = info.class or existing.class
+				existing.subclass = info.subclass or existing.subclass
+				existing.link = info.link or existing.link
+			end
+			if not info or not info.name or info.sellPrice == nil then RequestItemData(itemID) end
 			if price < existing.price then existing.price = price end
 			existing.quantity = existing.quantity + quantity
 			existing.listings = existing.listings + 1
@@ -200,6 +235,58 @@ function C:Collect(results)
 			scan.listings = (scan.listings or 0) + 1
 		end
 	end
+end
+
+local refreshQueued = false
+local function ScheduleRefresh()
+	if refreshQueued then return end
+	local timer = _G.C_Timer
+	if type(timer) == "table" and type(timer.After) == "function" then
+		refreshQueued = true
+		timer.After(0.35, function()
+			refreshQueued = false
+			if C.frame and not (C.scan and C.scan.running) then C:Refresh() end
+		end)
+	elseif C.frame and not (C.scan and C.scan.running) then
+		C:Refresh()
+	end
+end
+
+function C:IndexSavedItems()
+	self.savedItemsByID = {}
+	for _, entry in ipairs(db.items or {}) do
+		if entry.itemID then
+			self.savedItemsByID[entry.itemID] = entry
+			if not entry.vendorKnown or not entry.name or entry.name == ("Item " .. entry.itemID) then
+				RequestItemData(entry.itemID)
+			end
+		end
+	end
+end
+
+function C:ItemInfoReceived(itemID, success)
+	itemID = SafeNumber(itemID)
+	if not itemID then return end
+	local info = ItemInfo(itemID)
+	if not info then return end
+	local live = self.scan and self.scan.items and self.scan.items[itemID]
+	local saved = self.savedItemsByID and self.savedItemsByID[itemID]
+	local changed = false
+	local function Apply(entry)
+		if not entry then return end
+		if info.name and entry.name ~= info.name then entry.name = info.name; changed = true end
+		if info.link and entry.link ~= info.link then entry.link = info.link; changed = true end
+		if info.sellPrice ~= nil then
+			if entry.vendor ~= info.sellPrice or not entry.vendorKnown then changed = true end
+			entry.vendor = info.sellPrice
+			entry.vendorKnown = true
+		end
+		if info.class and entry.class ~= info.class then entry.class = info.class; changed = true end
+		if info.subclass and entry.subclass ~= info.subclass then entry.subclass = info.subclass; changed = true end
+	end
+	Apply(live)
+	Apply(saved)
+	if changed then ScheduleRefresh() end
 end
 
 local function IsWrit(name)
@@ -267,10 +354,6 @@ local function BuildIndexes(items)
 			entry.vendorMargin = vendor - entry.price
 			bargains[#bargains + 1] = entry
 		end
-		local ref = tonumber(entry.reference)
-		if ref and ref > 0 and entry.price <= ref * (db.settings.referenceRatio or 0.60) then
-			entry.referenceDiscount = ref - entry.price
-		end
 		if entry.price <= (db.settings.dealLimit or 3 * COPPER_PER_GOLD) then
 			deals[#deals + 1] = entry
 		end
@@ -321,6 +404,7 @@ function C:FinishScan(reason)
 		end
 	end
 	db.items = items
+	self:IndexSavedItems()
 	db.lastScan = {
 		at = time and time() or 0,
 		items = count,
@@ -328,7 +412,7 @@ function C:FinishScan(reason)
 		pages = scan.pages or 0,
 		reason = reason or "complete",
 	}
-	self.writRows, self.planRows, self.vendorRows, self.referenceRows = BuildIndexes(items)
+	self.writRows, self.planRows, self.vendorRows, self.lowPriceRows = BuildIndexes(items)
 	self.page = 1
 	Print(string.format("scan complete: %d item types from %d listings (%d pages)",
 		count, db.lastScan.listings, db.lastScan.pages))
@@ -377,12 +461,18 @@ function C:ScanStatus()
 end
 
 local function VisibleList(self, tab)
-	local writRows, plans, vendorRows, refRows = BuildIndexes(db.items)
-	self.writRows, self.planRows, self.vendorRows, self.referenceRows = writRows, plans, vendorRows, refRows
+	local writRows, plans, vendorRows, lowPriceRows = BuildIndexes(db.items)
+	self.writRows, self.planRows, self.vendorRows, self.lowPriceRows = writRows, plans, vendorRows, lowPriceRows
 	if tab == "writs" then return writRows end
 	if tab == "plans" then return plans end
 	if tab == "vendor" then return vendorRows end
-	return refRows
+	return lowPriceRows
+end
+
+local function ItemLink(entry)
+	if type(entry) ~= "table" or not entry.itemID then return tostring(entry and entry.name or "unknown item") end
+	local name = type(entry.name) == "string" and entry.name ~= "" and entry.name or ("Item " .. entry.itemID)
+	return string.format("|Hitem:%d|h[%s]|h", entry.itemID, name)
 end
 
 local function RowText(tab, entry)
@@ -398,44 +488,76 @@ local function RowText(tab, entry)
 		else
 			note = RED .. "requested item not listed in scan|r"
 		end
+		local targetName = target and ItemLink(target) or entry.requested
 		local targetPrice = target and (entry.targetCost and
 			(Money(entry.targetCost) .. " for x" .. entry.quantity .. " · combined " .. Money(entry.completeCost)) or
 			("insufficient quantity · observed " .. (target.quantity or 0))) or "no live price"
-		return string.format("%s  %s  →  %s  %s", writ.name, note,
-			entry.requested, targetPrice)
+		return string.format("%s  %s  →  %s  %s", ItemLink(writ), note,
+			targetName, targetPrice)
 	elseif tab == "plans" then
 		local cap = db.settings.planLimit or COPPER_PER_GOLD
 		local badge = entry.price <= cap and (GREEN .. "CHEAP|r") or GREY .. "listed|r"
-		local ref = entry.reference and (" · Auct ref " .. Money(entry.reference)) or ""
-		if entry.referenceDiscount then badge = GREEN .. "LOW vs Auct|r" end
-		return string.format("%s  %s  AH %s%s · vendor %s · usability/resale unverified",
-			entry.name, badge, Money(entry.price), ref, Money(entry.vendor or 0))
+		local vendor = entry.vendorKnown and Money(entry.vendor or 0) or "unknown"
+		return string.format("%s  %s  AH %s · vendor %s · learn/use and resale unverified",
+			ItemLink(entry), badge, Money(entry.price), vendor)
 	elseif tab == "vendor" then
 		return string.format("%s  AH %s · vendor %s · margin %s / item · qty %d",
-			entry.name, Money(entry.price), Money(entry.vendor or 0),
+			ItemLink(entry), Money(entry.price), Money(entry.vendor or 0),
 			Money(entry.vendorMargin or 0), entry.quantity or 0)
 	end
-	local badge = entry.referenceDiscount and (GREEN .. "LOW vs Auct|r") or GOLD .. "≤ cap · value check|r"
-	local reference = entry.reference and Money(entry.reference) or "unavailable"
-	return string.format("%s  %s · AH %s · Auctionator ref %s",
-		entry.name, badge, Money(entry.price), reference)
+	local badge = entry.vendorMargin and (GREEN .. "BELOW VENDOR|r") or GOLD .. "≤ cap · value check|r"
+	local vendor = entry.vendorKnown and Money(entry.vendor or 0) or "unknown"
+	return string.format("%s  %s · AH %s · vendor %s",
+		ItemLink(entry), badge, Money(entry.price), vendor)
 end
 
 local function EntryDetail(tab, entry)
 	if tab == "writs" then
 		local target = entry.target
-		return string.format("%s — requested: %s ×%d; writ %s; item cost %s; combined cost %s",
-			entry.writ.name, entry.requested, entry.quantity, Money(entry.writ.price),
-			target and (entry.targetCost and Money(entry.targetCost) or "insufficient quantity") or "not listed",
+		return string.format("%s — requires %s ×%d; writ %s; item cost %s; combined cost %s",
+			ItemLink(entry.writ), target and ItemLink(target) or entry.requested, entry.quantity,
+			Money(entry.writ.price), target and (entry.targetCost and Money(entry.targetCost) or "insufficient quantity") or "not listed",
 			entry.completeCost and Money(entry.completeCost) or "unknown")
 	end
 	if tab == "plans" then
-		return string.format("%s — AH %s; recipe learnability/usability unknown; future crafting value and resale potential are unverified. Auctionator reference: %s",
-			entry.name, Money(entry.price), entry.reference and Money(entry.reference) or "unavailable")
+		return string.format("%s — AH %s; vendor %s; recipe learnability/usability and resale potential are unverified",
+			ItemLink(entry), Money(entry.price),
+			entry.vendorKnown and Money(entry.vendor or 0) or "unknown")
 	end
-	return string.format("%s — AH %s; vendor %s; Auctionator reference %s",
-		entry.name, Money(entry.price), Money(entry.vendor or 0),
-		entry.reference and Money(entry.reference) or "unavailable")
+	return string.format("%s — live AH snapshot: %s per item, %d observed; vendor sell %s. Prices can change; confirm before buying.",
+		ItemLink(entry), Money(entry.price), entry.quantity or 0,
+		entry.vendorKnown and Money(entry.vendor or 0) or "unknown")
+end
+
+local function ShowSnapshotTooltip(button, entry, tab)
+	if not button or not entry or not _G.GameTooltip then return end
+	local snapshot = tab == "writs" and entry.writ or entry
+	GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
+	GameTooltip:ClearLines()
+	if snapshot and snapshot.itemID and type(GameTooltip.SetHyperlink) == "function" then
+		pcall(GameTooltip.SetHyperlink, GameTooltip, "item:" .. tostring(snapshot.itemID))
+	else
+		GameTooltip:AddLine(ItemLink(snapshot), 1, 1, 1, true)
+	end
+	GameTooltip:AddLine("Checker · live AH snapshot", 1, 0.82, 0.1, true)
+	GameTooltip:AddLine("Lowest observed unit price: " .. Money(snapshot.price), 1, 1, 1, true)
+	GameTooltip:AddLine("Observed quantity: " .. tostring(snapshot.quantity or 0) ..
+		" · listings: " .. tostring(snapshot.listings or 0), 0.85, 0.85, 0.85, true)
+	if snapshot.vendorKnown then
+		GameTooltip:AddLine("Vendor sell: " .. Money(snapshot.vendor or 0), 0.75, 0.9, 0.75, true)
+	else
+		GameTooltip:AddLine("Vendor sell: client item data pending", 0.75, 0.75, 0.75, true)
+	end
+	if tab == "writs" then
+		GameTooltip:AddLine("Required item: " .. (entry.target and ItemLink(entry.target) or entry.requested) ..
+			" ×" .. tostring(entry.quantity), 1, 1, 1, true)
+		GameTooltip:AddLine("Combined writ + item: " .. (entry.completeCost and Money(entry.completeCost) or "not priced"), 1, 0.82, 0.1, true)
+	elseif tab == "plans" then
+		GameTooltip:AddLine("Learnability, usefulness and resale are unverified.", 0.75, 0.75, 0.75, true)
+	else
+		GameTooltip:AddLine("Snapshot only; AH prices can change. Confirm before buying.", 0.75, 0.75, 0.75, true)
+	end
+	GameTooltip:Show()
 end
 
 function C:Refresh()
@@ -541,17 +663,14 @@ function C:BuildUI()
 		text:SetWidth(660)
 		text:SetJustifyH("LEFT")
 		row.text = text
+		if type(text.SetHyperlinksEnabled) == "function" then
+			pcall(text.SetHyperlinksEnabled, text, true)
+		end
 		row:SetScript("OnClick", function(button)
 			if button.entry then Print(EntryDetail(C.activeTab, button.entry)) end
 		end)
 		row:SetScript("OnEnter", function(button)
-			if button.entry and GameTooltip then
-				GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
-				GameTooltip:ClearLines()
-				GameTooltip:AddLine(EntryDetail(C.activeTab, button.entry), 1, 1, 1, true)
-				GameTooltip:AddLine("Checker is read-only; use your AH UI to buy or search.", 0.7, 0.7, 0.7, true)
-				GameTooltip:Show()
-			end
+			if button.entry then ShowSnapshotTooltip(button, button.entry, C.activeTab) end
 		end)
 		row:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
 		row:Hide()
@@ -623,18 +742,11 @@ local function Command(message)
 	elseif sub == "dealcap" and args[2] then
 		local value = ParseCopper(args[2])
 		if value then db.settings.dealLimit = value; Print("low-price AH watch cap set to " .. Money(value)); C:Refresh() end
-	elseif sub == "ratio" and args[2] then
-		local value = tonumber(args[2])
-		if value and value > 0 and value < 1 then
-			db.settings.referenceRatio = value
-			Print(string.format("LOW vs Auct tag threshold set to %.0f%% of Auctionator's saved reference", value * 100))
-			C:Refresh()
-		end
 	elseif sub == "status" then
 		Print(C:ScanStatus())
 	else
 		C:Toggle()
-		Print("/checker scan · writs · plans · bargains · deals · limit <gold> · plancap <gold> · dealcap <gold> · ratio <0.1–0.9>")
+		Print("/checker scan · writs · plans · bargains · deals · limit <gold> · plancap <gold> · dealcap <gold>")
 	end
 end
 
@@ -644,16 +756,22 @@ SlashCmdList = SlashCmdList or {}
 SlashCmdList.CHECKER = Command
 
 local events = CreateFrame("Frame", "CheckerEvents")
-for _, event in ipairs({ "ADDON_LOADED", "PLAYER_LOGIN", "AUCTION_HOUSE_BROWSE_RESULTS_ADDED",
-	"AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", "AUCTION_HOUSE_CLOSED" }) do
+for _, event in ipairs({ "ADDON_LOADED", "PLAYER_LOGIN", "GET_ITEM_INFO_RECEIVED",
+	"AUCTION_HOUSE_BROWSE_RESULTS_ADDED", "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED",
+	"AUCTION_HOUSE_CLOSED" }) do
 	pcall(function() events:RegisterEvent(event) end)
 end
 
-events:SetScript("OnEvent", function(_, event, arg1)
+events:SetScript("OnEvent", function(_, event, arg1, arg2)
+	if event == "GET_ITEM_INFO_RECEIVED" then
+		C:ItemInfoReceived(arg1, arg2)
+		return
+	end
 	if event == "ADDON_LOADED" and arg1 == ADDON then
 		db = DefaultDB()
+		C:IndexSavedItems()
 		if type(db.items) == "table" and #db.items > 0 then
-			C.writRows, C.planRows, C.vendorRows, C.referenceRows = BuildIndexes(db.items)
+			C.writRows, C.planRows, C.vendorRows, C.lowPriceRows = BuildIndexes(db.items)
 		end
 		C:BuildUI()
 	elseif event == "PLAYER_LOGIN" then
