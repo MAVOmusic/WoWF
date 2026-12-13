@@ -54,25 +54,42 @@ Harness:FireEvent("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
 
 checker = lua.globals().Checker
 check("scan completed", not checker.scan.running)
+check("default writ ceiling is 3g", lua.globals().CheckerDB.settings.writLimit == 30000)
+check("default plan ceiling is 3g", lua.globals().CheckerDB.settings.planLimit == 30000)
 check("scan indexed item results", lua.eval("(function(t) local n=0; for _ in pairs(t) do n=n+1 end; return n end)(Checker.scan.items)") == 4)
 check("writ mapped to required item", len(checker.writRows) == 1 and checker.writRows[1].requested == "Copper Bar")
-check("writ + required items below 1g", checker.writRows[1].underLimit is True,
+check("writ + required items within 3g ceiling", checker.writRows[1].underLimit is True,
       str(checker.writRows[1].completeCost))
 check("cheapest requested item unit used", checker.writRows[1].targetCost == 300,
       str(checker.writRows[1].targetCost))
 check("Blacksmithing plan found", len(checker.planRows) == 1 and checker.planRows[1].name == "Plans: Mithril Spurs")
 check("vendor-value candidate found", len(checker.vendorRows) == 1 and checker.vendorRows[1].itemID == 900004)
+check("low-price tab is populated without Auctionator references", len(checker.referenceRows) == 4)
+check("low-price rows are cheapest first", checker.referenceRows[1].price == 200)
 
-# Exact 1g is not "under 1g".
+# The configured 3g maximum is inclusive.
 lua.execute(r'''
 CheckerDB.items = {
-  {itemID=1, name="Craftsman's Writ: Copper Bar", price=300, quantity=1, vendor=0, offers={{price=300,quantity=1}}},
-  {itemID=2, name="Copper Bar", price=9700, quantity=1, vendor=0, offers={{price=9700,quantity=1}}},
+  {itemID=1, name="Craftsman's Writ: Copper Bar", price=1000, quantity=1, vendor=0, offers={{price=1000,quantity=1}}},
+  {itemID=2, name="Copper Bar", price=29000, quantity=1, vendor=0, offers={{price=29000,quantity=1}}},
 }
 Checker:Refresh()
 ''')
-# Refresh rebuilds derived data from the saved market snapshot.
-check("threshold is strictly below 1g", checker.writRows[1].completeCost == 10000 and checker.writRows[1].underLimit is False)
+check("exactly 3g remains within the ceiling", checker.writRows[1].completeCost == 30000 and checker.writRows[1].underLimit is True)
+lua.execute('CheckerDB.items[2].price = 29001; CheckerDB.items[2].offers[1].price = 29001; Checker:Refresh()')
+check("above 3g is outside the ceiling", checker.writRows[1].completeCost == 30001 and checker.writRows[1].underLimit is False)
+
+# Writ tab ranks by combined live cost, not by writ price or threshold status.
+lua.execute(r'''
+CheckerDB.items = {
+  {itemID=10, name="Craftsman's Writ: Copper Bar", price=500, quantity=1, vendor=0, offers={{price=500,quantity=1}}},
+  {itemID=11, name="Copper Bar", price=1000, quantity=1, vendor=0, offers={{price=1000,quantity=1}}},
+  {itemID=12, name="Craftsman's Writ: Rough Stone", price=100, quantity=1, vendor=0, offers={{price=100,quantity=1}}},
+  {itemID=13, name="Rough Stone", price=100, quantity=1, vendor=0, offers={{price=100,quantity=1}}},
+}
+Checker:Refresh()
+''')
+check("lowest combined writ cost is first", checker.writRows[1].requested == "Rough Stone" and checker.writRows[1].completeCost == 200)
 
 # A multi-unit writ must have enough observed stock and use the cheapest quantity ladder.
 lua.execute(r'''
@@ -96,9 +113,38 @@ Checker:Refresh()
 ''')
 check("writ/item names normalize punctuation and spacing", checker.writRows[1].target is not None)
 
+# Price ceilings include the maximum and exclude listings above it.
+lua.execute(r'''
+CheckerDB.settings.planLimit = 500
+CheckerDB.settings.dealLimit = 500
+CheckerDB.items = {
+  {itemID=20, name="Plans: Cheap Plan", price=500, quantity=1, vendor=0, offers={{price=500,quantity=1}}},
+  {itemID=21, name="Plans: Over Cap", price=501, quantity=1, vendor=0, offers={{price=501,quantity=1}}},
+  {itemID=22, name="Low Lead", price=500, quantity=1, vendor=0, offers={{price=500,quantity=1}}},
+  {itemID=23, name="Over Cap Lead", price=501, quantity=1, vendor=0, offers={{price=501,quantity=1}}},
+}
+Checker:Refresh()
+''')
+check("plans at cap remain and above-cap plans are hidden", len(checker.planRows) == 1 and checker.planRows[1].price == 500)
+check("low-price watch respects inclusive configured cap", len(checker.referenceRows) == 2 and checker.referenceRows[1].price == 500)
+
 # Exercise UI construction and commands, including persistence defaults.
 lua.execute('SlashCmdList.CHECKER("status")')
 check("panel builds", checker.frame is not None)
+
+# Existing installs migrate the shipped 1g defaults once; explicit custom values survive.
+migration_lua = lupa.LuaRuntime(unpack_returned_tuples=True)
+migration_lua.execute((HARNESS / "wow_stub.lua").read_text(encoding="utf-8"))
+migration_lua.execute("CheckerDB = {settings={writLimit=10000, planLimit=10000}, items={}}")
+migration_lua.execute('assert(loadfile("addon/Checker/Checker.lua"))("Checker")')
+migration_lua.execute('Harness:FireEvent("ADDON_LOADED", "Checker")')
+check("saved 1g defaults migrate to 3g", migration_lua.eval("CheckerDB.settings.writLimit == 30000 and CheckerDB.settings.planLimit == 30000"))
+migration_lua2 = lupa.LuaRuntime(unpack_returned_tuples=True)
+migration_lua2.execute((HARNESS / "wow_stub.lua").read_text(encoding="utf-8"))
+migration_lua2.execute("CheckerDB = {settings={writLimit=12500, planLimit=7500, schemaVersion=3}, items={}}")
+migration_lua2.execute('assert(loadfile("addon/Checker/Checker.lua"))("Checker")')
+migration_lua2.execute('Harness:FireEvent("ADDON_LOADED", "Checker")')
+check("user custom caps survive reload migration", migration_lua2.eval("CheckerDB.settings.writLimit == 12500 and CheckerDB.settings.planLimit == 7500"))
 
 if failures:
     print("\n".join(failures))

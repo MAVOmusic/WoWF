@@ -97,8 +97,21 @@ local function DefaultDB()
 	_G.CheckerDB = type(_G.CheckerDB) == "table" and _G.CheckerDB or {}
 	local db = _G.CheckerDB
 	db.settings = type(db.settings) == "table" and db.settings or {}
-	db.settings.writLimit = tonumber(db.settings.writLimit) or COPPER_PER_GOLD
-	db.settings.planLimit = tonumber(db.settings.planLimit) or COPPER_PER_GOLD
+	-- One-time migration: update both original 1g defaults to 3g, preserving overrides.
+	local settingsVersion = tonumber(db.settings.schemaVersion) or 0
+	local savedWritLimit = tonumber(db.settings.writLimit)
+	local savedPlanLimit = tonumber(db.settings.planLimit)
+	if settingsVersion < 3 then
+		db.settings.writLimit = (not savedWritLimit or savedWritLimit == COPPER_PER_GOLD)
+			and (3 * COPPER_PER_GOLD) or savedWritLimit
+		db.settings.planLimit = (not savedPlanLimit or savedPlanLimit == COPPER_PER_GOLD)
+			and (3 * COPPER_PER_GOLD) or savedPlanLimit
+		db.settings.schemaVersion = 3
+	else
+		db.settings.writLimit = savedWritLimit or (3 * COPPER_PER_GOLD)
+		db.settings.planLimit = savedPlanLimit or (3 * COPPER_PER_GOLD)
+	end
+	db.settings.dealLimit = tonumber(db.settings.dealLimit) or (3 * COPPER_PER_GOLD)
 	db.settings.referenceRatio = tonumber(db.settings.referenceRatio) or 0.60
 	db.items = type(db.items) == "table" and db.items or {}
 	return db
@@ -245,7 +258,8 @@ local function BuildIndexes(items)
 			if not old or entry.price < old.price then byName[key] = entry end
 		end
 		if IsWrit(entry.name) then writs[#writs + 1] = entry end
-		if string.match(string.lower(entry.name or ""), "^plans:") then
+		if string.match(string.lower(entry.name or ""), "^plans:") and
+			entry.price <= (db.settings.planLimit or 3 * COPPER_PER_GOLD) then
 			plans[#plans + 1] = entry
 		end
 		local vendor = tonumber(entry.vendor) or 0
@@ -256,6 +270,8 @@ local function BuildIndexes(items)
 		local ref = tonumber(entry.reference)
 		if ref and ref > 0 and entry.price <= ref * (db.settings.referenceRatio or 0.60) then
 			entry.referenceDiscount = ref - entry.price
+		end
+		if entry.price <= (db.settings.dealLimit or 3 * COPPER_PER_GOLD) then
 			deals[#deals + 1] = entry
 		end
 	end
@@ -274,24 +290,21 @@ local function BuildIndexes(items)
 				quantity = qty,
 				targetCost = targetCost,
 				completeCost = completeCost,
-				underLimit = completeCost and completeCost < db.settings.writLimit or false,
+				underLimit = completeCost and completeCost <= db.settings.writLimit or false,
 		}
 	end
 
 	table.sort(writRows, function(a, b)
-		if a.underLimit ~= b.underLimit then return a.underLimit end
-		if a.targetCost and b.targetCost and a.targetCost ~= b.targetCost then return a.targetCost < b.targetCost end
-		if a.targetCost then return true end
-		if b.targetCost then return false end
+		if a.completeCost and b.completeCost and a.completeCost ~= b.completeCost then
+			return a.completeCost < b.completeCost
+		end
+		if a.completeCost then return true end
+		if b.completeCost then return false end
 		return a.writ.price < b.writ.price
 	end)
 	table.sort(plans, function(a, b) return a.price < b.price end)
-	table.sort(bargains, function(a, b) return (a.price - (a.vendor or 0)) < (b.price - (b.vendor or 0)) end)
-	table.sort(deals, function(a, b)
-		local ar = a.reference and (a.price / a.reference) or 1
-		local br = b.reference and (b.price / b.reference) or 1
-		return ar < br
-	end)
+	table.sort(bargains, function(a, b) return a.price < b.price end)
+	table.sort(deals, function(a, b) return a.price < b.price end)
 	return writRows, plans, bargains, deals
 end
 
@@ -377,7 +390,7 @@ local function RowText(tab, entry)
 		local writ, target = entry.writ, entry.target
 		local note
 		if target and entry.underLimit then
-			note = GREEN .. "WRIT + ITEM < " .. Money(db.settings.writLimit) .. "|r"
+			note = GREEN .. "WRIT + ITEM ≤ " .. Money(db.settings.writLimit) .. "|r"
 		elseif target and not entry.targetCost then
 			note = GREY .. "not enough quantity observed|r"
 		elseif target then
@@ -402,9 +415,10 @@ local function RowText(tab, entry)
 			entry.name, Money(entry.price), Money(entry.vendor or 0),
 			Money(entry.vendorMargin or 0), entry.quantity or 0)
 	end
-	local discount = entry.referenceDiscount or 0
-	return string.format("%s  AH %s · Auctionator ref %s · lower by %s",
-		entry.name, Money(entry.price), Money(entry.reference or 0), Money(discount))
+	local badge = entry.referenceDiscount and (GREEN .. "LOW vs Auct|r") or GOLD .. "≤ cap · value check|r"
+	local reference = entry.reference and Money(entry.reference) or "unavailable"
+	return string.format("%s  %s · AH %s · Auctionator ref %s",
+		entry.name, badge, Money(entry.price), reference)
 end
 
 local function EntryDetail(tab, entry)
@@ -429,7 +443,7 @@ function C:Refresh()
 	local tab = self.activeTab or "writs"
 	local rows = VisibleList(self, tab)
 	local title = ({writs="Craftsman's Writs", plans="Blacksmithing Plans",
-		vendor="Below Vendor Value", reference="Deep Discounts"})[tab] or tab
+		vendor="Below Vendor Value", reference="Low-price AH watch · cap " .. Money(db.settings.dealLimit)})[tab] or tab
 	self.frame.status:SetText("AH: " .. self:ScanStatus() .. " · Writ + item cap " ..
 	Money(db.settings.writLimit) .. " · plan cap " .. Money(db.settings.planLimit))
 	self.frame.section:SetText(title .. " · " .. #rows .. " matches · page " .. self.page)
@@ -491,7 +505,7 @@ function C:BuildUI()
 
 	local tabDefs = {
 		{key="writs", text="Writs"}, {key="plans", text="BS Plans"},
-		{key="vendor", text="< Vendor"}, {key="reference", text="Deep Deals"},
+		{key="vendor", text="< Vendor"}, {key="reference", text="Low Price"},
 	}
 	f.tabs = {}
 	local left = 114
@@ -606,18 +620,21 @@ local function Command(message)
 	elseif sub == "plancap" and args[2] then
 		local value = ParseCopper(args[2])
 		if value then db.settings.planLimit = value; Print("cheap-plan cap set to " .. Money(value)); C:Refresh() end
+	elseif sub == "dealcap" and args[2] then
+		local value = ParseCopper(args[2])
+		if value then db.settings.dealLimit = value; Print("low-price AH watch cap set to " .. Money(value)); C:Refresh() end
 	elseif sub == "ratio" and args[2] then
 		local value = tonumber(args[2])
 		if value and value > 0 and value < 1 then
 			db.settings.referenceRatio = value
-			Print(string.format("deep-deal threshold set to %.0f%% of Auctionator's saved minimum", value * 100))
+			Print(string.format("LOW vs Auct tag threshold set to %.0f%% of Auctionator's saved reference", value * 100))
 			C:Refresh()
 		end
 	elseif sub == "status" then
 		Print(C:ScanStatus())
 	else
 		C:Toggle()
-		Print("/checker scan · writs · plans · bargains · deals · limit <gold> · plancap <gold> · ratio <0.1–0.9>")
+		Print("/checker scan · writs · plans · bargains · deals · limit <gold> · plancap <gold> · dealcap <gold> · ratio <0.1–0.9>")
 	end
 end
 
