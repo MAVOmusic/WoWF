@@ -43,6 +43,11 @@ local function Money(copper)
 	return string.format("%dc", c)
 end
 
+local function SignedMoney(copper)
+	copper = tonumber(copper) or 0
+	return (copper >= 0 and "+" or "−") .. Money(math.abs(copper))
+end
+
 local function Print(text)
 	text = "|cffffd200[Checker]|r " .. tostring(text or "")
 	if _G.DEFAULT_CHAT_FRAME and _G.DEFAULT_CHAT_FRAME.AddMessage then
@@ -138,13 +143,19 @@ local function DefaultDB()
 		db.settings.planLimit = savedPlanLimit or (3 * COPPER_PER_GOLD)
 	end
 	db.settings.dealLimit = tonumber(db.settings.dealLimit) or (3 * COPPER_PER_GOLD)
+	db.settings.dealMin = tonumber(db.settings.dealMin) or (10 * 100)
 	db.items = type(db.items) == "table" and db.items or {}
+	db.recipes = type(db.recipes) == "table" and db.recipes or {}
+	db.vendorCosts = type(db.vendorCosts) == "table" and db.vendorCosts or {}
 	return db
 end
 
 local db = DefaultDB()
 C.scan = { running = false, items = {}, pages = 0, listings = 0 }
 C.savedItemsByID = {}
+C.recipeByName = {}
+C.recipeCache = {}
+C.vendorFlipRows = {}
 C.activeTab = "writs"
 C.page = 1
 
@@ -336,29 +347,248 @@ local function CostForQuantity(entry, required)
 	return nil
 end
 
+local function ReadRecipe(recipeID)
+	local id = SafeNumber(recipeID)
+	if not id then return nil end
+	if C.recipeCache[id] then return C.recipeCache[id] end
+	local api = _G.C_TradeSkillUI
+	if type(api) ~= "table" or type(api.GetRecipeSchematic) ~= "function" then return nil end
+	local info
+	if type(api.GetRecipeInfo) == "function" then
+		local ok, value = pcall(api.GetRecipeInfo, id)
+		if ok and type(value) == "table" then info = value end
+	end
+	local ok, schematic = pcall(api.GetRecipeSchematic, id, false)
+	if not ok or type(schematic) ~= "table" then return nil end
+	local outputID = SafeNumber(schematic.outputItemID)
+	if not outputID then return nil end
+	local quantity = SafeNumber(schematic.quantityMin) or SafeNumber(schematic.quantityMax) or 1
+	if quantity < 1 then quantity = 1 end
+	local recipe = {
+		recipeID = id,
+		name = (info and info.name) or schematic.name or "",
+		outputItemID = outputID,
+		outputQuantity = quantity,
+		learned = info and info.learned,
+		reagents = {},
+	}
+	for _, slot in ipairs(schematic.reagentSlotSchematics or {}) do
+		if slot.required ~= false then
+			local alternatives, names = {}, {}
+			for _, reagent in ipairs(slot.reagents or {}) do
+				local reagentID = SafeNumber(reagent.itemID)
+				if reagentID then
+					alternatives[#alternatives + 1] = reagentID
+					local reagentInfo = ItemInfo(reagentID)
+					names[#names + 1] = (reagentInfo and reagentInfo.name) or reagent.name or ("Item " .. reagentID)
+					if not reagentInfo or not reagentInfo.name then RequestItemData(reagentID) end
+				end
+			end
+			if #alternatives > 0 then
+				recipe.reagents[#recipe.reagents + 1] = {
+					itemIDs = alternatives,
+					name = table.concat(names, " / "),
+					count = SafeNumber(slot.quantityRequired) or 1,
+				}
+			else
+				recipe.reagents[#recipe.reagents + 1] = {
+					itemIDs = {}, name = slot.slotText or "Required reagent", count = SafeNumber(slot.quantityRequired) or 1,
+				}
+			end
+		end
+	end
+	C.recipeCache[id] = recipe
+	db.recipes[id] = recipe
+	return recipe
+end
+
+local function RecipeForPlan(plan)
+	local targetName = (plan.name or ""):match("^[Pp]lans:%s*(.+)$")
+	local expected = Normalize(targetName or "")
+	local spellID
+	local getItemSpell = _G.GetItemSpell
+	if type(getItemSpell) == "function" then
+		local ok, _, value = pcall(getItemSpell, plan.itemID)
+		if ok then spellID = SafeNumber(value) end
+	end
+	local itemAPI = _G.C_Item
+	if not spellID and type(itemAPI) == "table" and type(itemAPI.GetItemSpell) == "function" then
+		local ok, _, value = pcall(itemAPI.GetItemSpell, plan.itemID)
+		if ok then spellID = SafeNumber(value) end
+	end
+	if spellID then
+		local recipe = ReadRecipe(spellID)
+		if recipe then
+			local output = ItemInfo(recipe.outputItemID)
+			local nameMatches = Normalize(recipe.name) == expected or
+				(output and Normalize(output.name) == expected)
+			if nameMatches then return recipe end
+		end
+	end
+	if expected ~= "" and C.recipeByName[expected] then return C.recipeByName[expected] end
+	for _, recipe in pairs(db.recipes or {}) do
+		if expected ~= "" and (Normalize(recipe.name) == expected) then return recipe end
+	end
+	for _, recipe in pairs(C.recipeCache) do
+		if expected ~= "" and Normalize(recipe.name) == expected then return recipe end
+	end
+	return nil
+end
+
+local function RecipeProfit(plan, byID)
+	local recipe = RecipeForPlan(plan)
+	if not recipe then return { status = "recipe data unavailable" } end
+	local output = byID[recipe.outputItemID]
+	if not output then return { recipe = recipe, status = "crafted item not listed on AH" } end
+	local gross = output.price * recipe.outputQuantity
+	local saleNet = math.floor(gross * 0.95)
+	local materialCost, materialRows, missing = 0, {}, {}
+	for _, reagent in ipairs(recipe.reagents or {}) do
+		local best, bestItem
+		for _, itemID in ipairs(reagent.itemIDs or {}) do
+			local candidate = byID[itemID]
+			local cost = candidate and CostForQuantity(candidate, reagent.count) or nil
+			if cost and (not best or cost < best) then best, bestItem = cost, candidate end
+		end
+		if best then
+			materialCost = materialCost + best
+			materialRows[#materialRows + 1] = {
+				name = bestItem.name, item = bestItem, count = reagent.count,
+				cost = best, unitPrice = bestItem.price,
+			}
+		else
+			missing[#missing + 1] = reagent.name or "Required reagent"
+		end
+	end
+	if #missing > 0 then
+		return { recipe = recipe, output = output, saleNet = saleNet, materialRows = materialRows,
+			missing = missing, status = "reagents not all listed" }
+	end
+	local craftProfit = saleNet - materialCost
+	local planInvestment = plan.price
+	local firstCraftProfit = craftProfit - planInvestment
+	local breakEven = firstCraftProfit >= 0 and 1 or (craftProfit > 0 and math.ceil(planInvestment / craftProfit) or nil)
+	return {
+		recipe = recipe, output = output, gross = gross, saleNet = saleNet,
+		materialCost = materialCost, materialRows = materialRows,
+		craftProfit = firstCraftProfit, repeatCraftProfit = craftProfit,
+		firstCraftProfit = firstCraftProfit, planInvestment = planInvestment,
+		breakEvenCrafts = breakEven, status = "priced",
+	}
+end
+
+function C:IndexSavedRecipes()
+	self.recipeByName = {}
+	for _, recipe in pairs(db.recipes or {}) do
+		if recipe and recipe.name and recipe.outputItemID then
+			self.recipeByName[Normalize(recipe.name)] = recipe
+		end
+	end
+end
+
+function C:ScanBlacksmithRecipes()
+	local api = _G.C_TradeSkillUI
+	if type(api) ~= "table" or type(api.GetRecipeSchematic) ~= "function" then return false end
+	if type(api.IsTradeSkillReady) == "function" then
+		local ok, ready = pcall(api.IsTradeSkillReady)
+		if ok and ready == false then return false end
+	end
+	for _, method in ipairs({ "IsTradeSkillLinked", "IsTradeSkillGuild", "IsNPCCrafting" }) do
+		if type(api[method]) == "function" then
+			local ok, blocked = pcall(api[method])
+			if ok and blocked then return false end
+		end
+	end
+	local base
+	if type(api.GetBaseProfessionInfo) == "function" then
+		local ok, value, name = pcall(api.GetBaseProfessionInfo)
+		if ok and type(value) == "table" then
+			base = value
+		elseif ok and value ~= nil then
+			base = { professionID = value, professionName = name }
+		end
+	end
+	local professionID = base and base.professionID
+	local professionName = base and base.professionName
+	local profession = string.lower(tostring(professionName or ""))
+	if not string.find(profession, "blacksmith", 1, true) and SafeNumber(professionID) ~= 164 then
+		return false
+	end
+	local ids
+	if type(api.GetAllRecipeIDs) == "function" then
+		local ok, value = pcall(api.GetAllRecipeIDs)
+		if ok and type(value) == "table" then ids = value end
+	end
+	if not ids and type(api.GetFilteredRecipeIDs) == "function" then
+		local ok, value = pcall(api.GetFilteredRecipeIDs)
+		if ok and type(value) == "table" then ids = value end
+	end
+	if not ids then return false end
+	local captured = 0
+	for _, id in ipairs(ids) do
+		local info
+		if type(api.GetRecipeInfo) == "function" then
+			local ok, value = pcall(api.GetRecipeInfo, id)
+			if ok and type(value) == "table" then info = value end
+		end
+		if info and not info.isDummyRecipe and not info.isGatheringRecipe and not info.isSalvageRecipe then
+			local recipe = ReadRecipe(id)
+			if recipe then
+				if info.name and info.name ~= "" then recipe.name = info.name end
+				self.recipeByName[Normalize(recipe.name)] = recipe
+				captured = captured + 1
+			end
+		end
+	end
+	self:Refresh()
+	if captured > 0 then Print("loaded " .. captured .. " Blacksmithing recipe schematics from the client") end
+	return captured > 0
+end
+
 local function BuildIndexes(items)
-	local byName, writs, plans, bargains, deals = {}, {}, {}, {}, {}
+	local byName, byID, writs, plans, bargains, deals, flips = {}, {}, {}, {}, {}, {}, {}
 	for _, entry in pairs(items or {}) do
+		byID[entry.itemID] = entry
 		local key = Normalize(entry.name)
 		if key ~= "" then
 			local old = byName[key]
 			if not old or entry.price < old.price then byName[key] = entry end
 		end
+	end
+	for _, entry in pairs(items or {}) do
+		entry.vendorProfit, entry.vendorBuyPrice, entry.vendorAHNet, entry.vendorFlipProfit = nil, nil, nil, nil
+		entry.planProfit = nil
 		if IsWrit(entry.name) then writs[#writs + 1] = entry end
-		if string.match(string.lower(entry.name or ""), "^plans:") and
-			entry.price <= (db.settings.planLimit or 3 * COPPER_PER_GOLD) then
+		local isPlan = string.match(string.lower(entry.name or ""), "^plans:") ~= nil
+		if isPlan and entry.price <= (db.settings.planLimit or 3 * COPPER_PER_GOLD) then
+			entry.planProfit = RecipeProfit(entry, byID)
 			plans[#plans + 1] = entry
 		end
 		local vendor = tonumber(entry.vendor) or 0
-		if vendor > 0 and entry.price <= vendor * 0.90 then
-			entry.vendorMargin = vendor - entry.price
-			bargains[#bargains + 1] = entry
+		if entry.vendorKnown and vendor > 0 and entry.price < vendor then
+			entry.vendorProfit = vendor - entry.price
+			if entry.price <= vendor * 0.90 then bargains[#bargains + 1] = entry end
 		end
-		if entry.price <= (db.settings.dealLimit or 3 * COPPER_PER_GOLD) then
+		if entry.vendorKnown and vendor > entry.price and entry.price >= (db.settings.dealMin or 10 * 100) and
+			entry.price <= (db.settings.dealLimit or 3 * COPPER_PER_GOLD) then
+			entry.vendorProfit = vendor - entry.price
 			deals[#deals + 1] = entry
 		end
+		local cost = db.vendorCosts[entry.itemID] or db.vendorCosts[tostring(entry.itemID)]
+		local vendorBuy = type(cost) == "table" and SafeNumber(cost.unitPrice) or SafeNumber(cost)
+		if vendorBuy and vendorBuy > 0 then
+			local netAH = math.floor(entry.price * 0.95)
+			local profit = netAH - vendorBuy
+			local available = type(cost) == "table" and SafeNumber(cost.available) or nil
+			local inStock = available == nil or available < 0 or available > 0
+			if profit > 0 and inStock then
+				entry.vendorBuyPrice, entry.vendorAHNet, entry.vendorFlipProfit = vendorBuy, netAH, profit
+				entry.vendorSource = type(cost) == "table" and cost.merchant or nil
+				entry.vendorAvailable = available
+				flips[#flips + 1] = entry
+			end
+		end
 	end
-
 	local writRows = {}
 	for _, writ in ipairs(writs) do
 		local requested = WritTarget(writ.name)
@@ -367,28 +597,22 @@ local function BuildIndexes(items)
 		local targetCost = target and CostForQuantity(target, qty) or nil
 		local completeCost = targetCost and (writ.price + targetCost) or nil
 		writRows[#writRows + 1] = {
-			writ = writ,
-			requested = requested or "Unknown requested item",
-			target = target,
-				quantity = qty,
-				targetCost = targetCost,
-				completeCost = completeCost,
-				underLimit = completeCost and completeCost <= db.settings.writLimit or false,
+			writ = writ, requested = requested or "Unknown requested item", target = target,
+			quantity = qty, targetCost = targetCost, completeCost = completeCost,
+			underLimit = completeCost and completeCost <= db.settings.writLimit or false,
 		}
 	end
-
 	table.sort(writRows, function(a, b)
-		if a.completeCost and b.completeCost and a.completeCost ~= b.completeCost then
-			return a.completeCost < b.completeCost
-		end
+		if a.completeCost and b.completeCost and a.completeCost ~= b.completeCost then return a.completeCost < b.completeCost end
 		if a.completeCost then return true end
 		if b.completeCost then return false end
 		return a.writ.price < b.writ.price
 	end)
 	table.sort(plans, function(a, b) return a.price < b.price end)
-	table.sort(bargains, function(a, b) return a.price < b.price end)
-	table.sort(deals, function(a, b) return a.price < b.price end)
-	return writRows, plans, bargains, deals
+	table.sort(bargains, function(a, b) return (a.vendorProfit or 0) > (b.vendorProfit or 0) end)
+	table.sort(deals, function(a, b) return (a.vendorProfit or 0) > (b.vendorProfit or 0) end)
+	table.sort(flips, function(a, b) return (a.vendorFlipProfit or 0) > (b.vendorFlipProfit or 0) end)
+	return writRows, plans, bargains, deals, flips
 end
 
 function C:FinishScan(reason)
@@ -412,7 +636,7 @@ function C:FinishScan(reason)
 		pages = scan.pages or 0,
 		reason = reason or "complete",
 	}
-	self.writRows, self.planRows, self.vendorRows, self.lowPriceRows = BuildIndexes(items)
+	self.writRows, self.planRows, self.vendorRows, self.lowPriceRows, self.vendorFlipRows = BuildIndexes(items)
 	self.page = 1
 	Print(string.format("scan complete: %d item types from %d listings (%d pages)",
 		count, db.lastScan.listings, db.lastScan.pages))
@@ -460,12 +684,90 @@ function C:ScanStatus()
 	return "never scanned"
 end
 
+local function ItemIDFromLink(link)
+	if type(link) ~= "string" then return nil end
+	local id = link:match("item:(%d+)")
+	return id and tonumber(id) or nil
+end
+
+function C:CaptureMerchant(silent)
+	local count
+	if type(_G.GetMerchantNumItems) == "function" then
+		local ok, value = pcall(_G.GetMerchantNumItems)
+		if ok then count = SafeNumber(value) end
+	end
+	local merchantAPI = _G.C_MerchantFrame
+	if not count and type(merchantAPI) == "table" and type(merchantAPI.GetNumItems) == "function" then
+		local ok, value = pcall(merchantAPI.GetNumItems)
+		if ok then count = SafeNumber(value) end
+	end
+	if not count or count < 1 then return 0 end
+	local merchantName
+	if type(_G.UnitName) == "function" then
+		local ok, value = pcall(_G.UnitName, "npc")
+		if ok and type(value) == "string" then merchantName = value end
+	end
+	local captured = 0
+	for index = 1, count do
+		local name, price, quantity, available, extended
+		if type(merchantAPI) == "table" and type(merchantAPI.GetItemInfo) == "function" then
+			local ok, info = pcall(merchantAPI.GetItemInfo, index)
+			if ok and type(info) == "table" then
+				name = info.name
+				price = SafeNumber(info.price)
+				quantity = SafeNumber(info.quantity) or SafeNumber(info.stackCount)
+				available = SafeNumber(info.numAvailable)
+				extended = info.extendedCost or info.isExtendedCost
+			end
+		end
+		if not price and type(_G.GetMerchantItemInfo) == "function" then
+			local ok, itemName, texture, itemPrice, itemQuantity, numAvailable, isUsable, extendedCost =
+				pcall(_G.GetMerchantItemInfo, index)
+			if ok then
+				name = itemName or name
+				price = SafeNumber(itemPrice)
+				quantity = SafeNumber(itemQuantity) or quantity
+				available = SafeNumber(numAvailable) or available
+				extended = extendedCost or extended
+			end
+		end
+		local link
+		if type(merchantAPI) == "table" and type(merchantAPI.GetItemLink) == "function" then
+			local ok, value = pcall(merchantAPI.GetItemLink, index)
+			if ok then link = value end
+		end
+		if not link and type(_G.GetMerchantItemLink) == "function" then
+			local ok, value = pcall(_G.GetMerchantItemLink, index)
+			if ok then link = value end
+		end
+		local itemID = ItemIDFromLink(link)
+		quantity = quantity and quantity > 0 and quantity or 1
+		if itemID and price and price > 0 and not extended then
+			local unitPrice = math.floor(price / quantity + 0.5)
+			if unitPrice > 0 then
+				db.vendorCosts[itemID] = {
+					unitPrice = unitPrice, bundleQuantity = quantity, available = available,
+					merchant = merchantName or "visited merchant", itemName = name,
+					observedAt = time and time() or 0,
+				}
+				captured = captured + 1
+			end
+		end
+	end
+	if captured > 0 then
+		if not silent then Print("captured " .. captured .. " gold-priced merchant items; vendor flip scan updated") end
+		if self.Refresh then self:Refresh() end
+	end
+	return captured
+end
+
 local function VisibleList(self, tab)
-	local writRows, plans, vendorRows, lowPriceRows = BuildIndexes(db.items)
-	self.writRows, self.planRows, self.vendorRows, self.lowPriceRows = writRows, plans, vendorRows, lowPriceRows
+	local writRows, plans, vendorRows, lowPriceRows, vendorFlipRows = BuildIndexes(db.items)
+	self.writRows, self.planRows, self.vendorRows, self.lowPriceRows, self.vendorFlipRows = writRows, plans, vendorRows, lowPriceRows, vendorFlipRows
 	if tab == "writs" then return writRows end
 	if tab == "plans" then return plans end
 	if tab == "vendor" then return vendorRows end
+	if tab == "flips" then return vendorFlipRows end
 	return lowPriceRows
 end
 
@@ -495,20 +797,29 @@ local function RowText(tab, entry)
 		return string.format("%s  %s  →  %s  %s", ItemLink(writ), note,
 			targetName, targetPrice)
 	elseif tab == "plans" then
-		local cap = db.settings.planLimit or COPPER_PER_GOLD
-		local badge = entry.price <= cap and (GREEN .. "CHEAP|r") or GREY .. "listed|r"
-		local vendor = entry.vendorKnown and Money(entry.vendor or 0) or "unknown"
-		return string.format("%s  %s  AH %s · vendor %s · learn/use and resale unverified",
-			ItemLink(entry), badge, Money(entry.price), vendor)
+		local p = entry.planProfit
+		if p and p.status == "priced" then
+			local sign = p.craftProfit >= 0 and "+" or "−"
+			local repeatSign = p.repeatCraftProfit >= 0 and "+" or "−"
+			local payback = p.breakEvenCrafts and (" · plan payback " .. p.breakEvenCrafts .. " craft(s)") or " · no plan payback"
+			return string.format("%s  plan %s · mats %s · AH net %s · first net %s · repeat %s%s",
+				ItemLink(entry), Money(entry.price), Money(p.materialCost), Money(p.saleNet),
+				sign .. Money(math.abs(p.craftProfit)), repeatSign .. Money(math.abs(p.repeatCraftProfit)), payback)
+		end
+		local reason = p and p.status or "recipe data not loaded; open Blacksmithing once"
+		if p and p.missing and #p.missing > 0 then reason = reason .. " · missing " .. table.concat(p.missing, ", ") end
+		return string.format("%s  plan %s · %s", ItemLink(entry), Money(entry.price), reason)
 	elseif tab == "vendor" then
-		return string.format("%s  AH %s · vendor %s · margin %s / item · qty %d",
+		return string.format("%s  AH %s · vendor sell %s · profit %s / item · qty %d",
 			ItemLink(entry), Money(entry.price), Money(entry.vendor or 0),
-			Money(entry.vendorMargin or 0), entry.quantity or 0)
+			Money(entry.vendorProfit or 0), entry.quantity or 0)
+	elseif tab == "flips" then
+		return string.format("%s  vendor buy %s · AH %s · net after 5%% %s · profit +%s",
+			ItemLink(entry), Money(entry.vendorBuyPrice), Money(entry.price),
+			Money(entry.vendorAHNet), Money(entry.vendorFlipProfit))
 	end
-	local badge = entry.vendorMargin and (GREEN .. "BELOW VENDOR|r") or GOLD .. "≤ cap · value check|r"
-	local vendor = entry.vendorKnown and Money(entry.vendor or 0) or "unknown"
-	return string.format("%s  %s · AH %s · vendor %s",
-		ItemLink(entry), badge, Money(entry.price), vendor)
+	return string.format("%s  AH buy %s · vendor sell %s · profit +%s / item",
+		ItemLink(entry), Money(entry.price), Money(entry.vendor or 0), Money(entry.vendorProfit or 0))
 end
 
 local function EntryDetail(tab, entry)
@@ -520,13 +831,24 @@ local function EntryDetail(tab, entry)
 			entry.completeCost and Money(entry.completeCost) or "unknown")
 	end
 	if tab == "plans" then
-		return string.format("%s — AH %s; vendor %s; recipe learnability/usability and resale potential are unverified",
-			ItemLink(entry), Money(entry.price),
-			entry.vendorKnown and Money(entry.vendor or 0) or "unknown")
+		local p = entry.planProfit
+		if not p or p.status ~= "priced" then
+			return string.format("%s — plan price %s; profit not calculated: %s. Open Blacksmithing once, then rescan.",
+				ItemLink(entry), Money(entry.price), p and p.status or "recipe schematic unavailable")
+		end
+		return string.format("%s — plan ask/investment %s; materials %s; total first-craft cost %s; output %s ×%d; sale after 5%% AH cut %s; first-craft profit %s; repeat-craft profit %s; plan payback %s",
+			ItemLink(entry), Money(p.planInvestment), Money(p.materialCost), Money(p.planInvestment + p.materialCost), ItemLink(p.output),
+			p.recipe.outputQuantity, Money(p.saleNet), SignedMoney(p.firstCraftProfit), SignedMoney(p.repeatCraftProfit),
+			p.breakEvenCrafts and (tostring(p.breakEvenCrafts) .. " crafts") or "never")
 	end
-	return string.format("%s — live AH snapshot: %s per item, %d observed; vendor sell %s. Prices can change; confirm before buying.",
-		ItemLink(entry), Money(entry.price), entry.quantity or 0,
-		entry.vendorKnown and Money(entry.vendor or 0) or "unknown")
+	if tab == "flips" then
+		return string.format("%s — vendor buy %s; AH sell %s; after 5%% AH cut %s; net profit %s per item. Vendor price was observed at %s.",
+			ItemLink(entry), Money(entry.vendorBuyPrice), Money(entry.price), Money(entry.vendorAHNet),
+			Money(entry.vendorFlipProfit), entry.vendorSource or "a visited merchant")
+	end
+	return string.format("%s — AH buy %s; vendor sell %s; net vendor profit %s per item; observed qty %d. Prices can change; verify before buying.",
+		ItemLink(entry), Money(entry.price), Money(entry.vendor or 0), entry.vendorProfit and Money(entry.vendorProfit) or "unknown",
+		entry.quantity or 0)
 end
 
 local function ShowSnapshotTooltip(button, entry, tab)
@@ -553,9 +875,45 @@ local function ShowSnapshotTooltip(button, entry, tab)
 			" ×" .. tostring(entry.quantity), 1, 1, 1, true)
 		GameTooltip:AddLine("Combined writ + item: " .. (entry.completeCost and Money(entry.completeCost) or "not priced"), 1, 0.82, 0.1, true)
 	elseif tab == "plans" then
-		GameTooltip:AddLine("Learnability, usefulness and resale are unverified.", 0.75, 0.75, 0.75, true)
+		local p = entry.planProfit
+		if p and p.status == "priced" then
+			GameTooltip:AddLine("Recipe: " .. tostring(p.recipe.name or entry.name), 1, 1, 1, true)
+			GameTooltip:AddLine("Plan ask: " .. Money(entry.price) .. " · investment counted: " .. Money(p.planInvestment) .. " · materials: " .. Money(p.materialCost), 1, 1, 1, true)
+			GameTooltip:AddLine("Scenario includes buying this plan at the AH ask, whether or not already learned.", 0.75, 0.9, 0.75, true)
+			for _, material in ipairs(p.materialRows or {}) do
+				GameTooltip:AddLine(string.format("%d × %s @ %s = %s", material.count,
+					ItemLink(material.item), Money(material.unitPrice), Money(material.cost)), 0.85, 0.85, 0.85, true)
+			end
+			GameTooltip:AddLine(string.format("AH output %s ×%d · after 5%% fee %s",
+				ItemLink(p.output), p.recipe.outputQuantity, Money(p.saleNet)), 1, 1, 1, true)
+			GameTooltip:AddLine("Total first-craft cost incl. plan " .. Money(p.planInvestment + p.materialCost) ..
+				" · first-craft net " .. SignedMoney(p.firstCraftProfit) ..
+				" · repeat-craft net " .. SignedMoney(p.repeatCraftProfit) ..
+				" · plan payback " .. tostring(p.breakEvenCrafts or "never"), 1, 0.82, 0.1, true)
+			GameTooltip:AddLine("Estimate uses the current scan's lowest prices; AH fees, deposits, sell-through and learned status may vary.", 0.75, 0.75, 0.75, true)
+		elseif p and p.recipe then
+			GameTooltip:AddLine("Profit not calculated: " .. tostring(p.status or "incomplete AH snapshot"), 1, 0.7, 0.3, true)
+			for _, material in ipairs(p.materialRows or {}) do
+				GameTooltip:AddLine(string.format("Known input: %d × %s = %s", material.count,
+					ItemLink(material.item), Money(material.cost)), 0.85, 0.85, 0.85, true)
+			end
+			if p.missing and #p.missing > 0 then
+				GameTooltip:AddLine("Required inputs missing from AH snapshot: " .. table.concat(p.missing, ", "), 1, 0.7, 0.3, true)
+			elseif p.status == "crafted item not listed on AH" then
+				GameTooltip:AddLine("The recipe is known; rescan when the crafted output is listed.", 0.75, 0.75, 0.75, true)
+			end
+		else
+			GameTooltip:AddLine("Profit not calculated: " .. tostring(p and p.status or "recipe schematic unavailable"), 1, 0.7, 0.3, true)
+			GameTooltip:AddLine("Open your own Blacksmithing window once, then rescan.", 0.75, 0.75, 0.75, true)
+		end
+	elseif tab == "flips" then
+		GameTooltip:AddLine("Vendor purchase: " .. Money(entry.vendorBuyPrice), 1, 1, 1, true)
+		GameTooltip:AddLine("AH unit sell: " .. Money(entry.price) .. " · after 5% fee: " .. Money(entry.vendorAHNet), 1, 1, 1, true)
+		GameTooltip:AddLine("Estimated profit/unit: " .. Money(entry.vendorFlipProfit), 1, 0.82, 0.1, true)
+		GameTooltip:AddLine("Cost observed at " .. tostring(entry.vendorSource or "a visited merchant") .. ". Confirm stock and price before buying.", 0.75, 0.75, 0.75, true)
 	else
-		GameTooltip:AddLine("Snapshot only; AH prices can change. Confirm before buying.", 0.75, 0.75, 0.75, true)
+		GameTooltip:AddLine("AH-to-vendor profit: " .. Money(entry.vendorProfit or 0) .. " per item", 1, 0.82, 0.1, true)
+		GameTooltip:AddLine("Snapshot only; prices can change. Confirm before buying.", 0.75, 0.75, 0.75, true)
 	end
 	GameTooltip:Show()
 end
@@ -565,7 +923,8 @@ function C:Refresh()
 	local tab = self.activeTab or "writs"
 	local rows = VisibleList(self, tab)
 	local title = ({writs="Craftsman's Writs", plans="Blacksmithing Plans",
-		vendor="Below Vendor Value", reference="Low-price AH watch · cap " .. Money(db.settings.dealLimit)})[tab] or tab
+		vendor="Below Vendor Value", reference="AH → Vendor · " .. Money(db.settings.dealMin) .. "–" .. Money(db.settings.dealLimit),
+		flips="Vendor → AH · net after 5% fee"})[tab] or tab
 	self.frame.status:SetText("AH: " .. self:ScanStatus() .. " · Writ + item cap " ..
 	Money(db.settings.writLimit) .. " · plan cap " .. Money(db.settings.planLimit))
 	self.frame.section:SetText(title .. " · " .. #rows .. " matches · page " .. self.page)
@@ -626,8 +985,9 @@ function C:BuildUI()
 	f.scanButton = scan
 
 	local tabDefs = {
-		{key="writs", text="Writs"}, {key="plans", text="BS Plans"},
-		{key="vendor", text="< Vendor"}, {key="reference", text="Low Price"},
+		{key="writs", text="Writs"}, {key="plans", text="BS Profit"},
+		{key="vendor", text="< Vendor"}, {key="reference", text="AH → Vendor"},
+		{key="flips", text="Vendor → AH"},
 	}
 	f.tabs = {}
 	local left = 114
@@ -731,7 +1091,9 @@ local function Command(message)
 		C:Toggle("plans")
 	elseif sub == "vendor" or sub == "bargains" then
 		C:Toggle("vendor")
-	elseif sub == "deals" or sub == "cheap" then
+	elseif sub == "flips" then
+		C:Toggle("flips")
+	elseif sub == "deals" or sub == "cheap" or sub == "low" then
 		C:Toggle("reference")
 	elseif sub == "limit" and args[2] then
 		local value = ParseCopper(args[2])
@@ -739,14 +1101,17 @@ local function Command(message)
 	elseif sub == "plancap" and args[2] then
 		local value = ParseCopper(args[2])
 		if value then db.settings.planLimit = value; Print("cheap-plan cap set to " .. Money(value)); C:Refresh() end
+	elseif sub == "dealmin" and args[2] then
+		local value = ParseCopper(args[2])
+		if value then db.settings.dealMin = value; Print("AH-to-vendor minimum set to " .. Money(value)); C:Refresh() end
 	elseif sub == "dealcap" and args[2] then
 		local value = ParseCopper(args[2])
-		if value then db.settings.dealLimit = value; Print("low-price AH watch cap set to " .. Money(value)); C:Refresh() end
+		if value then db.settings.dealLimit = value; Print("AH-to-vendor maximum set to " .. Money(value)); C:Refresh() end
 	elseif sub == "status" then
 		Print(C:ScanStatus())
 	else
 		C:Toggle()
-		Print("/checker scan · writs · plans · bargains · deals · limit <gold> · plancap <gold> · dealcap <gold>")
+		Print("/checker scan · writs · plans · bargains · deals · flips · limit <gold> · plancap <gold> · dealmin <gold> · dealcap <gold>")
 	end
 end
 
@@ -756,9 +1121,21 @@ SlashCmdList = SlashCmdList or {}
 SlashCmdList.CHECKER = Command
 
 local events = CreateFrame("Frame", "CheckerEvents")
+local tradeScanQueued = false
+local function QueueTradeSkillScan()
+	if tradeScanQueued then return end
+	tradeScanQueued = true
+	local function run()
+		tradeScanQueued = false
+		C:ScanBlacksmithRecipes()
+	end
+	if _G.C_Timer and type(_G.C_Timer.After) == "function" then _G.C_Timer.After(0.35, run) else run() end
+end
+
 for _, event in ipairs({ "ADDON_LOADED", "PLAYER_LOGIN", "GET_ITEM_INFO_RECEIVED",
-	"AUCTION_HOUSE_BROWSE_RESULTS_ADDED", "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED",
-	"AUCTION_HOUSE_CLOSED" }) do
+	"MERCHANT_SHOW", "MERCHANT_UPDATE", "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE",
+	"TRADE_SKILL_DATA_SOURCE_CHANGED", "AUCTION_HOUSE_BROWSE_RESULTS_ADDED",
+	"AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", "AUCTION_HOUSE_CLOSED" }) do
 	pcall(function() events:RegisterEvent(event) end)
 end
 
@@ -766,12 +1143,20 @@ events:SetScript("OnEvent", function(_, event, arg1, arg2)
 	if event == "GET_ITEM_INFO_RECEIVED" then
 		C:ItemInfoReceived(arg1, arg2)
 		return
+	elseif event == "MERCHANT_SHOW" or event == "MERCHANT_UPDATE" then
+		C:CaptureMerchant(event == "MERCHANT_UPDATE")
+		return
+	elseif event == "TRADE_SKILL_SHOW" or event == "TRADE_SKILL_LIST_UPDATE" or
+		event == "TRADE_SKILL_DATA_SOURCE_CHANGED" then
+		QueueTradeSkillScan()
+		return
 	end
 	if event == "ADDON_LOADED" and arg1 == ADDON then
 		db = DefaultDB()
 		C:IndexSavedItems()
+		C:IndexSavedRecipes()
 		if type(db.items) == "table" and #db.items > 0 then
-			C.writRows, C.planRows, C.vendorRows, C.lowPriceRows = BuildIndexes(db.items)
+			C.writRows, C.planRows, C.vendorRows, C.lowPriceRows, C.vendorFlipRows = BuildIndexes(db.items)
 		end
 		C:BuildUI()
 	elseif event == "PLAYER_LOGIN" then
