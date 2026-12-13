@@ -2,7 +2,7 @@
 ## Title: Checker
 ## Notes: Writ cost checks, auction bargains and Blacksmithing plan watchlist.
 ## Author: Mavo Music
-## Version: 0.1.0
+## Version: 0.1.1
 ## SavedVariables: CheckerDB
 ## X-Category: Auction
 
