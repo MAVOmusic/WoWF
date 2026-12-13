@@ -20,6 +20,8 @@ on the go), an **in-game addon** (the same plan inside the client), and canonica
 
 **[ForeverCompanion-0.2.3.zip](https://github.com/MAVOmusic/WoWF/raw/main/release/ForeverCompanion-0.2.3.zip)** — the reference panel, including Forever Fishing reference subtabs; contains the `ForeverCompanion/` folder. Both addons install side by side.
 
+**Checker** — a separate, read-only AH scanner for live Craftsman's Writ costs, vendor-value candidates, Auctionator-reference discounts and listed Blacksmithing plans. Build/install independently with `python3 scripts/build_addon_zip.py --addon Checker`; see [`addon/Checker/README.md`](addon/Checker/README.md). Price and recipe usefulness signals are estimates, not profit guarantees.
+
 **[LevelXP-0.1.9.zip](release/LevelXP-0.1.9.zip)** — an XP HUD anchored below the player's power bar at matching width by default. The corner grip now shrinks to 72 px and resizes the full panel with responsive text. `/xp scale 30-200` scales proportionally; percentage is neon green. `/xp reset` reattaches below the power bar.
 
 Windows, from a copy of this repo (uses the newest zip and extracts it into the client):
@@ -51,7 +53,8 @@ python3 -c "import sqlite3; ..."       # or just open data/wowf.xlsx
 | Rebuild the workbook | `python3 scripts/export_xlsx.py` |
 | Apply your Excel edits | `python3 scripts/import_xlsx.py` (add `--dry-run` first) |
 | Compile addon data | `python3 scripts/build_addon_data.py` |
-| Package the addon zip | `python3 scripts/build_addon_zip.py` |
+| Package WarRoom / default addon zip | `python3 scripts/build_addon_zip.py` |
+| Package Checker independently | `python3 scripts/build_addon_zip.py --addon Checker` |
 | Test Forever Companion headlessly | `python3 tools/lua_harness/run_harness.py` |
 | Test Level XP formatting | `python3 tools/lua_harness/run_levelxp.py` (format logic only) |
 

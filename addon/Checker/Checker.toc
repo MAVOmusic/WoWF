@@ -1,0 +1,9 @@
+## Interface: 16001
+## Title: Checker
+## Notes: Writ cost checks, auction bargains and Blacksmithing plan watchlist.
+## Author: Mavo Music
+## Version: 0.1.0
+## SavedVariables: CheckerDB
+## X-Category: Auction
+
+Checker.lua
