@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: Checker
-## Notes: Writ cost checks, auction bargains and Blacksmithing plan watchlist.
+## Notes: Writ costs, craft-plan profit estimates, and AH/vendor arbitrage snapshots.
 ## Author: Mavo Music
-## Version: 0.1.2
+## Version: 0.2.0
 ## SavedVariables: CheckerDB
 ## X-Category: Auction
 
