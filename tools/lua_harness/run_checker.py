@@ -38,12 +38,20 @@ for item_id, name, cls, subcls, vendor in [
     })
 
 lua.execute(r''' 
+C_Item = { RequestLoadItemDataByID = function(itemID)
+  Harness.requestedItemData = Harness.requestedItemData or {}
+  Harness.requestedItemData[itemID] = true
+end }
 Harness.browseResults = {
   { itemKey = { itemID = 900001, itemName = "Craftsman's Writ: Copper Bar" }, minPrice = 200, totalQuantity = 1 },
   { itemKey = { itemID = 900002, itemName = "Copper Bar" }, minPrice = 300, totalQuantity = 1 },
   { itemKey = { itemID = 900002, itemName = "Copper Bar" }, minPrice = 400, totalQuantity = 1 },
   { itemKey = { itemID = 900003, itemName = "Plans: Mithril Spurs" }, minPrice = 500, totalQuantity = 1 },
   { itemKey = { itemID = 900004, itemName = "Vendor Example" }, minPrice = 800, totalQuantity = 3 },
+  { itemKey = { itemID = 900005 }, minPrice = 100, totalQuantity = 1 },
+  { itemKey = { itemID = 900006 }, minPrice = 11900, totalQuantity = 1 },
+  { itemKey = { itemID = 900007 }, minPrice = 800, totalQuantity = 1 },
+  { itemKey = { itemID = 900008 }, minPrice = 950, totalQuantity = 1 },
 }
 Harness.browseFull = false
 Checker:StartScan()
@@ -52,20 +60,34 @@ Harness.browseFull = true
 Harness:FireEvent("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
 ''')
 
+for item_id, name, vendor in [
+    (900005, "Craftsman's Writ: Big Bronze Bomb", 0),
+    (900006, "Big Bronze Bomb", 1000),
+    (900007, "Vendor Lead", 1000),
+    (900008, "Fair Vendor Price", 1000),
+]:
+    lua.globals().Harness["items"][item_id] = lua.table_from({
+        "name": name, "class": "Trade Goods", "subclass": "Test",
+        "sellPrice": vendor, "maxStack": 20,
+    })
+lua.execute('Harness:FireEvent("GET_ITEM_INFO_RECEIVED", 900005, true); Harness:FireEvent("GET_ITEM_INFO_RECEIVED", 900006, true); Harness:FireEvent("GET_ITEM_INFO_RECEIVED", 900007, true); Harness:FireEvent("GET_ITEM_INFO_RECEIVED", 900008, true)')
+
 checker = lua.globals().Checker
 check("scan completed", not checker.scan.running)
 check("default writ ceiling is 3g", lua.globals().CheckerDB.settings.writLimit == 30000)
 check("default plan ceiling is 3g", lua.globals().CheckerDB.settings.planLimit == 30000)
-check("scan indexed item results", lua.eval("(function(t) local n=0; for _ in pairs(t) do n=n+1 end; return n end)(Checker.scan.items)") == 4)
-check("writ mapped to required item", len(checker.writRows) == 1 and checker.writRows[1].requested == "Copper Bar")
-check("writ + required items within 3g ceiling", checker.writRows[1].underLimit is True,
-      str(checker.writRows[1].completeCost))
+check("scan indexed item results", lua.eval("(function(t) local n=0; for _ in pairs(t) do n=n+1 end; return n end)(Checker.scan.items)") == 8)
+check("item metadata requests queued for unresolved AH IDs", lua.eval("Harness.requestedItemData[900005] and Harness.requestedItemData[900006]") is True)
+check("writ mapped to required item", len(checker.writRows) == 2 and checker.writRows[1].requested == "Copper Bar")
+check("late-loaded writ and item names become a candidate", checker.writRows[2].requested == "Big Bronze Bomb" and checker.writRows[2].completeCost == 12000 and checker.writRows[2].underLimit is True)
 check("cheapest requested item unit used", checker.writRows[1].targetCost == 300,
       str(checker.writRows[1].targetCost))
 check("Blacksmithing plan found", len(checker.planRows) == 1 and checker.planRows[1].name == "Plans: Mithril Spurs")
-check("vendor-value candidate found", len(checker.vendorRows) == 1 and checker.vendorRows[1].itemID == 900004)
-check("low-price tab is populated without Auctionator references", len(checker.referenceRows) == 4)
-check("low-price rows are cheapest first", checker.referenceRows[1].price == 200)
+check("vendor-value candidates use resolved vendor sell values", len(checker.vendorRows) == 2 and
+      lua.eval("(function(rows) local a,b=false,false; for _,r in ipairs(rows) do if r.itemID==900004 then a=true elseif r.itemID==900007 then b=true end end; return a and b end)(Checker.vendorRows)"))
+check("above-vendor listing is not flagged", lua.eval("(function(rows) for _,r in ipairs(rows) do if r.itemID==900008 then return false end end; return true end)(Checker.vendorRows)"))
+check("standalone low-price tab is populated", len(checker.lowPriceRows) == 8)
+check("low-price rows are cheapest first", checker.lowPriceRows[1].price == 100)
 
 # The configured 3g maximum is inclusive.
 lua.execute(r'''
@@ -126,11 +148,17 @@ CheckerDB.items = {
 Checker:Refresh()
 ''')
 check("plans at cap remain and above-cap plans are hidden", len(checker.planRows) == 1 and checker.planRows[1].price == 500)
-check("low-price watch respects inclusive configured cap", len(checker.referenceRows) == 2 and checker.referenceRows[1].price == 500)
+check("low-price watch respects inclusive configured cap", len(checker.lowPriceRows) == 2 and checker.lowPriceRows[1].price == 500)
 
 # Exercise UI construction and commands, including persistence defaults.
 lua.execute('SlashCmdList.CHECKER("status")')
 check("panel builds", checker.frame is not None)
+lua.execute('Checker.activeTab = "reference"; Checker:Refresh(); local r=Checker.frame.rows[1]; r:GetScript("OnEnter")(r)')
+check("rows render clickable item links", "|Hitem:" in checker.frame.rows[1].text.GetText(checker.frame.rows[1].text))
+check("hover shows AH snapshot tooltip", len(lua.globals().GameTooltip.lines) >= 4 and
+      lua.globals().GameTooltip.lines[1].text == "Checker · live AH snapshot")
+lua.execute('Checker.frame.rows[1]:GetScript("OnClick")(Checker.frame.rows[1])')
+check("click echoes item link to chat", lua.eval("(function() for _,m in ipairs(Harness.chat) do if string.find(m, '|Hitem:', 1, true) then return true end end return false end)()"))
 
 # Existing installs migrate the shipped 1g defaults once; explicit custom values survive.
 migration_lua = lupa.LuaRuntime(unpack_returned_tuples=True)
