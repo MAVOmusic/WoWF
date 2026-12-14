@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: Checker
-## Notes: Writ costs, craft-plan profit estimates, and AH/vendor arbitrage snapshots.
+## Notes: Writ costs, craft plans, Waylaid Crates, and AH/vendor arbitrage snapshots.
 ## Author: Mavo Music
-## Version: 0.2.0
+## Version: 0.2.1
 ## SavedVariables: CheckerDB
 ## X-Category: Auction
 

@@ -156,6 +156,7 @@ C.savedItemsByID = {}
 C.recipeByName = {}
 C.recipeCache = {}
 C.vendorFlipRows = {}
+C.crateRows = {}
 C.activeTab = "writs"
 C.page = 1
 
@@ -345,6 +346,47 @@ local function CostForQuantity(entry, required)
 		if remaining <= 0 then return math.floor(total + 0.5) end
 	end
 	return nil
+end
+
+-- One listed material option is sufficient to fill each empty Waylaid Crate.
+-- Names and stack counts mirror the live-client crate choices; verify in-game if changed.
+local WAYLAID_CRATE_OPTIONS = {
+	["apprentice herbs"] = {{"Peacebloom",20},{"Silverleaf",20},{"Earthroot",10},{"Mageroyal",10},{"Briarthorn",10}},
+	["journeyman herbs"] = {{"Stranglekelp",10},{"Bruiseweed",10},{"Wild Steelbloom",10},{"Grave Moss",10},{"Kingsblood",10}},
+	["earthly expert herbs"] = {{"Liferoot",20},{"Fadeleaf",10},{"Goldthorn",10},{"Khadgar's Whisker",10}},
+	["flowering expert herbs"] = {{"Wintersbite",10},{"Firebloom",10},{"Purple Lotus",20},{"Arthas' Tears",10}},
+	["earthly artisan herbs"] = {{"Golden Sansam",10},{"Sungrass",20},{"Blindweed",10},{"Ghost Mushroom",10},{"Gromsblood",10}},
+	["flowering artisan herbs"] = {{"Dreamfoil",20},{"Mountain Silversage",20},{"Plaguebloom",20},{"Icecap",20}},
+	["apprentice ore"] = {{"Copper Ore",20},{"Tin Ore",20}},
+	["journeyman ore"] = {{"Silver Ore",10},{"Iron Ore",20}},
+	["expert ore"] = {{"Gold Ore",10},{"Mithril Ore",20}},
+	["artisan ore"] = {{"Truesilver Ore",10},{"Thorium Ore",20},{"Dark Iron Ore",20}},
+	["apprentice textiles"] = {{"Linen Cloth",40},{"Light Leather",20}},
+	["journeyman textiles"] = {{"Wool Cloth",20},{"Silk Cloth",40},{"Medium Leather",20}},
+	["expert textiles"] = {{"Mageweave Cloth",40},{"Heavy Leather",20}},
+	["artisan textiles"] = {{"Runecloth",40},{"Thick Leather",20},{"Rugged Leather",20}},
+	["apprentice curiosities"] = {{"Strange Dust",20},{"Greater Magic Essence",4},{"Small Glimmering Shard",6},{"Large Glimmering Shard",2}},
+	["journeyman curiosities"] = {{"Soul Dust",20},{"Greater Astral Essence",4},{"Small Glowing Shard",6},{"Large Glowing Shard",2}},
+	["expert curiosities"] = {{"Vision Dust",20},{"Greater Mystic Essence",4},{"Small Radiant Shard",6},{"Large Radiant Shard",2}},
+	["artisan curiosities"] = {{"Dream Dust",20},{"Greater Nether Essence",4},{"Small Brilliant Shard",6},{"Large Brilliant Shard",2}},
+	["apprentice fabrics"] = {{"Cured Light Hide",2},{"Bolt of Linen Cloth",20}},
+	["journeyman fabrics"] = {{"Bolt of Woolen Cloth",6},{"Bolt of Silk Cloth",10},{"Cured Medium Hide",2}},
+	["expert fabrics"] = {{"Bolt of Mageweave",8},{"Cured Heavy Hide",2}},
+	["artisan fabrics"] = {{"Bolt of Runecloth",8},{"Cured Thick Hide",2}},
+	["apprentice ingots"] = {{"Copper Bar",20},{"Tin Bar",20},{"Bronze Bar",10}},
+	["journeyman ingots"] = {{"Silver Bar",10},{"Iron Bar",20}},
+	["expert ingots"] = {{"Mithril Bar",20},{"Steel Bar",15},{"Gold Bar",10}},
+	["artisan ingots"] = {{"Dark Iron Bar",2},{"Truesilver Bar",10},{"Thorium Bar",20}},
+	["apprentice parts"] = {{"Handful of Copper Bolts",16},{"Copper Tube",16},{"Copper Modulator",4}},
+	["journeyman parts"] = {{"Bronze Tube",8},{"Whirring Bronze Gizmo",7},{"Bronze Framework",4},{"Gold Power Core",45}},
+	["expert parts"] = {{"Iron Strut",8},{"Mithril Tube",5},{"Unstable Trigger",12},{"Mithril Casing",5}},
+	["artisan parts"] = {{"Thorium Widget",5},{"Truesilver Transformer",5},{"Thorium Tube",2}},
+}
+
+local function WaylaidOptions(crateName)
+	if type(crateName) ~= "string" then return nil end
+	local suffix = string.lower(crateName):match("^waylaid crate:%s*(.+)$")
+	return suffix and WAYLAID_CRATE_OPTIONS[Trim(suffix)] or nil
 end
 
 local function ReadRecipe(recipeID)
@@ -546,7 +588,7 @@ function C:ScanBlacksmithRecipes()
 end
 
 local function BuildIndexes(items)
-	local byName, byID, writs, plans, bargains, deals, flips = {}, {}, {}, {}, {}, {}, {}
+	local byName, byID, writs, plans, bargains, deals, flips, crates = {}, {}, {}, {}, {}, {}, {}, {}
 	for _, entry in pairs(items or {}) do
 		byID[entry.itemID] = entry
 		local key = Normalize(entry.name)
@@ -563,6 +605,28 @@ local function BuildIndexes(items)
 		if isPlan and entry.price <= (db.settings.planLimit or 3 * COPPER_PER_GOLD) then
 			entry.planProfit = RecipeProfit(entry, byID)
 			plans[#plans + 1] = entry
+		end
+		local alternatives = WaylaidOptions(entry.name)
+		if alternatives then
+			local bestOption, bestItem, bestCost
+			for _, option in ipairs(alternatives) do
+				local material = byName[Normalize(option[1])]
+				local cost = material and CostForQuantity(material, option[2]) or nil
+				if cost and (not bestCost or cost < bestCost) then
+					bestOption, bestItem, bestCost = option, material, cost
+				end
+			end
+			if bestOption then
+				local combined = entry.price + bestCost
+				local minimum = db.settings.dealMin or 10 * 100
+				local maximum = db.settings.dealLimit or 3 * COPPER_PER_GOLD
+				if combined >= minimum and combined <= maximum then
+					crates[#crates + 1] = {
+						crate = entry, optionName = bestOption[1], optionQuantity = bestOption[2],
+						material = bestItem, materialCost = bestCost, combinedCost = combined,
+					}
+				end
+			end
 		end
 		local vendor = tonumber(entry.vendor) or 0
 		if entry.vendorKnown and vendor > 0 and entry.price < vendor then
@@ -612,7 +676,8 @@ local function BuildIndexes(items)
 	table.sort(bargains, function(a, b) return (a.vendorProfit or 0) > (b.vendorProfit or 0) end)
 	table.sort(deals, function(a, b) return (a.vendorProfit or 0) > (b.vendorProfit or 0) end)
 	table.sort(flips, function(a, b) return (a.vendorFlipProfit or 0) > (b.vendorFlipProfit or 0) end)
-	return writRows, plans, bargains, deals, flips
+	table.sort(crates, function(a, b) return a.combinedCost < b.combinedCost end)
+	return writRows, plans, bargains, deals, flips, crates
 end
 
 function C:FinishScan(reason)
@@ -636,7 +701,7 @@ function C:FinishScan(reason)
 		pages = scan.pages or 0,
 		reason = reason or "complete",
 	}
-	self.writRows, self.planRows, self.vendorRows, self.lowPriceRows, self.vendorFlipRows = BuildIndexes(items)
+	self.writRows, self.planRows, self.vendorRows, self.lowPriceRows, self.vendorFlipRows, self.crateRows = BuildIndexes(items)
 	self.page = 1
 	Print(string.format("scan complete: %d item types from %d listings (%d pages)",
 		count, db.lastScan.listings, db.lastScan.pages))
@@ -762,12 +827,13 @@ function C:CaptureMerchant(silent)
 end
 
 local function VisibleList(self, tab)
-	local writRows, plans, vendorRows, lowPriceRows, vendorFlipRows = BuildIndexes(db.items)
-	self.writRows, self.planRows, self.vendorRows, self.lowPriceRows, self.vendorFlipRows = writRows, plans, vendorRows, lowPriceRows, vendorFlipRows
+	local writRows, plans, vendorRows, lowPriceRows, vendorFlipRows, crateRows = BuildIndexes(db.items)
+	self.writRows, self.planRows, self.vendorRows, self.lowPriceRows, self.vendorFlipRows, self.crateRows = writRows, plans, vendorRows, lowPriceRows, vendorFlipRows, crateRows
 	if tab == "writs" then return writRows end
 	if tab == "plans" then return plans end
 	if tab == "vendor" then return vendorRows end
 	if tab == "flips" then return vendorFlipRows end
+	if tab == "crates" then return crateRows end
 	return lowPriceRows
 end
 
@@ -796,6 +862,10 @@ local function RowText(tab, entry)
 			("insufficient quantity · observed " .. (target.quantity or 0))) or "no live price"
 		return string.format("%s  %s  →  %s  %s", ItemLink(writ), note,
 			targetName, targetPrice)
+	elseif tab == "crates" then
+		return string.format("%s  total %s · crate %s + %d × %s = %s",
+			ItemLink(entry.crate), Money(entry.combinedCost), Money(entry.crate.price),
+			entry.optionQuantity, ItemLink(entry.material), Money(entry.materialCost))
 	elseif tab == "plans" then
 		local p = entry.planProfit
 		if p and p.status == "priced" then
@@ -830,6 +900,11 @@ local function EntryDetail(tab, entry)
 			Money(entry.writ.price), target and (entry.targetCost and Money(entry.targetCost) or "insufficient quantity") or "not listed",
 			entry.completeCost and Money(entry.completeCost) or "unknown")
 	end
+	if tab == "crates" then
+		return string.format("%s — crate AH ask %s + cheapest observed accepted fill %d × %s (%s) = combined %s. One listed material option fills the crate; prices are a snapshot, not a guarantee.",
+			ItemLink(entry.crate), Money(entry.crate.price), entry.optionQuantity, ItemLink(entry.material),
+			Money(entry.materialCost), Money(entry.combinedCost))
+	end
 	if tab == "plans" then
 		local p = entry.planProfit
 		if not p or p.status ~= "priced" then
@@ -853,7 +928,7 @@ end
 
 local function ShowSnapshotTooltip(button, entry, tab)
 	if not button or not entry or not _G.GameTooltip then return end
-	local snapshot = tab == "writs" and entry.writ or entry
+	local snapshot = tab == "writs" and entry.writ or (tab == "crates" and entry.crate or entry)
 	GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
 	GameTooltip:ClearLines()
 	if snapshot and snapshot.itemID and type(GameTooltip.SetHyperlink) == "function" then
@@ -874,6 +949,11 @@ local function ShowSnapshotTooltip(button, entry, tab)
 		GameTooltip:AddLine("Required item: " .. (entry.target and ItemLink(entry.target) or entry.requested) ..
 			" ×" .. tostring(entry.quantity), 1, 1, 1, true)
 		GameTooltip:AddLine("Combined writ + item: " .. (entry.completeCost and Money(entry.completeCost) or "not priced"), 1, 0.82, 0.1, true)
+	elseif tab == "crates" then
+		GameTooltip:AddLine("Crate price: " .. Money(entry.crate.price), 1, 1, 1, true)
+		GameTooltip:AddLine("Cheapest observed accepted fill: " .. tostring(entry.optionQuantity) .. " × " .. ItemLink(entry.material), 1, 1, 1, true)
+		GameTooltip:AddLine("Material total: " .. Money(entry.materialCost) .. " · combined buy cost: " .. Money(entry.combinedCost), 1, 0.82, 0.1, true)
+		GameTooltip:AddLine("Only one listed material option is needed. Combined cost uses the AH offers in this snapshot; check stock and crate requirements in-game.", 0.75, 0.75, 0.75, true)
 	elseif tab == "plans" then
 		local p = entry.planProfit
 		if p and p.status == "priced" then
@@ -924,7 +1004,8 @@ function C:Refresh()
 	local rows = VisibleList(self, tab)
 	local title = ({writs="Craftsman's Writs", plans="Blacksmithing Plans",
 		vendor="Below Vendor Value", reference="AH → Vendor · " .. Money(db.settings.dealMin) .. "–" .. Money(db.settings.dealLimit),
-		flips="Vendor → AH · net after 5% fee"})[tab] or tab
+		flips="Vendor → AH · net after 5% fee",
+		crates="Waylaid Crates · combined " .. Money(db.settings.dealMin) .. "–" .. Money(db.settings.dealLimit)})[tab] or tab
 	self.frame.status:SetText("AH: " .. self:ScanStatus() .. " · Writ + item cap " ..
 	Money(db.settings.writLimit) .. " · plan cap " .. Money(db.settings.planLimit))
 	self.frame.section:SetText(title .. " · " .. #rows .. " matches · page " .. self.page)
@@ -987,7 +1068,7 @@ function C:BuildUI()
 	local tabDefs = {
 		{key="writs", text="Writs"}, {key="plans", text="BS Profit"},
 		{key="vendor", text="< Vendor"}, {key="reference", text="AH → Vendor"},
-		{key="flips", text="Vendor → AH"},
+		{key="flips", text="Vendor → AH"}, {key="crates", text="Crates"},
 	}
 	f.tabs = {}
 	local left = 114
@@ -1093,6 +1174,8 @@ local function Command(message)
 		C:Toggle("vendor")
 	elseif sub == "flips" then
 		C:Toggle("flips")
+	elseif sub == "crates" or sub == "waylaid" then
+		C:Toggle("crates")
 	elseif sub == "deals" or sub == "cheap" or sub == "low" then
 		C:Toggle("reference")
 	elseif sub == "limit" and args[2] then
@@ -1111,7 +1194,7 @@ local function Command(message)
 		Print(C:ScanStatus())
 	else
 		C:Toggle()
-		Print("/checker scan · writs · plans · bargains · deals · flips · limit <gold> · plancap <gold> · dealmin <gold> · dealcap <gold>")
+		Print("/checker scan · writs · plans · bargains · deals · flips · crates · limit <gold> · plancap <gold> · dealmin <gold> · dealcap <gold>")
 	end
 end
 
@@ -1156,7 +1239,7 @@ events:SetScript("OnEvent", function(_, event, arg1, arg2)
 		C:IndexSavedItems()
 		C:IndexSavedRecipes()
 		if type(db.items) == "table" and #db.items > 0 then
-			C.writRows, C.planRows, C.vendorRows, C.lowPriceRows, C.vendorFlipRows = BuildIndexes(db.items)
+			C.writRows, C.planRows, C.vendorRows, C.lowPriceRows, C.vendorFlipRows, C.crateRows = BuildIndexes(db.items)
 		end
 		C:BuildUI()
 	elseif event == "PLAYER_LOGIN" then
