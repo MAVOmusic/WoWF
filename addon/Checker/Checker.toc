@@ -2,7 +2,7 @@
 ## Title: Checker
 ## Notes: Writ costs, craft plans, Waylaid Crates, and AH/vendor arbitrage snapshots.
 ## Author: Mavo Music
-## Version: 0.2.1
+## Version: 0.2.2
 ## SavedVariables: CheckerDB
 ## X-Category: Auction
 
