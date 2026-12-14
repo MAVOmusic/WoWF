@@ -176,6 +176,22 @@ CheckerDB.items = {
   {itemID=114, name="Vendor Spice", price=100, quantity=10, offers={{price=100,quantity=10}}},
   {itemID=115, name="Vendor Vial", price=100, quantity=10, offers={{price=100,quantity=10}}},
   {itemID=116, name="Merchant Example", price=100, quantity=10, offers={{price=100,quantity=10}}},
+  {itemID=120, name="Waylaid Crate: Apprentice Ore", price=800, quantity=1, offers={{price=800,quantity=1}}},
+  {itemID=121, name="Copper Ore", price=300, quantity=20, offers={{price=300,quantity=20}}},
+  {itemID=122, name="Tin Ore", price=50, quantity=40, offers={{price=50,quantity=40}}},
+  {itemID=123, name="Waylaid Crate: Journeyman Ore", price=2500, quantity=1, offers={{price=2500,quantity=1}}},
+  {itemID=124, name="Silver Ore", price=100, quantity=10, offers={{price=100,quantity=10}}},
+  {itemID=125, name="Iron Ore", price=30, quantity=20, offers={{price=30,quantity=20}}},
+  {itemID=126, name="Waylaid Crate: Apprentice Textiles", price=1000, quantity=1, offers={{price=1000,quantity=1}}},
+  {itemID=127, name="Linen Cloth", price=20, quantity=40, offers={{price=20,quantity=40}}},
+  {itemID=128, name="Light Leather", price=20, quantity=20, offers={{price=20,quantity=20}}},
+  {itemID=129, name="Waylaid Crate: Apprentice Herbs", price=9000, quantity=1, offers={{price=9000,quantity=1}}},
+  {itemID=130, name="Peacebloom", price=50, quantity=20, offers={{price=50,quantity=20}}},
+  {itemID=131, name="Waylaid Crate: Expert Ore", price=29000, quantity=1, offers={{price=29000,quantity=1}}},
+  {itemID=132, name="Gold Ore", price=100, quantity=10, offers={{price=100,quantity=10}}},
+  {itemID=133, name="Waylaid Crate: Artisan Ore", price=29000, quantity=1, offers={{price=29000,quantity=1}}},
+  {itemID=134, name="Thorium Ore", price=100, quantity=20, offers={{price=100,quantity=20}}},
+  {itemID=135, name="Waylaid Crate: Journeyman Parts", price=500, quantity=1, offers={{price=500,quantity=1}}},
 }
 Checker:IndexSavedRecipes()
 Checker:Refresh()
@@ -212,6 +228,20 @@ check("low-price bounds are inclusive and rank vendor profit",   len(checker.low
 check("vendor-to-AH flips apply 5% cut and rank net profit", len(checker.vendorFlipRows) == 2 and
       checker.vendorFlipRows[1].itemID == 114 and checker.vendorFlipRows[1].vendorFlipProfit == 93 and
       checker.vendorFlipRows[2].itemID == 115 and checker.vendorFlipRows[2].vendorFlipProfit == 91)
+check("Waylaid tab chooses the cheapest full accepted fill and adds crate cost", len(checker.crateRows) == 5 and
+      checker.crateRows[1].crate.itemID == 126 and checker.crateRows[1].material.itemID == 128 and
+      checker.crateRows[1].materialCost == 400 and checker.crateRows[1].combinedCost == 1400 and
+      checker.crateRows[2].crate.itemID == 120 and checker.crateRows[2].material.itemID == 122 and
+      checker.crateRows[2].combinedCost == 1800)
+check("Waylaid combined range includes 10s and 3g and excludes over-cap or incomplete", checker.crateRows[4].combinedCost == 10000 and
+      checker.crateRows[5].combinedCost == 30000 and
+      lua.eval("(function(rows) for _,r in ipairs(rows) do if r.crate.itemID==133 or r.crate.itemID==135 then return false end end return true end)(Checker.crateRows)"))
+lua.execute('Checker.activeTab = "crates"; Checker:Refresh()')
+check("Waylaid tab renders crate and material item links", "|Hitem:126|" in checker.frame.rows[1].text.GetText(checker.frame.rows[1].text) and
+      "|Hitem:128|" in checker.frame.rows[1].text.GetText(checker.frame.rows[1].text))
+lua.execute('SlashCmdList.CHECKER("crates"); Checker.frame.rows[1]:GetScript("OnClick")(Checker.frame.rows[1])')
+check("/checker crates opens the tab and reports combined cost with both item links", checker.activeTab == "crates" and
+      lua.eval("(function() local s=Harness.chat[#Harness.chat] or ''; return string.find(s, '|Hitem:126|', 1, true) and string.find(s, '|Hitem:128|', 1, true) and string.find(s, '14s', 1, true) end)()"))
 lua.execute(r'''
 UnitName = function() return "Observed Vendor" end
 C_MerchantFrame = {
