@@ -128,22 +128,34 @@ local function DefaultDB()
 	_G.CheckerDB = type(_G.CheckerDB) == "table" and _G.CheckerDB or {}
 	local db = _G.CheckerDB
 	db.settings = type(db.settings) == "table" and db.settings or {}
-	-- One-time migration: update both original 1g defaults to 3g, preserving overrides.
 	local settingsVersion = tonumber(db.settings.schemaVersion) or 0
 	local savedWritLimit = tonumber(db.settings.writLimit)
 	local savedPlanLimit = tonumber(db.settings.planLimit)
+	local savedDealLimit = tonumber(db.settings.dealLimit)
+	local savedDealMin = tonumber(db.settings.dealMin)
+	-- Migrate shipped defaults forward while preserving explicit non-default overrides.
 	if settingsVersion < 3 then
-		db.settings.writLimit = (not savedWritLimit or savedWritLimit == COPPER_PER_GOLD)
+		savedWritLimit = (not savedWritLimit or savedWritLimit == COPPER_PER_GOLD)
 			and (3 * COPPER_PER_GOLD) or savedWritLimit
-		db.settings.planLimit = (not savedPlanLimit or savedPlanLimit == COPPER_PER_GOLD)
+		savedPlanLimit = (not savedPlanLimit or savedPlanLimit == COPPER_PER_GOLD)
 			and (3 * COPPER_PER_GOLD) or savedPlanLimit
-		db.settings.schemaVersion = 3
-	else
-		db.settings.writLimit = savedWritLimit or (3 * COPPER_PER_GOLD)
-		db.settings.planLimit = savedPlanLimit or (3 * COPPER_PER_GOLD)
+		settingsVersion = 3
 	end
-	db.settings.dealLimit = tonumber(db.settings.dealLimit) or (3 * COPPER_PER_GOLD)
-	db.settings.dealMin = tonumber(db.settings.dealMin) or (10 * 100)
+	if settingsVersion < 4 then
+		savedWritLimit = (not savedWritLimit or savedWritLimit == 3 * COPPER_PER_GOLD)
+			and (10 * COPPER_PER_GOLD) or savedWritLimit
+		savedPlanLimit = (not savedPlanLimit or savedPlanLimit == 3 * COPPER_PER_GOLD)
+			and (10 * COPPER_PER_GOLD) or savedPlanLimit
+		savedDealLimit = (not savedDealLimit or savedDealLimit == 3 * COPPER_PER_GOLD)
+			and (10 * COPPER_PER_GOLD) or savedDealLimit
+		savedDealMin = (not savedDealMin or savedDealMin == 10 * 100) and 1 or savedDealMin
+		db.settings.schemaVersion = 4
+	end
+	db.settings.writLimit = savedWritLimit or (10 * COPPER_PER_GOLD)
+	db.settings.planLimit = savedPlanLimit or (10 * COPPER_PER_GOLD)
+	db.settings.dealLimit = savedDealLimit or (10 * COPPER_PER_GOLD)
+	db.settings.dealMin = savedDealMin or 1
+	db.settings.dealMinProfit = tonumber(db.settings.dealMinProfit) or 20
 	db.items = type(db.items) == "table" and db.items or {}
 	db.recipes = type(db.recipes) == "table" and db.recipes or {}
 	db.vendorCosts = type(db.vendorCosts) == "table" and db.vendorCosts or {}
@@ -602,7 +614,7 @@ local function BuildIndexes(items)
 		entry.planProfit = nil
 		if IsWrit(entry.name) then writs[#writs + 1] = entry end
 		local isPlan = string.match(string.lower(entry.name or ""), "^plans:") ~= nil
-		if isPlan and entry.price <= (db.settings.planLimit or 3 * COPPER_PER_GOLD) then
+		if isPlan and entry.price <= (db.settings.planLimit or 10 * COPPER_PER_GOLD) then
 			entry.planProfit = RecipeProfit(entry, byID)
 			plans[#plans + 1] = entry
 		end
@@ -618,8 +630,8 @@ local function BuildIndexes(items)
 			end
 			if bestOption then
 				local combined = entry.price + bestCost
-				local minimum = db.settings.dealMin or 10 * 100
-				local maximum = db.settings.dealLimit or 3 * COPPER_PER_GOLD
+				local minimum = db.settings.dealMin or 1
+				local maximum = db.settings.dealLimit or 10 * COPPER_PER_GOLD
 				if combined >= minimum and combined <= maximum then
 					crates[#crates + 1] = {
 						crate = entry, optionName = bestOption[1], optionQuantity = bestOption[2],
@@ -629,13 +641,18 @@ local function BuildIndexes(items)
 			end
 		end
 		local vendor = tonumber(entry.vendor) or 0
-		if entry.vendorKnown and vendor > 0 and entry.price < vendor then
-			entry.vendorProfit = vendor - entry.price
-			if entry.price <= vendor * 0.90 then bargains[#bargains + 1] = entry end
+		local vendorProfit = vendor - entry.price
+		local withinBuyRange = entry.price >= (db.settings.dealMin or 1) and
+			entry.price <= (db.settings.dealLimit or 10 * COPPER_PER_GOLD)
+		if entry.vendorKnown and vendor > entry.price and withinBuyRange then
+			entry.vendorProfit = vendorProfit
+			if vendorProfit > (db.settings.dealMinProfit or 20) and entry.price <= vendor * 0.90 then
+				bargains[#bargains + 1] = entry
+			end
 		end
-		if entry.vendorKnown and vendor > entry.price and entry.price >= (db.settings.dealMin or 10 * 100) and
-			entry.price <= (db.settings.dealLimit or 3 * COPPER_PER_GOLD) then
-			entry.vendorProfit = vendor - entry.price
+		if entry.vendorKnown and vendor > entry.price and withinBuyRange and
+			vendorProfit > (db.settings.dealMinProfit or 20) then
+			entry.vendorProfit = vendorProfit
 			deals[#deals + 1] = entry
 		end
 		local cost = db.vendorCosts[entry.itemID] or db.vendorCosts[tostring(entry.itemID)]
@@ -645,7 +662,7 @@ local function BuildIndexes(items)
 			local profit = netAH - vendorBuy
 			local available = type(cost) == "table" and SafeNumber(cost.available) or nil
 			local inStock = available == nil or available < 0 or available > 0
-			if profit > 0 and inStock then
+			if profit > 0 and inStock and withinBuyRange then
 				entry.vendorBuyPrice, entry.vendorAHNet, entry.vendorFlipProfit = vendorBuy, netAH, profit
 				entry.vendorSource = type(cost) == "table" and cost.merchant or nil
 				entry.vendorAvailable = available
@@ -1003,8 +1020,8 @@ function C:Refresh()
 	local tab = self.activeTab or "writs"
 	local rows = VisibleList(self, tab)
 	local title = ({writs="Craftsman's Writs", plans="Blacksmithing Plans",
-		vendor="Below Vendor Value", reference="AH → Vendor · " .. Money(db.settings.dealMin) .. "–" .. Money(db.settings.dealLimit),
-		flips="Vendor → AH · net after 5% fee",
+		vendor="Below Vendor · AH ≤" .. Money(db.settings.dealLimit), reference="AH → Vendor · " .. Money(db.settings.dealMin) .. "–" .. Money(db.settings.dealLimit) .. " · profit >" .. Money(db.settings.dealMinProfit),
+		flips="Vendor → AH · AH ≤" .. Money(db.settings.dealLimit) .. " · net after 5% fee",
 		crates="Waylaid Crates · combined " .. Money(db.settings.dealMin) .. "–" .. Money(db.settings.dealLimit)})[tab] or tab
 	self.frame.status:SetText("AH: " .. self:ScanStatus() .. " · Writ + item cap " ..
 	Money(db.settings.writLimit) .. " · plan cap " .. Money(db.settings.planLimit))
@@ -1194,7 +1211,7 @@ local function Command(message)
 		Print(C:ScanStatus())
 	else
 		C:Toggle()
-		Print("/checker scan · writs · plans · bargains · deals · flips · crates · limit <gold> · plancap <gold> · dealmin <gold> · dealcap <gold>")
+		Print("/checker scan · writs · plans · bargains · deals · flips · crates · limit <money> · plancap <money> · dealmin <money> · dealcap <money>")
 	end
 end
 
