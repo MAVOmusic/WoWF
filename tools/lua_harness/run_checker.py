@@ -39,6 +39,8 @@ for item_id, name, cls, subcls, vendor in [
     (900014, "Mild Spices", "Trade Goods", "Other", 1),
     (900015, "Empty Vial", "Trade Goods", "Other", 1),
     (900016, "Vendor-only Widget", "Armor", "Miscellaneous", 20000),
+    (900017, "Luxury Widget", "Armor", "Miscellaneous", 250000),
+    (900018, "Trainer Widget", "Armor", "Miscellaneous", 30000),
 ]:
     lua.globals().Harness["items"][item_id] = lua.table_from({
         "name": name, "class": cls, "subclass": subcls, "sellPrice": vendor,
@@ -89,10 +91,10 @@ lua.execute('Harness:FireEvent("GET_ITEM_INFO_RECEIVED", 900005, true); Harness:
 
 checker = lua.globals().Checker
 check("scan completed", not checker.scan.running)
-check("default writ ceiling is 10g", lua.globals().CheckerDB.settings.writLimit == 100000)
-check("default plan ceiling is 10g", lua.globals().CheckerDB.settings.planLimit == 100000)
+check("default writ maximum is unlimited", lua.globals().CheckerDB.settings.writLimit == 0)
+check("default plan maximum is unlimited", lua.globals().CheckerDB.settings.planLimit == 0)
 check("default AH-to-vendor minimum is 1c", lua.globals().CheckerDB.settings.dealMin == 1)
-check("default AH-to-vendor and crate maximum is 10g", lua.globals().CheckerDB.settings.dealLimit == 100000)
+check("default AH-to-vendor and crate maximum is unlimited", lua.globals().CheckerDB.settings.dealLimit == 0)
 check("default AH-to-vendor minimum profit is strictly over 20c", lua.globals().CheckerDB.settings.dealMinProfit == 20)
 check("scan indexed item results", lua.eval("(function(t) local n=0; for _ in pairs(t) do n=n+1 end; return n end)(Checker.scan.items)") == 15)
 check("item metadata requests queued for unresolved AH IDs", lua.eval("Harness.requestedItemData[900005] and Harness.requestedItemData[900006]") is True)
@@ -108,7 +110,7 @@ check("AH-to-vendor includes profitable leads from 1c to 10g and ranks by descen
       checker.lowPriceRows[1].itemID == 900010 and checker.lowPriceRows[1].vendorProfit == 2000 and
       checker.lowPriceRows[2].itemID == 900009 and checker.lowPriceRows[2].vendorProfit == 1000)
 
-# The configured 10g combined writ maximum is inclusive.
+# No default combined writ maximum: higher totals remain in the list.
 lua.execute(r'''
 CheckerDB.items = {
   {itemID=1, name="Craftsman's Writ: Copper Bar", price=1000, quantity=1, vendor=0, offers={{price=1000,quantity=1}}},
@@ -116,9 +118,9 @@ CheckerDB.items = {
 }
 Checker:Refresh()
 ''')
-check("exactly 10g remains within the ceiling", checker.writRows[1].completeCost == 100000 and checker.writRows[1].underLimit is True)
+check("exactly 10g remains within the unlimited range", checker.writRows[1].completeCost == 100000 and checker.writRows[1].underLimit is True)
 lua.execute('CheckerDB.items[2].price = 99001; CheckerDB.items[2].offers[1].price = 99001; Checker:Refresh()')
-check("above 10g is outside the ceiling", checker.writRows[1].completeCost == 100001 and checker.writRows[1].underLimit is False)
+check("writ cost above 10g stays included with no limit", checker.writRows[1].completeCost == 100001 and checker.writRows[1].underLimit is True)
 
 # Writ tab ranks by combined live cost, not by writ price or threshold status.
 lua.execute(r'''
@@ -247,8 +249,44 @@ Checker:Refresh()
 check("vendor-profit plan appears without an AH listing of its crafted output", len(checker.planRows) == 2 and
       checker.planRows[1].planProfit.bestRoute == "vendor" and checker.planRows[1].planProfit.vendorProfit == 18900 and
       checker.planRows[1].planProfit.ahProfit is None)
+lua.execute(r'''
+CheckerDB.recipes[79] = {recipeID=79, name="Trainer Widget", outputItemID=900018, outputQuantity=1, learned=false,
+  reagents={{itemIDs={138},name="Widget Ore",count=1}}}
+GetNumTrainerServices = function() return 1 end
+GetTrainerServiceInfo = function(index) return "Trainer Widget", nil, nil, nil, nil, 500, "available" end
+C_MerchantFrame = {
+  GetNumItems = function() return 1 end,
+  GetItemInfo = function() return {name="Plans: Vendor Widget", price=250, quantity=1, numAvailable=3, extendedCost=false} end,
+  GetItemLink = function() return Harness.MakeLink(139, "Plans: Vendor Widget") end,
+}
+UnitName = function() return "Blacksmith Supplier" end
+Harness:FireEvent("MERCHANT_SHOW")
+Harness:FireEvent("TRAINER_SHOW")
+Checker:IndexSavedRecipes()
+Checker:Refresh()
+''')
+check("trainer and vendor learnable crafts join BS Profit using observed acquisition costs", len(checker.planRows) == 3 and
+      checker.planRows[1].planProfit.sourceType == "Trainer" and checker.planRows[1].planProfit.planInvestment == 500 and
+      checker.planRows[1].planProfit.bestProfit == 29400 and checker.planRows[2].planProfit.sourceType == "Vendor" and
+      checker.planRows[2].planProfit.planInvestment == 250 and checker.planRows[2].planProfit.bestProfit == 19650 and
+      lua.globals().CheckerDB.trainerCosts["trainerwidget"].price == 500 and lua.globals().CheckerDB.vendorCosts[139].unitPrice == 250)
+lua.execute(r'''
+CheckerDB.settings.planLimit = 0
+CheckerDB.recipes[81] = {recipeID=81, name="Luxury Widget", outputItemID=900017, outputQuantity=1,
+  reagents={{itemIDs={138},name="Widget Ore",count=1}}}
+CheckerDB.items[#CheckerDB.items+1] = {itemID=150, name="Plans: Luxury Widget", price=150000, quantity=1, offers={{price=150000,quantity=1}}}
+CheckerDB.items[#CheckerDB.items+1] = {itemID=900017, name="Luxury Widget", price=300000, quantity=1, offers={{price=300000,quantity=1}}}
+Checker:IndexSavedRecipes()
+Checker:Refresh()
+''')
+check("plan opportunities above 10g remain visible and rank by profit", len(checker.planRows) == 4 and
+      checker.planRows[1].name == "Plans: Luxury Widget" and checker.planRows[1].planProfit.bestProfit == 134900)
+lua.execute('SlashCmdList.CHECKER("plans")')
+plan_line = checker.frame.rows[2].text.GetText(checker.frame.rows[2].text)
+check("BS Profit tab shows vendor/trainer crafts alongside AH plans", checker.activeTab == "plans" and
+      "|Hitem:900018|" in plan_line and "Trainer" in plan_line)
 
-check("AH-to-vendor filters out exactly 20c and over-10g asks, includes 1c/10g, and ranks descending", len(checker.lowPriceRows) == 4 and
+check("AH-to-vendor filters out exactly 20c and over-10g asks, includes 1c/10g, and ranks descending",   len(checker.lowPriceRows) == 4 and
       checker.lowPriceRows[1].itemID == 119 and checker.lowPriceRows[1].vendorProfit == 20000 and
       checker.lowPriceRows[2].itemID == 110 and checker.lowPriceRows[2].vendorProfit == 4000 and
       checker.lowPriceRows[3].itemID == 111 and checker.lowPriceRows[4].itemID == 118 and
@@ -267,6 +305,11 @@ check("Waylaid tab chooses the cheapest full accepted fill and adds crate cost",
 check("Waylaid combined range includes 10g and excludes over-cap or incomplete", checker.crateRows[4].combinedCost == 10000 and
       checker.crateRows[5].combinedCost == 100000 and
       lua.eval("(function(rows) for _,r in ipairs(rows) do if r.crate.itemID==133 or r.crate.itemID==135 then return false end end return true end)(Checker.crateRows)"))
+lua.execute('CheckerDB.settings.dealLimit = 0; Checker:Refresh()')
+check("no-limit AH-to-vendor includes profitable asks above 10g", lua.eval("(function(rows) for _,r in ipairs(rows) do if r.itemID==113 and r.price==100001 then return true end end return false end)(Checker.lowPriceRows)"))
+check("no-limit crate range includes combined costs above 10g", lua.eval("(function(rows) for _,r in ipairs(rows) do if r.crate.itemID==133 and r.combinedCost==101000 then return true end end return false end)(Checker.crateRows)"))
+lua.execute('SlashCmdList.CHECKER("dealcap 10"); SlashCmdList.CHECKER("dealcap 0")')
+check("dealcap 0 restores no maximum", lua.globals().CheckerDB.settings.dealLimit == 0)
 lua.execute('Checker.activeTab = "crates"; Checker:Refresh()')
 check("Waylaid tab renders crate and material item links", "|Hitem:126|" in checker.frame.rows[1].text.GetText(checker.frame.rows[1].text) and
       "|Hitem:128|" in checker.frame.rows[1].text.GetText(checker.frame.rows[1].text))
@@ -302,13 +345,13 @@ migration_lua.execute((HARNESS / "wow_stub.lua").read_text(encoding="utf-8"))
 migration_lua.execute("CheckerDB = {settings={writLimit=10000, planLimit=10000}, items={}}")
 migration_lua.execute('assert(loadfile("addon/Checker/Checker.lua"))("Checker")')
 migration_lua.execute('Harness:FireEvent("ADDON_LOADED", "Checker")')
-check("legacy 1g defaults migrate through 3g to 10g", migration_lua.eval("CheckerDB.settings.writLimit == 100000 and CheckerDB.settings.planLimit == 100000 and CheckerDB.settings.dealLimit == 100000 and CheckerDB.settings.dealMin == 1"))
+check("legacy shipped caps migrate to unlimited and minimum stays 1c", migration_lua.eval("CheckerDB.settings.writLimit == 0 and CheckerDB.settings.planLimit == 0 and CheckerDB.settings.dealLimit == 0 and CheckerDB.settings.dealMin == 1"))
 migration_lua3 = lupa.LuaRuntime(unpack_returned_tuples=True)
 migration_lua3.execute((HARNESS / "wow_stub.lua").read_text(encoding="utf-8"))
 migration_lua3.execute("CheckerDB = {settings={writLimit=30000, planLimit=30000, dealLimit=30000, dealMin=1000, schemaVersion=3}, items={}}")
 migration_lua3.execute('assert(loadfile("addon/Checker/Checker.lua"))("Checker")')
 migration_lua3.execute('Harness:FireEvent("ADDON_LOADED", "Checker")')
-check("previous 3g defaults migrate to 10g and 1c", migration_lua3.eval("CheckerDB.settings.writLimit == 100000 and CheckerDB.settings.planLimit == 100000 and CheckerDB.settings.dealLimit == 100000 and CheckerDB.settings.dealMin == 1"))
+check("previous 3g/10g defaults migrate to unlimited and 1c", migration_lua3.eval("CheckerDB.settings.writLimit == 0 and CheckerDB.settings.planLimit == 0 and CheckerDB.settings.dealLimit == 0 and CheckerDB.settings.dealMin == 1"))
 migration_lua2 = lupa.LuaRuntime(unpack_returned_tuples=True)
 migration_lua2.execute((HARNESS / "wow_stub.lua").read_text(encoding="utf-8"))
 migration_lua2.execute("CheckerDB = {settings={writLimit=12500, planLimit=7500, schemaVersion=3}, items={}}")
