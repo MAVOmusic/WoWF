@@ -166,6 +166,7 @@ local db = DefaultDB()
 C.scan = { running = false, items = {}, pages = 0, listings = 0 }
 C.savedItemsByID = {}
 C.recipeByName = {}
+C.recipeByOutputID = {}
 C.recipeCache = {}
 C.vendorFlipRows = {}
 C.crateRows = {}
@@ -310,6 +311,13 @@ function C:ItemInfoReceived(itemID, success)
 	end
 	Apply(live)
 	Apply(saved)
+	local outputRecipe = self.recipeByOutputID and self.recipeByOutputID[itemID]
+	if outputRecipe and info.name and outputRecipe.outputName ~= info.name then
+		outputRecipe.outputName = info.name
+		if not outputRecipe.name or outputRecipe.name == "" then outputRecipe.name = info.name end
+		if self.IndexSavedRecipes then self:IndexSavedRecipes() end
+		changed = true
+	end
 	if changed then ScheduleRefresh() end
 end
 
@@ -418,10 +426,13 @@ local function ReadRecipe(recipeID)
 	if not outputID then return nil end
 	local quantity = SafeNumber(schematic.quantityMin) or SafeNumber(schematic.quantityMax) or 1
 	if quantity < 1 then quantity = 1 end
+	local outputInfo = ItemInfo(outputID)
+	if not outputInfo or not outputInfo.name then RequestItemData(outputID) end
 	local recipe = {
 		recipeID = id,
-		name = (info and info.name) or schematic.name or "",
+		name = (info and info.name) or schematic.name or (outputInfo and outputInfo.name) or "",
 		outputItemID = outputID,
+		outputName = outputInfo and outputInfo.name or schematic.outputName,
 		outputQuantity = quantity,
 		learned = info and info.learned,
 		reagents = {},
@@ -456,7 +467,7 @@ local function ReadRecipe(recipeID)
 	return recipe
 end
 
-local function RecipeForPlan(plan)
+local function RecipeForPlan(plan, byID)
 	local targetName = (plan.name or ""):match("^[Pp]lans:%s*(.+)$")
 	local expected = Normalize(targetName or "")
 	local spellID
@@ -472,30 +483,44 @@ local function RecipeForPlan(plan)
 	end
 	if spellID then
 		local recipe = ReadRecipe(spellID)
-		if recipe then
-			local output = ItemInfo(recipe.outputItemID)
-			local nameMatches = Normalize(recipe.name) == expected or
-				(output and Normalize(output.name) == expected)
-			if nameMatches then return recipe end
+		if recipe and (Normalize(recipe.name) == expected or Normalize(recipe.outputName) == expected) then
+			return recipe
 		end
 	end
 	if expected ~= "" and C.recipeByName[expected] then return C.recipeByName[expected] end
+	-- Plan-item titles often differ from the recipe record title. Match the plan's
+	-- crafted item name against AH item snapshots, then join by recipe output item ID.
+	if expected ~= "" then
+		for _, entry in pairs(byID or {}) do
+			if Normalize(entry.name) == expected and C.recipeByOutputID[entry.itemID] then
+				return C.recipeByOutputID[entry.itemID]
+			end
+		end
+	end
 	for _, recipe in pairs(db.recipes or {}) do
-		if expected ~= "" and (Normalize(recipe.name) == expected) then return recipe end
+		if expected ~= "" and (Normalize(recipe.name) == expected or Normalize(recipe.outputName) == expected) then return recipe end
 	end
 	for _, recipe in pairs(C.recipeCache) do
-		if expected ~= "" and Normalize(recipe.name) == expected then return recipe end
+		if expected ~= "" and (Normalize(recipe.name) == expected or Normalize(recipe.outputName) == expected) then return recipe end
 	end
 	return nil
 end
 
 local function RecipeProfit(plan, byID)
-	local recipe = RecipeForPlan(plan)
+	local recipe = RecipeForPlan(plan, byID)
 	if not recipe then return { status = "recipe data unavailable" } end
-	local output = byID[recipe.outputItemID]
-	if not output then return { recipe = recipe, status = "crafted item not listed on AH" } end
-	local gross = output.price * recipe.outputQuantity
-	local saleNet = math.floor(gross * 0.95)
+	if type(recipe.reagents) ~= "table" or #recipe.reagents == 0 then
+		return { recipe = recipe, status = "recipe has no readable reagent schematic" }
+	end
+	local outputAH = byID[recipe.outputItemID]
+	local outputInfo = ItemInfo(recipe.outputItemID)
+	if not outputInfo or outputInfo.sellPrice == nil then RequestItemData(recipe.outputItemID) end
+	local vendorUnit = outputAH and outputAH.vendorKnown and SafeNumber(outputAH.vendor) or
+		(outputInfo and SafeNumber(outputInfo.sellPrice))
+	local quantity = SafeNumber(recipe.outputQuantity) or 1
+	local ahGross = outputAH and outputAH.price * quantity or nil
+	local ahNet = ahGross and math.floor(ahGross * 0.95) or nil
+	local vendorGross = vendorUnit and vendorUnit * quantity or nil
 	local materialCost, materialRows, missing = 0, {}, {}
 	for _, reagent in ipairs(recipe.reagents or {}) do
 		local best, bestItem
@@ -515,28 +540,57 @@ local function RecipeProfit(plan, byID)
 		end
 	end
 	if #missing > 0 then
-		return { recipe = recipe, output = output, saleNet = saleNet, materialRows = materialRows,
-			missing = missing, status = "reagents not all listed" }
+		return { recipe = recipe, output = outputAH, materialRows = materialRows,
+			missing = missing, status = "required AH materials/quantity unavailable" }
 	end
-	local craftProfit = saleNet - materialCost
-	local planInvestment = plan.price
-	local firstCraftProfit = craftProfit - planInvestment
-	local breakEven = firstCraftProfit >= 0 and 1 or (craftProfit > 0 and math.ceil(planInvestment / craftProfit) or nil)
+	local totalCost = plan.price + materialCost
+	if not ahNet and not vendorGross then
+		return { recipe = recipe, output = outputAH, materialCost = materialCost, materialRows = materialRows,
+			planInvestment = plan.price, status = "output AH and vendor sale values unavailable" }
+	end
+	local ahProfit = ahNet and (ahNet - totalCost) or nil
+	local vendorProfit = vendorGross and (vendorGross - totalCost) or nil
+	local ahRepeatProfit = ahNet and (ahNet - materialCost) or nil
+	local vendorRepeatProfit = vendorGross and (vendorGross - materialCost) or nil
+	local bestRoute, bestProfit = nil, nil
+	if ahProfit and (not bestProfit or ahProfit > bestProfit) then bestRoute, bestProfit = "AH", ahProfit end
+	if vendorProfit and (not bestProfit or vendorProfit > bestProfit) then bestRoute, bestProfit = "vendor", vendorProfit end
+	local bestRepeat = math.max(ahRepeatProfit or -math.huge, vendorRepeatProfit or -math.huge)
+	local breakEven = bestProfit and bestProfit >= 0 and 1 or
+		(bestRepeat > 0 and math.ceil(plan.price / bestRepeat) or nil)
+	local outputLink = outputAH or {
+		itemID = recipe.outputItemID,
+		name = (outputInfo and outputInfo.name) or recipe.outputName or recipe.name,
+	}
 	return {
-		recipe = recipe, output = output, gross = gross, saleNet = saleNet,
-		materialCost = materialCost, materialRows = materialRows,
-		craftProfit = firstCraftProfit, repeatCraftProfit = craftProfit,
-		firstCraftProfit = firstCraftProfit, planInvestment = planInvestment,
-		breakEvenCrafts = breakEven, status = "priced",
+		recipe = recipe, output = outputLink, outputAH = outputAH, outputInfo = outputInfo,
+		outputQuantity = quantity, ahGross = ahGross, ahNet = ahNet, ahProfit = ahProfit,
+		vendorUnit = vendorUnit, vendorGross = vendorGross, vendorProfit = vendorProfit,
+		ahRepeatProfit = ahRepeatProfit, vendorRepeatProfit = vendorRepeatProfit,
+		bestRoute = bestRoute, bestProfit = bestProfit,
+		materialCost = materialCost, materialRows = materialRows, totalCost = totalCost,
+		planInvestment = plan.price, breakEvenCrafts = breakEven, status = "priced",
 	}
 end
 
 function C:IndexSavedRecipes()
-	self.recipeByName = {}
+	self.recipeByName, self.recipeByOutputID = {}, {}
 	for _, recipe in pairs(db.recipes or {}) do
-		if recipe and recipe.name and recipe.outputItemID then
-			self.recipeByName[Normalize(recipe.name)] = recipe
+		if recipe and recipe.outputItemID then
+			self.recipeByOutputID[recipe.outputItemID] = recipe
+			local outputInfo = ItemInfo(recipe.outputItemID)
+			if outputInfo and outputInfo.name then
+				recipe.outputName = outputInfo.name
+				if not recipe.name or recipe.name == "" then recipe.name = outputInfo.name end
+			end
+			if recipe.name and recipe.name ~= "" then self.recipeByName[Normalize(recipe.name)] = recipe end
+			if recipe.outputName and recipe.outputName ~= "" then
+				self.recipeByName[Normalize(recipe.outputName)] = recipe
+			end
 		end
+	end
+	for _, recipe in pairs(C.recipeCache) do
+		if recipe and recipe.outputItemID then self.recipeByOutputID[recipe.outputItemID] = recipe end
 	end
 end
 
@@ -589,7 +643,13 @@ function C:ScanBlacksmithRecipes()
 			local recipe = ReadRecipe(id)
 			if recipe then
 				if info.name and info.name ~= "" then recipe.name = info.name end
-				self.recipeByName[Normalize(recipe.name)] = recipe
+				if not recipe.outputName then
+					local outputInfo = ItemInfo(recipe.outputItemID)
+				recipe.outputName = outputInfo and outputInfo.name or nil
+				end
+				if recipe.name and recipe.name ~= "" then self.recipeByName[Normalize(recipe.name)] = recipe end
+				if recipe.outputName then self.recipeByName[Normalize(recipe.outputName)] = recipe end
+				self.recipeByOutputID[recipe.outputItemID] = recipe
 				captured = captured + 1
 			end
 		end
@@ -615,8 +675,13 @@ local function BuildIndexes(items)
 		if IsWrit(entry.name) then writs[#writs + 1] = entry end
 		local isPlan = string.match(string.lower(entry.name or ""), "^plans:") ~= nil
 		if isPlan and entry.price <= (db.settings.planLimit or 10 * COPPER_PER_GOLD) then
-			entry.planProfit = RecipeProfit(entry, byID)
-			plans[#plans + 1] = entry
+			local estimate = RecipeProfit(entry, byID)
+			local ahProfitable = estimate.status == "priced" and estimate.ahProfit and estimate.ahProfit > 0
+			local vendorProfitable = estimate.status == "priced" and estimate.vendorProfit and estimate.vendorProfit > 0
+			if ahProfitable or vendorProfitable then
+				entry.planProfit = estimate
+				plans[#plans + 1] = entry
+			end
 		end
 		local alternatives = WaylaidOptions(entry.name)
 		if alternatives then
@@ -689,7 +754,12 @@ local function BuildIndexes(items)
 		if b.completeCost then return false end
 		return a.writ.price < b.writ.price
 	end)
-	table.sort(plans, function(a, b) return a.price < b.price end)
+	table.sort(plans, function(a, b)
+		if a.planProfit.bestProfit ~= b.planProfit.bestProfit then
+			return a.planProfit.bestProfit > b.planProfit.bestProfit
+		end
+		return a.price < b.price
+	end)
 	table.sort(bargains, function(a, b) return (a.vendorProfit or 0) > (b.vendorProfit or 0) end)
 	table.sort(deals, function(a, b) return (a.vendorProfit or 0) > (b.vendorProfit or 0) end)
 	table.sort(flips, function(a, b) return (a.vendorFlipProfit or 0) > (b.vendorFlipProfit or 0) end)
@@ -885,17 +955,13 @@ local function RowText(tab, entry)
 			entry.optionQuantity, ItemLink(entry.material), Money(entry.materialCost))
 	elseif tab == "plans" then
 		local p = entry.planProfit
-		if p and p.status == "priced" then
-			local sign = p.craftProfit >= 0 and "+" or "−"
-			local repeatSign = p.repeatCraftProfit >= 0 and "+" or "−"
-			local payback = p.breakEvenCrafts and (" · plan payback " .. p.breakEvenCrafts .. " craft(s)") or " · no plan payback"
-			return string.format("%s  plan %s · mats %s · AH net %s · first net %s · repeat %s%s",
-				ItemLink(entry), Money(entry.price), Money(p.materialCost), Money(p.saleNet),
-				sign .. Money(math.abs(p.craftProfit)), repeatSign .. Money(math.abs(p.repeatCraftProfit)), payback)
-		end
-		local reason = p and p.status or "recipe data not loaded; open Blacksmithing once"
-		if p and p.missing and #p.missing > 0 then reason = reason .. " · missing " .. table.concat(p.missing, ", ") end
-		return string.format("%s  plan %s · %s", ItemLink(entry), Money(entry.price), reason)
+		local ahProfit = p.ahProfit and SignedMoney(p.ahProfit) or "n/a"
+		local vendorProfit = p.vendorProfit and SignedMoney(p.vendorProfit) or "n/a"
+		return string.format("%s  cost %s (plan %s + mats %s) · AH net %s / profit %s · vendor %s / profit %s · best %s %s",
+			ItemLink(entry), Money(p.totalCost), Money(p.planInvestment), Money(p.materialCost),
+			p.ahNet and Money(p.ahNet) or "n/a", ahProfit,
+			p.vendorGross and Money(p.vendorGross) or "n/a", vendorProfit,
+			p.bestRoute, SignedMoney(p.bestProfit))
 	elseif tab == "vendor" then
 		return string.format("%s  AH %s · vendor sell %s · profit %s / item · qty %d",
 			ItemLink(entry), Money(entry.price), Money(entry.vendor or 0),
@@ -924,14 +990,26 @@ local function EntryDetail(tab, entry)
 	end
 	if tab == "plans" then
 		local p = entry.planProfit
-		if not p or p.status ~= "priced" then
-			return string.format("%s — plan price %s; profit not calculated: %s. Open Blacksmithing once, then rescan.",
-				ItemLink(entry), Money(entry.price), p and p.status or "recipe schematic unavailable")
+		local lines = {
+			string.format("%s — output %s ×%d", ItemLink(entry), ItemLink(p.output), p.outputQuantity),
+			"First craft cost: plan " .. Money(p.planInvestment) .. " + all materials " .. Money(p.materialCost) .. " = " .. Money(p.totalCost),
+			"Materials at current AH asks:",
+		}
+		for _, material in ipairs(p.materialRows or {}) do
+			lines[#lines + 1] = string.format("  %d × %s @ %s = %s", material.count,
+				ItemLink(material.item), Money(material.unitPrice), Money(material.cost))
 		end
-		return string.format("%s — plan ask/investment %s; materials %s; total first-craft cost %s; output %s ×%d; sale after 5%% AH cut %s; first-craft profit %s; repeat-craft profit %s; plan payback %s",
-			ItemLink(entry), Money(p.planInvestment), Money(p.materialCost), Money(p.planInvestment + p.materialCost), ItemLink(p.output),
-			p.recipe.outputQuantity, Money(p.saleNet), SignedMoney(p.firstCraftProfit), SignedMoney(p.repeatCraftProfit),
-			p.breakEvenCrafts and (tostring(p.breakEvenCrafts) .. " crafts") or "never")
+		lines[#lines + 1] = "AH route: " .. (p.ahGross and Money(p.ahGross) or "output not listed") ..
+			" gross; after 5% cut " .. (p.ahNet and Money(p.ahNet) or "n/a") ..
+			"; first-craft net " .. (p.ahProfit and SignedMoney(p.ahProfit) or "n/a")
+		lines[#lines + 1] = "Vendor route: " .. (p.vendorUnit and Money(p.vendorUnit) or "vendor sell unknown") ..
+			" per item ×" .. p.outputQuantity .. " = " .. (p.vendorGross and Money(p.vendorGross) or "n/a") ..
+			"; first-craft net " .. (p.vendorProfit and SignedMoney(p.vendorProfit) or "n/a")
+		lines[#lines + 1] = "Best first-craft route: " .. p.bestRoute .. " " .. SignedMoney(p.bestProfit) ..
+			"; repeat-craft profit " .. (p.bestRoute == "AH" and SignedMoney(p.ahRepeatProfit) or SignedMoney(p.vendorRepeatProfit)) ..
+			"; plan payback " .. (p.breakEvenCrafts and (p.breakEvenCrafts .. " craft(s)") or "never")
+		lines[#lines + 1] = "Estimate uses current lowest AH offers; verify quantity, sell-through, and prices before buying."
+		return table.concat(lines, "\n")
 	end
 	if tab == "flips" then
 		return string.format("%s — vendor buy %s; AH sell %s; after 5%% AH cut %s; net profit %s per item. Vendor price was observed at %s.",
@@ -957,10 +1035,12 @@ local function ShowSnapshotTooltip(button, entry, tab)
 	GameTooltip:AddLine("Lowest observed unit price: " .. Money(snapshot.price), 1, 1, 1, true)
 	GameTooltip:AddLine("Observed quantity: " .. tostring(snapshot.quantity or 0) ..
 		" · listings: " .. tostring(snapshot.listings or 0), 0.85, 0.85, 0.85, true)
-	if snapshot.vendorKnown then
-		GameTooltip:AddLine("Vendor sell: " .. Money(snapshot.vendor or 0), 0.75, 0.9, 0.75, true)
-	else
-		GameTooltip:AddLine("Vendor sell: client item data pending", 0.75, 0.75, 0.75, true)
+	if tab ~= "plans" then
+		if snapshot.vendorKnown then
+			GameTooltip:AddLine("Vendor sell: " .. Money(snapshot.vendor or 0), 0.75, 0.9, 0.75, true)
+		else
+			GameTooltip:AddLine("Vendor sell: client item data pending", 0.75, 0.75, 0.75, true)
+		end
 	end
 	if tab == "writs" then
 		GameTooltip:AddLine("Required item: " .. (entry.target and ItemLink(entry.target) or entry.requested) ..
@@ -973,36 +1053,31 @@ local function ShowSnapshotTooltip(button, entry, tab)
 		GameTooltip:AddLine("Only one listed material option is needed. Combined cost uses the AH offers in this snapshot; check stock and crate requirements in-game.", 0.75, 0.75, 0.75, true)
 	elseif tab == "plans" then
 		local p = entry.planProfit
-		if p and p.status == "priced" then
-			GameTooltip:AddLine("Recipe: " .. tostring(p.recipe.name or entry.name), 1, 1, 1, true)
-			GameTooltip:AddLine("Plan ask: " .. Money(entry.price) .. " · investment counted: " .. Money(p.planInvestment) .. " · materials: " .. Money(p.materialCost), 1, 1, 1, true)
-			GameTooltip:AddLine("Scenario includes buying this plan at the AH ask, whether or not already learned.", 0.75, 0.9, 0.75, true)
-			for _, material in ipairs(p.materialRows or {}) do
-				GameTooltip:AddLine(string.format("%d × %s @ %s = %s", material.count,
-					ItemLink(material.item), Money(material.unitPrice), Money(material.cost)), 0.85, 0.85, 0.85, true)
-			end
-			GameTooltip:AddLine(string.format("AH output %s ×%d · after 5%% fee %s",
-				ItemLink(p.output), p.recipe.outputQuantity, Money(p.saleNet)), 1, 1, 1, true)
-			GameTooltip:AddLine("Total first-craft cost incl. plan " .. Money(p.planInvestment + p.materialCost) ..
-				" · first-craft net " .. SignedMoney(p.firstCraftProfit) ..
-				" · repeat-craft net " .. SignedMoney(p.repeatCraftProfit) ..
-				" · plan payback " .. tostring(p.breakEvenCrafts or "never"), 1, 0.82, 0.1, true)
-			GameTooltip:AddLine("Estimate uses the current scan's lowest prices; AH fees, deposits, sell-through and learned status may vary.", 0.75, 0.75, 0.75, true)
-		elseif p and p.recipe then
-			GameTooltip:AddLine("Profit not calculated: " .. tostring(p.status or "incomplete AH snapshot"), 1, 0.7, 0.3, true)
-			for _, material in ipairs(p.materialRows or {}) do
-				GameTooltip:AddLine(string.format("Known input: %d × %s = %s", material.count,
-					ItemLink(material.item), Money(material.cost)), 0.85, 0.85, 0.85, true)
-			end
-			if p.missing and #p.missing > 0 then
-				GameTooltip:AddLine("Required inputs missing from AH snapshot: " .. table.concat(p.missing, ", "), 1, 0.7, 0.3, true)
-			elseif p.status == "crafted item not listed on AH" then
-				GameTooltip:AddLine("The recipe is known; rescan when the crafted output is listed.", 0.75, 0.75, 0.75, true)
-			end
-		else
-			GameTooltip:AddLine("Profit not calculated: " .. tostring(p and p.status or "recipe schematic unavailable"), 1, 0.7, 0.3, true)
-			GameTooltip:AddLine("Open your own Blacksmithing window once, then rescan.", 0.75, 0.75, 0.75, true)
+		GameTooltip:AddLine("Matched recipe: " .. tostring(p.recipe.name or p.recipe.outputName or entry.name), 1, 1, 1, true)
+		GameTooltip:AddLine("Plan purchase: " .. Money(p.planInvestment) .. " · AH materials: " .. Money(p.materialCost) .. " · first-craft cost: " .. Money(p.totalCost), 1, 1, 1, true)
+		GameTooltip:AddLine("Inputs (cheapest enough AH quantity):", 0.85, 0.85, 0.85, true)
+		for _, material in ipairs(p.materialRows or {}) do
+			GameTooltip:AddLine(string.format("%d × %s @ %s = %s", material.count,
+				ItemLink(material.item), Money(material.unitPrice), Money(material.cost)), 0.85, 0.85, 0.85, true)
 		end
+		if p.ahGross then
+			GameTooltip:AddLine(string.format("AH: %s ×%d = %s gross · after 5%% cut %s · first-craft profit %s",
+				ItemLink(p.output), p.outputQuantity, Money(p.ahGross), Money(p.ahNet), SignedMoney(p.ahProfit)), 1, 1, 1, true)
+		else
+			GameTooltip:AddLine("AH sale: output not listed in this scan", 0.8, 0.8, 0.8, true)
+		end
+		if p.vendorGross then
+			GameTooltip:AddLine(string.format("Vendor: %s each ×%d = %s · first-craft profit %s",
+				Money(p.vendorUnit), p.outputQuantity, Money(p.vendorGross), SignedMoney(p.vendorProfit)), 1, 1, 1, true)
+		else
+			GameTooltip:AddLine("Vendor sale: item vendor price unavailable", 0.8, 0.8, 0.8, true)
+		end
+		GameTooltip:AddLine("Best first craft: " .. p.bestRoute .. " " .. SignedMoney(p.bestProfit) ..
+			" · plan payback " .. tostring(p.breakEvenCrafts or "never") .. " craft(s)", 1, 0.82, 0.1, true)
+		GameTooltip:AddLine("Repeat craft (no second plan cost): AH " ..
+			(p.ahRepeatProfit and SignedMoney(p.ahRepeatProfit) or "n/a") .. " · vendor " ..
+			(p.vendorRepeatProfit and SignedMoney(p.vendorRepeatProfit) or "n/a"), 0.85, 0.85, 0.85, true)
+		GameTooltip:AddLine("Estimate uses lowest observed AH offers and the client vendor sell value; deposits, sell-through, and market changes are not included.", 0.75, 0.75, 0.75, true)
 	elseif tab == "flips" then
 		GameTooltip:AddLine("Vendor purchase: " .. Money(entry.vendorBuyPrice), 1, 1, 1, true)
 		GameTooltip:AddLine("AH unit sell: " .. Money(entry.price) .. " · after 5% fee: " .. Money(entry.vendorAHNet), 1, 1, 1, true)

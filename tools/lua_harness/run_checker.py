@@ -38,6 +38,7 @@ for item_id, name, cls, subcls, vendor in [
     (900013, "Solid Grinding Stone", "Trade Goods", "Parts", 0),
     (900014, "Mild Spices", "Trade Goods", "Other", 1),
     (900015, "Empty Vial", "Trade Goods", "Other", 1),
+    (900016, "Vendor-only Widget", "Armor", "Miscellaneous", 20000),
 ]:
     lua.globals().Harness["items"][item_id] = lua.table_from({
         "name": name, "class": cls, "subclass": subcls, "sellPrice": vendor,
@@ -99,7 +100,7 @@ check("writ mapped to required item", len(checker.writRows) == 2 and checker.wri
 check("late-loaded writ and item names become a candidate", checker.writRows[2].requested == "Big Bronze Bomb" and checker.writRows[2].completeCost == 12000 and checker.writRows[2].underLimit is True)
 check("cheapest requested item unit used", checker.writRows[1].targetCost == 300,
       str(checker.writRows[1].targetCost))
-check("Blacksmithing plan found", len(checker.planRows) == 1 and checker.planRows[1].name == "Plans: Mithril Spurs")
+check("unmatched Blacksmithing plans are not shown as profitable opportunities", len(checker.planRows) == 0)
 check("vendor-value candidates use resolved vendor sell values", len(checker.vendorRows) == 4 and
       lua.eval("(function(rows) local a,b,c=false,false,false; for _,r in ipairs(rows) do if r.itemID==900004 then a=true elseif r.itemID==900007 then b=true elseif r.itemID==900009 then c=true end end; return a and b and c end)(Checker.vendorRows)"))
 check("above-vendor listing is not flagged", lua.eval("(function(rows) for _,r in ipairs(rows) do if r.itemID==900008 then return false end end; return true end)(Checker.vendorRows)"))
@@ -203,11 +204,17 @@ CheckerDB.items = {
 Checker:IndexSavedRecipes()
 Checker:Refresh()
 ''')
-check("plan resale includes yield, 5% fee, mats, and plan cost", checker.planRows[1].planProfit.status == "priced" and
-      checker.planRows[1].planProfit.saleNet == 19000 and checker.planRows[1].planProfit.materialCost == 7000 and
-      checker.planRows[1].planProfit.firstCraftProfit == 9500)
-check("plan exposes repeat-craft profit and payback", checker.planRows[1].planProfit.repeatCraftProfit == 12000 and
-      checker.planRows[1].planProfit.breakEvenCrafts == 1)
+check("plan resale includes yield, 5% fee, mats, and plan cost", len(checker.planRows) == 1 and
+      checker.planRows[1].planProfit.status == "priced" and checker.planRows[1].planProfit.ahGross == 20000 and
+      checker.planRows[1].planProfit.ahNet == 19000 and checker.planRows[1].planProfit.materialCost == 7000 and
+      checker.planRows[1].planProfit.totalCost == 9500 and checker.planRows[1].planProfit.ahProfit == 9500)
+check("plan exposes repeat-craft profit, vendor comparison, and payback", checker.planRows[1].planProfit.ahRepeatProfit == 12000 and
+      checker.planRows[1].planProfit.vendorProfit is None and checker.planRows[1].planProfit.breakEvenCrafts == 1 and
+      checker.planRows[1].planProfit.bestRoute == "AH")
+lua.execute('CheckerDB.recipes[1].name = "Different schematic label"; Checker:IndexSavedRecipes(); Checker:Refresh()')
+check("plan title can match the AH-listed crafted output even when schematic title differs", len(checker.planRows) == 1 and
+      checker.planRows[1].planProfit.recipe.name == "Different schematic label")
+lua.execute('CheckerDB.recipes[1].name = "Sample Spurs"; Checker:IndexSavedRecipes(); Checker:Refresh()')
 lua.execute(r'''
 C_TradeSkillUI = {
   GetBaseProfessionInfo = function() return 164, "Blacksmithing" end,
@@ -225,10 +232,22 @@ assert(Checker:ScanBlacksmithRecipes())
 ''')
 check("client Blacksmithing schematic capture stores recipe output and reagents", lua.globals().CheckerDB.recipes[77].outputItemID == 101 and
       lua.globals().CheckerDB.recipes[77].outputQuantity == 2 and len(lua.globals().CheckerDB.recipes[77].reagents) == 2)
-lua.execute('CheckerDB.recipes[77].reagents[1].itemIDs = {9999}; Checker:Refresh()')
-check("missing required AH materials are not reported as profitable", checker.planRows[1].planProfit.status == "reagents not all listed" and
-      checker.planRows[1].planProfit.missing[1] is not None)
-lua.execute('CheckerDB.recipes[77].reagents[1].itemIDs = {102}; Checker:Refresh()')
+lua.execute('Checker.recipeCache[77].reagents[1].itemIDs = {9999}; Checker:Refresh()')
+check("missing required AH materials exclude that plan and cannot claim profitability", len(checker.planRows) == 0)
+lua.execute('''
+Checker.recipeCache[77].reagents[1].itemIDs = {102}
+CheckerDB.items[#CheckerDB.items+1] = {itemID=136, name="Plans: Vendor Widget", price=1000, quantity=1, offers={{price=1000,quantity=1}}}
+CheckerDB.items[#CheckerDB.items+1] = {itemID=137, name="Vendor-only Widget", price=1000, quantity=10, offers={{price=1000,quantity=10}}}
+CheckerDB.items[#CheckerDB.items+1] = {itemID=138, name="Widget Ore", price=100, quantity=10, offers={{price=100,quantity=10}}}
+CheckerDB.recipes[78] = {recipeID=78, name="Vendor Widget", outputItemID=900016, outputQuantity=1,
+  reagents={{itemIDs={138},name="Widget Ore",count=1}}}
+Checker:IndexSavedRecipes()
+Checker:Refresh()
+''')
+check("vendor-profit plan appears without an AH listing of its crafted output", len(checker.planRows) == 2 and
+      checker.planRows[1].planProfit.bestRoute == "vendor" and checker.planRows[1].planProfit.vendorProfit == 18900 and
+      checker.planRows[1].planProfit.ahProfit is None)
+
 check("AH-to-vendor filters out exactly 20c and over-10g asks, includes 1c/10g, and ranks descending", len(checker.lowPriceRows) == 4 and
       checker.lowPriceRows[1].itemID == 119 and checker.lowPriceRows[1].vendorProfit == 20000 and
       checker.lowPriceRows[2].itemID == 110 and checker.lowPriceRows[2].vendorProfit == 4000 and
