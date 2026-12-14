@@ -48,6 +48,26 @@ local function SignedMoney(copper)
 	return (copper >= 0 and "+" or "−") .. Money(math.abs(copper))
 end
 
+local function LimitText(copper)
+	return (tonumber(copper) or 0) <= 0 and "No limit" or Money(copper)
+end
+
+local function WithinMaximum(value, maximum)
+	maximum = tonumber(maximum) or 0
+	return maximum <= 0 or value <= maximum
+end
+
+local function RecipeNameKey(name)
+	if type(name) ~= "string" then return "" end
+	name = Trim(name)
+	name = name:gsub("^[Pp]lans:%s*", "")
+	name = name:gsub("^[Pp]attern:%s*", "")
+	name = name:gsub("^[Ss]chematic:%s*", "")
+	name = name:gsub("^[Rr]ecipe:%s*", "")
+	name = name:gsub("^[Dd]esign:%s*", "")
+	return Normalize(name)
+end
+
 local function Print(text)
 	text = "|cffffd200[Checker]|r " .. tostring(text or "")
 	if _G.DEFAULT_CHAT_FRAME and _G.DEFAULT_CHAT_FRAME.AddMessage then
@@ -149,16 +169,23 @@ local function DefaultDB()
 		savedDealLimit = (not savedDealLimit or savedDealLimit == 3 * COPPER_PER_GOLD)
 			and (10 * COPPER_PER_GOLD) or savedDealLimit
 		savedDealMin = (not savedDealMin or savedDealMin == 10 * 100) and 1 or savedDealMin
-		db.settings.schemaVersion = 4
+		settingsVersion = 4
 	end
-	db.settings.writLimit = savedWritLimit or (10 * COPPER_PER_GOLD)
-	db.settings.planLimit = savedPlanLimit or (10 * COPPER_PER_GOLD)
-	db.settings.dealLimit = savedDealLimit or (10 * COPPER_PER_GOLD)
+	if settingsVersion < 5 then
+		savedWritLimit = (not savedWritLimit or savedWritLimit == 10 * COPPER_PER_GOLD) and 0 or savedWritLimit
+		savedPlanLimit = (not savedPlanLimit or savedPlanLimit == 10 * COPPER_PER_GOLD) and 0 or savedPlanLimit
+		savedDealLimit = (not savedDealLimit or savedDealLimit == 10 * COPPER_PER_GOLD) and 0 or savedDealLimit
+		db.settings.schemaVersion = 5
+	end
+	db.settings.writLimit = savedWritLimit or 0
+	db.settings.planLimit = savedPlanLimit or 0
+	db.settings.dealLimit = savedDealLimit or 0
 	db.settings.dealMin = savedDealMin or 1
 	db.settings.dealMinProfit = tonumber(db.settings.dealMinProfit) or 20
 	db.items = type(db.items) == "table" and db.items or {}
 	db.recipes = type(db.recipes) == "table" and db.recipes or {}
 	db.vendorCosts = type(db.vendorCosts) == "table" and db.vendorCosts or {}
+	db.trainerCosts = type(db.trainerCosts) == "table" and db.trainerCosts or {}
 	return db
 end
 
@@ -170,7 +197,7 @@ C.recipeByOutputID = {}
 C.recipeCache = {}
 C.vendorFlipRows = {}
 C.crateRows = {}
-C.activeTab = "writs"
+C.activeTab = "plans"
 C.page = 1
 
 local function ReadItemKey(itemKey)
@@ -435,6 +462,9 @@ local function ReadRecipe(recipeID)
 		outputName = outputInfo and outputInfo.name or schematic.outputName,
 		outputQuantity = quantity,
 		learned = info and info.learned,
+		source = info and (info.source or info.sourceText or info.recipeSource) or nil,
+		trainingCost = info and (SafeNumber(info.trainingCost) or SafeNumber(info.purchaseCost)) or nil,
+		recipeItemID = info and SafeNumber(info.recipeItemID) or nil,
 		reagents = {},
 	}
 	for _, slot in ipairs(schematic.reagentSlotSchematics or {}) do
@@ -506,13 +536,92 @@ local function RecipeForPlan(plan, byID)
 	return nil
 end
 
-local function RecipeProfit(plan, byID)
-	local recipe = RecipeForPlan(plan, byID)
+local function SourceText(source)
+	if type(source) == "string" then return string.lower(source) end
+	if type(source) == "table" then
+		local values = {}
+		for _, value in pairs(source) do
+			if type(value) == "string" then values[#values + 1] = string.lower(value) end
+		end
+		return table.concat(values, " ")
+	end
+	return ""
+end
+
+local function TrainerCostForRecipe(recipe)
+	local expected = { [RecipeNameKey(recipe.name)] = true, [RecipeNameKey(recipe.outputName)] = true }
+	local best
+	for key, record in pairs(db.trainerCosts or {}) do
+		local recordName = type(record) == "table" and record.name or key
+		if expected[RecipeNameKey(recordName)] then
+			local cost = type(record) == "table" and SafeNumber(record.price) or SafeNumber(record)
+			if cost and cost >= 0 and (not best or cost < best.price) then
+				best = { price = cost, sourceType = (type(record) == "table" and record.sourceType) or "Trainer",
+					sourceName = type(record) == "table" and (record.trainer or record.sourceName) or nil }
+			end
+		end
+	end
+	local source = SourceText(recipe.source)
+	local sourcePrice = SafeNumber(recipe.trainingCost)
+	if sourcePrice and sourcePrice >= 0 and (source:find("trainer", 1, true) or source:find("vendor", 1, true)) and
+		(not best or sourcePrice < best.price) then
+		best = { price = sourcePrice, sourceType = source:find("vendor", 1, true) and "Vendor" or "Trainer" }
+	end
+	return best
+end
+
+local function VendorRecipeCostIndex()
+	local byName, byItemID = {}, {}
+	for itemID, record in pairs(db.vendorCosts or {}) do
+		if type(record) == "table" then
+			local itemName = record.itemName or ""
+			local recipeItemName = itemName:match("^[Pp]lans:%s*(.+)$") or
+				itemName:match("^[Pp]attern:%s*(.+)$") or itemName:match("^[Ss]chematic:%s*(.+)$") or
+				itemName:match("^[Rr]ecipe:%s*(.+)$") or itemName:match("^[Dd]esign:%s*(.+)$")
+			local price = SafeNumber(record.unitPrice)
+			local available = SafeNumber(record.available)
+			if recipeItemName and price and price >= 0 and (available == nil or available > 0) then
+				local candidate = { price = price, sourceType = "Vendor", sourceName = record.merchant,
+					itemID = SafeNumber(itemID) or itemID }
+				local key = RecipeNameKey(recipeItemName)
+				if key ~= "" and (not byName[key] or price < byName[key].price) then byName[key] = candidate end
+				local numericID = SafeNumber(itemID)
+				if numericID then
+					local old = byItemID[numericID]
+					if not old or price < old.price then byItemID[numericID] = candidate end
+				end
+			end
+		end
+	end
+	return { byName = byName, byItemID = byItemID }
+end
+
+local function VendorRecipeCostForRecipe(recipe, index)
+	if type(index) ~= "table" then return nil end
+	local best = index.byItemID and index.byItemID[SafeNumber(recipe.recipeItemID)] or nil
+	for _, name in ipairs({ RecipeNameKey(recipe.name), RecipeNameKey(recipe.outputName) }) do
+		local candidate = index.byName and index.byName[name]
+		if candidate and (not best or candidate.price < best.price) then best = candidate end
+	end
+	return best
+end
+
+local function LearnSourceForRecipe(recipe, vendorRecipeCosts)
+	if recipe.learned == true then return nil end
+	local best = TrainerCostForRecipe(recipe)
+	local vendor = VendorRecipeCostForRecipe(recipe, vendorRecipeCosts)
+	if vendor and (not best or vendor.price < best.price) then best = vendor end
+	return best
+end
+
+local function RecipeProfit(plan, byID, recipeOverride)
+	local recipe = recipeOverride or RecipeForPlan(plan, byID)
 	if not recipe then return { status = "recipe data unavailable" } end
 	if type(recipe.reagents) ~= "table" or #recipe.reagents == 0 then
 		return { recipe = recipe, status = "recipe has no readable reagent schematic" }
 	end
 	local outputAH = byID[recipe.outputItemID]
+	local planInvestment = SafeNumber(plan.sourcePrice) or SafeNumber(plan.price) or 0
 	local outputInfo = ItemInfo(recipe.outputItemID)
 	if not outputInfo or outputInfo.sellPrice == nil then RequestItemData(recipe.outputItemID) end
 	local vendorUnit = outputAH and outputAH.vendorKnown and SafeNumber(outputAH.vendor) or
@@ -541,12 +650,12 @@ local function RecipeProfit(plan, byID)
 	end
 	if #missing > 0 then
 		return { recipe = recipe, output = outputAH, materialRows = materialRows,
-			missing = missing, status = "required AH materials/quantity unavailable" }
+			missing = missing, planInvestment = planInvestment, status = "required AH materials/quantity unavailable" }
 	end
-	local totalCost = plan.price + materialCost
+	local totalCost = planInvestment + materialCost
 	if not ahNet and not vendorGross then
 		return { recipe = recipe, output = outputAH, materialCost = materialCost, materialRows = materialRows,
-			planInvestment = plan.price, status = "output AH and vendor sale values unavailable" }
+			planInvestment = planInvestment, status = "output AH and vendor sale values unavailable" }
 	end
 	local ahProfit = ahNet and (ahNet - totalCost) or nil
 	local vendorProfit = vendorGross and (vendorGross - totalCost) or nil
@@ -557,7 +666,7 @@ local function RecipeProfit(plan, byID)
 	if vendorProfit and (not bestProfit or vendorProfit > bestProfit) then bestRoute, bestProfit = "vendor", vendorProfit end
 	local bestRepeat = math.max(ahRepeatProfit or -math.huge, vendorRepeatProfit or -math.huge)
 	local breakEven = bestProfit and bestProfit >= 0 and 1 or
-		(bestRepeat > 0 and math.ceil(plan.price / bestRepeat) or nil)
+		(bestRepeat > 0 and math.ceil(planInvestment / bestRepeat) or nil)
 	local outputLink = outputAH or {
 		itemID = recipe.outputItemID,
 		name = (outputInfo and outputInfo.name) or recipe.outputName or recipe.name,
@@ -569,7 +678,8 @@ local function RecipeProfit(plan, byID)
 		ahRepeatProfit = ahRepeatProfit, vendorRepeatProfit = vendorRepeatProfit,
 		bestRoute = bestRoute, bestProfit = bestProfit,
 		materialCost = materialCost, materialRows = materialRows, totalCost = totalCost,
-		planInvestment = plan.price, breakEvenCrafts = breakEven, status = "priced",
+		planInvestment = planInvestment, sourceType = plan.sourceType or "AH plan",
+		sourceName = plan.sourceName, breakEvenCrafts = breakEven, status = "priced",
 	}
 end
 
@@ -643,7 +753,18 @@ function C:ScanBlacksmithRecipes()
 			local recipe = ReadRecipe(id)
 			if recipe then
 				if info.name and info.name ~= "" then recipe.name = info.name end
-				if not recipe.outputName then
+				recipe.learned = info.learned
+			recipe.source = info.source or info.sourceText or info.recipeSource or recipe.source
+			recipe.trainingCost = SafeNumber(info.trainingCost) or SafeNumber(info.purchaseCost) or recipe.trainingCost
+			recipe.recipeItemID = SafeNumber(info.recipeItemID) or recipe.recipeItemID
+			local sourceText = SourceText(recipe.source)
+			if recipe.trainingCost and (sourceText:find("trainer", 1, true) or sourceText:find("vendor", 1, true)) then
+				local key = RecipeNameKey(recipe.name)
+				db.trainerCosts[key] = {name = recipe.name, price = recipe.trainingCost,
+					sourceType = sourceText:find("vendor", 1, true) and "Vendor" or "Trainer",
+					observedAt = time and time() or 0}
+			end
+			if not recipe.outputName then
 					local outputInfo = ItemInfo(recipe.outputItemID)
 				recipe.outputName = outputInfo and outputInfo.name or nil
 				end
@@ -674,7 +795,7 @@ local function BuildIndexes(items)
 		entry.planProfit = nil
 		if IsWrit(entry.name) then writs[#writs + 1] = entry end
 		local isPlan = string.match(string.lower(entry.name or ""), "^plans:") ~= nil
-		if isPlan and entry.price <= (db.settings.planLimit or 10 * COPPER_PER_GOLD) then
+		if isPlan and WithinMaximum(entry.price, db.settings.planLimit) then
 			local estimate = RecipeProfit(entry, byID)
 			local ahProfitable = estimate.status == "priced" and estimate.ahProfit and estimate.ahProfit > 0
 			local vendorProfitable = estimate.status == "priced" and estimate.vendorProfit and estimate.vendorProfit > 0
@@ -696,8 +817,8 @@ local function BuildIndexes(items)
 			if bestOption then
 				local combined = entry.price + bestCost
 				local minimum = db.settings.dealMin or 1
-				local maximum = db.settings.dealLimit or 10 * COPPER_PER_GOLD
-				if combined >= minimum and combined <= maximum then
+				local maximum = db.settings.dealLimit or 0
+				if combined >= minimum and WithinMaximum(combined, maximum) then
 					crates[#crates + 1] = {
 						crate = entry, optionName = bestOption[1], optionQuantity = bestOption[2],
 						material = bestItem, materialCost = bestCost, combinedCost = combined,
@@ -708,7 +829,7 @@ local function BuildIndexes(items)
 		local vendor = tonumber(entry.vendor) or 0
 		local vendorProfit = vendor - entry.price
 		local withinBuyRange = entry.price >= (db.settings.dealMin or 1) and
-			entry.price <= (db.settings.dealLimit or 10 * COPPER_PER_GOLD)
+			WithinMaximum(entry.price, db.settings.dealLimit)
 		if entry.vendorKnown and vendor > entry.price and withinBuyRange then
 			entry.vendorProfit = vendorProfit
 			if vendorProfit > (db.settings.dealMinProfit or 20) and entry.price <= vendor * 0.90 then
@@ -735,6 +856,48 @@ local function BuildIndexes(items)
 			end
 		end
 	end
+	local recipesByID = {}
+	for id, recipe in pairs(db.recipes or {}) do
+		if recipe then recipesByID[id] = recipe end
+	end
+	for id, recipe in pairs(C.recipeCache or {}) do
+		if recipe then recipesByID[id] = recipe end
+	end
+	local vendorRecipeCosts = VendorRecipeCostIndex()
+	for _, recipe in pairs(recipesByID) do
+		if recipe.outputItemID and type(recipe.reagents) == "table" and #recipe.reagents > 0 then
+			local source = LearnSourceForRecipe(recipe, vendorRecipeCosts)
+			if source then
+				local existingIndex
+				for index, row in ipairs(plans) do
+					local current = row.planProfit.recipe
+					local sameRecipe = current and ((recipe.recipeID and current.recipeID and
+						recipe.recipeID == current.recipeID) or
+						((not recipe.recipeID or not current.recipeID) and current.outputItemID == recipe.outputItemID))
+					if sameRecipe then
+						existingIndex = index
+						if row.planProfit.planInvestment <= source.price then source = nil end
+						break
+					end
+				end
+				if source then
+					local learnable = {
+						itemID = recipe.outputItemID,
+						name = recipe.outputName or recipe.name or ("Item " .. recipe.outputItemID),
+						price = source.price, sourcePrice = source.price,
+						sourceType = source.sourceType, sourceName = source.sourceName,
+					}
+					local estimate = RecipeProfit(learnable, byID, recipe)
+					local ahProfitable = estimate.status == "priced" and estimate.ahProfit and estimate.ahProfit > 0
+					local vendorProfitable = estimate.status == "priced" and estimate.vendorProfit and estimate.vendorProfit > 0
+					if ahProfitable or vendorProfitable then
+						learnable.planProfit = estimate
+						if existingIndex then plans[existingIndex] = learnable else plans[#plans + 1] = learnable end
+					end
+				end
+			end
+		end
+	end
 	local writRows = {}
 	for _, writ in ipairs(writs) do
 		local requested = WritTarget(writ.name)
@@ -745,7 +908,7 @@ local function BuildIndexes(items)
 		writRows[#writRows + 1] = {
 			writ = writ, requested = requested or "Unknown requested item", target = target,
 			quantity = qty, targetCost = targetCost, completeCost = completeCost,
-			underLimit = completeCost and completeCost <= db.settings.writLimit or false,
+			underLimit = completeCost and WithinMaximum(completeCost, db.settings.writLimit) or false,
 		}
 	end
 	table.sort(writRows, function(a, b)
@@ -913,6 +1076,59 @@ function C:CaptureMerchant(silent)
 	return captured
 end
 
+function C:CaptureTrainer(silent)
+	local count
+	if type(_G.GetNumTrainerServices) == "function" then
+		local ok, value = pcall(_G.GetNumTrainerServices)
+		if ok then count = SafeNumber(value) end
+	end
+	local trainerAPI = _G.C_Trainer
+	if not count and type(trainerAPI) == "table" and type(trainerAPI.GetNumServices) == "function" then
+		local ok, value = pcall(trainerAPI.GetNumServices)
+		if ok then count = SafeNumber(value) end
+	end
+	if not count or count < 1 then return 0 end
+	local trainerName
+	if type(_G.UnitName) == "function" then
+		local ok, value = pcall(_G.UnitName, "npc")
+		if ok and type(value) == "string" then trainerName = value end
+	end
+	local captured = 0
+	for index = 1, count do
+		local name, price, serviceType
+		if type(trainerAPI) == "table" and type(trainerAPI.GetServiceInfo) == "function" then
+			local ok, info = pcall(trainerAPI.GetServiceInfo, index)
+			if ok and type(info) == "table" then
+				name = info.name
+				price = SafeNumber(info.cost) or SafeNumber(info.trainingCost) or SafeNumber(info.price)
+				serviceType = info.type
+			end
+		end
+		if not name and type(_G.GetTrainerServiceInfo) == "function" then
+			local ok, serviceName, _, _, _, _, trainingCost, kind = pcall(_G.GetTrainerServiceInfo, index)
+			if ok then name, price, serviceType = serviceName, SafeNumber(trainingCost), kind end
+		end
+		if type(_G.GetTrainerServiceCost) == "function" then
+			local ok, value = pcall(_G.GetTrainerServiceCost, index)
+			if ok and SafeNumber(value) ~= nil then price = SafeNumber(value) end
+		end
+		if type(name) == "string" and name ~= "" and price ~= nil and
+			string.lower(tostring(serviceType or "")) ~= "header" then
+			local key = RecipeNameKey(name)
+			db.trainerCosts[key] = {
+				name = name, price = price, trainer = trainerName or "visited trainer",
+				observedAt = time and time() or 0,
+			}
+			captured = captured + 1
+		end
+	end
+	if captured > 0 then
+		if not silent then Print("captured " .. captured .. " trainer services; BS Profit includes matching recipes") end
+		if self.Refresh then self:Refresh() end
+	end
+	return captured
+end
+
 local function VisibleList(self, tab)
 	local writRows, plans, vendorRows, lowPriceRows, vendorFlipRows, crateRows = BuildIndexes(db.items)
 	self.writRows, self.planRows, self.vendorRows, self.lowPriceRows, self.vendorFlipRows, self.crateRows = writRows, plans, vendorRows, lowPriceRows, vendorFlipRows, crateRows
@@ -935,7 +1151,7 @@ local function RowText(tab, entry)
 		local writ, target = entry.writ, entry.target
 		local note
 		if target and entry.underLimit then
-			note = GREEN .. "WRIT + ITEM ≤ " .. Money(db.settings.writLimit) .. "|r"
+			note = GREEN .. "WRIT + ITEM ≤ " .. LimitText(db.settings.writLimit) .. "|r"
 		elseif target and not entry.targetCost then
 			note = GREY .. "not enough quantity observed|r"
 		elseif target then
@@ -957,8 +1173,8 @@ local function RowText(tab, entry)
 		local p = entry.planProfit
 		local ahProfit = p.ahProfit and SignedMoney(p.ahProfit) or "n/a"
 		local vendorProfit = p.vendorProfit and SignedMoney(p.vendorProfit) or "n/a"
-		return string.format("%s  cost %s (plan %s + mats %s) · AH net %s / profit %s · vendor %s / profit %s · best %s %s",
-			ItemLink(entry), Money(p.totalCost), Money(p.planInvestment), Money(p.materialCost),
+		return string.format("%s · %s %s + mats %s = %s · AH net %s / %s · vendor %s / %s · best %s %s",
+			ItemLink(p.output), p.sourceType, Money(p.planInvestment), Money(p.materialCost), Money(p.totalCost),
 			p.ahNet and Money(p.ahNet) or "n/a", ahProfit,
 			p.vendorGross and Money(p.vendorGross) or "n/a", vendorProfit,
 			p.bestRoute, SignedMoney(p.bestProfit))
@@ -991,8 +1207,10 @@ local function EntryDetail(tab, entry)
 	if tab == "plans" then
 		local p = entry.planProfit
 		local lines = {
-			string.format("%s — output %s ×%d", ItemLink(entry), ItemLink(p.output), p.outputQuantity),
-			"First craft cost: plan " .. Money(p.planInvestment) .. " + all materials " .. Money(p.materialCost) .. " = " .. Money(p.totalCost),
+			string.format("%s — output %s ×%d", tostring(p.recipe.name or p.recipe.outputName or entry.name), ItemLink(p.output), p.outputQuantity),
+			"Learn source: " .. tostring(p.sourceType or "AH plan") ..
+				(p.sourceName and (" at " .. tostring(p.sourceName)) or "") .. " · acquisition cost " .. Money(p.planInvestment),
+			"First craft cost: acquisition " .. Money(p.planInvestment) .. " + all materials " .. Money(p.materialCost) .. " = " .. Money(p.totalCost),
 			"Materials at current AH asks:",
 		}
 		for _, material in ipairs(p.materialRows or {}) do
@@ -1007,7 +1225,7 @@ local function EntryDetail(tab, entry)
 			"; first-craft net " .. (p.vendorProfit and SignedMoney(p.vendorProfit) or "n/a")
 		lines[#lines + 1] = "Best first-craft route: " .. p.bestRoute .. " " .. SignedMoney(p.bestProfit) ..
 			"; repeat-craft profit " .. (p.bestRoute == "AH" and SignedMoney(p.ahRepeatProfit) or SignedMoney(p.vendorRepeatProfit)) ..
-			"; plan payback " .. (p.breakEvenCrafts and (p.breakEvenCrafts .. " craft(s)") or "never")
+			"; acquisition payback " .. (p.breakEvenCrafts and (p.breakEvenCrafts .. " craft(s)") or "never")
 		lines[#lines + 1] = "Estimate uses current lowest AH offers; verify quantity, sell-through, and prices before buying."
 		return table.concat(lines, "\n")
 	end
@@ -1023,7 +1241,9 @@ end
 
 local function ShowSnapshotTooltip(button, entry, tab)
 	if not button or not entry or not _G.GameTooltip then return end
-	local snapshot = tab == "writs" and entry.writ or (tab == "crates" and entry.crate or entry)
+	local planProfit = tab == "plans" and entry.planProfit or nil
+	local snapshot = tab == "writs" and entry.writ or (tab == "crates" and entry.crate or
+		(planProfit and (planProfit.outputAH or planProfit.output) or entry))
 	GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
 	GameTooltip:ClearLines()
 	if snapshot and snapshot.itemID and type(GameTooltip.SetHyperlink) == "function" then
@@ -1031,10 +1251,20 @@ local function ShowSnapshotTooltip(button, entry, tab)
 	else
 		GameTooltip:AddLine(ItemLink(snapshot), 1, 1, 1, true)
 	end
-	GameTooltip:AddLine("Checker · live AH snapshot", 1, 0.82, 0.1, true)
-	GameTooltip:AddLine("Lowest observed unit price: " .. Money(snapshot.price), 1, 1, 1, true)
-	GameTooltip:AddLine("Observed quantity: " .. tostring(snapshot.quantity or 0) ..
-		" · listings: " .. tostring(snapshot.listings or 0), 0.85, 0.85, 0.85, true)
+	GameTooltip:AddLine(tab == "plans" and "Checker · craft profit estimate" or "Checker · live AH snapshot", 1, 0.82, 0.1, true)
+	if tab == "plans" then
+		if planProfit.outputAH then
+			GameTooltip:AddLine("Crafted output AH ask: " .. Money(planProfit.outputAH.price) ..
+				" · observed qty " .. tostring(planProfit.outputAH.quantity or 0) ..
+				" · listings " .. tostring(planProfit.outputAH.listings or 0), 1, 1, 1, true)
+		else
+			GameTooltip:AddLine("Crafted output not listed in this AH scan", 0.8, 0.8, 0.8, true)
+		end
+	else
+		GameTooltip:AddLine("Lowest observed unit price: " .. Money(snapshot.price), 1, 1, 1, true)
+		GameTooltip:AddLine("Observed quantity: " .. tostring(snapshot.quantity or 0) ..
+			" · listings: " .. tostring(snapshot.listings or 0), 0.85, 0.85, 0.85, true)
+	end
 	if tab ~= "plans" then
 		if snapshot.vendorKnown then
 			GameTooltip:AddLine("Vendor sell: " .. Money(snapshot.vendor or 0), 0.75, 0.9, 0.75, true)
@@ -1054,7 +1284,9 @@ local function ShowSnapshotTooltip(button, entry, tab)
 	elseif tab == "plans" then
 		local p = entry.planProfit
 		GameTooltip:AddLine("Matched recipe: " .. tostring(p.recipe.name or p.recipe.outputName or entry.name), 1, 1, 1, true)
-		GameTooltip:AddLine("Plan purchase: " .. Money(p.planInvestment) .. " · AH materials: " .. Money(p.materialCost) .. " · first-craft cost: " .. Money(p.totalCost), 1, 1, 1, true)
+		GameTooltip:AddLine("Learn source: " .. tostring(p.sourceType or "AH plan") ..
+			(p.sourceName and (" at " .. tostring(p.sourceName)) or "") .. " · acquisition cost: " .. Money(p.planInvestment), 1, 1, 1, true)
+		GameTooltip:AddLine("AH materials: " .. Money(p.materialCost) .. " · first-craft cost: " .. Money(p.totalCost), 1, 1, 1, true)
 		GameTooltip:AddLine("Inputs (cheapest enough AH quantity):", 0.85, 0.85, 0.85, true)
 		for _, material in ipairs(p.materialRows or {}) do
 			GameTooltip:AddLine(string.format("%d × %s @ %s = %s", material.count,
@@ -1073,8 +1305,8 @@ local function ShowSnapshotTooltip(button, entry, tab)
 			GameTooltip:AddLine("Vendor sale: item vendor price unavailable", 0.8, 0.8, 0.8, true)
 		end
 		GameTooltip:AddLine("Best first craft: " .. p.bestRoute .. " " .. SignedMoney(p.bestProfit) ..
-			" · plan payback " .. tostring(p.breakEvenCrafts or "never") .. " craft(s)", 1, 0.82, 0.1, true)
-		GameTooltip:AddLine("Repeat craft (no second plan cost): AH " ..
+			" · acquisition payback " .. tostring(p.breakEvenCrafts or "never") .. " craft(s)", 1, 0.82, 0.1, true)
+		GameTooltip:AddLine("Repeat craft (no additional learning/item cost): AH " ..
 			(p.ahRepeatProfit and SignedMoney(p.ahRepeatProfit) or "n/a") .. " · vendor " ..
 			(p.vendorRepeatProfit and SignedMoney(p.vendorRepeatProfit) or "n/a"), 0.85, 0.85, 0.85, true)
 		GameTooltip:AddLine("Estimate uses lowest observed AH offers and the client vendor sell value; deposits, sell-through, and market changes are not included.", 0.75, 0.75, 0.75, true)
@@ -1094,12 +1326,12 @@ function C:Refresh()
 	if not self.frame then return end
 	local tab = self.activeTab or "writs"
 	local rows = VisibleList(self, tab)
-	local title = ({writs="Craftsman's Writs", plans="Blacksmithing Plans",
-		vendor="Below Vendor · AH ≤" .. Money(db.settings.dealLimit), reference="AH → Vendor · " .. Money(db.settings.dealMin) .. "–" .. Money(db.settings.dealLimit) .. " · profit >" .. Money(db.settings.dealMinProfit),
-		flips="Vendor → AH · AH ≤" .. Money(db.settings.dealLimit) .. " · net after 5% fee",
-		crates="Waylaid Crates · combined " .. Money(db.settings.dealMin) .. "–" .. Money(db.settings.dealLimit)})[tab] or tab
-	self.frame.status:SetText("AH: " .. self:ScanStatus() .. " · Writ + item cap " ..
-	Money(db.settings.writLimit) .. " · plan cap " .. Money(db.settings.planLimit))
+	local title = ({writs="Craftsman's Writs", plans="BS Profit · AH plans + vendor/trainer crafts",
+		vendor="Below Vendor · AH ≤" .. LimitText(db.settings.dealLimit), reference="AH → Vendor · min " .. Money(db.settings.dealMin) .. " · max " .. LimitText(db.settings.dealLimit) .. " · profit >" .. Money(db.settings.dealMinProfit),
+		flips="Vendor → AH · AH ≤" .. LimitText(db.settings.dealLimit) .. " · net after 5% fee",
+		crates="Waylaid Crates · combined min " .. Money(db.settings.dealMin) .. " · max " .. LimitText(db.settings.dealLimit)})[tab] or tab
+	self.frame.status:SetText("AH: " .. self:ScanStatus() .. " · Writ + item max " ..
+	LimitText(db.settings.writLimit) .. " · plan max " .. LimitText(db.settings.planLimit))
 	self.frame.section:SetText(title .. " · " .. #rows .. " matches · page " .. self.page)
 	local startAt = (self.page - 1) * ROWS_PER_PAGE + 1
 	for i, button in ipairs(self.frame.rows) do
@@ -1272,16 +1504,16 @@ local function Command(message)
 		C:Toggle("reference")
 	elseif sub == "limit" and args[2] then
 		local value = ParseCopper(args[2])
-		if value then db.settings.writLimit = value; Print("combined writ + item limit set to " .. Money(value)); C:Refresh() end
+		if value then db.settings.writLimit = value; Print("combined writ + item max set to " .. LimitText(value)); C:Refresh() end
 	elseif sub == "plancap" and args[2] then
 		local value = ParseCopper(args[2])
-		if value then db.settings.planLimit = value; Print("cheap-plan cap set to " .. Money(value)); C:Refresh() end
+		if value then db.settings.planLimit = value; Print("plan maximum set to " .. LimitText(value)); C:Refresh() end
 	elseif sub == "dealmin" and args[2] then
 		local value = ParseCopper(args[2])
 		if value then db.settings.dealMin = value; Print("AH-to-vendor minimum set to " .. Money(value)); C:Refresh() end
 	elseif sub == "dealcap" and args[2] then
 		local value = ParseCopper(args[2])
-		if value then db.settings.dealLimit = value; Print("AH-to-vendor maximum set to " .. Money(value)); C:Refresh() end
+		if value then db.settings.dealLimit = value; Print("AH maximum set to " .. LimitText(value)); C:Refresh() end
 	elseif sub == "status" then
 		Print(C:ScanStatus())
 	else
@@ -1308,8 +1540,9 @@ local function QueueTradeSkillScan()
 end
 
 for _, event in ipairs({ "ADDON_LOADED", "PLAYER_LOGIN", "GET_ITEM_INFO_RECEIVED",
-	"MERCHANT_SHOW", "MERCHANT_UPDATE", "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE",
-	"TRADE_SKILL_DATA_SOURCE_CHANGED", "AUCTION_HOUSE_BROWSE_RESULTS_ADDED",
+	"MERCHANT_SHOW", "MERCHANT_UPDATE", "TRAINER_SHOW", "TRAINER_UPDATE",
+	"TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_DATA_SOURCE_CHANGED",
+	"AUCTION_HOUSE_BROWSE_RESULTS_ADDED",
 	"AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", "AUCTION_HOUSE_CLOSED" }) do
 	pcall(function() events:RegisterEvent(event) end)
 end
@@ -1320,6 +1553,9 @@ events:SetScript("OnEvent", function(_, event, arg1, arg2)
 		return
 	elseif event == "MERCHANT_SHOW" or event == "MERCHANT_UPDATE" then
 		C:CaptureMerchant(event == "MERCHANT_UPDATE")
+		return
+	elseif event == "TRAINER_SHOW" or event == "TRAINER_UPDATE" then
+		C:CaptureTrainer(event == "TRAINER_UPDATE")
 		return
 	elseif event == "TRADE_SKILL_SHOW" or event == "TRADE_SKILL_LIST_UPDATE" or
 		event == "TRADE_SKILL_DATA_SOURCE_CHANGED" then
