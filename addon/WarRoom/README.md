@@ -52,9 +52,9 @@ The Fishing journal recognizes player Fishing cast events (`SENT`, `START`, `CHA
 | `/wr scan` | scan the whole auction house into the price book |
 | `/wr ah` | open the Auction tab with the five Checker analysis views |
 | `/wr import now` · `import on` · `import off` | manually import Auctionator prices, or enable/disable the deferred automatic import after leaving the AH |
-| `/wr xp show` · `xp hide` · `xp toggle` | show/hide the merged Level XP HUD (hidden by default) |
+| `/wr xp show` · `xp hide` · `xp toggle` | show/hide the merged Level XP HUD (shown by default; `/wr xp hide` persists) |
 | `/wr bags client` | switch between WarRoom's bags and the client's own bag window (for Bagnon development/testing) |
-| `/wr bagviews` · `/wr bagviews bank columns 16` | inspect or set grid columns/scale; drag the bag frame's lower-right grip to resize the grid |
+| `/wr bagviews` · `/wr bagviews bank columns 16` | inspect or set grid columns/scale; drag the lower-right grip to resize in both dimensions (slots reflow/shrink; labels keep their size) |
 | `/wr tabs` | list the tabs (auction, shopping, …) · `tabs <name> on\|off` · `tabs all` · `tabs reset` |
 | `/wr size` | print the size · `size <width> <height>` · `size reset` (or drag the corner) |
 | `/wr reload` | reload the whole interface (`ReloadUI()`, same as `/reload`) |
@@ -65,6 +65,8 @@ The Fishing journal recognizes player Fishing cast events (`SENT`, `START`, `CHA
 | `/wr resetpos` | recentre the panel |
 | `/wr status` | character, data build, progress |
 | `/wr diag` | versions, data counts, panel state — paste this when reporting a bug |
+
+The inventory view draws the live **Personal Bank** section above character bags when the bank is open, and remembers a two-dimensional grid size per view. It can also display the selected Guild Bank tab as a read-only view; this does not implement guild-bank deposits/withdrawals. `/wr rebuild` recreates WarRoom's panel but cannot reload changed Lua. The Reload button and `/wr reload` deliberately perform a full UI reload; enabling/disabling a Dummy addon only affects addon state on a later reload and does not unload/re-execute WarRoom code.
 
 ## Files
 

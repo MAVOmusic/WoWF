@@ -44,7 +44,7 @@ local TABS = {
 	{ key = "fishing", label = "Fishing", icon = "Interface\\Icons\\INV_Misc_Fish_02" },
 }
 
-local frame, rows, tabs, statusText, headerText, hintText, tabLabel, selected
+local frame, rows, tabs, statusText, headerText, hintText, tabLabel, selected, scanTimeText
 local CHECKER_TABS = {
 	{ key = "bsprofit", label = "BS Profit" },
 	{ key = "ahvendor", label = "AH → Vendor" },
@@ -335,7 +335,17 @@ local function RenderRows(self, list, firstIndex)
 		if entry then
 			row.entry = entry
 			row.title:SetText(entry.title or "")
-			row.detail:SetText(entry.detail or "")
+			row.detail:SetText(entry.isHeader and "" or (entry.detail or ""))
+			if entry.isHeader then
+				row.title:ClearAllPoints()
+				row.title:SetPoint("TOPLEFT", row, "TOPLEFT", 4, -1)
+				row.title:SetWidth(math.max(80, (WR.listWidth or 280) - 8))
+				row.title:SetJustifyH("LEFT")
+				row.detail:Hide()
+				if row.icon then row.icon:Hide() end
+			else
+				row.detail:Show()
+			end
 			local icon = row.icon
 			local texture = entry.icon
 			if texture == nil and entry.itemID and self.ItemInfo then
@@ -364,7 +374,7 @@ local function RenderRows(self, list, firstIndex)
 			row.detail:SetPoint("TOPLEFT", row, "TOPLEFT", hasIcon and 38 or 20, -20)
 			row:Show()
 			row.title:Show()
-			row.detail:Show()
+			if entry.isHeader then row.detail:Hide() else row.detail:Show() end
 		else
 			row.entry = nil
 			row:Hide()
@@ -429,19 +439,32 @@ function WR:Refresh()
 			if ah then
 				local checker = _G.WarRoomChecker
 				local count = checker and checker.WarRoomImportedCount and checker:WarRoomImportedCount() or 0
-				statusText:SetText(GOLD .. tostring(count) .. (count == 1 and " imported item|r" or " imported items|r") .. " · Auctionator snapshot")
+				statusText:SetText(GREY .. "Auctionator snapshot|r")
+				if hintText then hintText:SetText(GOLD .. tostring(count) .. (count == 1 and " Imported item|r" or " Imported items|r")) end
+				local scan = checker and checker.WarRoomLastScan and checker:WarRoomLastScan()
+				local age = scan and scan.at and math.max(0, (time and time() or 0) - scan.at) or nil
+				if scanTimeText then
+					if age then
+						local minutes = math.floor(age / 60)
+						local hours = math.floor(minutes / 60)
+						minutes = minutes % 60
+						scanTimeText:SetText(GREY .. (hours > 0 and (hours .. " hours " .. minutes .. " minutes") or (minutes .. " minutes")) .. "|r")
+					else scanTimeText:SetText(GREY .. "Not scanned|r") end
+				end
 			elseif fishing and self.EnsureFishingSession then
+				if scanTimeText then scanTimeText:SetText("") end
 				local f, session = self:EnsureFishingSession()
 				statusText:SetText(string.format("%s%d/%d catches|r · %d casts",
 					GOLD, session.catches or 0, f.goals.catches or 0, session.casts or 0))
 			else
+				if scanTimeText then scanTimeText:SetText("") end
 				statusText:SetText(string.format("%s%d/%d done|r · %s%s|r",
 					GOLD, done, total, GREY, Data and Data.generatedAt or "?"))
 			end
 		end
 		if hintText then
 			if ah then
-				hintText:SetText(GREY .. "Auctionator full-scan results import once after AH close · /wr import now refreshes manually|r")
+				-- imported-count footer is set above
 			elseif fishing then
 				hintText:SetText(GREY .. "left-click a lure to select · right-click to use · session history is saved|r")
 			else
@@ -465,7 +488,7 @@ function WR:SetTab(key)
 end
 
 function WR:RowClicked(row, button)
-	if not row or not row.entry then return end
+	if not row or not row.entry or row.entry.isHeader then return end
 	local entry = row.entry
 	if entry.key then
 		if button == "RightButton" then
@@ -989,17 +1012,38 @@ function WR:Layout()
 			end)
 		end
 	end
+	local footerWidth = math.max(64, (width - 72) / 3)
+	local function FitFooter(text)
+		if not text then return end
+		pcall(function()
+			text:SetWidth(footerWidth)
+			if text.SetWordWrap then text:SetWordWrap(false) end
+			if text.GetFont and text.SetFont then
+				local file, _, flags = text:GetFont()
+				if file then text:SetFont(file, math.max(9, math.min(13, footerWidth / 12)), flags or "OUTLINE") end
+			end
+		end)
+	end
 	if hintText then
 		pcall(function()
 			hintText:ClearAllPoints()
 			hintText:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 24, 20)
 		end)
+		FitFooter(hintText)
+	end
+	if scanTimeText then
+		pcall(function()
+			scanTimeText:ClearAllPoints()
+			scanTimeText:SetPoint("BOTTOM", frame, "BOTTOM", 0, 20)
+		end)
+		FitFooter(scanTimeText)
 	end
 	if statusText then
 		pcall(function()
 			statusText:ClearAllPoints()
 			statusText:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -26, 20)
 		end)
+		FitFooter(statusText)
 	end
 	if resizeGrip then
 		pcall(function()
@@ -1462,6 +1506,7 @@ function WR:Build(force)
 		end
 		hintText = FontString(frame, "WarRoomHint", "GameFontHighlightSmall", 13)
 		statusText = FontString(frame, "WarRoomStatus", "GameFontHighlightSmall", 13)
+		scanTimeText = FontString(frame, "WarRoomScanTime", "GameFontHighlightSmall", 13)
 
 		-- drag the bottom-right corner to resize (like the chat frame)
 		resizeGrip = CreateFrame("Button", "WarRoomResize", frame)
@@ -1534,7 +1579,7 @@ function WR:DiscardFrame()
 	pcall(function() frame:SetParent(nil) end)
 	if _G.WarRoomFrame == frame then _G.WarRoomFrame = nil end
 	frame = nil
-	rows, tabs, statusText, headerText, hintText, tabLabel = nil, nil, nil, nil, nil, nil
+	rows, tabs, statusText, headerText, hintText, tabLabel, scanTimeText = nil, nil, nil, nil, nil, nil, nil
 	scrollFrame, scrollBar, resizeGrip = nil, nil, nil
 	filterChips = nil
 	WR.content, WR.rowCount = nil, 0
@@ -1588,7 +1633,7 @@ function WR:Rebuild()
 			_G["WarRoomBar" .. index] = nil
 			_G["WarRoomBar" .. index .. "Label"] = nil
 		end
-		rows, tabs, statusText, headerText, hintText, tabLabel = nil, nil, nil, nil, nil, nil
+		rows, tabs, statusText, headerText, hintText, tabLabel, scanTimeText = nil, nil, nil, nil, nil, nil, nil
 		scrollFrame, scrollBar, resizeGrip = nil, nil, nil
 		WR.content, WR.rowCount = nil, 0
 	end)

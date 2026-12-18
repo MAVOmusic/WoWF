@@ -8,7 +8,7 @@ local DEFAULTS = {
     height = 48,
     scale = 1.0,
     anchorToPowerBar = true,
-    hidden = true,
+    hidden = false,
     locked = false,
 }
 
@@ -59,9 +59,9 @@ local function DB()
     end
     -- Reset once for this new frame implementation so it cannot inherit stale
     -- geometry or a hidden flag from the earlier HUD experiments.
-    if WarRoomXPDB.hudVersion ~= 12 then
+    if WarRoomXPDB.hudVersion ~= 13 then
         for key, value in pairs(DEFAULTS) do WarRoomXPDB[key] = value end
-        WarRoomXPDB.hudVersion = 12
+        WarRoomXPDB.hudVersion = 13
     end
     return WarRoomXPDB
 end

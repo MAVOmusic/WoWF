@@ -12,6 +12,7 @@ end
 local GOLD = "|cffffd200"
 local GREEN = "|cff20ff20"
 local RED = "|cffff5050"
+local ORANGE = "|cffffa500"
 local GREY = "|cff999999"
 local WHITE = "|cffffffff"
 local MAX_SAVED_ITEMS = 12000
@@ -1140,12 +1141,10 @@ local function RowText(tab, entry)
 	if tab == "writs" then
 		local writ, target = entry.writ, entry.target
 		local note
-		if target and entry.underLimit then
-			note = GREEN .. "WRIT + ITEM ≤ " .. LimitText(db.settings.writLimit) .. "|r"
-		elseif target and not entry.targetCost then
+		if target and not entry.targetCost then
 			note = GREY .. "not enough quantity observed|r"
 		elseif target then
-			note = GREY .. "combined cost above limit|r"
+			note = GREEN .. "price available|r"
 		else
 			note = RED .. "requested item not listed in scan|r"
 		end
@@ -1332,26 +1331,79 @@ function C:WarRoomRows(tab)
 	local sourceTab = ({bsprofit="plans", ahvendor="reference", vendorah="flips", writs="writs", crates="crates"})[tab]
 	if not sourceTab then return {} end
 	local entries = VisibleList(self, sourceTab)
-	if sourceTab == "plans" then
-		table.sort(entries, function(a, b)
-			return ((a.planProfit and a.planProfit.bestProfit) or -math.huge) > ((b.planProfit and b.planProfit.bestProfit) or -math.huge)
-		end)
+	local function Cost(entry)
+		if sourceTab == "writs" then return SafeNumber(entry.completeCost) end
+		if sourceTab == "crates" then return SafeNumber(entry.combinedCost) end
+		if sourceTab == "plans" then return entry.planProfit and SafeNumber(entry.planProfit.totalCost) end
+		return SafeNumber(entry.price)
 	end
-	local rows = {}
+	local money
+	if type(_G.GetMoney) == "function" then
+		local ok, value = pcall(_G.GetMoney)
+		if ok then money = SafeNumber(value) end
+	end
+	table.sort(entries, function(a, b)
+		local ac, bc = Cost(a) or math.huge, Cost(b) or math.huge
+		if (money ~= nil and ((ac <= money) ~= (bc <= money))) then return ac <= money end
+		if ac ~= bc then return ac < bc end
+		return tostring(a.name or a.itemID or "") < tostring(b.name or b.itemID or "")
+	end)
+	local rows, affordable, unaffordable = {}, {}, {}
 	for _, entry in ipairs(entries) do
-		local itemID = entry.itemID or (entry.planProfit and entry.planProfit.output) or
-			(entry.writ and entry.writ.itemID) or (entry.crate and entry.crate.itemID) or
-			(entry.target and entry.target.itemID) or (entry.material and entry.material.itemID)
-		local meta = itemID and ItemInfo(itemID) or nil
-		local displayName = (meta and meta.name) or entry.name or
-			(entry.writ and entry.writ.name) or (entry.crate and entry.crate.name) or "Auction analysis"
-		local title = itemID and ItemLink({ itemID = itemID, name = displayName }) or displayName
-		rows[#rows + 1] = { title = title, detail = RowText(sourceTab, entry), kind = "checker",
-			itemID = itemID, icon = meta and meta.texture, link = meta and meta.link, checkerEntry = entry,
-			checkerSourceTab = sourceTab }
+		if money == nil or (Cost(entry) or math.huge) <= money then
+			affordable[#affordable + 1] = entry
+		else unaffordable[#unaffordable + 1] = entry end
+	end
+	local function appendSection(label, color, values)
+		if #values == 0 then return end
+		rows[#rows + 1] = { isHeader = true, title = color .. label .. "|r", detail = "", kind = "checker-header" }
+		for _, entry in ipairs(values) do
+			local itemID = entry.itemID or (entry.planProfit and entry.planProfit.output) or
+				(entry.writ and entry.writ.itemID) or (entry.crate and entry.crate.itemID) or
+				(entry.target and entry.target.itemID) or (entry.material and entry.material.itemID)
+			local meta = itemID and ItemInfo(itemID) or nil
+			local displayName = (meta and meta.name) or entry.name or
+				(entry.writ and entry.writ.name) or (entry.crate and entry.crate.name) or "Auction analysis"
+			local itemLink = itemID and ItemLink({ itemID = itemID, name = displayName }) or displayName
+			local cost = Cost(entry)
+			local title = itemLink .. (cost and ("  " .. GREEN .. Money(cost) .. "|r") or "")
+			local detail
+			if sourceTab == "writs" then
+				local target = entry.target
+				local targetName = target and ItemLink(target) or tostring(entry.requested or "item")
+				local itemCost = entry.targetCost and Money(entry.targetCost) or "unknown"
+				detail = targetName .. " ×" .. tostring(entry.quantity or 1) .. " · " .. itemCost ..
+					(entry.completeCost and (" · " .. ORANGE .. "Total " .. Money(entry.completeCost) .. "|r") or "")
+			elseif sourceTab == "crates" then
+				detail = ItemLink(entry.material) .. " ×" .. tostring(entry.optionQuantity or 0) .. " · " ..
+					Money(entry.materialCost or 0) .. " · " .. ORANGE .. "Total " .. Money(entry.combinedCost or 0) .. "|r"
+			elseif sourceTab == "plans" then
+				local p = entry.planProfit
+				detail = tostring(p.sourceType or "Craft") .. " · materials " .. Money(p.materialCost or 0) ..
+					" · " .. ORANGE .. "Total " .. Money(p.totalCost or 0) .. "|r · best " .. tostring(p.bestRoute or "?")
+			else
+				detail = RowText(sourceTab, entry)
+				-- the title already names and links this item; remove its redundant leading link.
+				if type(detail) == "string" then detail = detail:gsub("^.-%s%s", "", 1) end
+			end
+			local reward = SafeNumber(entry.rewardAmount or entry.reputationReward or entry.writPointReward)
+			if reward and (sourceTab == "writs" or sourceTab == "crates") then
+				detail = detail .. "  |cff80cfff" .. tostring(reward) .. (entry.rewardType == "reputation" and " rep" or " points") .. "|r"
+			end
+			rows[#rows + 1] = { title = title, detail = detail, kind = "checker",
+				itemID = itemID, icon = meta and meta.texture, link = meta and meta.link, checkerEntry = entry,
+				checkerSourceTab = sourceTab, cost = cost }
+		end
+	end
+	if money ~= nil then
+		appendSection("Affordable", "|cff90ee90", affordable)
+		appendSection("Not enough money", RED, unaffordable)
+	else
+		appendSection("Items", "|cff90ee90", entries)
 	end
 	return rows
 end
+
 function C:WarRoomDetail(tab, entry)
 	return EntryDetail(tab, entry)
 end
@@ -1359,6 +1411,9 @@ function C:WarRoomImportedCount()
 	local n = 0
 	for _, item in pairs(db.items or {}) do if item.source == "auctionator" then n = n + 1 end end
 	return n
+end
+function C:WarRoomLastScan()
+	return db.lastScan
 end
 
 function C:Refresh()
@@ -1369,8 +1424,7 @@ function C:Refresh()
 		vendor="Below Vendor · AH ≤" .. LimitText(db.settings.dealLimit), reference="AH → Vendor · min " .. Money(db.settings.dealMin) .. " · max " .. LimitText(db.settings.dealLimit) .. " · profit >" .. Money(db.settings.dealMinProfit),
 		flips="Vendor → AH · AH ≤" .. LimitText(db.settings.dealLimit) .. " · net after 5% fee",
 		crates="Waylaid Crates · combined min " .. Money(db.settings.dealMin) .. " · max " .. LimitText(db.settings.dealLimit)})[tab] or tab
-	self.frame.status:SetText("AH: " .. self:ScanStatus() .. " · Writ + item max " ..
-	LimitText(db.settings.writLimit) .. " · plan max " .. LimitText(db.settings.planLimit))
+	self.frame.status:SetText("AH: " .. self:ScanStatus() .. " · plan max " .. LimitText(db.settings.planLimit))
 	self.frame.section:SetText(title .. " · " .. #rows .. " matches · page " .. self.page)
 	local startAt = (self.page - 1) * ROWS_PER_PAGE + 1
 	for i, button in ipairs(self.frame.rows) do
