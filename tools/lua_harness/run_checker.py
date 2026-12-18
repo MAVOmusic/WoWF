@@ -47,35 +47,31 @@ for item_id, name, cls, subcls, vendor in [
         "maxStack": 20,
     })
 
-lua.execute(r''' 
+lua.execute(r'''
 C_Item = { RequestLoadItemDataByID = function(itemID)
   Harness.requestedItemData = Harness.requestedItemData or {}
   Harness.requestedItemData[itemID] = true
 end }
-Harness.browseResults = {
-  { itemKey = { itemID = 900001, itemName = "Craftsman's Writ: Copper Bar" }, minPrice = 200, totalQuantity = 1 },
-  { itemKey = { itemID = 900002, itemName = "Copper Bar" }, minPrice = 300, totalQuantity = 1 },
-  { itemKey = { itemID = 900002, itemName = "Copper Bar" }, minPrice = 400, totalQuantity = 1 },
-  { itemKey = { itemID = 900003, itemName = "Plans: Mithril Spurs" }, minPrice = 500, totalQuantity = 1 },
-  { itemKey = { itemID = 900004, itemName = "Vendor Example" }, minPrice = 800, totalQuantity = 3 },
-  { itemKey = { itemID = 900005 }, minPrice = 100, totalQuantity = 1 },
-  { itemKey = { itemID = 900006 }, minPrice = 11900, totalQuantity = 1 },
-  { itemKey = { itemID = 900007 }, minPrice = 800, totalQuantity = 1 },
-  { itemKey = { itemID = 900008 }, minPrice = 950, totalQuantity = 1 },
-  { itemKey = { itemID = 900009 }, minPrice = 1500, totalQuantity = 2 },
-  { itemKey = { itemID = 900010 }, minPrice = 500, totalQuantity = 1 },
-  { itemKey = { itemID = 900011 }, minPrice = 5000, totalQuantity = 4 },
-  { itemKey = { itemID = 900012 }, minPrice = 1000, totalQuantity = 10 },
-  { itemKey = { itemID = 900013 }, minPrice = 1000, totalQuantity = 10 },
-  { itemKey = { itemID = 900014 }, minPrice = 100, totalQuantity = 10 },
-  { itemKey = { itemID = 900015 }, minPrice = 100, totalQuantity = 10 },
+local records = {
+  {900001,200,1}, {900002,300,2}, {900003,500,1}, {900004,800,3},
+  {900005,100,1}, {900006,11900,1}, {900007,800,1}, {900008,950,1},
+  {900009,1500,2}, {900010,500,1}, {900011,5000,4}, {900012,1000,10},
+  {900013,1000,10}, {900014,100,10}, {900015,100,10},
 }
-Harness.browseFull = false
-Checker:StartScan()
-Harness:FireEvent("AUCTION_HOUSE_BROWSE_RESULTS_ADDED")
-Harness.browseFull = true
-Harness:FireEvent("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+AUCTIONATOR_PRICE_DATABASE = { ["__dbversion"] = 8.3, ["Test Realm"] = {} }
+for _, record in ipairs(records) do
+  AUCTIONATOR_PRICE_DATABASE["Test Realm"][tostring(record[1])] = { m=record[2], a={ ["1"] = record[3] } }
+end
+AUCTIONATOR_PRICE_DATABASE["Test Realm"]["p:900099"] = {m=1, a={["1"]=999}}
+AUCTIONATOR_PRICE_DATABASE["Test Realm"]["gr:900002:1"] = {m=1, a={["1"]=999}}
+Auctionator = {
+  State = { CurrentRealm = "Test Realm" },
+  API = { v1 = { RegisterForDBUpdate = function(addonName, callback)
+    Harness.auctionatorUpdate = callback
+  end } }
+}
 ''')
+lua.execute('Harness:FireEvent("PLAYER_LOGIN")')
 
 for item_id, name, vendor in [
     (900005, "Craftsman's Writ: Big Bronze Bomb", 0),
@@ -90,13 +86,15 @@ for item_id, name, vendor in [
 lua.execute('Harness:FireEvent("GET_ITEM_INFO_RECEIVED", 900005, true); Harness:FireEvent("GET_ITEM_INFO_RECEIVED", 900006, true); Harness:FireEvent("GET_ITEM_INFO_RECEIVED", 900007, true); Harness:FireEvent("GET_ITEM_INFO_RECEIVED", 900008, true)')
 
 checker = lua.globals().Checker
-check("scan completed", not checker.scan.running)
+check("Checker has no AH scan state or browse loop", lua.eval("Checker.scan == nil"))
+check("Auctionator update callback registered", lua.eval("type(Harness.auctionatorUpdate) == 'function'"))
+check("Auctionator import recorded as the active source", lua.globals().CheckerDB.lastScan.source == "auctionator")
 check("default writ maximum is unlimited", lua.globals().CheckerDB.settings.writLimit == 0)
 check("default plan maximum is unlimited", lua.globals().CheckerDB.settings.planLimit == 0)
 check("default AH-to-vendor minimum is 1c", lua.globals().CheckerDB.settings.dealMin == 1)
 check("default AH-to-vendor and crate maximum is unlimited", lua.globals().CheckerDB.settings.dealLimit == 0)
 check("default AH-to-vendor minimum profit is strictly over 20c", lua.globals().CheckerDB.settings.dealMinProfit == 20)
-check("scan indexed item results", lua.eval("(function(t) local n=0; for _ in pairs(t) do n=n+1 end; return n end)(Checker.scan.items)") == 15)
+check("Auctionator item prices indexed, while pets and random-stat keys are ignored", lua.eval("#CheckerDB.items == 15 and Checker.savedItemsByID[900002].price == 300 and Checker.savedItemsByID[900099] == nil"))
 check("item metadata requests queued for unresolved AH IDs", lua.eval("Harness.requestedItemData[900005] and Harness.requestedItemData[900006]") is True)
 check("writ mapped to required item", len(checker.writRows) == 2 and checker.writRows[1].requested == "Copper Bar")
 check("late-loaded writ and item names become a candidate", checker.writRows[2].requested == "Big Bronze Bomb" and checker.writRows[2].completeCost == 12000 and checker.writRows[2].underLimit is True)
@@ -109,6 +107,9 @@ check("above-vendor listing is not flagged", lua.eval("(function(rows) for _,r i
 check("AH-to-vendor includes profitable leads from 1c to 10g and ranks by descending profit", len(checker.lowPriceRows) == 5 and
       checker.lowPriceRows[1].itemID == 900010 and checker.lowPriceRows[1].vendorProfit == 2000 and
       checker.lowPriceRows[2].itemID == 900009 and checker.lowPriceRows[2].vendorProfit == 1000)
+lua.execute('AUCTIONATOR_PRICE_DATABASE["Test Realm"]["900002"].m = 250; Harness.auctionatorUpdate()')
+check("Checker refreshes on Auctionator's database-updated callback", checker.savedItemsByID[900002].price == 250 and checker.writRows[1].targetCost == 250)
+check("legacy scan command alias imports locally without creating a scanner", lua.eval("Checker:StartScan() == 15 and Checker.scan == nil"))
 
 # No default combined writ maximum: higher totals remain in the list.
 lua.execute(r'''

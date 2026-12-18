@@ -1,9 +1,10 @@
 ## Interface: 16001
 ## Title: Checker
-## Notes: AH craft profitability, vendor/trainer recipes, Waylaid Crates, and arbitrage.
+## Notes: Auctionator-fed AH craft profitability, vendor/trainer recipes, Waylaid Crates, and arbitrage.
 ## Author: Mavo Music
-## Version: 0.2.3
+## Version: 0.2.4
 ## SavedVariables: CheckerDB
 ## X-Category: Auction
+## OptionalDeps: Auctionator
 
 Checker.lua

@@ -9,6 +9,16 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — Checker 0.2.4 — Import Auctionator prices, remove Checker AH scan
+
+- `[integration]` Import Auctionator's active-realm minimum-price and day-level quantity summary at login, on manual refresh, and via its database-updated callback. Added an optional load dependency so Auctionator initializes first.
+- `[scope]` Removed Checker’s own browse-result scanner and changed `/checker scan` to a local-import compatibility alias. **Refresh AH** and `/checker refresh` now reload imported prices without issuing Auction House queries.
+- `[accuracy]` Mark Auctionator quantity/depth as approximate in Checker tooltips and docs; it does not expose the exact per-listing price ladder required to guarantee multi-unit costs.
+- `[test]` Checker harness **52/52** and WarRoom harness **622/622** pass; simulation only. Live in-client verification remains required.
+- `[release]` `release/Checker-0.2.4.zip` — build after this entry.
+
+---
+
 ## 2026-12-03 — LevelXP 0.1.9 — Match power-bar width and lower resize minimum
 
 - `[layout]` Use 100% scale by default so the HUD's visible width matches the rage/power bar instead of extending beyond it.
