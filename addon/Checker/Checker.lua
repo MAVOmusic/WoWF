@@ -1,5 +1,5 @@
 -- Checker — standalone auction-house research helper for WoW Forever.
--- Read-only: it scans listings and reports opportunities; it never buys, bids or posts.
+-- Read-only: it imports Auctionator price data and reports opportunities; it never scans, buys, bids or posts.
 
 local ADDON, NS = ...
 local C = type(NS) == "table" and NS or {}
@@ -190,7 +190,6 @@ local function DefaultDB()
 end
 
 local db = DefaultDB()
-C.scan = { running = false, items = {}, pages = 0, listings = 0 }
 C.savedItemsByID = {}
 C.recipeByName = {}
 C.recipeByOutputID = {}
@@ -200,95 +199,6 @@ C.crateRows = {}
 C.activeTab = "plans"
 C.page = 1
 
-local function ReadItemKey(itemKey)
-	if type(itemKey) ~= "table" then return nil end
-	local api = _G.C_AuctionHouse
-	if type(api) == "table" and type(api.GetItemKeyInfo) == "function" then
-		local ok, info = pcall(api.GetItemKeyInfo, itemKey)
-		if ok and type(info) == "table" then
-			local itemID = SafeNumber(info.itemID)
-			if itemID then return itemID end
-		end
-	end
-	return SafeNumber(itemKey.itemID)
-end
-
-local function ReadBrowseResults()
-	local api = _G.C_AuctionHouse
-	if type(api) ~= "table" then return {} end
-	if type(api.GetBrowseResults) == "function" then
-		local ok, rows = pcall(api.GetBrowseResults)
-		if ok and type(rows) == "table" and #rows > 0 then return rows end
-	end
-	local rows = {}
-	if type(api.GetNumBrowseResults) == "function" and type(api.GetBrowseResultInfo) == "function" then
-		local ok, count = pcall(api.GetNumBrowseResults)
-		count = ok and SafeNumber(count) or 0
-		for i = 1, count or 0 do
-			local okRow, row = pcall(api.GetBrowseResultInfo, i)
-			if okRow and type(row) == "table" then rows[#rows + 1] = row end
-		end
-	end
-	return rows
-end
-
-local function UnitPrice(row, quantity)
-	local price = SafeNumber(row.minPrice)
-	if not price then
-		local total = SafeNumber(row.buyoutAmount) or SafeNumber(row.minBid)
-		if total and quantity and quantity > 0 then price = total / quantity end
-	end
-	if not price or price <= 0 then return nil end
-	return math.floor(price + 0.5)
-end
-
-function C:Collect(results)
-	local scan = self.scan
-	for _, row in ipairs(results or {}) do
-		local itemID = ReadItemKey(row.itemKey) or SafeNumber(row.itemID)
-		local quantity = SafeNumber(row.totalQuantity) or SafeNumber(row.quantity) or 0
-		local price = UnitPrice(row, quantity)
-		if itemID and quantity > 0 and price then
-			local info = ItemInfo(itemID)
-			local itemName = (info and info.name) or (type(row.itemKey) == "table" and
-				(row.itemKey.itemName or row.itemKey.name)) or row.itemName
-			local existing = scan.items[itemID]
-			if not existing then
-				existing = {
-					itemID = itemID,
-					name = type(itemName) == "string" and itemName or ("Item " .. itemID),
-					price = price,
-					quantity = 0,
-					listings = 0,
-					offers = {},
-					vendor = info and info.sellPrice or 0,
-					vendorKnown = info and info.sellPrice ~= nil or false,
-					class = info and info.class or "",
-					subclass = info and info.subclass or "",
-					link = info and info.link or nil,
-				}
-				scan.items[itemID] = existing
-			end
-			if info then
-				existing.vendor = info.sellPrice or existing.vendor or 0
-				existing.vendorKnown = info.sellPrice ~= nil
-				existing.class = info.class or existing.class
-				existing.subclass = info.subclass or existing.subclass
-				existing.link = info.link or existing.link
-			end
-			if not info or not info.name or info.sellPrice == nil then RequestItemData(itemID) end
-			if price < existing.price then existing.price = price end
-			existing.quantity = existing.quantity + quantity
-			existing.listings = existing.listings + 1
-			existing.offers[#existing.offers + 1] = { price = price, quantity = quantity }
-			if existing.name == "Item " .. itemID and type(itemName) == "string" then
-				existing.name = itemName
-			end
-			scan.listings = (scan.listings or 0) + 1
-		end
-	end
-end
-
 local refreshQueued = false
 local function ScheduleRefresh()
 	if refreshQueued then return end
@@ -297,19 +207,19 @@ local function ScheduleRefresh()
 		refreshQueued = true
 		timer.After(0.35, function()
 			refreshQueued = false
-			if C.frame and not (C.scan and C.scan.running) then C:Refresh() end
+			if C.frame then C:Refresh() end
 		end)
-	elseif C.frame and not (C.scan and C.scan.running) then
+	elseif C.frame then
 		C:Refresh()
 	end
 end
 
-function C:IndexSavedItems()
+function C:IndexSavedItems(requestMissing)
 	self.savedItemsByID = {}
 	for _, entry in ipairs(db.items or {}) do
 		if entry.itemID then
 			self.savedItemsByID[entry.itemID] = entry
-			if not entry.vendorKnown or not entry.name or entry.name == ("Item " .. entry.itemID) then
+			if requestMissing ~= false and (not entry.vendorKnown or not entry.name or entry.name == ("Item " .. entry.itemID)) then
 				RequestItemData(entry.itemID)
 			end
 		end
@@ -321,7 +231,6 @@ function C:ItemInfoReceived(itemID, success)
 	if not itemID then return end
 	local info = ItemInfo(itemID)
 	if not info then return end
-	local live = self.scan and self.scan.items and self.scan.items[itemID]
 	local saved = self.savedItemsByID and self.savedItemsByID[itemID]
 	local changed = false
 	local function Apply(entry)
@@ -336,7 +245,6 @@ function C:ItemInfoReceived(itemID, success)
 		if info.class and entry.class ~= info.class then entry.class = info.class; changed = true end
 		if info.subclass and entry.subclass ~= info.subclass then entry.subclass = info.subclass; changed = true end
 	end
-	Apply(live)
 	Apply(saved)
 	local outputRecipe = self.recipeByOutputID and self.recipeByOutputID[itemID]
 	if outputRecipe and info.name and outputRecipe.outputName ~= info.name then
@@ -930,73 +838,151 @@ local function BuildIndexes(items)
 	return writRows, plans, bargains, deals, flips, crates
 end
 
-function C:FinishScan(reason)
-	local scan = self.scan
-	if not scan or not scan.running then return end
-	scan.running = false
-	local items = {}
-	local count = 0
-	for _, entry in pairs(scan.items or {}) do
-		if count < MAX_SAVED_ITEMS then
-			items[#items + 1] = entry
-			count = count + 1
+local function CurrentAuctionatorPriceTable()
+	local auctionator = _G.Auctionator
+	local database = _G.AUCTIONATOR_PRICE_DATABASE
+	if type(database) ~= "table" then return nil, nil end
+	local realm
+	if type(auctionator) == "table" and type(auctionator.State) == "table" then
+		realm = auctionator.State.CurrentRealm
+	end
+	if (type(realm) ~= "string" or realm == "") and type(auctionator) == "table" and
+		type(auctionator.Variables) == "table" and
+		type(auctionator.Variables.GetConnectedRealmRoot) == "function" then
+		local ok, value = pcall(auctionator.Variables.GetConnectedRealmRoot)
+		if ok and type(value) == "string" then realm = value end
+	end
+	if type(realm) ~= "string" or realm == "" then
+		if type(_G.GetRealmName) == "function" then
+			local ok, value = pcall(_G.GetRealmName)
+			if ok and type(value) == "string" then realm = value end
 		end
 	end
-	db.items = items
-	self:IndexSavedItems()
-	db.lastScan = {
-		at = time and time() or 0,
-		items = count,
-		listings = scan.listings or 0,
-		pages = scan.pages or 0,
-		reason = reason or "complete",
-	}
-	self.writRows, self.planRows, self.vendorRows, self.lowPriceRows, self.vendorFlipRows, self.crateRows = BuildIndexes(items)
-	self.page = 1
-	Print(string.format("scan complete: %d item types from %d listings (%d pages)",
-		count, db.lastScan.listings, db.lastScan.pages))
-	if self.Refresh then self:Refresh() end
+	local rows = realm and database[realm]
+	if type(rows) ~= "table" and type(auctionator) == "table" and
+		type(auctionator.Database) == "table" and type(auctionator.Database.db) == "table" then
+		rows = auctionator.Database.db
+	end
+	if type(rows) ~= "table" or rows.serialized then return nil, realm end
+	return rows, realm
 end
 
+local function LatestAvailable(data)
+	if type(data) ~= "table" or type(data.a) ~= "table" then return 0 end
+	local latestDay, latestQuantity
+	for day, quantity in pairs(data.a) do
+		local dayNumber = tonumber(day)
+		quantity = SafeNumber(quantity)
+		if dayNumber and quantity and quantity > 0 and (not latestDay or dayNumber > latestDay) then
+			latestDay, latestQuantity = dayNumber, quantity
+		end
+	end
+	return latestQuantity or 0, latestDay
+end
+
+local function QueueImportedMetadata(items)
+	local ids = {}
+	for _, entry in ipairs(items) do
+		if not entry.name or entry.name == ("Item " .. entry.itemID) then
+			ids[#ids + 1] = entry.itemID
+		end
+	end
+	local index = 1
+	local function batch()
+		local stopAt = math.min(index + 99, #ids)
+		while index <= stopAt do
+			RequestItemData(ids[index])
+			index = index + 1
+		end
+		if index <= #ids and _G.C_Timer and type(_G.C_Timer.After) == "function" then
+			_G.C_Timer.After(0, batch)
+		elseif index <= #ids then
+			batch()
+		end
+	end
+	if #ids > 0 then batch() end
+end
+
+function C:ImportAuctionatorPrices(silent)
+	local prices, realm = CurrentAuctionatorPriceTable()
+	if not prices then
+		if not silent then Print("Auctionator price database not available; install/enable Auctionator and open the Auction House") end
+		return false
+	end
+	local imported, itemCount = {}, 0
+	for key, data in pairs(prices) do
+		-- Only base item IDs. Ignore version metadata, battle pets and random-stat keys;
+		-- Auctionator also records a base key for gear, which is the usable summary here.
+		local itemID = type(key) == "string" and key:match("^(%d+)$") and tonumber(key) or nil
+		local price = type(data) == "table" and SafeNumber(data.m) or nil
+		if itemID and price and price > 0 and itemCount < MAX_SAVED_ITEMS then
+			local quantity, day = LatestAvailable(data)
+			local info = ItemInfo(itemID)
+			local entry = {
+				itemID = itemID,
+				name = (info and info.name) or ("Item " .. itemID),
+				price = math.floor(price + 0.5),
+				quantity = quantity,
+				listings = 0,
+				vendor = info and info.sellPrice or 0,
+				vendorKnown = info and info.sellPrice ~= nil or false,
+				class = info and info.class or "",
+				subclass = info and info.subclass or "",
+				link = info and info.link or nil,
+				source = "auctionator",
+				quantityEstimate = true,
+				priceDay = day,
+				-- Auctionator exposes a minimum and a day-level available quantity, not
+				-- the individual offer ladder. This single offer is deliberately marked
+				-- as an estimate so Checker never presents the calculated depth as exact.
+				offers = quantity > 0 and {{ price = math.floor(price + 0.5), quantity = quantity }} or {},
+			}
+			imported[#imported + 1] = entry
+			itemCount = itemCount + 1
+		end
+	end
+	if itemCount == 0 then
+		if not silent then Print("Auctionator is loaded, but there are no numeric item prices for " .. tostring(realm or "this realm") .. " yet; run Auctionator's AH search/scan first") end
+		return false
+	end
+	db.items = imported
+	self:IndexSavedItems(false)
+	self:IndexSavedRecipes()
+	self.writRows, self.planRows, self.vendorRows, self.lowPriceRows, self.vendorFlipRows, self.crateRows = BuildIndexes(imported)
+	self.page = 1
+	db.lastScan = {
+		at = time and time() or 0,
+		items = itemCount,
+		listings = 0,
+		pages = 0,
+		source = "auctionator",
+		realm = realm,
+		reason = "Auctionator database refreshed",
+	}
+	QueueImportedMetadata(imported)
+	if not silent then Print(string.format("refreshed %d item prices from Auctionator · %s · no Checker scan started", itemCount, tostring(realm or "current realm"))) end
+	if self.Refresh then self:Refresh() end
+	return itemCount
+end
+
+-- Kept as a command/API alias so old buttons/macros now refresh Auctionator data;
+-- Checker itself never starts a browse query.
 function C:StartScan()
-	local api = _G.C_AuctionHouse
-	if type(api) ~= "table" or type(api.SendBrowseQuery) ~= "function" then
-		Print("this client has no browse-scan API")
-		return false
-	end
-	if _G.AuctionHouseFrame and _G.AuctionHouseFrame.IsShown and not _G.AuctionHouseFrame:IsShown() then
-		Print("open the Auction House first; the client only returns listings while it is open")
-		return false
-	end
-	if self.scan and self.scan.running then
-		Print("a scan is already running")
-		return false
-	end
-	self.scan = { running = true, items = {}, pages = 0, listings = 0 }
-	local query = { searchString = "", sorts = {}, filters = {}, itemClassFilters = {} }
-	local ok, err = pcall(api.SendBrowseQuery, query)
-	if not ok then
-		self.scan.running = false
-		Print("browse query failed: " .. tostring(err))
-		return false
-	end
-	Print("scanning all AH pages… this is read-only; Checker will not buy or post anything")
-	return true
+	-- Legacy method name retained for external macros; it performs a local import only.
+	return self:ImportAuctionatorPrices(false)
 end
 
 function C:ScanStatus()
-	if self.scan and self.scan.running then
-		local n = 0
-		for _ in pairs(self.scan.items) do n = n + 1 end
-		return string.format("scanning · %d item types · %d listings · %d pages",
-			n, self.scan.listings or 0, self.scan.pages or 0)
-	end
 	if db.lastScan and db.lastScan.at then
 		local age = math.max(0, (time and time() or 0) - db.lastScan.at)
-		return string.format("%d item types · %d listings · %d min ago",
-			db.lastScan.items or 0, db.lastScan.listings or 0, math.floor(age / 60))
+		if db.lastScan.source == "auctionator" then
+			return string.format("Auctionator · %d items · imported %d min ago",
+				db.lastScan.items or 0, math.floor(age / 60))
+		end
+		return string.format("legacy snapshot · %d items · %d min ago",
+			db.lastScan.items or 0, math.floor(age / 60))
 	end
-	return "never scanned"
+	return "waiting for Auctionator prices"
 end
 
 local function ItemIDFromLink(link)
@@ -1160,9 +1146,11 @@ local function RowText(tab, entry)
 			note = RED .. "requested item not listed in scan|r"
 		end
 		local targetName = target and ItemLink(target) or entry.requested
+		local estimateMark = target and target.source == "auctionator" and "~" or ""
+		local quantityLabel = target and target.source == "auctionator" and "est. qty ~" or "observed "
 		local targetPrice = target and (entry.targetCost and
-			(Money(entry.targetCost) .. " for x" .. entry.quantity .. " · combined " .. Money(entry.completeCost)) or
-			("insufficient quantity · observed " .. (target.quantity or 0))) or "no live price"
+			(estimateMark .. Money(entry.targetCost) .. " for x" .. entry.quantity .. " · combined " .. estimateMark .. Money(entry.completeCost)) or
+			("insufficient quantity · " .. quantityLabel .. (target.quantity or 0))) or "no live price"
 		return string.format("%s  %s  →  %s  %s", ItemLink(writ), note,
 			targetName, targetPrice)
 	elseif tab == "crates" then
@@ -1179,16 +1167,20 @@ local function RowText(tab, entry)
 			p.vendorGross and Money(p.vendorGross) or "n/a", vendorProfit,
 			p.bestRoute, SignedMoney(p.bestProfit))
 	elseif tab == "vendor" then
-		return string.format("%s  AH %s · vendor sell %s · profit %s / item · qty %d",
-			ItemLink(entry), Money(entry.price), Money(entry.vendor or 0),
-			Money(entry.vendorProfit or 0), entry.quantity or 0)
+		local quantityLabel = entry.source == "auctionator" and "day-max qty ~" or "qty "
+		local estimateMark = entry.source == "auctionator" and "~" or ""
+		return string.format("%s  AH %s%s · vendor sell %s · profit %s%s / item · %s%d",
+			ItemLink(entry), estimateMark, Money(entry.price), Money(entry.vendor or 0),
+			estimateMark, Money(entry.vendorProfit or 0), quantityLabel, entry.quantity or 0)
 	elseif tab == "flips" then
-		return string.format("%s  vendor buy %s · AH %s · net after 5%% %s · profit +%s",
-			ItemLink(entry), Money(entry.vendorBuyPrice), Money(entry.price),
-			Money(entry.vendorAHNet), Money(entry.vendorFlipProfit))
+		local estimateMark = entry.source == "auctionator" and "~" or ""
+		return string.format("%s  vendor buy %s · AH %s%s · net after 5%% %s%s · profit +%s%s",
+			ItemLink(entry), Money(entry.vendorBuyPrice), estimateMark, Money(entry.price),
+			estimateMark, Money(entry.vendorAHNet), estimateMark, Money(entry.vendorFlipProfit))
 	end
-	return string.format("%s  AH buy %s · vendor sell %s · profit +%s / item",
-		ItemLink(entry), Money(entry.price), Money(entry.vendor or 0), Money(entry.vendorProfit or 0))
+	local estimateMark = entry.source == "auctionator" and "~" or ""
+	return string.format("%s  AH buy %s%s · vendor sell %s · profit +%s%s / item",
+		ItemLink(entry), estimateMark, Money(entry.price), Money(entry.vendor or 0), estimateMark, Money(entry.vendorProfit or 0))
 end
 
 local function EntryDetail(tab, entry)
@@ -1226,7 +1218,7 @@ local function EntryDetail(tab, entry)
 		lines[#lines + 1] = "Best first-craft route: " .. p.bestRoute .. " " .. SignedMoney(p.bestProfit) ..
 			"; repeat-craft profit " .. (p.bestRoute == "AH" and SignedMoney(p.ahRepeatProfit) or SignedMoney(p.vendorRepeatProfit)) ..
 			"; acquisition payback " .. (p.breakEvenCrafts and (p.breakEvenCrafts .. " craft(s)") or "never")
-		lines[#lines + 1] = "Estimate uses current lowest AH offers; verify quantity, sell-through, and prices before buying."
+		lines[#lines + 1] = "Estimate uses the available price source; with Auctionator, minimum-price material totals are approximate because Checker does not receive each listing tier."
 		return table.concat(lines, "\n")
 	end
 	if tab == "flips" then
@@ -1254,16 +1246,24 @@ local function ShowSnapshotTooltip(button, entry, tab)
 	GameTooltip:AddLine(tab == "plans" and "Checker · craft profit estimate" or "Checker · live AH snapshot", 1, 0.82, 0.1, true)
 	if tab == "plans" then
 		if planProfit.outputAH then
-			GameTooltip:AddLine("Crafted output AH ask: " .. Money(planProfit.outputAH.price) ..
-				" · observed qty " .. tostring(planProfit.outputAH.quantity or 0) ..
-				" · listings " .. tostring(planProfit.outputAH.listings or 0), 1, 1, 1, true)
+			local outputDepth = planProfit.outputAH.source == "auctionator"
+				and (" · Auctionator day-max qty ~" .. tostring(planProfit.outputAH.quantity or 0) .. " · listing count unavailable")
+				or (" · observed qty " .. tostring(planProfit.outputAH.quantity or 0) ..
+					" · listings " .. tostring(planProfit.outputAH.listings or 0))
+			GameTooltip:AddLine("Crafted output AH ask: " .. Money(planProfit.outputAH.price) .. outputDepth, 1, 1, 1, true)
 		else
 			GameTooltip:AddLine("Crafted output not listed in this AH scan", 0.8, 0.8, 0.8, true)
 		end
 	else
-		GameTooltip:AddLine("Lowest observed unit price: " .. Money(snapshot.price), 1, 1, 1, true)
-		GameTooltip:AddLine("Observed quantity: " .. tostring(snapshot.quantity or 0) ..
-			" · listings: " .. tostring(snapshot.listings or 0), 0.85, 0.85, 0.85, true)
+		GameTooltip:AddLine("Lowest recorded unit price: " .. Money(snapshot.price), 1, 1, 1, true)
+		if snapshot.source == "auctionator" then
+			GameTooltip:AddLine("Auctionator quantity: " .. tostring(snapshot.quantity or 0) ..
+				" (day-level maximum; listing count unavailable)", 0.85, 0.85, 0.85, true)
+			GameTooltip:AddLine("Material totals are minimum-price estimates, not an exact offer ladder.", 1, 0.72, 0.25, true)
+		else
+			GameTooltip:AddLine("Observed quantity: " .. tostring(snapshot.quantity or 0) ..
+				" · listings: " .. tostring(snapshot.listings or 0), 0.85, 0.85, 0.85, true)
+		end
 	end
 	if tab ~= "plans" then
 		if snapshot.vendorKnown then
@@ -1280,7 +1280,7 @@ local function ShowSnapshotTooltip(button, entry, tab)
 		GameTooltip:AddLine("Crate price: " .. Money(entry.crate.price), 1, 1, 1, true)
 		GameTooltip:AddLine("Cheapest observed accepted fill: " .. tostring(entry.optionQuantity) .. " × " .. ItemLink(entry.material), 1, 1, 1, true)
 		GameTooltip:AddLine("Material total: " .. Money(entry.materialCost) .. " · combined buy cost: " .. Money(entry.combinedCost), 1, 0.82, 0.1, true)
-		GameTooltip:AddLine("Only one listed material option is needed. Combined cost uses the AH offers in this snapshot; check stock and crate requirements in-game.", 0.75, 0.75, 0.75, true)
+		GameTooltip:AddLine("Only one listed material option is needed. Combined cost uses the AH price source; Auctionator provides a minimum-price estimate, not each listing tier. Check stock and crate requirements in-game.", 0.75, 0.75, 0.75, true)
 	elseif tab == "plans" then
 		local p = entry.planProfit
 		GameTooltip:AddLine("Matched recipe: " .. tostring(p.recipe.name or p.recipe.outputName or entry.name), 1, 1, 1, true)
@@ -1384,7 +1384,7 @@ function C:BuildUI()
 	close:SetPoint("TOPRIGHT", f, "TOPRIGHT", -10, -8)
 	close:SetScript("OnClick", function() f:Hide() end)
 
-	local scan = CreateButton(f, "CheckerScanButton", "Scan AH", 90, 24)
+	local scan = CreateButton(f, "CheckerScanButton", "Refresh AH", 90, 24)
 	scan:SetPoint("TOPLEFT", f, "TOPLEFT", 14, -42)
 	scan:SetScript("OnClick", function() C:StartScan() end)
 	f.scanButton = scan
@@ -1458,7 +1458,7 @@ function C:BuildUI()
 	f.pageText = pageText
 	local note = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	note:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -14, 17)
-	note:SetText("/checker · scan is read-only")
+	note:SetText("/checker refresh · prices from Auctionator")
 	f.note = note
 	self:Refresh()
 	return f
@@ -1488,8 +1488,8 @@ local function Command(message)
 	local args = {}
 	for token in string.gmatch(message or "", "%S+") do args[#args + 1] = token end
 	local sub = string.lower(args[1] or "")
-	if sub == "scan" then
-		C:StartScan()
+	if sub == "scan" or sub == "import" or sub == "refresh" then
+		C:ImportAuctionatorPrices(false)
 	elseif sub == "writs" then
 		C:Toggle("writs")
 	elseif sub == "plans" then
@@ -1518,7 +1518,7 @@ local function Command(message)
 		Print(C:ScanStatus())
 	else
 		C:Toggle()
-		Print("/checker scan · writs · plans · bargains · deals · flips · crates · limit <money> · plancap <money> · dealmin <money> · dealcap <money>")
+		Print("/checker refresh · writs · plans · bargains · deals · flips · crates · limit <money> · plancap <money> · dealmin <money> · dealcap <money>")
 	end
 end
 
@@ -1539,11 +1539,33 @@ local function QueueTradeSkillScan()
 	if _G.C_Timer and type(_G.C_Timer.After) == "function" then _G.C_Timer.After(0.35, run) else run() end
 end
 
+local auctionatorUpdateRegistered = false
+local function SetupAuctionatorBridge()
+	local auctionator = _G.Auctionator
+	local api = type(auctionator) == "table" and auctionator.API and auctionator.API.v1
+	if not auctionatorUpdateRegistered and type(api) == "table" and
+		type(api.RegisterForDBUpdate) == "function" then
+		local ok = pcall(api.RegisterForDBUpdate, ADDON or "Checker", function()
+			C:ImportAuctionatorPrices(true)
+		end)
+		auctionatorUpdateRegistered = ok
+	end
+	-- Initial import picks up Auctionator's existing realm snapshot without asking it
+	-- to scan. Its own public DB-update callback refreshes us after later searches/scans.
+	C:ImportAuctionatorPrices(true)
+end
+
+local function QueueAuctionatorBridge()
+	if _G.C_Timer and type(_G.C_Timer.After) == "function" then
+		_G.C_Timer.After(0.5, SetupAuctionatorBridge)
+	else
+		SetupAuctionatorBridge()
+	end
+end
+
 for _, event in ipairs({ "ADDON_LOADED", "PLAYER_LOGIN", "GET_ITEM_INFO_RECEIVED",
 	"MERCHANT_SHOW", "MERCHANT_UPDATE", "TRAINER_SHOW", "TRAINER_UPDATE",
-	"TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_DATA_SOURCE_CHANGED",
-	"AUCTION_HOUSE_BROWSE_RESULTS_ADDED",
-	"AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", "AUCTION_HOUSE_CLOSED" }) do
+	"TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_DATA_SOURCE_CHANGED" }) do
 	pcall(function() events:RegisterEvent(event) end)
 end
 
@@ -1570,27 +1592,10 @@ events:SetScript("OnEvent", function(_, event, arg1, arg2)
 			C.writRows, C.planRows, C.vendorRows, C.lowPriceRows, C.vendorFlipRows, C.crateRows = BuildIndexes(db.items)
 		end
 		C:BuildUI()
+	elseif event == "ADDON_LOADED" and arg1 == "Auctionator" then
+		QueueAuctionatorBridge()
 	elseif event == "PLAYER_LOGIN" then
-		Print("ready · /checker to open · /checker scan with the Auction House open")
-	elseif event == "AUCTION_HOUSE_CLOSED" then
-		if C.scan and C.scan.running then C:FinishScan("Auction House closed") end
-	elseif C.scan and C.scan.running then
-		local rows = ReadBrowseResults()
-		if #rows > 0 then C:Collect(rows) end
-		local api = _G.C_AuctionHouse
-		local full = false
-		if type(api) == "table" and type(api.HasFullBrowseResults) == "function" then
-			local ok, value = pcall(api.HasFullBrowseResults)
-			full = ok and value == true
-		end
-		if full then
-			C:FinishScan("complete")
-		elseif type(api) == "table" and type(api.RequestMoreBrowseResults) == "function" then
-			local ok, more = pcall(api.RequestMoreBrowseResults)
-			if not ok or more == false then C:FinishScan("complete")
-			else C.scan.pages = (C.scan.pages or 0) + 1 end
-		else
-			C:FinishScan("paging API unavailable")
-		end
+		QueueAuctionatorBridge()
+		Print("ready · /checker to open · prices import from Auctionator; Checker does not scan the AH")
 	end
 end)

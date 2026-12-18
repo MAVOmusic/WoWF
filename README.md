@@ -20,7 +20,7 @@ on the go), an **in-game addon** (the same plan inside the client), and canonica
 
 **[ForeverCompanion-0.2.3.zip](https://github.com/MAVOmusic/WoWF/raw/main/release/ForeverCompanion-0.2.3.zip)** — the reference panel, including Forever Fishing reference subtabs; contains the `ForeverCompanion/` folder. Both addons install side by side.
 
-**Checker** — a standalone, read-only AH scanner for Craftsman's Writ full-order costs, Waylaid Crate + cheapest accepted-fill totals, Blacksmithing plan/material estimates, AH-to-vendor resale, and vendor-to-AH arbitrage. It uses its own client snapshots, not another addon’s price database. Build/install independently with `python3 scripts/build_addon_zip.py --addon Checker`; see [`addon/Checker/README.md`](addon/Checker/README.md). Prices and profit estimates are market-sensitive and not guarantees.
+**Checker** — a standalone, read-only AH helper for Craftsman's Writ full-order costs, Waylaid Crate fills, Blacksmithing estimates, and resale leads. It now imports Auctionator's current-realm price summary and refreshes when Auctionator reports updated prices; Checker no longer runs its own AH scan. Build/install independently with `python3 scripts/build_addon_zip.py --addon Checker`; see [`addon/Checker/README.md`](addon/Checker/README.md). Auctionator provides minimum-price and day-level quantity summaries, so multi-unit totals remain estimates, not exact offer-depth calculations.
 
 **[LevelXP-0.1.9.zip](release/LevelXP-0.1.9.zip)** — an XP HUD anchored below the player's power bar at matching width by default. The corner grip now shrinks to 72 px and resizes the full panel with responsive text. `/xp scale 30-200` scales proportionally; percentage is neon green. `/xp reset` reattaches below the power bar.
 

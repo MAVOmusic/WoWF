@@ -288,6 +288,10 @@ Auctionator's saved variables were not loaded (folder not installed in the game 
 the repo). Next build: the scan loop — `SendSearchQuery` + browse-result events, cached per item,
 feeding both the undercut and the price book.
 
+## Separate Checker addon
+
+The standalone `Checker` has a different workflow: it no longer pages the Auction House itself. It imports Auctionator's current-realm price summary and refreshes after Auctionator's database-update callback. WarRoom still retains its independent scanner described above. Auctionator's stored minimum and daily quantity summary do not expose every listing tier, so Checker marks multi-unit costs as estimates. See `addon/Checker/README.md`.
+
 ## Where the API knowledge came from
 
 `_Forever_Addons/Auctionator.zip` (v357, **All Rights Reserved**) was read for two things only: the
