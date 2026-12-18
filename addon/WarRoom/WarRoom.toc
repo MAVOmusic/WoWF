@@ -2,8 +2,8 @@
 ## Title: War Room
 ## Notes: WarRoom planning, auction, shopping, bags, and a live Fishing HUD with journal, goals and reference pages.
 ## Author: Mavo Music
-## Version: 0.5.47
-## SavedVariables: WarRoomDB
+## Version: 0.6.0
+## SavedVariables: WarRoomDB, WarRoomXPDB, LevelXPDB, CheckerDB
 ## X-Category: Combat
 
 Data.lua
@@ -13,6 +13,8 @@ Tooltip.lua
 Bags.lua
 Scan.lua
 Fishing.lua
+LevelXP.lua
+Checker.lua
 UI.lua
 Minimap.lua
 Bindings.xml

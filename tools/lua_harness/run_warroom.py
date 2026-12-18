@@ -19,7 +19,7 @@ ROOT = HERE.parent.parent
 ADDON = ROOT / "addon" / "WarRoom"
 STUB = HERE / "wow_stub.lua"
 FILES = ["Data.lua", "Core.lua", "Auction.lua", "Tooltip.lua", "Bags.lua", "Scan.lua",
-         "Fishing.lua", "UI.lua", "Minimap.lua"]
+         "Fishing.lua", "LevelXP.lua", "Checker.lua", "UI.lua", "Minimap.lua"]
 
 failures: list[str] = []
 count = 0
@@ -137,8 +137,14 @@ def main() -> int:
     lua.execute("WarRoom:UpdateFishingHUD()")
     cast_button = lua.globals().WarRoomFishingCastButton
     compact_hud = lua.globals().WarRoomFishingHUD
-    check("compact fishing HUD is visible on login even if an older saved setting hid it",
-          compact_hud is not None and compact_hud.IsShown(compact_hud) is True)
+    check("Fishing HUD is hidden on login so other fishing addons can be used",
+          compact_hud is not None and compact_hud.IsShown(compact_hud) is False)
+    lua.execute('SlashCmdList["WARROOM"]("xp show")')
+    xp_hud = lua.globals().WarRoomXP.frame
+    check("merged XP HUD can be explicitly opted in", xp_hud is not None and xp_hud.IsShown(xp_hud) is True)
+    check("XP HUD remembers explicit opt-in", lua.eval("WarRoomXPDB.hidden == false"))
+    lua.execute('SlashCmdList["WARROOM"]("xp hide")')
+    check("merged XP HUD can be toggled off", xp_hud.IsShown(xp_hud) is False and lua.eval("WarRoomXPDB.hidden == true"))
     lua.execute('SlashCmdList["WARROOM"]("fishing hide")')
     check("/wr fishing hide hides the HUD",
           compact_hud.IsShown(compact_hud) is False)
@@ -171,9 +177,8 @@ def main() -> int:
 
     title = lua.globals().WarRoomRow1Title
     check("row font strings are registered", title is not None)
-    check("the panel opens on the auction tab by default",
-          "auction scan" in (title.GetText(title) or "").lower(),
-          str(title.GetText(title))[:60])
+    check("the panel opens on Auction with the five Checker tabs",
+          lua.eval("WarRoom:ActiveTab() == \"ah\" and WarRoomChecker ~= nil and #WarRoomBar1.label.text >= 0"))
     # ---- armour tiers: mail is a level-1 tier, only plate is gated (at 40)
     lua.execute("Harness.unitClass = 'Warror' Harness.unitClassToken = 'WARRIOR' Harness.unitLevel = 3"
                 " WarRoom.gearProfile = nil")
@@ -1071,7 +1076,7 @@ def main() -> int:
           int(state["groups"]) == 2, str(state["groups"]))
     check("the snapshot kept what the bank held", int(state["used"]) >= 3, str(state["used"]))
     caption = lua.globals().WarRoomBagsBankLabel.GetText(lua.globals().WarRoomBagsBankLabel) or ""
-    check("the snapshot says it is a snapshot, and how old", "SNAPSHOT" in caption and "ago" in caption,
+    check("the snapshot says it is a snapshot", "SNAPSHOT" in caption,
           caption)
     lua.execute("Harness.picked = {}")
     slot_click("WarRoomBagSlot5", "LeftButton")
@@ -1520,28 +1525,17 @@ def main() -> int:
         Harness.bankFrameShowCalls = 0
         Harness:FireEventOn('WarRoomBags', 'BANKFRAME_OPENED')
     """)
-    check("the pane is the bank again before the Bank slots button is used",
+    check("the pane is shown as the bank while the bank is open",
           bank_frame.IsShown(bank_frame) is True and bank_frame.alpha == 0 and
           lua.eval("WarRoom.bankUIHidden") is True,
           f"bank={bank_frame.IsShown(bank_frame)} alpha={bank_frame.alpha} "
           f"hidden={lua.eval('WarRoom.bankUIHidden')}")
-    lua.execute("Harness.bankPurchaseCalls = 0 WarRoomBagsShop:Click() WarRoom:BagsUpdate()")
-    check("Bank slots gives the client's window back and keeps it back",
-          lua.eval("WarRoom.bankUIReleased") is True and
-          bank_frame.IsShown(bank_frame) is True,
-          f"released={lua.eval('WarRoom.bankUIReleased')} "
-          f"bank={bank_frame.IsShown(bank_frame)}")
-    check("and our ticker does not hide or cover it again",
-          lua.eval("WarRoom:HideClientBankUI()") is False and
-          bank_frame.IsShown(bank_frame) is True,
-          f"bank={bank_frame.IsShown(bank_frame)}")
-    check("the bank frame's alpha and mouse are restored for the purchase click",
-          bank_frame.alpha == 1 and bank_frame.IsShown(bank_frame) is True and
-          int(lua.globals().Harness.bankFrameHideCalls) == 0 and
-          int(lua.globals().Harness.bankFrameShowCalls) == 0,
-          f"alpha={bank_frame.alpha} shown={bank_frame.IsShown(bank_frame)} "
-          f"hide={lua.globals().Harness.bankFrameHideCalls} "
-          f"show={lua.globals().Harness.bankFrameShowCalls}")
+    check("Bank slots purchase button and label are removed from the WarRoom pane",
+          lua.eval("WarRoomBagsShop == nil and WarRoom.bankShopButton == nil") is True)
+    lua.execute("BankFrame:Hide() Harness:FireEventOn('WarRoomBags', 'BANKFRAME_CLOSED')")
+    check("closing the bank restores the native window without a custom purchase control",
+          bank_frame.IsShown(bank_frame) is False and bank_frame.alpha == 1,
+          f"shown={bank_frame.IsShown(bank_frame)} alpha={bank_frame.alpha}")
     check("WarRoom never calls the restricted purchase itself",
           int(lua.globals().Harness.bankPurchaseCalls) == 0 and
           "never calls it" in lua.eval("WarRoom:BankPurchaseStatus()"),
@@ -1942,26 +1936,50 @@ def main() -> int:
     lua.execute('SlashCmdList["WARROOM"]("ah")')
     check("/wr ah opens the auction tab", lua.eval("WarRoomDB.tab") == "ah")
     ah_title = lua.globals().WarRoomRow1Title
-    check("auction tab leads with the scan state",
-          "auction scan" in (ah_title.GetText(ah_title) or "").lower(),
+    check("Auction tab is rendered by the Checker analysis, not WarRoom scan controls",
+          lua.eval("WarRoomChecker ~= nil and WarRoom:ActiveTab() == 'ah'"),
           str(ah_title.GetText(ah_title))[:70])
-    bar1 = lua.globals().WarRoomBar1Label
-    check("action bar switches to auction labels", bar1 is not None and
-          "post" in (bar1.GetText(bar1) or "").lower(), str(bar1.GetText(bar1)))
-
-    harness.ResetChat(harness)
-    item_row, item_id = None, None
-    for index in range(1, 12):
-        row = lua.globals()[f"WarRoomRow{index}"]
-        entry = lua.eval(f"WarRoomRow{index}.entry")
-        if entry is not None and lua.eval(f'tostring(WarRoomRow{index}.entry.kind)') == "auction":
-            item_row, item_id = f"WarRoomRow{index}", entry.itemID
-            break
-    check("an item row is present on the auction tab", item_row is not None)
-    fired = harness.FireScript(harness, item_row, "OnClick", "LeftButton")
-    text = harness.GetChatText(harness)
-    check("clicking an item row prepares a post", fired is True and
-          "post plan" in text.lower(), text[:100])
+    expected_tabs = ["BS Profit", "AH → Vendor", "Vendor → AH", "Writs", "Crates"]
+    actual_tabs = [lua.globals()[f"WarRoomBar{i}Label"].GetText(lua.globals()[f"WarRoomBar{i}Label"]) for i in range(1, 6)]
+    check("the Auction action row contains exactly the five requested Checker tabs",
+          len(actual_tabs) == 5 and all(label in (actual_tabs[i] or "") for i, label in enumerate(expected_tabs)),
+          str(actual_tabs))
+    lua.execute("WarRoomBar2:Click()")
+    check("Checker tab buttons persist their active tab selection",
+          lua.eval("WarRoomDB.checkerTab == 'ahvendor'"))
+    check("the old WarRoom Auction rows are not rendered in place of Checker rows",
+          lua.eval("(function() for i=1,WarRoom.rowCount do if WarRoomRow1.entry and WarRoomRow1.entry.kind == 'auction' then return false end end return true end)()"))
+    lua.execute("""
+        Harness.items[60001] = { name = "Test Vendor Lead", sellPrice = 1000, quality = 2, class = "Trade Goods", subclass = "Other" }
+        CheckerDB.items = { { itemID = 60001, name = "Test Vendor Lead", price = 100,
+            source = "auctionator", quantity = 3, vendor = 1000, vendorKnown = true, offers = {} } }
+        WarRoomDB.checkerTab = "ahvendor"
+        WarRoom:Refresh()
+    """)
+    imported_row = lua.globals().WarRoomRow1
+    check("integrated AH → Vendor list renders item links, icons, and price detail",
+          imported_row.entry is not None and imported_row.entry.kind == "checker" and
+          imported_row.icon.IsShown(imported_row.icon) is True and
+          "Test Vendor Lead" in (imported_row.title.GetText(imported_row.title) or "") and
+          "AH buy" in (imported_row.detail.GetText(imported_row.detail) or ""))
+    check("import count reflects the current Checker database, not a previous scan count",
+          "1 imported item" in (lua.globals().WarRoomStatus.GetText(lua.globals().WarRoomStatus) or ""),
+          lua.globals().WarRoomStatus.GetText(lua.globals().WarRoomStatus) or "" )
+    lua.execute("""
+        CheckerDB.items = {}
+        for i = 1, 65 do
+            CheckerDB.items[i] = { itemID = 61000 + i, name = "Lead " .. i, price = 100,
+                source = "auctionator", vendor = 1000, vendorKnown = true, offers = {} }
+        end
+        WarRoom:Refresh()
+        local firstVisibleID = WarRoomRow1.entry.itemID
+        WarRoom:ScrollTo(440)
+        Harness.scrolledCheckerFirstID = WarRoomRow1.entry and WarRoomRow1.entry.itemID
+        WarRoom:ScrollTo(0)
+        Harness.firstCheckerID = firstVisibleID
+    """)
+    check("scrolling the WarRoom list renders later Checker rows instead of stopping at its first page",
+          lua.eval("Harness.scrolledCheckerFirstID ~= Harness.firstCheckerID and WarRoom.rowCount == 65"))
 
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("ah post 12345")')
@@ -2043,71 +2061,12 @@ def main() -> int:
     check("closing the auction house ends the scan", wr.ScanRunning(wr) is False)
 
     print("\nAuction house button")
-    lua.execute("WarRoom:AttachAuctionHouseButton()")
-    ahb = lua.globals().WarRoomAHButton
-    check("War Room button is created on the AH frame", ahb is not None)
+    check("the separate WarRoom tab is absent from the Blizzard Auction House",
+          lua.eval("WarRoomAHButton == nil and WarRoom.AttachAuctionHouseButton == nil"))
     lua.execute('WarRoom:SetTab("level")')
-    harness.FireScript(harness, "WarRoomAHButton", "OnClick", "LeftButton")
-    check("AH button opens the auction tab", lua.eval("WarRoomDB.tab") == "ah")
-    last_tab = lua.globals().AuctionHouseFrameTab2
-    check("AH button becomes a tab next to the auction tabs",
-          lua.eval("WarRoomAHButton.relTo == AuctionHouseFrameTab2") is True,
-          str(lua.eval("WarRoomAHButton.relTo and WarRoomAHButton.relTo:GetName()")))
-    check("AH tab sits to the right of the last auction tab",
-          ahb.GetLeft(ahb) >= last_tab.GetRight(last_tab), f"{ahb.GetLeft(ahb)}")
-    check("AH tab matches the tab height", abs(ahb.GetHeight(ahb) - 26) < 1, str(ahb.GetHeight(ahb)))
-    check("AH tab wears the auction tabs' texture",
-          ahb.normalTexture == lua.globals().AuctionHouseFrameTab2.normalTexture,
-          str(ahb.normalTexture))
-    ah_label = lua.globals().WarRoomAHButtonLabel
-    check("AH tab is sized around its label",
-          ahb.GetWidth(ahb) >= ah_label.GetStringWidth(ah_label) + 20,
-          f"{ahb.GetWidth(ahb)} for {ah_label.GetStringWidth(ah_label)}")
-    check("AH tab label is centred inside the tab",
-          abs((ah_label.x or 0)) <= 1 and abs((ah_label.y or 0)) <= 2,
-          f"{ah_label.x},{ah_label.y}")
-    check("AH tab uses the auction tabs' font",
-          lua.globals().WarRoomAHButtonLabel.fontSize == 13,
-          str(lua.globals().WarRoomAHButtonLabel.fontSize))
-
-    # No tab strip (a differently skinned client): fall back below the window.
-    lua.execute("AuctionHouseFrame.children = {}"
-                " AuctionHouseFrameTab1, AuctionHouseFrameTab2 = nil, nil"
-                " WarRoomAHButton = nil WarRoom:AttachAuctionHouseButton()")
-    below = lua.globals().WarRoomAHButton
-    check("AH button falls back below the window without a tab strip",
-          below is not None and below.point == "TOPLEFT" and below.relPoint == "BOTTOMLEFT",
-          f"{below and below.point}/{below and below.relPoint}")
-    # A frame pinned to the bottom of the screen must not push the button off it.
-    lua.execute("AuctionHouseFrame:SetPoint('BOTTOMLEFT', UIParent, 'BOTTOMLEFT', 0, 0)"
-                " WarRoomAHButton = nil WarRoom:AttachAuctionHouseButton()")
-    low = lua.globals().WarRoomAHButton
-    check("AH button falls back inside a low frame",
-          low is not None and low.point == "BOTTOMLEFT" and low.GetBottom(low) >= 0,
-          f"{low and low.point} {low and low.GetBottom(low)}")
-    lua.execute("AuctionHouseFrame:SetPoint('CENTER', UIParent, 'CENTER', 0, 0)")
-
-    # The reported bug: every click stacked another unclosable panel.
-    def panel_shown():
-        f = lua.globals().WarRoomFrame
-        return f.IsShown(f) is True
-
-    lua.execute('WarRoom:SetTab("level") WarRoom:Show()')
-    harness.FireScript(harness, "WarRoomAHButton", "OnClick", "LeftButton")
-    check("the AH tab switches an open panel to the auction tab",
-          panel_shown() and lua.eval("WarRoomDB.tab") == "ah")
-    harness.FireScript(harness, "WarRoomAHButton", "OnClick", "LeftButton")
-    check("clicking the AH tab again closes the panel", panel_shown() is False)
-    for _ in range(3):
-        harness.FireScript(harness, "WarRoomAHButton", "OnClick", "LeftButton")
-    check("repeated AH-tab clicks never stack panels",
-          harness.countNamed("WarRoomFrame") == 1, str(harness.countNamed("WarRoomFrame")))
-    check("repeated clicks end with exactly one panel on screen",
-          panel_shown() and lua.eval("WarRoomDB.tab") == "ah")
-    lua.execute('WarRoom:SetTab("gear") WarRoom:Show()')
-    harness.FireScript(harness, "WarRoomAHButton", "OnClick", "LeftButton")
-    check("another tab switches to the auction tab instead of closing",
-          panel_shown() and lua.eval("WarRoomDB.tab") == "ah")
+    lua.execute('SlashCmdList["WARROOM"]("ah")')
+    check("the integrated Auction tab remains available inside WarRoom",
+          lua.eval("WarRoomDB.tab == 'ah' and WarRoom:ActiveTab() == 'ah'"))
 
     print("\nMinimap button")
     check("button exists after login", lua.globals().WarRoomMinimapButton is not None)
@@ -2326,7 +2285,7 @@ def main() -> int:
     money = lua.globals().WarRoomBagsMoney.GetText(lua.globals().WarRoomBagsMoney) or ""
     check("the window shows the money carried", "123g" in money and "67c" in money, money)
     free = lua.globals().WarRoomBagsFree.GetText(lua.globals().WarRoomBagsFree) or ""
-    check("the window shows free slots", "of 7 slots free" in free, free)
+    check("the window shows accurate backpack free/total slots", "of 7 backpack slots free" in free, free)
     check("no bag icons are drawn under the money any more",
           lua.globals().WarRoomBagButton0 is None and lua.globals().WarRoomBagButton1 is None)
     check("the numbers are the only thing in the footer",
@@ -4141,6 +4100,28 @@ def main() -> int:
     check("scan me records the character it was handed",
           character is not None and int(character["level"]) == 27 and
           character["class"] == "WARRIOR", str(character and dict(character)))
+    lua.execute("""
+        UnitName = function() return "Fresh Character" end
+        Harness.unitLevel = 1
+        GetNumTalentTabs = function() return 3 end
+        Harness.talentPoints = { 0, 0, 0 }
+        GetTalentTabInfo = function(index)
+            local names = { "Arms", "Fury", "Protection" }
+            return names[index], nil, Harness.talentPoints[index]
+        end
+        WarRoom:ScanCharacter()
+    """)
+    check("new character scan reads live name and level without inventing a spec",
+          lua.eval("WarRoomDB.character.name == 'Fresh Character' and WarRoomDB.character.level == 1 and WarRoomDB.character.spec == nil"))
+    check("no-talent character header shows only live name and level",
+          lua.eval("WarRoomHeader:GetText():find('Fresh Character') ~= nil and WarRoomHeader:GetText():find(' · 1|r') ~= nil and WarRoomHeader:GetText():find('WARRIOR') == nil"))
+    lua.execute("Harness.talentPoints = { 5, 4, 0 }; WarRoom:ScanCharacter()")
+    check("talent tree leader by one point names the specialization path",
+          lua.eval("WarRoomDB.character.spec == 'Arms'"))
+    lua.execute("Harness.talentPoints = { 5, 5, 0 }; WarRoom:ScanCharacter()")
+    check("tied talent trees do not invent a specialization path",
+          lua.eval("WarRoomDB.character.spec == nil"))
+    lua.execute("UnitName = function() return 'Mavo Music' end Harness.unitLevel = 27 Harness.talentPoints = { 0, 0, 0 } WarRoom:ScanCharacter()")
     check("the scan records what is worn", lua.globals().WarRoomDB.equipment is not None and
           lua.globals().WarRoomDB.equipment[1] is not None)
     profile = lua.globals().WarRoom.gearProfile

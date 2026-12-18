@@ -9,6 +9,16 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — WarRoom 0.6.0 — Integrate Checker, optional XP/Fishing HUDs, and bag improvements
+
+- `[integration]` Embed Checker in WarRoom's Auction tab with five analysis views (BS Profit, AH → Vendor, Vendor → AH, Writs, Crates), preserving the WarRoom row list and scrolling; BS Profit is sorted by descending profit. Remove the separate WarRoom tab attached to the Blizzard Auction House.
+- `[prices]` Gate automatic imports on Auctionator’s explicit full-scan completion events (replicate or incremental), then wait for AH close; ordinary searches do not trigger a refresh. Display the current imported item count, and provide `/wr import off` plus manual `/wr import now` controls.
+- `[hud]` Merge Level XP into WarRoom under `/wr xp`; it remains hidden until explicitly enabled. Keep the Fishing HUD hidden by default and persist the user's show/hide choice.
+- `[bags]` Add a resize grip that adjusts grid columns, show backpack/bank free-versus-total counts, center the bank count, remove the “everything you carry” subtitle and bank-slot purchase button.
+- `[character]` Scan Me reads live name/class/level and names a talent path only when the leading tree is at least one point ahead; no points or a tie leaves the specialization blank.
+- `[test]` Checker 54/54, WarRoom 619/619, Level XP 6/6, and Forever Companion 52/52 harnesses pass in simulation; live in-client validation remains required.
+- `[release]` `release/WarRoom-0.6.0.zip` · SHA-256 `cba8ab59c8a02b9ec99486db9f70fe47b767b296ac3acb465cb02a9fedf3b774`.
+
 ## 2026-12-03 — Checker 0.2.4 — Import Auctionator prices, remove Checker AH scan
 
 - `[integration]` Import Auctionator's active-realm minimum-price and day-level quantity summary at login, on manual refresh, and via its database-updated callback. Added an optional load dependency so Auctionator initializes first.

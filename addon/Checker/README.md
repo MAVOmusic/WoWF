@@ -1,6 +1,6 @@
 # Checker
 
-A separate, read-only Auction House helper for WoW Forever (Interface 16001). Checker **does not scan the Auction House**. It imports the current-realm price summary from Auctionator and recalculates its opportunity tabs when Auctionator reports that its database changed. It never buys, bids or posts.
+A read-only Auction House analyzer for WoW Forever (Interface 16001). Checker **does not scan the Auction House**. It imports the current-realm price summary from Auctionator and only refreshes automatically after Auctionator signals a completed full scan, then waits until the AH closes. The same analysis is embedded in WarRoom's Auction tab; the standalone addon remains available for compatibility. It never buys, bids or posts.
 
 ## Install
 
@@ -9,7 +9,7 @@ Unzip `release/Checker-0.2.4.zip` into `World of Warcraft/_forever_/Interface/Ad
 ## Use
 
 1. Open the AH and use Auctionator's own search or scan.
-2. Checker imports Auctionator's prices at login, after Auctionator publishes updated prices, or when you click **Refresh AH** / enter `/checker refresh`.
+2. Checker imports existing Auctionator prices at login; ordinary search database updates do not auto-refresh; after Auctionator reports a full scan, close the AH to import. You can also request an immediate manual import with **Refresh AH** / `/checker refresh`.
 3. Checker updates its saved price snapshot and recalculates the tabs; it does not send browse queries or page the AH itself.
 
 `/checker` opens the panel. Tabs:

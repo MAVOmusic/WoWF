@@ -29,7 +29,7 @@ end
 -- ------------------------------------------------------------------ saved state
 
 -- tab: the saved tab opens when available; Fishing is now enabled by default.
-local DEFAULTS = { done = {}, skipped = {}, tab = "ah", minimap = true,
+local DEFAULTS = { done = {}, skipped = {}, tab = "ah", minimap = true, autoCheckerImport = true,
 	minimapAngle = 200, durationHours = 48, tabs = {} }
 
 function WR:InitDB()
@@ -101,12 +101,38 @@ local EQUIP_SLOTS = {
 }
 WR.EQUIP_SLOTS = EQUIP_SLOTS
 
+local function TalentPathName()
+	local count = 0
+	if type(_G.GetNumTalentTabs) == "function" then
+		local ok, n = pcall(_G.GetNumTalentTabs, false, false)
+		if ok and type(n) == "number" and not (issecretvalue and issecretvalue(n)) then count = n end
+	end
+	if count <= 0 or type(_G.GetTalentTabInfo) ~= "function" then return nil end
+	local bestName, bestPoints, second = nil, 0, 0
+	for index = 1, count do
+		local ok, name, _, points = pcall(_G.GetTalentTabInfo, index, false, false)
+		if ok and type(name) == "string" and type(points) == "number" and
+			not (issecretvalue and issecretvalue(points)) then
+			if points > bestPoints then second, bestName, bestPoints = bestPoints, name, points
+			elseif points > second then second = points end
+		end
+	end
+	if bestPoints > 0 and bestPoints >= second + 1 then return bestName end
+	return nil
+end
+
 function WR:ScanCharacter()
 	local db = self:DB()
 	local okName, name = pcall(function() return UnitName("player") end)
 	local okClass, localised, token = pcall(function() return UnitClass("player") end)
-	local level = self:Level()
-	local spec = self:SpecName()
+	local level
+	local okLevel, liveLevel = pcall(UnitLevel, "player")
+	if okLevel and type(liveLevel) == "number" and not (issecretvalue and issecretvalue(liveLevel)) then
+		level = liveLevel
+	else
+		level = self:Level()
+	end
+	local spec = TalentPathName()
 
 	db.character = db.character or {}
 	if okName and type(name) == "string" and name ~= "" then db.character.name = name end
@@ -724,7 +750,8 @@ function WR:Help()
 	self:Config("/wr button · buttonpos · angle <degrees> · resetpos (panel)")
 	self:Config("/wr size · size reset · size <width> <height>")
 	self:Config("/wr reload (re-reads every addon, like /reload)")
-	self:Config("/wr bags — one window for every bag (also the B key) · bank")
+	self:Config("/wr bags — one window for every bag (also the B key) · bank · bags client toggles WarRoom/Bagnon ownership")
+	self:Config("/wr xp [show|hide|toggle] — optional Level XP HUD · /wr import [now|on|off] — refresh Checker prices; automatic import can be disabled")
 	self:Config("/wr bankslots <n> — pin the bank grid size when the client lies · bankslots auto")
 	self:Config("/wr use — exact bag/slot secure /use on right-click (fixed; no fallback cycling) · " ..
 		"at the bank right-click transfer is unavailable because the client API is protected; " ..
@@ -765,6 +792,27 @@ local COMMANDS = {
 	minimap = function(self)
 		local shown = self:MinimapButton()
 		self:Print("minimap button " .. (shown and "shown" or "hidden"))
+	end,
+	import = function(self, rest)
+		rest = tostring(rest or "now"):lower():gsub("^%s+", ""):gsub("%s+$", "")
+		if rest == "off" or rest == "disable" then self:DB().autoCheckerImport = false; self:Print("automatic Auctionator import after leaving the AH is off"); return end
+		if rest == "on" or rest == "enable" then self:DB().autoCheckerImport = true; self:Print("automatic Auctionator import after leaving the AH is on"); return end
+		local checker = _G.WarRoomChecker
+		if checker and checker.ImportAuctionatorPrices then
+			local count = checker:ImportAuctionatorPrices(false)
+			if self.Refresh then self:Refresh() end
+			self:Print("imported items currently available: " .. tostring(count or 0))
+		else self:Print("Auctionator importer is not ready") end
+	end,
+	xp = function(self, rest)
+		local xp = _G.WarRoomXP
+		if not xp or not xp.BuildFrame then self:Print("XP HUD is unavailable"); return end
+		local f = xp.BuildFrame()
+		local action = tostring(rest or "toggle"):lower()
+		if action == "show" or (action == "toggle" and not f:IsShown()) then
+			f:Show(); WarRoomXPDB.hidden = false; xp:Refresh()
+		elseif action == "hide" or action == "toggle" then f:Hide(); WarRoomXPDB.hidden = true
+		else self:Print("usage: /wr xp [show|hide|toggle]") end
 	end,
 	next = function(self) self:ChatNext() end,
 	level = function(self) self:ChatLevel() end,
@@ -928,9 +976,6 @@ events:SetScript("OnEvent", function(_, event, arg1)
 			WarRoom:InitDB()
 			if WarRoom.Build then
 				WarRoom:Build()
-			end
-			if WarRoom.AttachAuctionHouseButton then
-				WarRoom:AttachAuctionHouseButton()
 			end
 			if WarRoom.MinimapButton then
 				WarRoom:MinimapButton(WarRoom:DB().minimap ~= false)
