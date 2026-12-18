@@ -66,6 +66,12 @@ AUCTIONATOR_PRICE_DATABASE["Test Realm"]["p:900099"] = {m=1, a={["1"]=999}}
 AUCTIONATOR_PRICE_DATABASE["Test Realm"]["gr:900002:1"] = {m=1, a={["1"]=999}}
 Auctionator = {
   State = { CurrentRealm = "Test Realm" },
+  FullScan = { Events = { ScanComplete = "replicate_scan_complete" } },
+  IncrementalScan = { Events = { ScanComplete = "full_incremental_scan_complete" } },
+  EventBus = { Register = function(self, listener, events)
+    Harness.auctionatorListener = listener
+    Harness.auctionatorScanEvents = events
+  end },
   API = { v1 = { RegisterForDBUpdate = function(addonName, callback)
     Harness.auctionatorUpdate = callback
   end } }
@@ -108,7 +114,11 @@ check("AH-to-vendor includes profitable leads from 1c to 10g and ranks by descen
       checker.lowPriceRows[1].itemID == 900010 and checker.lowPriceRows[1].vendorProfit == 2000 and
       checker.lowPriceRows[2].itemID == 900009 and checker.lowPriceRows[2].vendorProfit == 1000)
 lua.execute('AUCTIONATOR_PRICE_DATABASE["Test Realm"]["900002"].m = 250; Harness.auctionatorUpdate()')
-check("Checker refreshes on Auctionator's database-updated callback", checker.savedItemsByID[900002].price == 250 and checker.writRows[1].targetCost == 250)
+check("ordinary Auctionator database updates do not refresh Checker", checker.savedItemsByID[900002].price == 300)
+lua.execute('Harness:FireEvent("AUCTION_HOUSE_CLOSED")')
+check("leaving the AH after a search does not trigger a Checker import", checker.savedItemsByID[900002].price == 300)
+lua.execute('Harness.auctionatorListener:ReceiveEvent("replicate_scan_complete"); Harness:FireEvent("AUCTION_HOUSE_CLOSED")')
+check("a full Auctionator scan refreshes Checker once after the AH closes", checker.savedItemsByID[900002].price == 250 and checker.writRows[1].targetCost == 250)
 check("legacy scan command alias imports locally without creating a scanner", lua.eval("Checker:StartScan() == 15 and Checker.scan == nil"))
 
 # No default combined writ maximum: higher totals remain in the list.

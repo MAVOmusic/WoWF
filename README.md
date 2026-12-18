@@ -16,13 +16,13 @@ on the go), an **in-game addon** (the same plan inside the client), and canonica
 
 ## Download the addon
 
-**[WarRoom-0.5.47.zip](https://github.com/MAVOmusic/WoWF/raw/main/release/WarRoom-0.5.47.zip)** — Fishing uses soft-target interaction instead of mouseover, records catches from self-loot or bobber loot confirmation, and returns to Ready/Cast when the catch resolves, the bobber disappears from soft-interact range, or its timer expires. The original cast bar is suppressed while the bobber is pending. The lure macro attempts application and pole cast in one keypress. WarRoom and Forever Companion harnesses pass; this is simulation coverage only, and in-client behavior still needs verification. Existing bank transfer behavior remains user-confirmed. See [`addon/WarRoom/README.md`](addon/WarRoom/README.md) and [`docs/BAGS.md`](docs/BAGS.md).
+**[WarRoom-0.6.0.zip](https://github.com/MAVOmusic/WoWF/raw/main/release/WarRoom-0.6.0.zip)** — WarRoom now embeds the Checker analysis views in its Auction tab, bundles the Level XP HUD as an opt-in widget, defaults the Fishing HUD to hidden, and removes the separate Auction House tab. Auctionator price imports are gated on completed full scans, batched until leaving the AH, and can be disabled with `/wr import off`. The bag/bank grid has a resize grip and split free-slot counts. Scan Me refreshes live character data and infers a talent path only when one tree leads. Harness coverage is simulation-only; verify behavior in-game. See [`addon/WarRoom/README.md`](addon/WarRoom/README.md) and [`docs/BAGS.md`](docs/BAGS.md).
 
 **[ForeverCompanion-0.2.3.zip](https://github.com/MAVOmusic/WoWF/raw/main/release/ForeverCompanion-0.2.3.zip)** — the reference panel, including Forever Fishing reference subtabs; contains the `ForeverCompanion/` folder. Both addons install side by side.
 
-**Checker** — a standalone, read-only AH helper for Craftsman's Writ full-order costs, Waylaid Crate fills, Blacksmithing estimates, and resale leads. It now imports Auctionator's current-realm price summary and refreshes when Auctionator reports updated prices; Checker no longer runs its own AH scan. Build/install independently with `python3 scripts/build_addon_zip.py --addon Checker`; see [`addon/Checker/README.md`](addon/Checker/README.md). Auctionator provides minimum-price and day-level quantity summaries, so multi-unit totals remain estimates, not exact offer-depth calculations.
+**Checker** is embedded in WarRoom's Auction tab: BS Profit, AH → Vendor, Vendor → AH, Writs, and Crates use Auctionator price summaries. It does not run its own AH scan; imported prices update in a batch after Auctionator signals a completed full scan and the AH closes, or manually with `/wr import now`. Disable automatic imports with `/wr import off`. Auctionator's minimum-price and day-level quantity summaries make multi-unit totals estimates, not exact offer-depth calculations. The standalone Checker addon source remains available for compatibility.
 
-**[LevelXP-0.1.9.zip](release/LevelXP-0.1.9.zip)** — an XP HUD anchored below the player's power bar at matching width by default. The corner grip now shrinks to 72 px and resizes the full panel with responsive text. `/xp scale 30-200` scales proportionally; percentage is neon green. `/xp reset` reattaches below the power bar.
+The former Level XP addon is now included in WarRoom. Its HUD is hidden unless enabled with `/wr xp show` (or `/wr xp toggle`); `/wr xp hide` turns it off.
 
 Windows, from a copy of this repo (uses the newest zip and extracts it into the client):
 
@@ -54,9 +54,8 @@ python3 -c "import sqlite3; ..."       # or just open data/wowf.xlsx
 | Apply your Excel edits | `python3 scripts/import_xlsx.py` (add `--dry-run` first) |
 | Compile addon data | `python3 scripts/build_addon_data.py` |
 | Package WarRoom / default addon zip | `python3 scripts/build_addon_zip.py` |
-| Package Checker independently | `python3 scripts/build_addon_zip.py --addon Checker` |
 | Test Forever Companion headlessly | `python3 tools/lua_harness/run_harness.py` |
-| Test Level XP formatting | `python3 tools/lua_harness/run_levelxp.py` (format logic only) |
+| Test merged Level XP HUD formatting | `python3 tools/lua_harness/run_levelxp.py` (simulation only) |
 
 ## Files
 
@@ -78,11 +77,10 @@ data/wowf.db                       generated SQLite database
 data/wowf.xlsx                     generated workbook (16 sheets)
 
 addon/ForeverCompanion/            reference panel: Next / Gear / Farm / Fishing / Profs  (/fw)
-addon/LevelXP/                     standalone movable/resizable XP readout  (/xp)
+addon/WarRoom/LevelXP.lua          merged optional movable/resizable XP readout  (/wr xp)
 data/catalog/forever_fishing.json  independent factual reference model for Fishing subtabs
 addon/WarRoom/                     WarRoom: plans / Auction / Shopping / live Fishing HUD  (/wr)
 release/ForeverCompanion-*.zip     packaged addon, ready to drop into AddOns
-release/LevelXP-*.zip              standalone XP readout, ready to drop into AddOns
 install-addon.bat                  Windows: extract the zip into the client
 tools/lua_harness/                 headless WoW API stub + addon smoke test
 

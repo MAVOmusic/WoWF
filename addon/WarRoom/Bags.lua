@@ -2391,6 +2391,9 @@ local function BuildBags()
 	frame:EnableMouse(true)
 	frame:SetMovable(true)
 	frame:SetClampedToScreen(true)
+	if frame.SetResizable then pcall(frame.SetResizable, frame, true) end
+	if frame.SetMinResize then pcall(frame.SetMinResize, frame, (4 * (SLOT_SIZE + SLOT_GAP)) + 24, 180) end
+	if frame.SetMaxResize then pcall(frame.SetMaxResize, frame, (24 * (SLOT_SIZE + SLOT_GAP)) + 24, 1200) end
 	frame:RegisterForDrag("LeftButton")
 	if frame.SetScript then
 		frame:SetScript("OnDragStart", function(self) self:StartMoving() end)
@@ -2414,7 +2417,7 @@ local function BuildBags()
 	end)
 	if not ok or not title then title = frame:CreateFontString("WarRoomBagsTitle", "OVERLAY") end
 	title:SetPoint("TOPLEFT", frame, "TOPLEFT", 20, -14)
-	title:SetText(GOLD .. "BAGS|r " .. GREY .. "everything you carry|r")
+	title:SetText(GOLD .. "BAGS|r")
 
 	local close = CreateFrame("Button", "WarRoomBagsClose", frame)
 	close:SetSize(24, 24)
@@ -2429,6 +2432,22 @@ local function BuildBags()
 	end
 	closeLabel:SetPoint("CENTER", close, "CENTER", 0, 0)
 	closeLabel:SetText(RED .. "x|r")
+	local resize = CreateFrame("Button", "WarRoomBagsResize", frame)
+	resize:SetSize(20, 20)
+	resize:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 2, -2)
+	pcall(function() resize:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up") end)
+	resize:SetScript("OnMouseDown", function()
+		if frame and frame.StartSizing then frame:StartSizing("BOTTOMRIGHT") end
+	end)
+	resize:SetScript("OnMouseUp", function()
+		if not frame then return end
+		frame:StopMovingOrSizing()
+		local scale = WR:BagScale()
+		local columns = math.floor(((frame:GetWidth() or 480) - 24) / ((SLOT_SIZE + SLOT_GAP) * scale) + 0.5)
+		local view = WR:BagView()
+		view.columns = math.max(4, math.min(24, columns))
+		WR:BagsUpdate()
+	end)
 
 	-- search: type and everything that does not match fades away
 	local okBox = pcall(function()
@@ -2753,50 +2772,7 @@ local function BuildBags()
 		"secure action on our own slot (type+type2=macro, RightButtonDown+Up) · left on mouse-up" or
 		"set (plain button)"
 
-	-- Buying a bank slot is the one thing Blizzard's bank window still does better, so
-	-- our pane keeps a door back to it instead of pretending the feature does not exist.
-	bankShopButton = CreateFrame("Button", "WarRoomBagsShop", frame, nil)
-	if bankShopButton then
-		bankShopButton:SetSize(96, 20)
-		bankShopButton:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 20, 24)
-		local shopLabel
-		local okShop = pcall(function()
-			shopLabel = bankShopButton:CreateFontString("WarRoomBagsShopLabel", "OVERLAY", "GameFontNormalSmall")
-		end)
-		if not okShop or not shopLabel then
-			shopLabel = bankShopButton:CreateFontString("WarRoomBagsShopLabel", "OVERLAY")
-		end
-		shopLabel:SetPoint("CENTER", bankShopButton, "CENTER", 0, 0)
-		shopLabel:SetText(GOLD .. "Bank slots…|r")
-		-- The pane hides the client's bank window while it is the bank, so the purchase has
-		-- one door: this button gives the window back until the pane is opened again.
-		bankShopButton:SetScript("OnClick", function()
-			WR.bankUIReleased = true
-			pcall(function() WR:RestoreClientBankUI("shop") end)
-			-- The purchase is the client's: its Purchase button opens the confirmation and
-			-- its Yes calls C_Bank.PurchaseBankTab. WarRoom never calls it, because a
-			-- restricted call made by addon code is exactly the blocked pop-up.
-			WR:Print("the client's own bank window is back " .. GREY ..
-				"— click its Purchase button and then Yes. WarRoom never calls the protected " ..
-				"PurchaseBankTab. If the client blocks its own button too, this client does not " ..
-				"allow buying bank slots; our pane takes the screen again next time it opens|r")
-		end)
-		bankShopButton:SetScript("OnEnter", function(self)
-			if _G.GameTooltip and GameTooltip.SetOwner then
-				GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-				GameTooltip:AddLine("Buy bank slots", 1, 0.82, 0)
-				GameTooltip:AddLine("Gives the Blizzard bank window back. Click its Purchase " ..
-					"button, then Yes: WarRoom never calls the protected purchase.", 1, 1, 1)
-				GameTooltip:AddLine("If the client blocks its own button, this client does not " ..
-					"allow bank-slot purchases.", 0.8, 0.8, 0.8)
-				GameTooltip:Show()
-			end
-		end)
-		bankShopButton:SetScript("OnLeave", function()
-			if _G.GameTooltip and GameTooltip.Hide then GameTooltip:Hide() end
-		end)
-		bankShopButton:Hide()
-	end
+	bankShopButton = nil
 
 	-- Escape closes it, like every other Blizzard window
 	local okSpecial = pcall(function()
@@ -2895,7 +2871,8 @@ function WR:BagsUpdate()
 				bankHeader = frame:CreateFontString("WarRoomBagsBankLabel", "OVERLAY", "GameFontNormalSmall")
 			end
 			bankHeader:ClearAllPoints()
-			bankHeader:SetPoint("TOPLEFT", frame, "TOPLEFT", 20, y)
+			bankHeader:SetPoint("TOP", frame, "TOP", 0, y)
+			if bankHeader.SetJustifyH then bankHeader:SetJustifyH("CENTER") end
 			local bankCaption
 			if group.readonly then
 				-- a snapshot: say so, and say how old it is, or it will be mistaken for live
@@ -2928,6 +2905,8 @@ function WR:BagsUpdate()
 			y = y - (SLOT_SIZE * 0.9)
 		end
 
+		local groupUsed = 0
+		local groupTotal = #group.entries
 		for slotIndex, entry in ipairs(group.entries) do
 			total = total + 1
 			index = index + 1
@@ -2944,6 +2923,7 @@ function WR:BagsUpdate()
 				local shownHere = item ~= nil
 				if shownHere then
 					used = used + 1
+					groupUsed = groupUsed + 1
 					-- the link belongs to the slot, not to what the search lets through:
 					-- a filtered item still has to hover as itself
 					button.link = item.itemLink
@@ -2991,6 +2971,23 @@ function WR:BagsUpdate()
 			end
 		end
 
+		if group.key == "bank" and bankHeader then
+			local free = math.max(0, groupTotal - groupUsed)
+			local mainSlots, bagSlots = self:BankRowSplit()
+			local detail = (bagSlots > 0) and (" · " .. tostring(mainSlots) .. " + " .. tostring(bagSlots)) or ""
+			local age = ""
+			if group.readonly and group.at and _G.time then
+				local seconds = math.max(0, time() - group.at)
+				if seconds < 3600 then age = " · " .. math.max(1, math.floor(seconds / 60)) .. "m ago"
+				elseif seconds < 172800 then age = " · " .. math.floor(seconds / 3600) .. "h ago"
+				else age = " · " .. math.floor(seconds / 86400) .. "d ago" end
+			end
+			local text = GOLD .. (group.readonly and "BANK SNAPSHOT" or "BANK") .. "|r " ..
+				GREEN .. tostring(free) .. " free|r " .. GREY .. "/ " .. tostring(groupTotal) .. " slots" .. detail .. age .. "|r"
+			bankHeader:SetText(text)
+		elseif group.key ~= "bank" then
+			WR.backpackFree, WR.backpackTotal = math.max(0, groupTotal - groupUsed), groupTotal
+		end
 		local rows = RowsFor(#group.entries, columns)
 		y = y - (rows * (SLOT_SIZE + SLOT_GAP)) - (group.key == "bank" and 0 or 6)
 	end
@@ -3029,8 +3026,9 @@ function WR:BagsUpdate()
 	end
 	if freeText then
 		local free = math.max(0, total - used)
-		freeText:SetText(GREEN .. tostring(free) .. "|r " .. GREY .. "of " ..
-			tostring(total) .. " slots free|r")
+		local backpackText = GREEN .. tostring(WR.backpackFree or 0) .. "|r " .. GREY .. "of " ..
+			tostring(WR.backpackTotal or 0) .. " backpack slots free|r"
+		freeText:SetText(backpackText)
 		WR.bagsFree = free
 	end
 

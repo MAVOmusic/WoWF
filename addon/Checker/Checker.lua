@@ -2,8 +2,12 @@
 -- Read-only: it imports Auctionator price data and reports opportunities; it never scans, buys, bids or posts.
 
 local ADDON, NS = ...
-local C = type(NS) == "table" and NS or {}
-_G.Checker = C
+local C = ADDON == "WarRoom" and {} or (type(NS) == "table" and NS or {})
+if ADDON == "WarRoom" then
+	_G.WarRoomChecker = C
+else
+	_G.Checker = C
+end
 
 local GOLD = "|cffffd200"
 local GREEN = "|cff20ff20"
@@ -99,7 +103,7 @@ local function ItemInfo(itemID)
 			maxStack, equipLoc, texture, sellPrice = pcall(call)
 		if ok and type(name) == "string" and name ~= "" then
 			result = {
-				name = name, link = type(link) == "string" and link or nil,
+				name = name, link = type(link) == "string" and link or nil, texture = texture,
 				quality = SafeNumber(quality),
 				class = type(class) == "string" and class or nil,
 				subclass = type(subclass) == "string" and subclass or nil,
@@ -1322,6 +1326,41 @@ local function ShowSnapshotTooltip(button, entry, tab)
 	GameTooltip:Show()
 end
 
+-- WarRoom embeds this analyzer and reuses its saved Checker data, while rendering rows
+-- in WarRoom's existing scroll region.
+function C:WarRoomRows(tab)
+	local sourceTab = ({bsprofit="plans", ahvendor="reference", vendorah="flips", writs="writs", crates="crates"})[tab]
+	if not sourceTab then return {} end
+	local entries = VisibleList(self, sourceTab)
+	if sourceTab == "plans" then
+		table.sort(entries, function(a, b)
+			return ((a.planProfit and a.planProfit.bestProfit) or -math.huge) > ((b.planProfit and b.planProfit.bestProfit) or -math.huge)
+		end)
+	end
+	local rows = {}
+	for _, entry in ipairs(entries) do
+		local itemID = entry.itemID or (entry.planProfit and entry.planProfit.output) or
+			(entry.writ and entry.writ.itemID) or (entry.crate and entry.crate.itemID) or
+			(entry.target and entry.target.itemID) or (entry.material and entry.material.itemID)
+		local meta = itemID and ItemInfo(itemID) or nil
+		local displayName = (meta and meta.name) or entry.name or
+			(entry.writ and entry.writ.name) or (entry.crate and entry.crate.name) or "Auction analysis"
+		local title = itemID and ItemLink({ itemID = itemID, name = displayName }) or displayName
+		rows[#rows + 1] = { title = title, detail = RowText(sourceTab, entry), kind = "checker",
+			itemID = itemID, icon = meta and meta.texture, link = meta and meta.link, checkerEntry = entry,
+			checkerSourceTab = sourceTab }
+	end
+	return rows
+end
+function C:WarRoomDetail(tab, entry)
+	return EntryDetail(tab, entry)
+end
+function C:WarRoomImportedCount()
+	local n = 0
+	for _, item in pairs(db.items or {}) do if item.source == "auctionator" then n = n + 1 end end
+	return n
+end
+
 function C:Refresh()
 	if not self.frame then return end
 	local tab = self.activeTab or "writs"
@@ -1546,13 +1585,37 @@ local function SetupAuctionatorBridge()
 	if not auctionatorUpdateRegistered and type(api) == "table" and
 		type(api.RegisterForDBUpdate) == "function" then
 		local ok = pcall(api.RegisterForDBUpdate, ADDON or "Checker", function()
-			C:ImportAuctionatorPrices(true)
+			C.auctionatorDatabaseChanged = true
 		end)
 		auctionatorUpdateRegistered = ok
 	end
-	-- Initial import picks up Auctionator's existing realm snapshot without asking it
-	-- to scan. Its own public DB-update callback refreshes us after later searches/scans.
-	C:ImportAuctionatorPrices(true)
+	-- The DB callback also fires for ordinary searches. Automatic refresh is gated on
+	-- Auctionator's explicit full-scan completion event, then deferred until AH close.
+	local eventBus = type(auctionator) == "table" and auctionator.EventBus
+	local fullEvents = {}
+	local fullScanEvents = auctionator and auctionator.FullScan and auctionator.FullScan.Events
+	local incrementalEvents = auctionator and auctionator.IncrementalScan and auctionator.IncrementalScan.Events
+	if type(fullScanEvents) == "table" and type(fullScanEvents.ScanComplete) == "string" then
+		fullEvents[#fullEvents + 1] = fullScanEvents.ScanComplete
+	end
+	if type(incrementalEvents) == "table" and type(incrementalEvents.ScanComplete) == "string" then
+		fullEvents[#fullEvents + 1] = incrementalEvents.ScanComplete
+	end
+	if not C.auctionatorFullScanListener and type(eventBus) == "table" and
+		type(eventBus.Register) == "function" and #fullEvents > 0 then
+		C.auctionatorFullScanListener = { ReceiveEvent = function()
+			local enabled = not _G.WarRoomDB or _G.WarRoomDB.autoCheckerImport ~= false
+			if enabled then C.auctionatorImportPending = true end
+		end }
+		pcall(eventBus.Register, eventBus, C.auctionatorFullScanListener, fullEvents)
+	end
+	-- Initial import picks up the existing realm snapshot without asking Auctionator
+	-- to scan, but obeys the same opt-out and avoids repeating a successful import.
+	local enabled = not _G.WarRoomDB or _G.WarRoomDB.autoCheckerImport ~= false
+	if enabled and not C.auctionatorInitialImportComplete then
+		local imported = C:ImportAuctionatorPrices(true)
+		if type(imported) == "number" and imported > 0 then C.auctionatorInitialImportComplete = true end
+	end
 end
 
 local function QueueAuctionatorBridge()
@@ -1565,12 +1628,23 @@ end
 
 for _, event in ipairs({ "ADDON_LOADED", "PLAYER_LOGIN", "GET_ITEM_INFO_RECEIVED",
 	"MERCHANT_SHOW", "MERCHANT_UPDATE", "TRAINER_SHOW", "TRAINER_UPDATE",
-	"TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_DATA_SOURCE_CHANGED" }) do
+	"TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_DATA_SOURCE_CHANGED",
+	"AUCTION_HOUSE_CLOSED" }) do
 	pcall(function() events:RegisterEvent(event) end)
 end
 
 events:SetScript("OnEvent", function(_, event, arg1, arg2)
-	if event == "GET_ITEM_INFO_RECEIVED" then
+	if event == "AUCTION_HOUSE_CLOSED" then
+		if C.auctionatorImportPending and (not _G.WarRoomDB or _G.WarRoomDB.autoCheckerImport ~= false) then
+			C.auctionatorImportPending = false
+			C.auctionatorDatabaseChanged = false
+			C:ImportAuctionatorPrices(true)
+			if ADDON == "WarRoom" and _G.WarRoom and _G.WarRoom.Refresh and _G.WarRoomFrame and _G.WarRoomFrame:IsShown() then
+				_G.WarRoom:Refresh()
+			elseif C.frame then C:Refresh() end
+		end
+		return
+	elseif event == "GET_ITEM_INFO_RECEIVED" then
 		C:ItemInfoReceived(arg1, arg2)
 		return
 	elseif event == "MERCHANT_SHOW" or event == "MERCHANT_UPDATE" then
@@ -1591,11 +1665,11 @@ events:SetScript("OnEvent", function(_, event, arg1, arg2)
 		if type(db.items) == "table" and #db.items > 0 then
 			C.writRows, C.planRows, C.vendorRows, C.lowPriceRows, C.vendorFlipRows, C.crateRows = BuildIndexes(db.items)
 		end
-		C:BuildUI()
+		if ADDON ~= "WarRoom" then C:BuildUI() end
 	elseif event == "ADDON_LOADED" and arg1 == "Auctionator" then
 		QueueAuctionatorBridge()
 	elseif event == "PLAYER_LOGIN" then
 		QueueAuctionatorBridge()
-		Print("ready · /checker to open · prices import from Auctionator; Checker does not scan the AH")
+		if ADDON ~= "WarRoom" then Print("ready · /checker to open · prices import from Auctionator; Checker does not scan the AH") end
 	end
 end)

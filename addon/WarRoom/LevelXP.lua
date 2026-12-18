@@ -1,4 +1,4 @@
-local ADDON_NAME = "LevelXP"
+local ADDON_NAME = "WarRoom"
 local DEFAULTS = {
     point = "BOTTOMLEFT",
     relativePoint = "BOTTOMLEFT",
@@ -8,7 +8,7 @@ local DEFAULTS = {
     height = 48,
     scale = 1.0,
     anchorToPowerBar = true,
-    hidden = false,
+    hidden = true,
     locked = false,
 }
 
@@ -24,6 +24,7 @@ local XP = {
     ticker = 0,
 }
 _G.LevelXP = XP
+_G.WarRoomXP = XP
 
 local function SafeNumber(value)
     local ok, number = pcall(tonumber, value)
@@ -50,17 +51,19 @@ function XP.Format(current, maximum)
 end
 
 local function DB()
-    if type(LevelXPDB) ~= "table" then LevelXPDB = {} end
+    if type(WarRoomXPDB) ~= "table" then
+        WarRoomXPDB = type(LevelXPDB) == "table" and LevelXPDB or {}
+    end
     for key, value in pairs(DEFAULTS) do
-        if LevelXPDB[key] == nil then LevelXPDB[key] = value end
+        if WarRoomXPDB[key] == nil then WarRoomXPDB[key] = value end
     end
     -- Reset once for this new frame implementation so it cannot inherit stale
     -- geometry or a hidden flag from the earlier HUD experiments.
-    if LevelXPDB.hudVersion ~= 12 then
-        for key, value in pairs(DEFAULTS) do LevelXPDB[key] = value end
-        LevelXPDB.hudVersion = 12
+    if WarRoomXPDB.hudVersion ~= 12 then
+        for key, value in pairs(DEFAULTS) do WarRoomXPDB[key] = value end
+        WarRoomXPDB.hudVersion = 12
     end
-    return LevelXPDB
+    return WarRoomXPDB
 end
 
 local function Print(message)
@@ -243,7 +246,10 @@ local function SetLocked(locked)
     local db = DB()
     db.locked = locked and true or false
     if XP.frame then XP.frame:EnableMouse(not db.locked) end
-    if XP.resizeGrip then XP.resizeGrip:SetShown(not db.locked) end
+    if XP.resizeGrip then
+        if XP.resizeGrip.SetShown then XP.resizeGrip:SetShown(not db.locked)
+        elseif not db.locked then XP.resizeGrip:Show() else XP.resizeGrip:Hide() end
+    end
 end
 
 local function SetHUDVisible(frame, shown)
@@ -350,10 +356,12 @@ local function BuildFrame()
 
     SetFontSize()
     SetLocked(db.locked)
-    SetHUDVisible(frame, not db.hidden)
+    SetHUDVisible(frame, db.hidden ~= true)
     XP:Refresh()
     return frame
 end
+
+XP.BuildFrame = BuildFrame
 
 local function Reset()
     local db = DB()

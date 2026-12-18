@@ -1408,17 +1408,19 @@ function WR:HandleFishingCommand(rest)
     if action == "" or action == "show" or action == "open" then
         local hud = self:BuildFishingHUD()
         if hud then hud:Show() end
-        FishingDB(self).hudHidden = nil
+        FishingDB(self).hudHidden = false
         if action == "" then self:ShowTab("fishing") end
         return
     elseif action == "hide" then
         local hud = self:BuildFishingHUD()
         if hud then hud:Hide() end
+        FishingDB(self).hudHidden = true
         return
     elseif action == "widget" or action == "compact" or action == "toggle" then
         local hud = self:BuildFishingHUD()
         if hud then
-            if hud:IsShown() then hud:Hide() else hud:Show() end
+            if hud:IsShown() then hud:Hide(); FishingDB(self).hudHidden = true
+            else hud:Show(); FishingDB(self).hudHidden = false end
         end
         return
     elseif action == "bind" then
@@ -1513,9 +1515,11 @@ events:SetScript("OnEvent", function(_, event, ...)
             WR:StartFishingSession("reload/login")
             local ok, hud = pcall(WR.BuildFishingHUD, WR)
             if not ok or not hud then
-                WR:Print("Fishing HUD did not initialize" .. (not ok and (": " .. tostring(hud)) or "; use /wr fishing show"))
-            else
+                WR:Print("Fishing HUD is opt-in; use /wr fishing show when ready" .. (not ok and (": " .. tostring(hud)) or ""))
+            elseif FishingDB(WR).hudHidden == false then
                 hud:Show()
+            else
+                hud:Hide()
             end
             return
         elseif event == "PLAYER_LOGOUT" then

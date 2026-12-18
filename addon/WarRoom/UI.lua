@@ -10,8 +10,7 @@ _G.WarRoom = WR
 
 local Data = _G.WarRoomData
 
--- Defaults only: the panel resizes (see Layout) and the width defaults to the
--- auction house window's own width once that window has been seen.
+-- Defaults only: the panel resizes (see Layout) and remembers its own width.
 local ROW_HEIGHT = 40
 -- Side tab strip: icon buttons OUTSIDE the left border, the tab's name in a black
 -- box beside the icon (the character-pane pattern).
@@ -46,6 +45,13 @@ local TABS = {
 }
 
 local frame, rows, tabs, statusText, headerText, hintText, tabLabel, selected
+local CHECKER_TABS = {
+	{ key = "bsprofit", label = "BS Profit" },
+	{ key = "ahvendor", label = "AH → Vendor" },
+	{ key = "vendorah", label = "Vendor → AH" },
+	{ key = "writs", label = "Writs" },
+	{ key = "crates", label = "Crates" },
+}
 local scrollFrame, scrollBar, resizeGrip
 local filterChips, fishingSubtabs, fishingSubtabBackdrop
 
@@ -279,6 +285,15 @@ local BUILDERS = {
 }
 
 local function RowsForTab(key)
+	if key == "ah" then
+		local checker = _G.WarRoomChecker
+		local active = WR:DB().checkerTab or "bsprofit"
+		if checker and checker.WarRoomRows then
+			local ok, list = pcall(checker.WarRoomRows, checker, active)
+			if ok and type(list) == "table" and #list > 0 then return list end
+		end
+		return { InfoRow(GOLD .. "No Checker data yet|r", "Auctionator prices appear here after its database refreshes; run /wr import now to refresh manually") }
+	end
 	local builder = BUILDERS[key] or NextRows
 	local ok, list = pcall(builder)
 	if not ok then
@@ -310,6 +325,55 @@ function WR:ResetPanelPosition()
 	self:Print("panel position reset")
 end
 
+local function RenderRows(self, list, firstIndex)
+	firstIndex = math.max(1, math.floor(tonumber(firstIndex) or 1))
+	for rowIndex, row in ipairs(rows or {}) do
+		local dataIndex = firstIndex + rowIndex - 1
+		local entry = list and list[dataIndex]
+		row:ClearAllPoints()
+		row:SetPoint("TOPLEFT", WR.content, "TOPLEFT", 0, -((dataIndex - 1) * ROW_HEIGHT))
+		if entry then
+			row.entry = entry
+			row.title:SetText(entry.title or "")
+			row.detail:SetText(entry.detail or "")
+			local icon = row.icon
+			local texture = entry.icon
+			if texture == nil and entry.itemID and self.ItemInfo then
+				local ok, meta = pcall(function() return self:ItemInfo(entry.itemID) end)
+				if ok and type(meta) == "table" and meta.texture ~= nil then
+					texture = meta.texture
+					entry.icon = texture
+				end
+			end
+			local kind = type(texture)
+			local hasIcon = texture ~= nil and (kind == "string" or kind == "number")
+			if icon then
+				if hasIcon then
+					icon:SetTexture(texture)
+					icon:Show()
+					if icon.SetVertexColor then
+						local tint = entry.iconTint
+						if tint then icon:SetVertexColor(tint[1], tint[2], tint[3])
+						else icon:SetVertexColor(1, 1, 1) end
+					end
+				else icon:Hide() end
+			end
+			row.title:ClearAllPoints()
+			row.title:SetPoint("TOPLEFT", row, "TOPLEFT", hasIcon and 38 or 4, -1)
+			row.detail:ClearAllPoints()
+			row.detail:SetPoint("TOPLEFT", row, "TOPLEFT", hasIcon and 38 or 20, -20)
+			row:Show()
+			row.title:Show()
+			row.detail:Show()
+		else
+			row.entry = nil
+			row:Hide()
+			row.title:Hide()
+			row.detail:Hide()
+		end
+	end
+end
+
 function WR:Refresh()
 	-- A half-built panel (one stage failed) must never throw here: rebuild instead.
 	if not frame or not tabs or not rows then
@@ -318,6 +382,11 @@ function WR:Refresh()
 	end
 	local ok, err = pcall(function()
 		local tabKey = self:ActiveTab()
+		local character = Data and Data.character or {}
+		if headerText then
+			headerText:SetText(GOLD .. "WAR ROOM|r  " .. GREY .. tostring(character.name or "?") .. " · " ..
+				tostring(character.level or "?") .. (character.spec and (" " .. tostring(character.spec)) or "") .. "|r")
+		end
 		local list = RowsForTab(tabKey)
 		if type(list) ~= "table" then list = {} end
 
@@ -326,65 +395,30 @@ function WR:Refresh()
 		if self.SyncFishingSubtabs then self:SyncFishingSubtabs() end
 
 		self.rowCount = #list
-		for index = 1, #rows do
-			local row = rows[index]
-			local entry = list[index]
-			if entry then
-				row.entry = entry
-				row.title:SetText(entry.title or "")
-				row.detail:SetText(entry.detail or "")
-				local icon = row.icon
-				-- a texture can be a path or a fileID, depending on the client, and an item
-				-- the client has not cached yet has neither until we ask it again
-				local texture = entry.icon
-				if texture == nil and entry.itemID and self.ItemInfo then
-					local ok, meta = pcall(function() return self:ItemInfo(entry.itemID) end)
-					if ok and type(meta) == "table" and meta.texture ~= nil then
-						texture = meta.texture
-						entry.icon = texture
-					end
-				end
-				local iconKind = type(texture)
-				local hasIcon = texture ~= nil and (iconKind == "string" or iconKind == "number")
-				if icon then
-					if hasIcon then
-						icon:SetTexture(texture)
-						icon:Show()
-						if icon.SetVertexColor and entry.iconTint then
-							icon:SetVertexColor(entry.iconTint[1], entry.iconTint[2], entry.iconTint[3])
-						elseif icon.SetVertexColor then
-							icon:SetVertexColor(1, 1, 1)
-						end
-					else
-						icon:Hide()
-					end
-				end
-				-- the icon takes the left column, so the words start after it
-				row.title:ClearAllPoints()
-				row.title:SetPoint("TOPLEFT", row, "TOPLEFT", hasIcon and 38 or 4, -1)
-				row.detail:ClearAllPoints()
-				row.detail:SetPoint("TOPLEFT", row, "TOPLEFT", hasIcon and 38 or 20, -20)
-				row:Show()
-				row.title:Show()
-				row.detail:Show()
-			else
-				row.entry = nil
-				row:Hide()
-				row.title:Hide()
-				row.detail:Hide()
-			end
-		end
+		self.renderList = list
+		RenderRows(self, list, 1)
 
 		-- the bar is context aware: milestones on the plan tabs, auction on the ah tab
 		local ah = tabKey == "ah"
 		local fishing = tabKey == "fishing"
-		local labels = ah and { "Post", "Scan", "Import", "Probe", "List" }
+		local labels = ah and { "BS Profit", "AH → Vendor", "Vendor → AH", "Writs", "Crates" }
 			or fishing and { "Refresh", "Alerts", "New Session", "Goal +", "Help" }
 			or { "Done", "Skip", "Next", "Reset", "Help" }
 		for index, label in ipairs(labels) do
 			local button = _G["WarRoomBar" .. index]
 			if button and button.SetText then
-				button:SetText((ah and WHITE or "") .. label .. "|r")
+				local checkerSelected = WR:DB().checkerTab or "bsprofit"
+				local checkerColor = checkerSelected == CHECKER_TABS[index].key and GOLD or WHITE
+				button:SetText((ah and checkerColor or "") .. label .. "|r")
+				if ah then
+					local tabKey = CHECKER_TABS[index].key
+					button:SetScript("OnClick", function()
+						WR:DB().checkerTab = tabKey
+						WR:Refresh()
+					end)
+				else
+					button:SetScript("OnClick", function() WR:BarAction(index) end)
+				end
 			end
 		end
 
@@ -392,7 +426,11 @@ function WR:Refresh()
 
 		local done, total = self:Progress()
 		if statusText then
-			if fishing and self.EnsureFishingSession then
+			if ah then
+				local checker = _G.WarRoomChecker
+				local count = checker and checker.WarRoomImportedCount and checker:WarRoomImportedCount() or 0
+				statusText:SetText(GOLD .. tostring(count) .. (count == 1 and " imported item|r" or " imported items|r") .. " · Auctionator snapshot")
+			elseif fishing and self.EnsureFishingSession then
 				local f, session = self:EnsureFishingSession()
 				statusText:SetText(string.format("%s%d/%d catches|r · %d casts",
 					GOLD, session.catches or 0, f.goals.catches or 0, session.casts or 0))
@@ -402,7 +440,9 @@ function WR:Refresh()
 			end
 		end
 		if hintText then
-			if fishing then
+			if ah then
+				hintText:SetText(GREY .. "Auctionator full-scan results import once after AH close · /wr import now refreshes manually|r")
+			elseif fishing then
 				hintText:SetText(GREY .. "left-click a lure to select · right-click to use · session history is saved|r")
 			else
 				hintText:SetText(GREY .. "click = done · right-click = skip|r")
@@ -463,6 +503,15 @@ function WR:RowClicked(row, button)
 		end
 		return
 	end
+	if entry.kind == "checker" then
+		if entry.link and _G.GameTooltip and GameTooltip.SetHyperlink then
+			GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+			pcall(GameTooltip.SetHyperlink, GameTooltip, entry.link)
+			if entry.detail then GameTooltip:AddLine(entry.detail, 0.8, 0.8, 0.8, true) end
+			GameTooltip:Show()
+		end
+		return
+	end
 	if entry.kind == "auction" and entry.itemID then
 		self.selected = entry.itemID
 		if self.PreparePost then
@@ -518,25 +567,8 @@ function WR:BarAction(index)
 		return
 	end
 	if self:GetTab() == "ah" then
-		if index == 1 then
-			if self.selected then
-				self:PostItem(self.selected, false)
-			else
-				self:Print("click an item row first")
-			end
-		elseif index == 2 then
-			if self:ScanRunning() then
-				self:Print("scan already running — /wr ah scanstop to stop")
-			else
-				self:StartScan()
-			end
-		elseif index == 3 then
-			self:ImportPrices()
-		elseif index == 4 then
-			self:AhProbe()
-		else
-			self:ChatAuction()
-		end
+		local tab = CHECKER_TABS[index]
+		if tab then self:DB().checkerTab = tab.key end
 		self:Refresh()
 		return
 	end
@@ -731,19 +763,6 @@ function WR:ApplySize()
 		if frame.SetMaxResize then frame:SetMaxResize(MAX_WIDTH, MAX_HEIGHT) end
 	end)
 	self:Layout()
-end
-
--- Make the panel exactly as wide as the auction house window, once, unless the
--- player has already chosen a size by dragging the corner.
-function WR:MatchAuctionWidth()
-	if not frame or self:DB().size then return false end
-	local ah = _G.AuctionHouseFrame
-	if not (ah and ah.GetWidth) then return false end
-	local ok, width = pcall(function() return ah:GetWidth() end)
-	if not ok or type(width) ~= "number" or width < MIN_WIDTH then return false end
-	pcall(function() frame:SetWidth(Clamp(width, MIN_WIDTH, MAX_WIDTH)) end)
-	self:Layout()
-	return true
 end
 
 -- How tall the filter strip is right now. Zero everywhere except the Shopping tab, so
@@ -1029,6 +1048,7 @@ function WR:ScrollTo(value)
 	if scrollBar then
 		pcall(function() scrollBar:SetValue(value) end)
 	end
+	if self.renderList then RenderRows(self, self.renderList, math.floor(value / ROW_HEIGHT) + 1) end
 	return value
 end
 
