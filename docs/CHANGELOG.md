@@ -9,6 +9,16 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — WarRoom 0.6.1 — Repair Checker display, XP visibility, and inventory reflow
+
+- `[checker]` Sort displayed opportunities by total cost, group affordable and unaffordable rows, render linked/icon rows with a green price and second-line cost/total, remove duplicate-name/old writ-limit copy, and show imported count, scan age, and Auctionator snapshot as a width-responsive three-part footer. Reward text is only shown when a reward value exists in the data.
+- `[bags]` Preserve both resize dimensions, choose fitting columns/slot sizes without scaling the labels, put Personal Bank before Bags, count backpack free slots from the backpack container, and add a read-only selected-tab Guild Bank view. Guild-bank deposits/withdrawals are not implemented.
+- `[character]` Fall back to the client's selected specialization when legacy talent-tab APIs are absent.
+- `[hud]` Default the Level XP HUD to visible and migrate saved hidden profiles to the repaired default.
+- `[reload]` Keep the honest full-UI Reload control. Addon enable/disable state does not unload or re-execute already-loaded WarRoom Lua; a Dummy toggle cannot hot-reload copied files.
+- `[test]` Checker 54/54, WarRoom 626/626, Level XP 6/6, Forever Companion 52/52. Harnesses are simulation-only; no live in-game validation was performed.
+- `[release]` `release/WarRoom-0.6.1.zip` · SHA-256 `635d196fa747aab2c92bfbaa3ccbca44315ed30ec5fce631f1644f63558fdeff`.
+
 ## 2026-12-03 — WarRoom 0.6.0 — Integrate Checker, optional XP/Fishing HUDs, and bag improvements
 
 - `[integration]` Embed Checker in WarRoom's Auction tab with five analysis views (BS Profit, AH → Vendor, Vendor → AH, Writs, Crates), preserving the WarRoom row list and scrolling; BS Profit is sorted by descending profit. Remove the separate WarRoom tab attached to the Blizzard Auction House.

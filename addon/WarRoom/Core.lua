@@ -118,6 +118,16 @@ local function TalentPathName()
 		end
 	end
 	if bestPoints > 0 and bestPoints >= second + 1 then return bestName end
+	-- Retail-style specialization APIs replace talent tabs on newer clients. A chosen
+	-- specialization is the best available character-specific path when legacy tree
+	-- point data is absent (for example, freshly created characters).
+	if type(_G.GetSpecialization) == "function" and type(_G.GetSpecializationInfo) == "function" then
+		local okIndex, index = pcall(_G.GetSpecialization, false, false)
+		if okIndex and type(index) == "number" and not (issecretvalue and issecretvalue(index)) then
+			local okInfo, id, name = pcall(_G.GetSpecializationInfo, index, false, false)
+			if okInfo and type(name) == "string" and name ~= "" then return name end
+		end
+	end
 	return nil
 end
 

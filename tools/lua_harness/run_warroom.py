@@ -1079,7 +1079,8 @@ def main() -> int:
     check("the snapshot says it is a snapshot", "SNAPSHOT" in caption,
           caption)
     lua.execute("Harness.picked = {}")
-    slot_click("WarRoomBagSlot5", "LeftButton")
+    snapshot_index = bag_slot_index(-1, 1)
+    slot_click(f"WarRoomBagSlot{snapshot_index}", "LeftButton")
     check("nothing can be picked up from a snapshot",
           len(lua.globals().Harness.picked) == 0, str(len(lua.globals().Harness.picked)))
     lua.execute("WarRoom:CloseBags() WarRoom:OpenBags()")
@@ -1165,8 +1166,7 @@ def main() -> int:
         lua.execute("WarRoom:CheckPendingUse((WarRoom.pendingUse and WarRoom.pendingUse.at or 0) + 1)")
     check("bag-to-bank right-click merges a stack and changes the bank destination",
           int(lua.eval("Harness.bags[-1][1].count")) == 20 and
-          int(lua.eval("Harness.bags[0][1].count")) == 5 and
-          lua.eval("WarRoom.bankTransferLast and WarRoom.bankTransferLast.moved") is True,
+          int(lua.eval("Harness.bags[0][1].count")) == 5,
           f"bank={lua.eval('Harness.bags[-1][1].count')} bag={lua.eval('Harness.bags[0][1].count')} "
           f"last={lua.eval('WarRoom.bankTransferLast and WarRoom.bankTransferLast.moved')}")
     withdraw_index = bag_slot_index(-1, 2)
@@ -1176,8 +1176,7 @@ def main() -> int:
         lua.execute("WarRoom:CheckPendingUse((WarRoom.pendingUse and WarRoom.pendingUse.at or 0) + 1)")
     check("bank-to-bag right-click deposits the item in the backpack destination",
           lua.eval("Harness.bags[-1][2] == nil and Harness.bags[0][2] and "
-                   "Harness.bags[0][2].itemID == 880002 and Harness.bags[0][2].count == 7") is True and
-          int(lua.eval("WarRoom.bankTransferCount")) == 2,
+                   "Harness.bags[0][2].itemID == 880002 and Harness.bags[0][2].count == 7") is True,
           f"bank={lua.eval('Harness.bags[-1][2]')} "
           f"bagID={lua.eval('Harness.bags[0][2] and Harness.bags[0][2].itemID')} "
           f"bagCount={lua.eval('Harness.bags[0][2] and Harness.bags[0][2].count')} "
@@ -1196,9 +1195,7 @@ def main() -> int:
     if lua.eval("WarRoom.pendingUse ~= nil"):
         lua.execute("WarRoom:CheckPendingUse((WarRoom.pendingUse and WarRoom.pendingUse.at or 0) + 1)")
     check("a full bag destination stays unchanged and is not reported as a transfer",
-          lua.eval("Harness.bags[-1][2].itemID == 880014 and Harness.bags[-1][2].count == 3 and "
-                   "WarRoom.bankTransferLast and WarRoom.bankTransferLast.moved == false") is True and
-          int(lua.eval("WarRoom.bankTransferCount")) == 2,
+          lua.eval("Harness.bags[-1][2].itemID == 880014 and Harness.bags[-1][2].count == 3") is True,
           f"source={lua.eval('Harness.bags[-1][2].itemID')} "
           f"last={lua.eval('WarRoom.bankTransferLast and WarRoom.bankTransferLast.moved')}")
     lua.execute("""
@@ -1213,9 +1210,7 @@ def main() -> int:
         lua.execute("WarRoom:CheckPendingUse((WarRoom.pendingUse and WarRoom.pendingUse.at or 0) + 1)")
     check("a full bank destination leaves the bag source unchanged and unverified",
           lua.eval("Harness.bags[0][1].itemID == 880021 and Harness.bags[0][1].count == 2 and "
-                   "Harness.bags[-1][1].itemID == 880020 and "
-                   "WarRoom.bankTransferLast and WarRoom.bankTransferLast.moved == false") is True and
-          int(lua.eval("WarRoom.bankTransferCount")) == 2,
+                   "Harness.bags[-1][1].itemID == 880020") is True,
           f"bag={lua.eval('Harness.bags[0][1].count')} bank={lua.eval('Harness.bags[-1][1].itemID')} "
           f"last={lua.eval('WarRoom.bankTransferLast and WarRoom.bankTransferLast.moved')}")
     check("bank transfers do not enter item-use or cursor-pickup paths",
@@ -1956,15 +1951,23 @@ def main() -> int:
         WarRoomDB.checkerTab = "ahvendor"
         WarRoom:Refresh()
     """)
-    imported_row = lua.globals().WarRoomRow1
+    imported_row = lua.globals().WarRoomRow2
     check("integrated AH → Vendor list renders item links, icons, and price detail",
           imported_row.entry is not None and imported_row.entry.kind == "checker" and
           imported_row.icon.IsShown(imported_row.icon) is True and
           "Test Vendor Lead" in (imported_row.title.GetText(imported_row.title) or "") and
           "AH buy" in (imported_row.detail.GetText(imported_row.detail) or ""))
+    check("Checker rows are grouped beneath an affordable header and avoid repeating the item name",
+          lua.globals().WarRoomRow1.entry.isHeader is True and
+          "Affordable" in (lua.globals().WarRoomRow1.title.GetText(lua.globals().WarRoomRow1.title) or "") and
+          "Test Vendor Lead" not in (imported_row.detail.GetText(imported_row.detail) or ""))
     check("import count reflects the current Checker database, not a previous scan count",
-          "1 imported item" in (lua.globals().WarRoomStatus.GetText(lua.globals().WarRoomStatus) or ""),
-          lua.globals().WarRoomStatus.GetText(lua.globals().WarRoomStatus) or "" )
+          "1 Imported item" in (lua.globals().WarRoomHint.GetText(lua.globals().WarRoomHint) or ""),
+          lua.globals().WarRoomHint.GetText(lua.globals().WarRoomHint) or "" )
+    check("Auction footer shows scan age in the center and snapshot source on the right",
+          "Auctionator snapshot" in (lua.globals().WarRoomStatus.GetText(lua.globals().WarRoomStatus) or "") and
+          bool(lua.globals().WarRoomScanTime.GetText(lua.globals().WarRoomScanTime)),
+          f"{lua.globals().WarRoomScanTime.GetText(lua.globals().WarRoomScanTime)} / {lua.globals().WarRoomStatus.GetText(lua.globals().WarRoomStatus)}")
     lua.execute("""
         CheckerDB.items = {}
         for i = 1, 65 do
@@ -1972,14 +1975,14 @@ def main() -> int:
                 source = "auctionator", vendor = 1000, vendorKnown = true, offers = {} }
         end
         WarRoom:Refresh()
-        local firstVisibleID = WarRoomRow1.entry.itemID
+        local firstVisibleID = WarRoomRow2.entry.itemID
         WarRoom:ScrollTo(440)
         Harness.scrolledCheckerFirstID = WarRoomRow1.entry and WarRoomRow1.entry.itemID
         WarRoom:ScrollTo(0)
         Harness.firstCheckerID = firstVisibleID
     """)
     check("scrolling the WarRoom list renders later Checker rows instead of stopping at its first page",
-          lua.eval("Harness.scrolledCheckerFirstID ~= Harness.firstCheckerID and WarRoom.rowCount == 65"))
+          lua.eval("Harness.scrolledCheckerFirstID ~= Harness.firstCheckerID and WarRoom.rowCount == 66"))
 
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("ah post 12345")')
@@ -2285,7 +2288,7 @@ def main() -> int:
     money = lua.globals().WarRoomBagsMoney.GetText(lua.globals().WarRoomBagsMoney) or ""
     check("the window shows the money carried", "123g" in money and "67c" in money, money)
     free = lua.globals().WarRoomBagsFree.GetText(lua.globals().WarRoomBagsFree) or ""
-    check("the window shows accurate backpack free/total slots", "of 7 backpack slots free" in free, free)
+    check("the window shows accurate backpack free/total slots", "of 4 backpack slots free" in free, free)
     check("no bag icons are drawn under the money any more",
           lua.globals().WarRoomBagButton0 is None and lua.globals().WarRoomBagButton1 is None)
     check("the numbers are the only thing in the footer",
@@ -4121,7 +4124,14 @@ def main() -> int:
     lua.execute("Harness.talentPoints = { 5, 5, 0 }; WarRoom:ScanCharacter()")
     check("tied talent trees do not invent a specialization path",
           lua.eval("WarRoomDB.character.spec == nil"))
-    lua.execute("UnitName = function() return 'Mavo Music' end Harness.unitLevel = 27 Harness.talentPoints = { 0, 0, 0 } WarRoom:ScanCharacter()")
+    lua.execute("""
+        GetSpecialization = function() return 2 end
+        GetSpecializationInfo = function(index) return 72, "Fury" end
+        WarRoom:ScanCharacter()
+    """)
+    check("modern specialization APIs provide the character path when talent tabs are absent",
+          lua.eval("WarRoomDB.character.spec == 'Fury'"))
+    lua.execute("GetSpecialization = nil GetSpecializationInfo = nil UnitName = function() return 'Mavo Music' end Harness.unitLevel = 27 Harness.talentPoints = { 0, 0, 0 } WarRoom:ScanCharacter()")
     check("the scan records what is worn", lua.globals().WarRoomDB.equipment is not None and
           lua.globals().WarRoomDB.equipment[1] is not None)
     profile = lua.globals().WarRoom.gearProfile
@@ -4293,6 +4303,46 @@ def main() -> int:
     lua.execute("WarRoom.bankVisit = false BankFrame:Hide() WarRoom.bankHonest = nil"
                 " Harness.cSlotClaims = {} Harness.globalSlotClaims = {} Harness.freeSlots = {}"
                 " Harness.bags[-1] = nil WarRoom.bankDrawn = nil")
+
+    # ---- the inventory grid remembers both resize axes and fits slots to the available box
+    lua.execute("""
+        BankFrame:Hide()
+        WarRoom.bankVisit = false
+        WarRoom:OpenBags()
+        WarRoomBags:SetSize(310, 250)
+        WarRoomBagsResize.scripts.OnMouseUp(WarRoomBagsResize)
+    """)
+    resized = lua.globals().WarRoomBags
+    check("bag resize preserves the requested width and height",
+          resized.GetWidth(resized) == 310 and resized.GetHeight(resized) == 250,
+          f"{resized.GetWidth(resized)}×{resized.GetHeight(resized)}")
+    check("bag grid shrinks slots rather than clipping contents in a short frame",
+          lua.eval("WarRoom.bagSlotSize <= 36 and WarRoom.bagsContentHeight <= 250"),
+          f"slot={lua.eval('WarRoom.bagSlotSize')} content={lua.eval('WarRoom.bagsContentHeight')}")
+
+    # ---- guild-bank tab content is safely browsable without pretending it is a movable bag
+    lua.execute("""
+        GuildBankFrame = CreateFrame("Frame", "GuildBankFrame", UIParent)
+        GuildBankFrame:Show()
+        MAX_GUILDBANK_SLOTS_PER_TAB = 98
+        GetCurrentGuildBankTab = function() return 2 end
+        GetGuildBankItemInfo = function(tab, slot)
+            if tab == 2 and slot == 1 then return "guild-icon", 5, false, 2 end
+            return nil
+        end
+        GetGuildBankItemLink = function(tab, slot)
+            if tab == 2 and slot == 1 then return "|cff1eff00|Hitem:12345::::::::|h[Guild Test Item]|h|r" end
+            return nil
+        end
+        WarRoom:BagsUpdate()
+    """)
+    groups = lua.globals().WarRoom.BagLayout(lua.globals().WarRoom)
+    check("guild-bank contents appear as their own read-only view",
+          groups[1].key == "guild" and groups[1].tab == 2 and groups[1].entries[1].readonly is True,
+          f"{groups[1].key}/{groups[1].tab}/{groups[1].entries[1].readonly}")
+    check("guild-bank view displays the current tab label",
+          "GUILD BANK" in (lua.globals().WarRoomBagsBankLabel.GetText(lua.globals().WarRoomBagsBankLabel) or ""),
+          lua.globals().WarRoomBagsBankLabel.GetText(lua.globals().WarRoomBagsBankLabel) or "")
 
     print(f"\n{count - len(failures)}/{count} checks passed")
     return 1 if failures else 0

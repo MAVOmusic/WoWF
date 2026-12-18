@@ -74,6 +74,7 @@ function WR:BagScale(kind)
 end
 local SLOT_SIZE = 36
 local SLOT_GAP = 2
+local function SlotSize() return tonumber(WR.bagSlotSize) or SLOT_SIZE end
 local HEADER = 34
 local FOOTER = 62
 -- backpack + 4 bags + bank (24) + 6 bank bags of 18 = 212 on a full vanilla character
@@ -735,8 +736,46 @@ function WR:SaveBankSnapshot()
 	return true
 end
 
+function WR:GuildBankGroup()
+	local frame = _G.GuildBankFrame
+	local shown = false
+	if frame and type(frame.IsShown) == "function" then
+		local ok, value = pcall(frame.IsShown, frame)
+		shown = ok and value and true or false
+	end
+	if not shown then return nil end
+	local tab = 1
+	if type(_G.GetCurrentGuildBankTab) == "function" then
+		local ok, value = pcall(_G.GetCurrentGuildBankTab)
+		if ok and type(value) == "number" then tab = value end
+	end
+	local slots = tonumber(_G.MAX_GUILDBANK_SLOTS_PER_TAB) or 98
+	local snapshot = {}
+	for slot = 1, slots do
+		local icon, count, locked, quality
+		if type(_G.GetGuildBankItemInfo) == "function" then
+			local ok, a, b, c, d = pcall(_G.GetGuildBankItemInfo, tab, slot)
+			if ok then icon, count, locked, quality = a, b, c, d end
+		end
+		local link
+		if type(_G.GetGuildBankItemLink) == "function" then
+			local ok, value = pcall(_G.GetGuildBankItemLink, tab, slot)
+			if ok then link = value end
+		end
+		if link or (icon and icon ~= "") then
+			local itemID = type(link) == "string" and tonumber(link:match("item:(%d+)")) or nil
+			snapshot[slot] = { itemID = itemID, count = Num(count) or 1,
+				quality = quality, link = link, icon = icon }
+		end
+	end
+	return { key = "guild", label = "Guild Bank", readonly = true,
+		bags = { { bag = -100 - tab, slots = slots, snapshot = snapshot } }, tab = tab }
+end
+
 function WR:BagGroups()
 	local groups = {}
+	local guild = self:GuildBankGroup()
+	if guild then groups[#groups + 1] = guild end
 	local personal = {}
 	local maxBag = Num(_G.NUM_BAG_SLOTS) or 4
 	for bag = 0, maxBag do
@@ -745,8 +784,6 @@ function WR:BagGroups()
 			personal[#personal + 1] = { bag = bag, slots = slots }
 		end
 	end
-	groups[#groups + 1] = { key = "bags", label = "Bags", bags = personal }
-
 	if WR.BankIsOpen and WR:BankIsOpen() then
 		-- A bank container is drawn only when it is *shown to exist*, and the one with the items
 		-- comes first: see `BankHolders`.
@@ -755,6 +792,7 @@ function WR:BagGroups()
 		local snapshot = self:BankSnapshot()
 		if snapshot then groups[#groups + 1] = snapshot end
 	end
+	groups[#groups + 1] = { key = "bags", label = "Bags", bags = personal }
 	return groups
 end
 
@@ -781,7 +819,7 @@ function WR:BagLayout()
 			end
 		end
 		layout[#layout + 1] = { key = group.key, label = group.label, entries = entries,
-			readonly = group.readonly, at = group.at }
+			readonly = group.readonly, at = group.at, tab = group.tab }
 	end
 	return layout
 end
@@ -894,13 +932,14 @@ local function RowsFor(count, columns)
 	return math.ceil(count / (columns or COLUMNS))
 end
 
-local function BagsHeight(columns)
+local function BagsHeight(columns, slotSize)
+	slotSize = slotSize or SlotSize()
 	local rows = 0
 	for _, group in ipairs(WR:BagLayout()) do
 		rows = rows + RowsFor(#group.entries, columns)
-		if group.key == "bank" then rows = rows + 1 end -- its own caption row
+		if group.key == "bank" or group.key == "guild" then rows = rows + 1 end -- caption row
 	end
-	return HEADER + (rows * (SLOT_SIZE + SLOT_GAP)) + FOOTER
+	return HEADER + (rows * (slotSize + SLOT_GAP)) + FOOTER
 end
 
 local function QualityColor(quality)
@@ -2442,9 +2481,10 @@ local function BuildBags()
 	resize:SetScript("OnMouseUp", function()
 		if not frame then return end
 		frame:StopMovingOrSizing()
-		local scale = WR:BagScale()
-		local columns = math.floor(((frame:GetWidth() or 480) - 24) / ((SLOT_SIZE + SLOT_GAP) * scale) + 0.5)
 		local view = WR:BagView()
+		view.width = math.max(180, frame:GetWidth() or 480)
+		view.height = math.max(180, frame:GetHeight() or 400)
+		local columns = math.floor((view.width - 24) / (SLOT_SIZE + SLOT_GAP) + 0.5)
 		view.columns = math.max(4, math.min(24, columns))
 		WR:BagsUpdate()
 	end)
@@ -2535,7 +2575,7 @@ local function BuildBags()
 		-- 0.5.15 and took the left click and the drag with it.
 		button.secureUse = nil
 		WR.secureSlots = false
-		button:SetSize(SLOT_SIZE, SLOT_SIZE)
+		button:SetSize(SlotSize(), SlotSize())
 		local bg = button:CreateTexture("WarRoomBagSlot" .. index .. "Bg", "BACKGROUND")
 		bg:SetTexture("Interface\\Buttons\\WHITE8X8")
 		bg:SetAllPoints(button)
@@ -2793,6 +2833,10 @@ local function BuildBags()
 	end)
 
 	frame:RegisterEvent("BAG_UPDATE")
+	frame:RegisterEvent("GUILDBANKFRAME_OPENED")
+	frame:RegisterEvent("GUILDBANKFRAME_CLOSED")
+	frame:RegisterEvent("GUILDBANKBAGSLOTS_CHANGED")
+	frame:RegisterEvent("GUILDBANK_UPDATE_TABS")
 	frame:RegisterEvent("PLAYER_MONEY")
 	frame:RegisterEvent("BANKFRAME_OPENED")
 	frame:RegisterEvent("BANKFRAME_CLOSED")
@@ -2861,12 +2905,41 @@ function WR:BagsUpdate()
 	local search = self.bagsSearch or ""
 
 	local index, shown, used, total = 0, 0, 0, 0
+	local slotSize = SlotSize()
 	local y = -HEADER
 	-- the pane's shape is the current kind's shape: the bank's columns are its own
+	local view = self:BagView()
+	local hasResizeBounds = tonumber(view.width) and tonumber(view.height)
+	local targetWidth = tonumber(view.width) or ((self:BagColumns() * (SLOT_SIZE + SLOT_GAP)) + 24)
+	local targetHeight = tonumber(view.height) or BagsHeight(self:BagColumns(), SLOT_SIZE)
 	local columns = self:BagColumns()
+	if hasResizeBounds then
+		columns = math.max(4, math.min(24, math.floor((targetWidth - 24) / (SLOT_SIZE + SLOT_GAP))))
+	end
+	-- Fit the largest possible square slots inside both dimensions. The title, search,
+	-- money and free-space text remain anchored at their normal font size; only the item
+	-- grid changes density/slot size.
+	local bankHeaders = 0
+	for _, group in ipairs(layout) do if group.key == "bank" or group.key == "guild" then bankHeaders = bankHeaders + 1 end end
+	local bestSize = hasResizeBounds and 16 or SLOT_SIZE
+	local bestColumns = columns
+	for candidateColumns = (hasResizeBounds and 4 or columns), (hasResizeBounds and 24 or columns) do
+		local rowCount = 0
+		for _, group in ipairs(layout) do
+			rowCount = rowCount + RowsFor(#group.entries, candidateColumns)
+			if group.key == "bank" or group.key == "guild" then rowCount = rowCount + 1 end
+		end
+		local widthFit = (targetWidth - 24 - ((candidateColumns - 1) * SLOT_GAP)) / candidateColumns
+		local heightFit = (targetHeight - HEADER - FOOTER - (bankHeaders * 24) - (rowCount * SLOT_GAP)) / math.max(1, rowCount)
+		local fit = math.min(SLOT_SIZE, widthFit, heightFit)
+		if fit > bestSize then bestSize, bestColumns = fit, candidateColumns end
+	end
+	self.bagSlotSize = math.max(16, math.floor(bestSize))
+	columns = bestColumns
+	view.columns = columns
 
 	for _, group in ipairs(layout) do
-		if group.key == "bank" then
+		if group.key == "bank" or group.key == "guild" then
 			if not bankHeader then
 				bankHeader = frame:CreateFontString("WarRoomBagsBankLabel", "OVERLAY", "GameFontNormalSmall")
 			end
@@ -2874,7 +2947,9 @@ function WR:BagsUpdate()
 			bankHeader:SetPoint("TOP", frame, "TOP", 0, y)
 			if bankHeader.SetJustifyH then bankHeader:SetJustifyH("CENTER") end
 			local bankCaption
-			if group.readonly then
+			if group.key == "guild" then
+				bankCaption = GOLD .. "GUILD BANK|r " .. GREY .. "· tab " .. tostring(group.tab or 1) .. " · view only|r"
+			elseif group.readonly then
 				-- a snapshot: say so, and say how old it is, or it will be mistaken for live
 				local age = ""
 				if group.at and _G.time then
@@ -2887,13 +2962,13 @@ function WR:BagsUpdate()
 						age = " · " .. math.floor(seconds / 86400) .. "d ago"
 					end
 				end
-				bankCaption = GOLD .. "BANK SNAPSHOT|r " .. GREY .. "- nothing here can be moved" .. age .. "|r"
+				bankCaption = GOLD .. "PERSONAL BANK SNAPSHOT|r " .. GREY .. "- nothing here can be moved" .. age .. "|r"
 			else
 				-- the caption is the number of rows actually drawn, and it is remembered so
 				-- `/wr diag` can repeat it word for word
 				WR.bankDrawn = #group.entries
 				local mainSlots, bagSlots = self:BankRowSplit()
-				bankCaption = GOLD .. "BANK|r " .. GREY .. tostring(#group.entries) .. " slots|r"
+				bankCaption = GOLD .. "PERSONAL BANK|r " .. GREY .. tostring(#group.entries) .. " slots|r"
 				if bagSlots > 0 then
 					-- `60 slots · 48 + 12`: main store followed by the purchased bank bag.
 					bankCaption = bankCaption .. GREY .. " · " .. tostring(mainSlots) .. " + " ..
@@ -2902,7 +2977,7 @@ function WR:BagsUpdate()
 				bankCaption = bankCaption .. GREY .. " · right-click uses secure native item-button handler|r"
 			end
 			bankHeader:SetText(bankCaption)
-			y = y - (SLOT_SIZE * 0.9)
+			y = y - (slotSize * 0.9)
 		end
 
 		local groupUsed = 0
@@ -2915,8 +2990,8 @@ function WR:BagsUpdate()
 				local column = (slotIndex - 1) % columns
 				local row = math.floor((slotIndex - 1) / columns)
 				button:ClearAllPoints()
-				button:SetPoint("TOPLEFT", frame, "TOPLEFT", 20 + (column * (SLOT_SIZE + SLOT_GAP)),
-					y - (row * (SLOT_SIZE + SLOT_GAP)))
+				button:SetPoint("TOPLEFT", frame, "TOPLEFT", 20 + (column * (slotSize + SLOT_GAP)),
+					y - (row * (slotSize + SLOT_GAP)))
 				button.bag, button.slot, button.readonly = entry.bag, entry.slot,
 					entry.readonly and true or false
 				local item = entry.item
@@ -2982,14 +3057,22 @@ function WR:BagsUpdate()
 				elseif seconds < 172800 then age = " · " .. math.floor(seconds / 3600) .. "h ago"
 				else age = " · " .. math.floor(seconds / 86400) .. "d ago" end
 			end
-			local text = GOLD .. (group.readonly and "BANK SNAPSHOT" or "BANK") .. "|r " ..
+			local text = GOLD .. (group.readonly and "PERSONAL BANK SNAPSHOT" or "PERSONAL BANK") .. "|r " ..
 				GREEN .. tostring(free) .. " free|r " .. GREY .. "/ " .. tostring(groupTotal) .. " slots" .. detail .. age .. "|r"
 			bankHeader:SetText(text)
-		elseif group.key ~= "bank" then
-			WR.backpackFree, WR.backpackTotal = math.max(0, groupTotal - groupUsed), groupTotal
+		elseif group.key == "bags" then
+			local backpackTotal, backpackUsed = 0, 0
+			for _, entry in ipairs(group.entries) do
+				if entry.bag == 0 then
+					backpackTotal = backpackTotal + 1
+					if entry.item then backpackUsed = backpackUsed + 1 end
+				end
+			end
+			local apiFree = BagFree(0)
+			WR.backpackFree, WR.backpackTotal = apiFree or math.max(0, backpackTotal - backpackUsed), backpackTotal
 		end
 		local rows = RowsFor(#group.entries, columns)
-		y = y - (rows * (SLOT_SIZE + SLOT_GAP)) - (group.key == "bank" and 0 or 6)
+		y = y - (rows * (slotSize + SLOT_GAP)) - ((group.key == "bank" or group.key == "guild") and 0 or 6)
 	end
 
 	for index = index + 1, MAX_SLOT_BUTTONS do
@@ -2999,7 +3082,7 @@ function WR:BagsUpdate()
 	-- the same slot is honoured (the flag only lives for the drag that set it)
 	for _, button in pairs(slotButtons) do button.dragged = nil end
 	if bankHeader then
-		if (WR.BankIsOpen and WR:BankIsOpen()) or (bankSnapshotMode and self:BankSnapshot()) then
+		if (WR.BankIsOpen and WR:BankIsOpen()) or (bankSnapshotMode and self:BankSnapshot()) or self:GuildBankGroup() then
 			bankHeader:Show()
 		else
 			bankHeader:Hide()
@@ -3009,8 +3092,9 @@ function WR:BagsUpdate()
 		if WR.BankIsOpen and WR:BankIsOpen() then bankShopButton:Show() else bankShopButton:Hide() end
 	end
 
-	local height = BagsHeight()
-	frame:SetSize((columns * (SLOT_SIZE + SLOT_GAP)) + 24, height)
+	local height = BagsHeight(columns, slotSize)
+	frame:SetSize(targetWidth, targetHeight)
+	WR.bagsContentHeight = height
 	if frame.SetScale then
 		local okScale = pcall(function() frame:SetScale(self:BagScale()) end)
 		if not okScale then WR.scaleBlocked = true end

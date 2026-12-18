@@ -132,7 +132,7 @@ def main() -> None:
     events.scripts.OnEvent(events, "ADDON_LOADED", "WarRoom")
     events.scripts.OnEvent(events, "PLAYER_LOGIN")
     hud = lua.globals().LevelXP.frame
-    assert not hud.shown, "HUD should be opt-in and hidden after login"
+    assert hud.shown, "HUD should initialize visible by default after login"
     assert hud.width == 136 and hud.height == 48, "HUD should match the rage-bar width"
     assert hud.strata == "HIGH", "HUD should use the working Fishing HUD strata"
     assert hud.point[1] == "TOP" and hud.point[3] == "BOTTOM" and hud.point[2].width == 136, "HUD should center beneath the power bar"
@@ -157,8 +157,8 @@ def main() -> None:
     assert hud.textureCount >= 7, "HUD frame should own its background, border, and progress textures"
     assert hud.fontStringCount >= 3, "HUD frame should own title, percentage, and exact remaining XP text"
     assert hud.fontStrings[2].shown, "frame-local XP text should be shown at login"
-    assert lua.globals().WarRoomXPDB.hidden is True, "the merged HUD should remain hidden until opted in"
-    assert lua.globals().WarRoomXPDB.hudVersion == 12, "HUD migration should be marked complete"
+    assert lua.globals().WarRoomXPDB.hidden is False, "the HUD should be visible after the visibility migration"
+    assert lua.globals().WarRoomXPDB.hudVersion == 13, "HUD migration should be marked complete"
     assert hud.fontStrings[2].value == "62% -"
     assert hud.fontStrings[3].value == "(7,655 XP to level up)"
 
