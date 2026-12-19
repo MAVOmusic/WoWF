@@ -1962,12 +1962,13 @@ def main() -> int:
           "Affordable" in (lua.globals().WarRoomRow1.title.GetText(lua.globals().WarRoomRow1.title) or "") and
           "Test Vendor Lead" not in (imported_row.detail.GetText(imported_row.detail) or ""))
     check("import count reflects the current Checker database, not a previous scan count",
-          "1 Imported item" in (lua.globals().WarRoomHint.GetText(lua.globals().WarRoomHint) or ""),
+          "1 imported item" in (lua.globals().WarRoomHint.GetText(lua.globals().WarRoomHint) or ""),
           lua.globals().WarRoomHint.GetText(lua.globals().WarRoomHint) or "" )
-    check("Auction footer shows scan age in the center and snapshot source on the right",
-          "Auctionator snapshot" in (lua.globals().WarRoomStatus.GetText(lua.globals().WarRoomStatus) or "") and
-          bool(lua.globals().WarRoomScanTime.GetText(lua.globals().WarRoomScanTime)),
-          f"{lua.globals().WarRoomScanTime.GetText(lua.globals().WarRoomScanTime)} / {lua.globals().WarRoomStatus.GetText(lua.globals().WarRoomStatus)}")
+    check("Auction footer says when prices were refreshed and omits the snapshot label",
+          "Refreshed " in (lua.globals().WarRoomStatus.GetText(lua.globals().WarRoomStatus) or "") and
+          "Auctionator snapshot" not in (lua.globals().WarRoomStatus.GetText(lua.globals().WarRoomStatus) or "") and
+          not (lua.globals().WarRoomScanTime.GetText(lua.globals().WarRoomScanTime) or ""),
+          f"center={lua.globals().WarRoomScanTime.GetText(lua.globals().WarRoomScanTime)} right={lua.globals().WarRoomStatus.GetText(lua.globals().WarRoomStatus)}")
     lua.execute("""
         CheckerDB.items = {}
         for i = 1, 65 do
@@ -2197,17 +2198,12 @@ def main() -> int:
           f"{label_frame.width} for {text.GetStringWidth(text)}")
 
     print("\nReload and rebuild")
-    check("the panel has a Reload button",
-          lua.globals().WarRoomReload is not None and
-          lua.globals().WarRoomReload.IsShown(lua.globals().WarRoomReload) is True)
-    harness.ResetChat(harness)
-    harness.FireScript(harness, "WarRoomReload", "OnClick", "LeftButton")
-    check("the Reload button reloads the interface",
-          lua.globals().Harness.reloads == 1, str(lua.globals().Harness.reloads))
-    check("the reload is announced in chat", "reloading" in harness.GetChatText(harness).lower(),
-          harness.GetChatText(harness)[-60:])
+    check("the panel has no Reload button", lua.globals().WarRoomReload is None)
+    check("Scan Me occupies the freed top-right control position",
+          lua.globals().WarRoomScanMe.x == -40 and lua.globals().WarRoomScanMe.y == -11,
+          f"{lua.globals().WarRoomScanMe.x},{lua.globals().WarRoomScanMe.y}")
     lua.execute('SlashCmdList["WARROOM"]("reload")')
-    check("/wr reload reloads the interface", lua.globals().Harness.reloads == 2,
+    check("/wr reload remains an explicit full-interface reload", lua.globals().Harness.reloads == 1,
           str(lua.globals().Harness.reloads))
 
     lua.execute("WarRoomDB.position = { point = 'TOPLEFT', relPoint = 'TOPLEFT', x = 44, y = -55 }")
@@ -2231,9 +2227,10 @@ def main() -> int:
     # the Rebuild button did nothing the player could see, so it is gone: Reload is the one
     check("there is no Rebuild button any more",
           lua.globals().WarRoomRebuild is None, str(lua.globals().WarRoomRebuild))
-    check("the Bags button took its place, next to Reload",
-          lua.globals().WarRoomBagsBtn.x == -120 and lua.globals().WarRoomBagsBtn.y == -11,
-          f"{lua.globals().WarRoomBagsBtn.x},{lua.globals().WarRoomBagsBtn.y}")
+    check("the Scan Me button is the only top-right action button",
+          lua.globals().WarRoomScanMe.x == -40 and lua.globals().WarRoomBagsBtn is None and
+          lua.globals().WarRoomReload is None,
+          str(lua.globals().WarRoomScanMe.x))
 
     print("\nBags (Bagnon-style)")
     print("   debug bags:", lua.eval("""function()
@@ -2983,7 +2980,10 @@ def main() -> int:
     check("a pinned bank is exactly that many slots — no invented bank bags on top",
           int(pinned_entries) == 48, str(pinned_entries))
     pinned_caption = lua.globals().WarRoomBagsBankLabel.GetText(lua.globals().WarRoomBagsBankLabel) or ""
-    check("and the caption is the pinned number", "48 slots" in pinned_caption, pinned_caption)
+    check("the bank label beneath the tabs is Personal Bank", "PERSONAL BANK" in pinned_caption and "48 slots" not in pinned_caption, pinned_caption)
+    check("bank footer reports free Personal Bank slots on the right",
+          "personal bank slots free" in (lua.globals().WarRoomBagsFree.GetText(lua.globals().WarRoomBagsFree) or ""),
+          lua.globals().WarRoomBagsFree.GetText(lua.globals().WarRoomBagsFree) or "")
 
     # the same client, auto mode: the phantom bags must not come back on their own
     lua.execute("WarRoom:BankSlotsCommand('auto') WarRoom:BagsUpdate()")
@@ -3458,7 +3458,7 @@ def main() -> int:
     check("a bank that claims 32 but holds an item in slot 48 is drawn 48 slots wide",
           int(lying_entries) == 48, str(lying_entries))
     lying_caption = lua.globals().WarRoomBagsBankLabel.GetText(lua.globals().WarRoomBagsBankLabel) or ""
-    check("and the caption says 48 slots", "48 slots" in lying_caption, lying_caption)
+    check("the bank caption remains the Personal Bank label", "PERSONAL BANK" in lying_caption and "48 slots" not in lying_caption, lying_caption)
     size_line = lua.eval("WarRoom:BankSizeReport(-1)")
     check("and /wr diag explains the number with the item that proved it",
           "last item in 48" in size_line, size_line)
@@ -3546,7 +3546,7 @@ def main() -> int:
         Harness.bankHonest = nil
         WarRoom:BagsUpdate()
     """)
-    check("and the caption says the measured 32, not a guessed 80", "32 slots" in bank_caption(),
+    check("the bank heading stays Personal Bank as inventory capacity changes", "PERSONAL BANK" in bank_caption() and "32 slots" not in bank_caption(),
           bank_caption())
 
     # ---- a real bank bag: the caption counts exactly what is drawn, and it follows the truth
@@ -3569,8 +3569,8 @@ def main() -> int:
     """)
     full = bank_entries()
     check("48 main-bank slots plus the purchased 12-slot bank bag are drawn", int(full) == 60, str(full))
-    check("the caption maps the main store and bank bag in a fixed 48 + 12 order",
-          "60 slots" in bank_caption() and "48 + 12" in bank_caption(), bank_caption())
+    check("the Personal Bank heading does not duplicate slot totals",
+          "PERSONAL BANK" in bank_caption() and "60 slots" not in bank_caption() and "48 + 12" not in bank_caption(), bank_caption())
     def bank_map():
         return lua.eval("""(function()
             local out = {}
@@ -3637,8 +3637,8 @@ def main() -> int:
         WarRoom:BankTick()
         WarRoom:BagsUpdate()
     """)
-    check("when the client settles, the caption corrects itself to the measured size",
-          "32 slots" in bank_caption() and bank_entries() == 32,
+    check("when the client settles, the Personal Bank heading remains stable",
+          "PERSONAL BANK" in bank_caption() and bank_entries() == 32,
           f"{bank_caption()}/{bank_entries()}")
     check("and /wr diag prints the very number the pane drew",
           "pane 32 slots" in lua.eval("WarRoom:BankSlotsReport()"),
@@ -3693,7 +3693,7 @@ def main() -> int:
     check("and the bank grid has exactly the slots the classic function reports",
           int(disagree_entries) == 48, str(disagree_entries))
     caption = lua.globals().WarRoomBagsBankLabel.GetText(lua.globals().WarRoomBagsBankLabel) or ""
-    check("and the caption above the grid says 48 slots", "48 slots" in caption, caption)
+    check("and the caption above the grid says Personal Bank", "PERSONAL BANK" in caption and "48 slots" not in caption, caption)
     report = lua.eval("WarRoom:BankSlotsReport()")
     check("and /wr diag names both sources and the answer",
           "C 90" in report and "global 48" in report, report)
@@ -3861,9 +3861,10 @@ def main() -> int:
           "%s/%s" % (lua.eval("WarRoom:BagColumns('bank')"), lua.eval("WarRoom:BagScale('bank')")))
     lua.execute("BankFrame:Hide() Harness:FireEventOn('WarRoomBags', 'BANKFRAME_CLOSED')")
     lua.execute("WarRoom:CloseBags()")
-    check("the panel has a Bags button",
-          lua.globals().WarRoomBagsBtn is not None and
-          harness.FireScript(harness, "WarRoomBagsBtn", "OnClick", "LeftButton") is True)
+    check("the panel has no Bags button and the inventory remains available by command",
+          lua.globals().WarRoomBagsBtn is None and lua.eval("type(WarRoom.ToggleBags) == 'function'"))
+    lua.execute('SlashCmdList["WARROOM"]("bags")')
+    check("/wr bags opens the inventory window", lua.eval("WarRoomBags:IsShown()") is True)
     lua.execute("WarRoom:CloseBags()")
 
     print("\nRebuild when the client refuses to re-anchor")

@@ -1579,6 +1579,23 @@ local function QueueTradeSkillScan()
 end
 
 local auctionatorUpdateRegistered = false
+local function FinishAuctionatorImport()
+	if not C.auctionatorImportPending then return false end
+	local enabled = not _G.WarRoomDB or _G.WarRoomDB.autoCheckerImport ~= false
+	C.auctionatorImportPending = false
+	if not enabled then return false end
+	local imported = C:ImportAuctionatorPrices(true)
+	if type(imported) == "number" and imported > 0 then C.auctionatorInitialImportComplete = true end
+	return imported
+end
+
+local function QueueAuctionatorImport()
+	-- ScanComplete fires after Auctionator processes the database; update now rather
+	-- than leaving the old list in place until the Auction House closes.
+	C.auctionatorImportPending = true
+	FinishAuctionatorImport()
+end
+
 local function SetupAuctionatorBridge()
 	local auctionator = _G.Auctionator
 	local api = type(auctionator) == "table" and auctionator.API and auctionator.API.v1
@@ -1605,7 +1622,7 @@ local function SetupAuctionatorBridge()
 		type(eventBus.Register) == "function" and #fullEvents > 0 then
 		C.auctionatorFullScanListener = { ReceiveEvent = function()
 			local enabled = not _G.WarRoomDB or _G.WarRoomDB.autoCheckerImport ~= false
-			if enabled then C.auctionatorImportPending = true end
+			if enabled then QueueAuctionatorImport() end
 		end }
 		pcall(eventBus.Register, eventBus, C.auctionatorFullScanListener, fullEvents)
 	end
@@ -1635,13 +1652,9 @@ end
 
 events:SetScript("OnEvent", function(_, event, arg1, arg2)
 	if event == "AUCTION_HOUSE_CLOSED" then
-		if C.auctionatorImportPending and (not _G.WarRoomDB or _G.WarRoomDB.autoCheckerImport ~= false) then
-			C.auctionatorImportPending = false
+		if C.auctionatorImportPending then
 			C.auctionatorDatabaseChanged = false
-			C:ImportAuctionatorPrices(true)
-			if ADDON == "WarRoom" and _G.WarRoom and _G.WarRoom.Refresh and _G.WarRoomFrame and _G.WarRoomFrame:IsShown() then
-				_G.WarRoom:Refresh()
-			elseif C.frame then C:Refresh() end
+			FinishAuctionatorImport()
 		end
 		return
 	elseif event == "GET_ITEM_INFO_RECEIVED" then

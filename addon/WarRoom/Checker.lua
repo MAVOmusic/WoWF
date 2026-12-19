@@ -967,6 +967,10 @@ function C:ImportAuctionatorPrices(silent)
 	QueueImportedMetadata(imported)
 	if not silent then Print(string.format("refreshed %d item prices from Auctionator · %s · no Checker scan started", itemCount, tostring(realm or "current realm"))) end
 	if self.Refresh then self:Refresh() end
+	if ADDON == "WarRoom" and _G.WarRoom and _G.WarRoom.Refresh and
+		_G.WarRoomFrame and _G.WarRoomFrame.IsShown and _G.WarRoomFrame:IsShown() then
+		_G.WarRoom:Refresh()
+	end
 	return itemCount
 end
 
@@ -1132,7 +1136,9 @@ local function VisibleList(self, tab)
 end
 
 local function ItemLink(entry)
-	if type(entry) ~= "table" or not entry.itemID then return tostring(entry and entry.name or "unknown item") end
+	if type(entry) ~= "table" then return "unknown item" end
+	if type(entry.link) == "string" and entry.link ~= "" then return entry.link end
+	if not entry.itemID then return tostring(entry.name or "unknown item") end
 	local name = type(entry.name) == "string" and entry.name ~= "" and entry.name or ("Item " .. entry.itemID)
 	return string.format("|Hitem:%d|h[%s]|h", entry.itemID, name)
 end
@@ -1633,6 +1639,26 @@ local function QueueTradeSkillScan()
 end
 
 local auctionatorUpdateRegistered = false
+local function FinishAuctionatorImport()
+	if not C.auctionatorImportPending then return false end
+	local enabled = not _G.WarRoomDB or _G.WarRoomDB.autoCheckerImport ~= false
+	C.auctionatorImportPending = false
+	C.auctionatorImportQueued = false
+	if not enabled then return false end
+	local imported = C:ImportAuctionatorPrices(true)
+	if type(imported) == "number" and imported > 0 then C.auctionatorInitialImportComplete = true end
+	-- ImportAuctionatorPrices refreshes Checker and, when integrated, WarRoom itself.
+	return imported
+end
+
+local function QueueAuctionatorImport()
+	-- ScanComplete is emitted only after Auctionator has processed the result table.
+	-- Import synchronously here so the open WarRoom panel updates as soon as that event
+	-- fires; there is no need to wait for the player to close the Auction House.
+	C.auctionatorImportPending = true
+	FinishAuctionatorImport()
+end
+
 local function SetupAuctionatorBridge()
 	local auctionator = _G.Auctionator
 	local api = type(auctionator) == "table" and auctionator.API and auctionator.API.v1
@@ -1659,7 +1685,7 @@ local function SetupAuctionatorBridge()
 		type(eventBus.Register) == "function" and #fullEvents > 0 then
 		C.auctionatorFullScanListener = { ReceiveEvent = function()
 			local enabled = not _G.WarRoomDB or _G.WarRoomDB.autoCheckerImport ~= false
-			if enabled then C.auctionatorImportPending = true end
+			if enabled then QueueAuctionatorImport() end
 		end }
 		pcall(eventBus.Register, eventBus, C.auctionatorFullScanListener, fullEvents)
 	end
@@ -1689,13 +1715,9 @@ end
 
 events:SetScript("OnEvent", function(_, event, arg1, arg2)
 	if event == "AUCTION_HOUSE_CLOSED" then
-		if C.auctionatorImportPending and (not _G.WarRoomDB or _G.WarRoomDB.autoCheckerImport ~= false) then
-			C.auctionatorImportPending = false
+		if C.auctionatorImportPending then
 			C.auctionatorDatabaseChanged = false
-			C:ImportAuctionatorPrices(true)
-			if ADDON == "WarRoom" and _G.WarRoom and _G.WarRoom.Refresh and _G.WarRoomFrame and _G.WarRoomFrame:IsShown() then
-				_G.WarRoom:Refresh()
-			elseif C.frame then C:Refresh() end
+			FinishAuctionatorImport()
 		end
 		return
 	elseif event == "GET_ITEM_INFO_RECEIVED" then
