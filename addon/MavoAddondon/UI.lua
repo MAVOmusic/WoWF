@@ -30,18 +30,18 @@ local GREY = "|cffb8b8b8"
 local GREEN = "|cff20ff20"
 local RED = "|cffff4040"
 
--- Defaults mirror Core.lua: Auction, Shopping and Fishing are visible on fresh profiles.
-local DEFAULT_TABS = { ah = true, shopping = true, fishing = true }
+-- Defaults mirror Core.lua: the trading and planning tabs are visible on fresh profiles.
+local DEFAULT_TABS = { ah = true, shopping = true, fishing = true, profs = true, money = true }
 
 local TABS = {
 	{ key = "level", label = "Level", icon = "Interface\\Icons\\INV_Misc_Map_01" },
 	{ key = "next", label = "Next", icon = "Interface\\Icons\\Ability_Hunter_SwiftStrike" },
 	{ key = "gear", label = "Gear", icon = "Interface\\Icons\\INV_Chest_Plate01" },
-	{ key = "profs", label = "Profs", icon = "Interface\\Icons\\Trade_BlackSmithing" },
-	{ key = "money", label = "Money", icon = "Interface\\Icons\\INV_Misc_Coin_01" },
 	{ key = "ah", label = "Auction", icon = "Interface\\Icons\\INV_Misc_Coin_02" },
 	{ key = "shopping", label = "Shopping", icon = "Interface\\Icons\\INV_Misc_Bag_08" },
 	{ key = "fishing", label = "Fishing", icon = "Interface\\Icons\\INV_Misc_Fish_02" },
+	{ key = "profs", label = "Professions", icon = "Interface\\Icons\\Trade_BlackSmithing" },
+	{ key = "money", label = "Levelling/Gold", icon = "Interface\\Icons\\INV_Misc_Coin_01" },
 }
 
 local frame, rows, tabs, statusText, headerText, hintText, tabLabel, selected, scanTimeText
@@ -54,6 +54,20 @@ local CHECKER_TABS = {
 }
 local scrollFrame, scrollBar, resizeGrip
 local filterChips, fishingSubtabs, fishingSubtabBackdrop
+local planningSubtabs, planningSubtabBackdrop
+local PLANNING_SUBTABS = {
+	profs = {
+		{ id = "skills", label = "Skill Plan" },
+		{ id = "roadmap", label = "Level 35 Roadmap" },
+		{ id = "legacy", label = "Legacy Points" },
+	},
+	money = {
+		{ id = "farms", label = "Gold Farms" },
+		{ id = "routes", label = "Trunk Routes" },
+		{ id = "milestones", label = "Milestones" },
+		{ id = "perks", label = "Perks" },
+	},
+}
 
 -- A FontString created without a template has NO font on the Midnight client and
 -- SetText() then raises "Font not set". Always give the template, then force a
@@ -88,7 +102,21 @@ local function Cut(text, limit)
 	if #text <= limit then
 		return text
 	end
-	return text:sub(1, limit - 3) .. "..."
+	local shortened = text:sub(1, limit - 3)
+	-- Lua string lengths are bytes; don't leave a broken UTF-8 code point at the
+	-- end of a compact row (several workbook labels contain arrows and en dashes).
+	local start = #shortened
+	while start > 0 do
+		local byte = shortened:byte(start)
+		if byte < 128 or byte > 191 then break end
+		start = start - 1
+	end
+	if start > 0 then
+		local lead = shortened:byte(start)
+		local expected = lead >= 240 and 4 or (lead >= 224 and 3 or (lead >= 192 and 2 or 1))
+		if expected > #shortened - start + 1 then shortened = shortened:sub(1, start - 1) end
+	end
+	return shortened .. "..."
 end
 
 local function Tick(flag)
@@ -250,6 +278,94 @@ local function MoneyRows()
 	return list
 end
 
+local function ActivePlanningSubtab(tabKey)
+	local db = WR:DB()
+	db.planningSubtabs = type(db.planningSubtabs) == "table" and db.planningSubtabs or {}
+	local allowed = PLANNING_SUBTABS[tabKey] or {}
+	local saved = db.planningSubtabs[tabKey]
+	for _, tab in ipairs(allowed) do
+		if tab.id == saved then return saved end
+	end
+	local default = allowed[1] and allowed[1].id or nil
+	db.planningSubtabs[tabKey] = default
+	return default
+end
+
+local function SkillsRows()
+	local list = {}
+	for _, p in ipairs(Data and Data.professions or {}) do
+		local current, cap = tonumber(p.current) or 0, tonumber(p.cap) or 0
+		local color = cap > 0 and current >= cap and RED or GREEN
+		table.insert(list, {
+			title = color .. tostring(p.name) .. "  " .. current .. "/" .. cap .. "|r",
+			detail = GREY .. Cut(p.band or p.next or "", 90) .. "|r",
+			kind = "info",
+		})
+		if p.next and p.next ~= "" then
+			table.insert(list, InfoRow(GOLD .. "Next · " .. tostring(p.name) .. "|r", p.next))
+		end
+	end
+	return list
+end
+
+local function RoadmapRows()
+	local wb = _G.WarRoomWorkbookData or {}
+	local list = { InfoRow(GOLD .. "Level 35 workbook roadmap · verify snapshot|r", wb.level35Caveat or "Verify skill values in game") }
+	for _, row in ipairs(wb.level35Roadmap or {}) do
+		table.insert(list, InfoRow(WHITE .. row.title .. "|r", row.detail))
+	end
+	return list
+end
+
+local function GoldFarmRows()
+	local wb = _G.WarRoomWorkbookData or {}
+	local list = { InfoRow(GOLD .. "Level-35 farms · target normal mobs 33–37|r", "Separate Level 35 snapshot vs character Level 27; gold/hour is an estimate, avoid elites") }
+	for _, row in ipairs(wb.level35GoldFarms or {}) do
+		table.insert(list, InfoRow(WHITE .. row.title .. "|r", row.detail))
+	end
+	return list
+end
+
+local function ProfessionLegacyRows()
+	local list = {}
+	local wb = _G.WarRoomWorkbookData or {}
+	table.insert(list, InfoRow(GOLD .. "Legacy craft milestones|r", "one-time account points; six crafting professions only"))
+	table.insert(list, InfoRow(GOLD .. "Verify baseline|r", wb.legacyBaseline or "Check current in-game points"))
+	for _, milestone in ipairs(wb.legacyMilestones or {}) do
+		if string.find(string.lower(milestone.title or ""), "craft", 1, true) then
+			table.insert(list, InfoRow(WHITE .. milestone.title .. "|r", milestone.detail))
+		end
+	end
+	return list
+end
+
+local function PlanningRows(tabKey)
+	local subtab = ActivePlanningSubtab(tabKey)
+	if tabKey == "profs" then
+		if subtab == "legacy" then return ProfessionLegacyRows() end
+		if subtab == "roadmap" then return RoadmapRows() end
+		return SkillsRows()
+	end
+	if subtab == "farms" then return GoldFarmRows() end
+	if subtab == "milestones" then
+		local list = { InfoRow(GOLD .. "Legacy progression|r", "Workbook baseline: 2 points; confirm current account total before tracking") }
+		local wb = _G.WarRoomWorkbookData or {}
+		for _, row in ipairs(wb.legacyMilestones or {}) do
+			table.insert(list, InfoRow(WHITE .. row.title .. "|r", row.detail))
+		end
+		return list
+	elseif subtab == "perks" then
+		local wb = _G.WarRoomWorkbookData or {}
+		local list = { InfoRow(GOLD .. "Per-character perk builds|r", "earned points are account-wide; each character allocates independently") }
+		for _, row in ipairs(wb.legacyPerks or {}) do
+			table.insert(list, InfoRow(WHITE .. row.title .. "|r", row.detail))
+		end
+		table.insert(list, InfoRow(GOLD .. "Verify baseline|r", wb.legacyBaseline or "Check current in-game points"))
+		return list
+	end
+	return MoneyRows()
+end
+
 local function AuctionRows()
 	if WR.AuctionRows then
 		local ok, list = pcall(WR.AuctionRows, WR)
@@ -280,7 +396,9 @@ local function FishingRows()
 end
 
 local BUILDERS = {
-	level = LevelRows, next = NextRows, gear = GearRows, profs = ProfRows, money = MoneyRows,
+	level = LevelRows, next = NextRows, gear = GearRows,
+	profs = function() return PlanningRows("profs") end,
+	money = function() return PlanningRows("money") end,
 	ah = AuctionRows, shopping = ShoppingRows, fishing = FishingRows,
 }
 
@@ -412,6 +530,7 @@ function WR:Refresh()
 		self:StyleTabs(tabKey)
 		if self.SyncFilters then self:SyncFilters() end
 		if self.SyncFishingSubtabs then self:SyncFishingSubtabs() end
+		if self.SyncPlanningSubtabs then self:SyncPlanningSubtabs() end
 
 		self.rowCount = #list
 		self.renderList = list
@@ -812,6 +931,74 @@ function WR:FishingSubtabBarHeight()
 	return self.fishingSubtabHeight or 0
 end
 
+function WR:PlanningSubtabBarHeight()
+	local key = self:ActiveTab()
+	if (key ~= "profs" and key ~= "money") or not planningSubtabs then return 0 end
+	return self.planningSubtabHeight or 0
+end
+
+function WR:SetPlanningSubtab(tabKey, id)
+	for _, tab in ipairs(PLANNING_SUBTABS[tabKey] or {}) do
+		if tab.id == id then
+			local db = self:DB()
+			db.planningSubtabs = type(db.planningSubtabs) == "table" and db.planningSubtabs or {}
+			db.planningSubtabs[tabKey] = id
+			self:Refresh()
+			return true
+		end
+	end
+	return false
+end
+
+function WR:PlanningSubtabLayout()
+	if not planningSubtabs then return end
+	local key = self:ActiveTab()
+	local activeTabs = PLANNING_SUBTABS[key] or {}
+	local listWidth = self.listWidth or 620
+	local gap, minWidth = 4, 88
+	local perRow = math.max(1, math.floor((listWidth + gap) / (minWidth + gap)))
+	local buttonWidth = math.floor((listWidth - ((perRow - 1) * gap)) / perRow)
+	local visibleIndex = 0
+	for _, button in ipairs(planningSubtabs) do
+		if button.parentTab == key then
+			visibleIndex = visibleIndex + 1
+			local row = math.floor((visibleIndex - 1) / perRow)
+			local column = (visibleIndex - 1) % perRow
+			button:SetSize(buttonWidth, 18)
+			button:ClearAllPoints()
+			button:SetPoint("TOPLEFT", frame, "TOPLEFT", 20 + column * (buttonWidth + gap),
+				-(44 + row * 21))
+		end
+	end
+	local rowsNeeded = math.ceil(#activeTabs / perRow)
+	self.planningSubtabHeight = rowsNeeded > 0 and (12 + rowsNeeded * 21) or 0
+	if planningSubtabBackdrop then
+		planningSubtabBackdrop:ClearAllPoints()
+		planningSubtabBackdrop:SetPoint("TOPLEFT", frame, "TOPLEFT", 16, -40)
+		planningSubtabBackdrop:SetSize(listWidth + 8, math.max(1, self.planningSubtabHeight - 4))
+	end
+end
+
+function WR:SyncPlanningSubtabs()
+	local key = self:ActiveTab()
+	local visible = key == "profs" or key == "money"
+	local selectedID = ActivePlanningSubtab(key)
+	for _, button in ipairs(planningSubtabs or {}) do
+		local inTab = button.parentTab == key
+		if visible and inTab then button:Show() else button:Hide() end
+		local active = visible and inTab and button.value == selectedID
+		if button.label and button.label.SetTextColor then
+			if active then button.label:SetTextColor(1, 0.82, 0)
+			else button.label:SetTextColor(0.78, 0.78, 0.78) end
+		end
+		button.active = active
+	end
+	if planningSubtabBackdrop then
+		if visible then planningSubtabBackdrop:Show() else planningSubtabBackdrop:Hide() end
+	end
+	if self.Layout then self:Layout() end
+end
+
 function WR:FishingSubtabLayout()
 	if not fishingSubtabs or #fishingSubtabs == 0 then return end
 	local listWidth = self.listWidth or 620
@@ -987,16 +1174,19 @@ function WR:Layout()
 	-- height of the previous size
 	if filterChips and self.ShopFilterLayout then pcall(function() self:ShopFilterLayout() end) end
 	if self.FishingSubtabLayout then pcall(function() self:FishingSubtabLayout() end) end
+	if self.PlanningSubtabLayout then pcall(function() self:PlanningSubtabLayout() end) end
 	local barHeight = self:ShopFilterBarHeight()
 	local fishingHeight = self.FishingSubtabBarHeight and self:FishingSubtabBarHeight() or 0
-	local viewHeight = math.max(120, height - 156 - barHeight - fishingHeight)
+	local planningHeight = self.PlanningSubtabBarHeight and self:PlanningSubtabBarHeight() or 0
+	local subtabHeight = math.max(fishingHeight, planningHeight)
+	local viewHeight = math.max(120, height - 156 - barHeight - subtabHeight)
 	WR.viewHeight = viewHeight
 
 	if scrollFrame then
 		pcall(function()
 			scrollFrame:ClearAllPoints()
 			scrollFrame:SetPoint("TOPLEFT", frame, "TOPLEFT", 24,
-				-(62 + barHeight + fishingHeight))
+				-(62 + barHeight + subtabHeight))
 			scrollFrame:SetSize(listWidth, viewHeight)
 		end)
 	end
@@ -1494,6 +1684,38 @@ function WR:Build(force)
 		WR:SyncFishingSubtabs()
 	end
 
+	local function planningStrip()
+		planningSubtabs = {}
+		planningSubtabBackdrop = frame:CreateTexture("WarRoomPlanningSubtabBackdrop", "BACKGROUND")
+		planningSubtabBackdrop:SetTexture("Interface\\Tooltips\\UI-Tooltip-Background")
+		if planningSubtabBackdrop.SetVertexColor then
+			planningSubtabBackdrop:SetVertexColor(0, 0, 0, 0.52)
+		end
+		for parentTab, sectionTabs in pairs(PLANNING_SUBTABS) do
+			for _, tab in ipairs(sectionTabs) do
+				local tabID, tabLabel = tab.id, tab.label
+				local button = MakeButton("WarRoomPlanningSubtab" .. parentTab .. tabID, frame, 100, 18,
+					tabLabel, 11)
+				button.value, button.parentTab = tabID, parentTab
+				button:SetScript("OnClick", function() WR:SetPlanningSubtab(parentTab, tabID) end)
+				button:SetScript("OnEnter", function()
+					if _G.GameTooltip and GameTooltip.SetOwner then
+						GameTooltip:SetOwner(button, "ANCHOR_TOP")
+						GameTooltip:AddLine(tabLabel, 1, 0.82, 0)
+						GameTooltip:AddLine("Open this workbook section", 1, 1, 1)
+						GameTooltip:Show()
+					end
+				end)
+				button:SetScript("OnLeave", function()
+					if _G.GameTooltip and GameTooltip.Hide then GameTooltip:Hide() end
+				end)
+				planningSubtabs[#planningSubtabs + 1] = button
+			end
+		end
+		WR:PlanningSubtabLayout()
+		WR:SyncPlanningSubtabs()
+	end
+
 	local function actionBar()
 		local LABELS = { "Done", "Skip", "Next", "Reset", "Help" }
 		for index = 1, 5 do
@@ -1546,7 +1768,8 @@ function WR:Build(force)
 	local stages = {
 		{ "shell", shell }, { "header", header }, { "tabs", tabStrip },
 		{ "rows", scrollRegion }, { "filters", filterStrip },
-		{ "fishing tabs", fishingStrip }, { "actionbar", actionBar },
+		{ "fishing tabs", fishingStrip }, { "planning tabs", planningStrip },
+		{ "actionbar", actionBar },
 		{ "finish", finish },
 	}
 	for _, entry in ipairs(stages) do
@@ -1578,6 +1801,7 @@ function WR:DiscardFrame()
 	rows, tabs, statusText, headerText, hintText, tabLabel, scanTimeText = nil, nil, nil, nil, nil, nil, nil
 	scrollFrame, scrollBar, resizeGrip = nil, nil, nil
 	filterChips = nil
+	planningSubtabs, planningSubtabBackdrop = nil, nil
 	WR.content, WR.rowCount = nil, 0
 	WR.discardedAt = time and time() or 0
 	return true

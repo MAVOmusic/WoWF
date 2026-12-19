@@ -9,6 +9,14 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — Mavo Addondon 1.0.1 — Professions, Levelling/Gold and rewards
+
+- `[ui]` Add **Professions** and **Levelling/Gold** main tabs after Auction, Shopping and Fishing, with compact sections for current skills, the Level 35 profession roadmap, gold farms, trunk routes, legacy milestones and perks.
+- `[data]` Transcribe concise Legacy Points and Level 35 roadmap/gold farm excerpts from the workbooks. The Level 35 workbook conflicts with `data/wowf.xlsx` (Level 27); the tab explicitly warns that its skills are not live character state.
+- `[checker]` Show Writ reputation and gold by tier plus one-time reputation/Favor rewards. Mark reputation accurately (the source does not give character XP) and state that regular writ Favor was not specified. Show common/uncommon crate Favor by tier; sort by highest confirmed Favor, then lowest combined AH cost. Rare/Elite crate values remain unconfirmed.
+- `[test]` Mavo Addondon 649/649, Checker 57/57, Level XP 6/6 and Forever Companion 52/52 all pass in simulation harnesses. No live-client validation; verify the visual layout and in-game item quality metadata.
+- `[release]` `release/MavoAddondon-1.0.1.zip` · SHA-256 `1a146ea871303eae8218e8caaa9d60ac85a278e4ae33d9ffe90fe92ac50e695d`.
+
 ## 2026-12-03 — Mavo Addondon 1.0.0 — Rename and unify the addon package
 
 - `[rename]` Move the addon folder and package from `WarRoom` to `MavoAddondon`; retain `/wr`, `WarRoomDB`, the prior XP saved variables, and internal global/frame names for compatibility. Remove/disable the old WarRoom install before installing the renamed package.

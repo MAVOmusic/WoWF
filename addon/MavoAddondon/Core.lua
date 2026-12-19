@@ -289,9 +289,9 @@ end
 -- ------------------------------------------------------------------ tabs
 
 -- Which tabs exist, in strip order (UI.lua fills the same list in tab order).
-WR.TabKeys = { "level", "next", "gear", "profs", "money", "ah", "shopping", "fishing" }
--- Auction, Shopping and the new Fishing HUD are available out of the box.
-WR.DEFAULT_TABS = { ah = true, shopping = true, fishing = true }
+WR.TabKeys = { "level", "next", "gear", "ah", "shopping", "fishing", "profs", "money" }
+-- Main workflow tabs are available on fresh profiles.
+WR.DEFAULT_TABS = { ah = true, shopping = true, fishing = true, profs = true, money = true }
 
 function WR:TabEnabled(key)
 	local db = self:DB()
@@ -322,7 +322,8 @@ function WR:ActiveTab()
 end
 
 local TAB_ALIAS = { auction = "ah", ah = "ah", shop = "shopping", shopping = "shopping",
-	money = "money", fishing = "fishing", fishhud = "fishing", profs = "profs",
+	money = "money", gold = "money", levelling = "money", leveling = "money",
+	fishing = "fishing", fishhud = "fishing", profs = "profs",
 	prof = "profs", profession = "profs", professions = "profs", gear = "gear",
 	level = "level", next = "next" }
 

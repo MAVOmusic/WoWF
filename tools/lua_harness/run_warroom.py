@@ -19,7 +19,7 @@ ROOT = HERE.parent.parent
 ADDON = ROOT / "addon" / "MavoAddondon"
 STUB = HERE / "wow_stub.lua"
 FILES = ["Data.lua", "Core.lua", "Auction.lua", "Tooltip.lua", "Bags.lua", "Scan.lua",
-         "Fishing.lua", "LevelXP.lua", "Checker.lua", "UI.lua", "Minimap.lua"]
+         "Fishing.lua", "WorkbookData.lua", "LevelXP.lua", "Checker.lua", "UI.lua", "Minimap.lua"]
 
 failures: list[str] = []
 count = 0
@@ -39,7 +39,7 @@ def main() -> int:
     lua = lupa.LuaRuntime(unpack_returned_tuples=True)
     lua.execute(STUB.read_text(encoding="utf-8"))
     harness = lua.globals().Harness
-    harness.addonVersion = "1.0.0"
+    harness.addonVersion = "1.0.1"
 
     def slot_click(name, button="RightButton"):
         """Click a slot button the way the client does: the mouse event first, then the click.
@@ -70,7 +70,7 @@ def main() -> int:
                       " return chunk(ns, nil) end")
     toc_text = (ADDON / "MavoAddondon.toc").read_text(encoding="utf-8")
     check("addon metadata publishes the Mavo Addondon title", "## Title: Mavo Addondon" in toc_text)
-    check("renamed addon starts at version 1.0.0", "## Version: 1.0.0" in toc_text)
+    check("feature update uses semantic patch version 1.0.1", "## Version: 1.0.1" in toc_text)
     check("Checker is bundled in the unified addon load list", "\nChecker.lua\n" in toc_text)
 
     print("Load")
@@ -183,6 +183,36 @@ def main() -> int:
     check("row font strings are registered", title is not None)
     check("the panel opens on Auction with the five Checker tabs",
           lua.eval("WarRoom:ActiveTab() == \"ah\" and WarRoomChecker ~= nil and #WarRoomBar1.label.text >= 0"))
+    writ_reference = lua.eval('WarRoomChecker:WarRoomRows("writs")')
+    writ_reference_text = " ".join(str(writ_reference[i].title or "") for i in range(1, len(writ_reference) + 1))
+    check("Writs view shows verified per-tier reputation and gold rewards",
+          all(token in writ_reference_text for token in ("300 rep", "225 rep", "175 rep", "6g", "2g 50s", "not character XP")),
+          writ_reference_text[:250])
+    check("Writs reference distinguishes one-time Favor rewards",
+          "4,000 rep + 30 favor" in writ_reference_text and "2,000 rep + 50 favor" in writ_reference_text,
+          writ_reference_text[-200:])
+    crate_reference = lua.eval('WarRoomChecker:WarRoomRows("crates")')
+    crate_reference_text = " ".join(str(crate_reference[i].title or "") for i in range(1, len(crate_reference) + 1))
+    check("Crates view records unconfirmed rare/elite reward caveat",
+          "unconfirmed" in crate_reference_text.lower() and "double favor" in crate_reference_text.lower(),
+          crate_reference_text)
+    lua.execute(r'''
+Harness.checkerItemsBefore = CheckerDB.items
+CheckerDB.items = {
+  {itemID=501, name="Waylaid Crate: Apprentice Ore", price=1000, quality=1, offers={{price=1000,quantity=1}}},
+  {itemID=502, name="Waylaid Crate: Journeyman Ore", price=5000, quality=2, offers={{price=5000,quantity=1}}},
+  {itemID=503, name="Copper Ore", price=10, offers={{price=10,quantity=20}}},
+  {itemID=504, name="Tin Ore", price=20, offers={{price=20,quantity=20}}},
+  {itemID=505, name="Silver Ore", price=20, offers={{price=20,quantity=10}}},
+  {itemID=506, name="Iron Ore", price=5, offers={{price=5,quantity=20}}},
+}
+Harness.crateRewardRows = WarRoomChecker:WarRoomRows("crates")
+CheckerDB.items = Harness.checkerItemsBefore
+''')
+    crate_order = lua.eval('function() local out={}; for _,r in ipairs(Harness.crateRewardRows) do if r.checkerEntry then out[#out+1]=r.checkerEntry.crate.itemID end end; return table.concat(out, ",") end')()
+    crate_reward_text = lua.eval('function() for _,r in ipairs(Harness.crateRewardRows) do if r.checkerEntry and r.checkerEntry.crate.itemID==502 then return r.detail end end return "" end')()
+    check("crate view ranks Merchant's Favor before total cost", crate_order == "502,501", str(crate_order))
+    check("crate listing shows its confirmed green Favor amount", "20 favor" in crate_reward_text, str(crate_reward_text))
     # ---- armour tiers: mail is a level-1 tier, only plate is gated (at 40)
     lua.execute("Harness.unitClass = 'Warror' Harness.unitClassToken = 'WARRIOR' Harness.unitLevel = 3"
                 " WarRoom.gearProfile = nil")
@@ -380,13 +410,13 @@ def main() -> int:
     check("unknown command says so", "unknown command" in harness.GetChatText(harness).lower())
 
     print("\nTabs")
-    # Default state: Auction, Shopping and the new Fishing HUD are immediately available.
+    # Default state: Auction, Shopping, Fishing and the two new workbook tabs are visible.
     lua.execute('SlashCmdList["WARROOM"]("tabs reset")')
     shown = [index for index in range(1, 9)
              if lua.globals()[f"WarRoomTab{index}"].IsShown(lua.globals()[f"WarRoomTab{index}"])]
-    check("auction, shopping and fishing are on by default", shown == [6, 7, 8], str(shown))
-    auction_tab = lua.globals().WarRoomTab6
-    check("the only tab sits at the top, under the header",
+    check("trading and workbook tabs are on by default", shown == [4, 5, 6, 7, 8], str(shown))
+    auction_tab = lua.globals().WarRoomTab4
+    check("Auction starts the visible tab stack below the header",
           auction_tab.y == -48 and auction_tab.point == "TOPLEFT",
           f"{auction_tab.point} {auction_tab.y}")
     harness.ResetChat(harness)
@@ -395,7 +425,7 @@ def main() -> int:
     check("/wr tabs lists every tab and its state",
           all(name in text for name in ("level", "gear", "auction" if False else "ah")),
           text[:120])
-    check("/wr tabs marks the disabled ones off", text.count("off") >= 5, str(text.count("off")))
+    check("/wr tabs marks the disabled ones off", text.count("off") >= 3, str(text.count("off")))
     lua.execute('SlashCmdList["WARROOM"]("tabs gear on")')
     check("a single tab can be switched on",
           lua.globals().WarRoomTab3.IsShown(lua.globals().WarRoomTab3) is True)
@@ -452,9 +482,9 @@ def main() -> int:
     check("the box is see-through", 0.3 <= alpha <= 0.7, str(alpha))
     check("the active tab shows its name in the box", "Gear" in tab_label(), tab_label())
     harness.FireScript(harness, "WarRoomTab5", "OnEnter")
-    check("hovering a tab floats its name", "Money" in tab_label(), tab_label())
+    check("hovering a tab floats its name", "Shopping" in tab_label(), tab_label())
     check("hovering a tab does not pop a second copy of the name in a tooltip",
-          not any("Money" in line for line in harness.tooltipLines),
+          not any("Shopping" in line for line in harness.tooltipLines),
           str(harness.tooltipLines))
     harness.FireScript(harness, "WarRoomTab5", "OnLeave")
     check("leaving a tab restores the active name", "Gear" in tab_label(), tab_label())
@@ -484,10 +514,26 @@ def main() -> int:
 
     check("gear tab renders", "wearing" in (gear_title.GetText(gear_title) or "").lower(),
           str(gear_title.GetText(gear_title))[:60])
-    harness.FireScript(harness, "WarRoomTab5", "OnClick")
+    harness.FireScript(harness, "WarRoomTab8", "OnClick")
     money_title = lua.globals().WarRoomRow1Title
-    check("money tab renders", "trunk routes" in (money_title.GetText(money_title) or "").lower(),
+    check("Levelling/Gold defaults to the workbook's Gold Farms section", "level-35 farms" in (money_title.GetText(money_title) or "").lower(),
           str(money_title.GetText(money_title))[:60])
+    check("Levelling/Gold tab exposes its compact subtabs",
+          lua.globals().WarRoomPlanningSubtabmoneyroutes.IsShown(lua.globals().WarRoomPlanningSubtabmoneyroutes) is True and
+          lua.globals().WarRoomPlanningSubtabmoneyfarms.IsShown(lua.globals().WarRoomPlanningSubtabmoneyfarms) is True,
+          "Gold Farms and Trunk Routes")
+    lua.execute('WarRoom:SetPlanningSubtab("money", "routes")')
+    check("Trunk Routes workbook section renders", "trunk routes" in
+          (money_title.GetText(money_title) or "").lower(), str(money_title.GetText(money_title))[:60])
+    lua.execute('WarRoom:SetTab("profs")')
+    check("Professions tab exposes workbook section subtabs",
+          lua.globals().WarRoomPlanningSubtabprofslegacy.IsShown(lua.globals().WarRoomPlanningSubtabprofslegacy) is True and
+          lua.globals().WarRoomPlanningSubtabprofsroadmap.IsShown(lua.globals().WarRoomPlanningSubtabprofsroadmap) is True,
+          "Legacy Points and Level 35 Roadmap")
+    lua.execute('WarRoom:SetPlanningSubtab("profs", "roadmap")')
+    roadmap_text = " ".join(str(lua.globals()[f"WarRoomRow{i}Detail"].GetText(lua.globals()[f"WarRoomRow{i}Detail"]) or "") for i in range(1, 7))
+    check("roadmap flags conflicting workbook snapshots", "conflicts with data/wowf.xlsx" in roadmap_text,
+          roadmap_text[:200])
 
     print("\nFishing HUD")
     check("generated WarRoom data contains fishing reference pages",
@@ -1670,7 +1716,7 @@ def main() -> int:
           head_row is not None and head_row["link"] is not None and head_row["icon"] is not None,
           str(head_row["link"] if head_row is not None else None))
     lua.execute('SlashCmdList["WARROOM"]("tabs all")')
-    harness.FireScript(harness, "WarRoomTab7", "OnClick")
+    harness.FireScript(harness, "WarRoomTab5", "OnClick")
     check("the shopping tab renders", "upgrades for level" in
           (lua.globals().WarRoomRow1Title.GetText(lua.globals().WarRoomRow1Title) or "").lower(),
           str(lua.globals().WarRoomRow1Title.GetText(lua.globals().WarRoomRow1Title))[:80])
