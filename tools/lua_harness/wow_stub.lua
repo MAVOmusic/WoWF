@@ -143,6 +143,18 @@ DEFAULT_CHAT_FRAME = {
 	end,
 }
 
+-- The production chat bridge uses hooksecurefunc; emulate its post-hook behavior for
+-- the plain-Lua harness so Auctionator completion lines can exercise the import path.
+function hooksecurefunc(target, method, callback)
+	assert(type(target) == "table" and type(target[method]) == "function")
+	local original = target[method]
+	target[method] = function(...)
+		local result = original(...)
+		callback(...)
+		return result
+	end
+end
+
 -- Screen rectangle of a region: parent assumed to start at 0,0 (good enough for
 -- "does this button land inside the window" checks).
 function Rect(region)
@@ -319,7 +331,8 @@ local function NewFrame(frameType, name, parent)
 	function frame:SetSize(width, height) self.width, self.height = width, height end
 	function frame:SetFrameStrata(strata) self.strata = strata end
 	function frame:GetFrameStrata() return self.strata or "MEDIUM" end
-	function frame:EnableMouse() end
+	function frame:EnableMouse(value) self.mouseEnabled = value ~= false end
+	function frame:IsMouseEnabled() return self.mouseEnabled ~= false end
 	function frame:SetMovable()
 		self.movable = true
 	end

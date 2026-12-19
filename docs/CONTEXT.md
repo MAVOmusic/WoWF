@@ -4,9 +4,17 @@
 > It is not a summary of the code — it is the memory of *why* the repo exists.
 > Never delete entries. Append, then correct.
 
-Last updated: **2026-12-03** · Repo version: **v0.7.43 candidate** · WarRoom 0.5.33 bank transfers are live-confirmed; WarRoom 0.5.34 adds character-panel opening for enchant-targeting items and needs live verification.
+Last updated: **2026-12-03** · Repo version: **v0.7.59 candidate** · WarRoom **0.6.3** and Checker **0.2.5** are packaged candidates; the new Guild Bank and compact inventory layout remain simulation-only pending live-client validation.
 
-### Current WarRoom acceptance state (0.5.34 candidate)
+### Current WarRoom acceptance state (0.6.3 candidate)
+
+- WarRoom 0.6.3 brings the Personal Bank footer directly beneath its grid, adds the divider before the backpack grid, preserves the money-left/backpack-free-right footer, and tightens vertical spacing while resizing slot buttons to fit the pane.
+- Guild Bank open now brings up the shared pane, exposes accessible bank tabs, hides the Blizzard frame without destroying its native secure item handlers, and securely deposits/withdraws by right-click. Generated native `/click` routes pass harness checks; do not treat that as live-client confirmation.
+- Both Checker variants refresh on Auctionator's explicit scan completion and use an `Auctionator: Finished processing … items` chat-message fallback, rather than waiting for the Auction House to close.
+- Verification: WarRoom **636/636**, Checker **57/57**, Level XP **6/6**, Forever Companion **52/52** in headless simulations. Guild Bank interaction/layout and Auctionator fallback still require validation in WoW Forever.
+- Release candidates: `release/WarRoom-0.6.3.zip` · SHA-256 `306ff42da903bf1039ffbcae070549ce1cb5006ee5404deaaec8b13c41237307`; `release/Checker-0.2.5.zip` · SHA-256 `b26d3e553938cac033700c1526d94b5a8ace3865f162ee16ca5f3453b4929c21`.
+
+### Historical WarRoom acceptance state (0.5.34)
 
 - Candidate artifact: `release/WarRoom-0.5.34.zip` · SHA-256 `a2db0b7e29b859db5b53b2d003c466b18d6937ef23fdec3e8b510a4a3b784a45`.
 - Latest live report confirms: scrolls are used; Craftsman's Writ right-click behavior is now working; food is consumed; Bright Baubles right-click works; switching the item after a bad attempt works; no extra black spaces; no error/chat spam or visible macro behavior. Bank placements now work properly.
@@ -81,6 +89,7 @@ no realm field and no numeric character id. **Identity = `region + slug`.**
 | D16 | 2026-11-27 | `fetched_at` only advances when the capture hash changes | A rebuild must never claim a fresher armory snapshot than we actually took |
 | D17 | 2026-12-02 | Snapshot history lives in `data/snapshots.json`, appended by `parse_armory.py` | The `snapshot` table is rebuilt every run, so history stored only there is lost |
 | D18 | 2026-12-02 | Fishing advice is data (`wreck-*` rows + `docs/FISHING.md`), not chat only | The question will come back at 35, 40 and 60; the pool map should persist |
+| D19 | 2026-12-03 | Auctionator scan completion refreshes Checker immediately, with its finished-processing chat line as fallback; Guild Bank transfers use secure clicks on Blizzard's native item buttons | Event delivery and AH-close timing vary by client; invoking protected transfer APIs from addon Lua is unsafe, so completion hooks and hardware-driven native actions are the supported routes |
 
 ---
 

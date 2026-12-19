@@ -9,6 +9,14 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — WarRoom 0.6.3 / Checker 0.2.5 — Guild Bank transfers and compact inventory layout
+
+- `[bags]` Tighten the vertical layout and shrink slot buttons to the available panel dimensions. Put the Personal Bank label/free-slot footer below its slots, separate it from backpack slots with a divider, and preserve money-left/backpack-free-right at the bottom.
+- `[guild-bank]` Automatically open the shared WarRoom pane on Guild Bank open, add viewable guild-tab controls and per-kind layout settings, and hide/restore the Blizzard window while keeping its native secure item handlers. Right-click player-bag items to deposit and guild items to withdraw; transfer checks require source and destination changes.
+- `[checker]` Refresh both Checker variants at Auctionator scan completion, including the `Auctionator: Finished processing … items` chat-message fallback, without waiting for AH close.
+- `[test]` WarRoom 636/636 and Checker 57/57 checks pass; Level XP 6/6 and Forever Companion 52/52 are simulation coverage only. No live-client validation was performed for these changes.
+- `[release]` `release/WarRoom-0.6.3.zip` · SHA-256 `306ff42da903bf1039ffbcae070549ce1cb5006ee5404deaaec8b13c41237307`; `release/Checker-0.2.5.zip` · SHA-256 `b26d3e553938cac033700c1526d94b5a8ace3865f162ee16ca5f3453b4929c21`.
+
 ## 2026-12-03 — WarRoom 0.6.2 — Refresh Checker on scan completion and refine responsive views
 
 - `[checker]` Import Auctionator prices immediately after full or incremental scan completion and refresh the visible WarRoom Checker without waiting for the Auction House to close; preserve supplied item links.

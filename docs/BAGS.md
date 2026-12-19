@@ -1,10 +1,11 @@
 # Bags — one window, the way Bagnon does it
 
-**Status: 0.5.34 candidate; bauble/sharpening-stone character-panel behavior needs live confirmation.**
-Opened with **B**, the panel's **Bags** button, or `/wr bags`. Harness: **560/560 + 47/47** (simulated).
-The user confirmed bank right-click transfers now work in both directions. The 0.5.33 secure
-item-button transfer route is live-accepted; it records success only after both source and destination
-contents change.
+**Status: WarRoom 0.6.3 candidate; simulation passes, Guild Bank and revised layout still need live-client confirmation.**
+Opened with **B**, the panel's **Bags** button, or `/wr bags`. Harness: **636/636 WarRoom checks** (simulated).
+Personal-bank right-click transfers are live-confirmed from earlier versions. This change adds an
+interactive Guild Bank pane and the compact Personal Bank → backpack layout; these new behaviors
+have not been validated in game. Transfers use secure clicks on Blizzard's native item buttons and
+are reported only after source and destination counts change.
 
 > **Right click, 0.5.34 candidate.** Away from banking, the fixed secure `/use <bag> <slot>` path is
 > preserved. After the client reports an enchantment/item-targeting state, WarRoom opens the
@@ -24,7 +25,7 @@ data stay theirs (the standing third-party rule, D22).
 
 ## What it does — and what it deliberately does not
 
-| Bagnon does | WarRoom 0.5.0 |
+| Bagnon does | WarRoom 0.6.3 candidate |
 |---|---|
 | One frame holding the backpack and all bags in a single grid | **yes** — 12 columns, backpack then bags 1–4 |
 | Bank window (bank slots + bank bags) | **yes** — its own pane while the bank is open |
@@ -38,7 +39,7 @@ data stay theirs (the standing third-party rule, D22).
 | Remembers position | **yes** — `WarRoomDB.bagsPosition` |
 | Sort / Clean Up | **no** — a vanilla 1.12 client has no server-side sort; moving items by hand would be a bot, not a UI |
 | Offline data for other characters (BagBrother) | **no** — that needs a bank of saved variables from characters we have not added yet |
-| Guild bank | **no** — no guild bank on this client |
+| Guild bank | **yes** — on `GUILDBANKFRAME_OPENED`, use the shared pane, show viewable tabs, hide the Blizzard window, and allow secure right-click deposits/withdrawals through native item handlers |
 
 ## Controls
 
@@ -46,7 +47,9 @@ data stay theirs (the standing third-party rule, D22).
 |---|---|
 | Left click a slot | pick the stack up (`PickupContainerItem`) |
 | Drag out / drop on a slot | same call on both ends — this is how items move |
-| Right click a slot | use/eat one (secure `type`/`macrotext` + `type2`/`macrotext2`, released edge) |
+| Right click a backpack item while Guild Bank is open | securely deposit it into the first available guild slot through Blizzard's native item buttons |
+| Right click a Guild Bank item | securely withdraw it through the native Guild Bank item-button handler |
+| Right click another inventory slot | use/eat one (secure `type`/`macrotext` + `type2`/`macrotext2`, released edge) |
 | Hover a slot | normal item tooltip **plus** Vendor / Auction prices, Shift for stack totals |
 | Type in the search box | everything that does not match fades out |
 | B / `/wr bags` / the panel's Bags button | open or close |
@@ -54,6 +57,26 @@ data stay theirs (the standing third-party rule, D22).
 | B while ours is open | close WarRoom **and** the client's bag windows |
 | Red X | close WarRoom; the client's bags do not come back behind it |
 | Drag the frame | move it; the position is saved |
+
+## 0.6.3 layout and Guild Bank behavior
+
+The live Personal Bank pane is ordered top-to-bottom as search, bank slot grid, a compact footer
+row with **Personal Bank** at left and bank free slots at right, a divider, backpack/character-bag
+slots, then money at bottom-left and backpack free slots at bottom-right. Slot buttons themselves
+shrink to fit the saved width and height so text and grid do not overlap. The bank and backpack
+footers stay separate; the bank count no longer replaces the original money/free-space row.
+
+When the Guild Bank opens, WarRoom opens this same pane with its own saved `guild` view settings,
+creates buttons for viewable guild tabs, and sets the Blizzard Guild Bank frame transparent and
+mouse-disabled while retaining it for Blizzard's secure item actions. Right-clicking a personal-bag
+item deposits it into the first empty accessible guild slot; right-clicking a guild item withdraws
+it. The test harness verifies the generated `/click` macros and frame restoration, but it cannot
+prove the client's live protected-action behavior. Left-click/drag is not the guild-transfer route;
+use the secure right-click actions.
+
+Auctionator's explicit scan-completion event remains preferred; Checker also recognizes its
+`Auctionator: Finished processing … items` completion chat line and refreshes immediately without
+waiting for the Auction House to close.
 
 ## How it is built
 
