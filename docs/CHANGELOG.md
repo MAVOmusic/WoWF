@@ -9,6 +9,15 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — WarRoom 0.6.2 — Refresh Checker on scan completion and refine responsive views
+
+- `[checker]` Import Auctionator prices immediately after full or incremental scan completion and refresh the visible WarRoom Checker without waiting for the Auction House to close; preserve supplied item links.
+- `[header]` Resize the character heading and result typography with the panel; remove Bags and Reload controls and put Scan Me in Reload's former position.
+- `[auction]` Replace the Auction snapshot label with a right-aligned `Refreshed … ago` status.
+- `[bags]` Remove the Bags title, center search, provide Personal Bank footer labels/counts, and resize the actual slot buttons to fit the available grid area.
+- `[test]` WarRoom 627/627, Checker 55/55, Level XP 6/6 plus resize smoke test, and Forever Companion 52/52; harness simulation only, not in-game validation.
+- `[release]` `release/WarRoom-0.6.2.zip` · SHA-256 `09b0fc60a4a082c3bf45619d35af4e00cb4615ed4b20a64925b165a25ce7ace3`.
+
 ## 2026-12-03 — WarRoom 0.6.1 — Repair Checker display, XP visibility, and inventory reflow
 
 - `[checker]` Sort displayed opportunities by total cost, group affordable and unaffordable rows, render linked/icon rows with a green price and second-line cost/total, remove duplicate-name/old writ-limit copy, and show imported count, scan age, and Auctionator snapshot as a width-responsive three-part footer. Reward text is only shown when a reward value exists in the data.
