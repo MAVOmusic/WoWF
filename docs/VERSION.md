@@ -5,6 +5,22 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.60 — 2026-12-03 — "Mavo Addondon 1.0.0: renamed unified package"
+
+**Status:** candidate; bundled Checker and core behavior simulation checks pass; renamed-folder startup and live-client UI/actions still need in-game confirmation · **Addon:** Mavo Addondon 1.0.0
+**Package:** `release/MavoAddondon-1.0.0.zip` · SHA-256 `61812627e36534df45fd2e6ea8db7ce2f7d008a67687f419d9939e0a05995079`
+
+### Added / changed
+- Rename the addon folder/title/archive to MavoAddondon and reset the addon version line to 1.0.0.
+- Preserve `WarRoomDB`, the XP saved-variable names, internal globals, and `/wr` command family for existing profiles and aliases.
+- Keep Checker inside the unified addon; the standalone Checker folder/archive remains optional.
+
+### Verification
+- Mavo Addondon harness: **639/639**; Checker: **57/57**; Level XP: **6/6**; Forever Companion: **52/52**. All are simulations; renamed addon identity and embedded Checker loading are tested under `MavoAddondon`.
+- No live-client validation is claimed.
+
+---
+
 ## v0.7.59 — 2026-12-03 — "WarRoom 0.6.3 / Checker 0.2.5: Guild Bank transfers and compact inventory"
 
 **Status:** candidate; WarRoom 636/636 and Checker 57/57 simulation checks pass; Guild Bank, layout, and Auctionator completion behavior still need live-client confirmation · **Addons:** WarRoom 0.6.3, Checker 0.2.5

@@ -1,13 +1,13 @@
-# War Room
+# Mavo Addondon
 
-WarRoom — planning, auction and shopping tools, now with a live fishing journal/HUD and feature guide.
+Mavo Addondon 1.0.0 — character planning, Auction House analysis, shopping, inventory, and the live Fishing journal/HUD. Checker is included in this addon; the standalone Checker addon is not required and should be disabled while using the bundled copy to avoid duplicate Checker panels.
 
 ## Install
 
-1. Put the `WarRoom` folder into `World of Warcraft\_retail_\Interface\AddOns\`
-   (or unzip `release/WarRoom-<version>.zip` there — it already contains the folder).
-2. **Restart the client** (a new addon is not picked up by `/reload`).
-3. Type `/wr`.
+1. Remove or disable the older `WarRoom` addon folder to avoid loading both copies. Keep the saved variables; Mavo Addondon 1.0.0 reuses them.
+2. Put the `MavoAddondon` folder into `World of Warcraft\_forever_\Interface\AddOns\` (or unzip `release/MavoAddondon-1.0.0.zip` there — it contains that folder).
+3. **Restart the client** (a renamed addon folder is not picked up by `/reload`).
+4. Type `/wr`; the legacy slash commands and saved data are retained for compatibility.
 
 ## The panel
 
@@ -18,7 +18,7 @@ WarRoom — planning, auction and shopping tools, now with a live fishing journa
 | **Gear** | Every slot from the last armory capture; empty slots marked |
 | **Profs** | Skill / cap, capped skills flagged, the next step |
 | **Money** | Trunk routes by boxes/hour, and what trunks are worth |
-| **Auction** | Checker analysis: BS Profit, AH → Vendor, Vendor → AH, Writs, and Crates. Uses Auctionator prices and the WarRoom scrollable list; no separate Auction House tab. |
+| **Auction** | Checker analysis: BS Profit, AH → Vendor, Vendor → AH, Writs, and Crates. Uses Auctionator prices and Mavo Addondon’s scrollable list; no separate Auction House tab. |
 | **Shopping** | Searchable item upgrade list with quality/category filters |
 | **Fishing** | Live cast/catch session counters; Catch Journal; session history and goals; live Fishing/Cooking skill; secure cast control with lure/effect timers; recognized pole/lure scan with click-to-equip/use; guide subtabs |
 
@@ -31,7 +31,7 @@ The compact Fishing HUD is opt-in and hidden by default so another fishing addon
 
 The key cycles **Cast → catch → Cast**: after the Fishing cast completes, the configured key temporarily becomes WoW's built-in **Interact With Target** action, backed by soft-interact targeting; no mouseover or pointer placement on the bobber is required. Loot resolution restores the key to casting. The HUD reads the current key binding for its Cast button (including a changed or secondary binding) instead of assuming the default; Ctrl+F is assigned only when free. Configure with `/wr fishing bind ALT-F`, or remove it with `/wr fishing bind off`. Secure actions and resizing are unavailable in combat.
 
-The Fishing journal recognizes player Fishing cast events (`SENT`, `START`, `CHANNEL_START`, and `SUCCEEDED`) and records linked self-loot received within 90 seconds; a matching bobber loot window can also confirm a catch when chat attribution is absent. One cast remains one catch across multiple loot messages. The session catch total updates both the compact HUD and Fishing tab. The Catch Journal is local to the character and is not imported from another addon. Loot without an item link, self-loot attribution, or bobber confirmation cannot be safely assigned an item. Fishing gear values are shown only for known item IDs; other candidates remain unscored. Cooking and Field Guide content is currently reference/status information: WarRoom does not craft recipes, place camps, alter the global auto-loot setting, or bundle voice recordings.
+The Fishing journal recognizes player Fishing cast events (`SENT`, `START`, `CHANNEL_START`, and `SUCCEEDED`) and records linked self-loot received within 90 seconds; a matching bobber loot window can also confirm a catch when chat attribution is absent. One cast remains one catch across multiple loot messages. The session catch total updates both the compact HUD and Fishing tab. The Catch Journal is local to the character and is not imported from another addon. Loot without an item link, self-loot attribution, or bobber confirmation cannot be safely assigned an item. Fishing gear values are shown only for known item IDs; other candidates remain unscored. Cooking and Field Guide content is currently reference/status information: Mavo Addondon does not craft recipes, place camps, alter the global auto-loot setting, or bundle voice recordings.
 
 ## Commands
 
@@ -53,7 +53,7 @@ The Fishing journal recognizes player Fishing cast events (`SENT`, `START`, `CHA
 | `/wr ah` | open the Auction tab with the five Checker analysis views |
 | `/wr import now` · `import on` · `import off` | manually import Auctionator prices, or enable/disable automatic imports at Auctionator scan completion |
 | `/wr xp show` · `xp hide` · `xp toggle` | show/hide the merged Level XP HUD (shown by default; `/wr xp hide` persists) |
-| `/wr bags client` | switch between WarRoom's bags and the client's own bag window (for Bagnon development/testing) |
+| `/wr bags client` | switch between Mavo Addondon's inventory and the client's own bag window (for Bagnon development/testing) |
 | `/wr bagviews` · `/wr bagviews bank columns 16` · `/wr bagviews guild columns 10` | inspect or set per-kind grid columns/scale; drag the lower-right grip to resize (slots reflow/shrink; labels keep their size) |
 | `/wr tabs` | list the tabs (auction, shopping, …) · `tabs <name> on\|off` · `tabs all` · `tabs reset` |
 | `/wr size` | print the size · `size <width> <height>` · `size reset` (or drag the corner) |
@@ -66,11 +66,11 @@ The Fishing journal recognizes player Fishing cast events (`SENT`, `START`, `CHA
 | `/wr status` | character, data build, progress |
 | `/wr diag` | versions, data counts, panel state — paste this when reporting a bug |
 
-The inventory pane orders search, Personal Bank slots and their compact label/free-space footer, a divider, backpack/bag slots, then the original money-left/free-space-right footer. Slots shrink to fit both resize dimensions. Opening the Guild Bank automatically opens the same WarRoom pane, hides the Blizzard window while preserving it for secure native item actions, and exposes viewable tabs; right-click a bag item to deposit it or a guild item to withdraw it. Guild transfers are routed through Blizzard's secure item-button handlers, never direct protected pickup/store calls. Auctionator scan completion refreshes Checker immediately, including its `Finished processing … items` chat line fallback, without waiting for the AH to close. The panel has no Bags or Reload buttons: use `/wr bags` (or B) for inventory, `/wr rebuild` to redraw WarRoom, and `/wr reload` only when you intentionally want a full UI reload. Toggling a Dummy addon cannot unload/re-execute already-loaded WarRoom Lua.
+The inventory pane orders search, Personal Bank slots and their compact label/free-space footer, a divider, backpack/bag slots, then the original money-left/free-space-right footer. Slots shrink to fit both resize dimensions. Opening the Guild Bank automatically opens the same Mavo Addondon pane, hides the Blizzard window while preserving it for secure native item actions, and exposes viewable tabs; right-click a bag item to deposit it or a guild item to withdraw it. Guild transfers are routed through Blizzard's secure item-button handlers, never direct protected pickup/store calls. Auctionator scan completion refreshes Checker immediately, including its `Finished processing … items` chat line fallback, without waiting for the AH to close. The panel has no Bags or Reload buttons: use `/wr bags` (or B) for inventory, `/wr rebuild` to redraw Mavo Addondon, and `/wr reload` only when you intentionally want a full UI reload. Toggling a Dummy addon cannot unload/re-execute already-loaded WarRoom Lua.
 
 ## Files
 
-- `WarRoom.toc` — load order: Data → Core → fishing and inventory modules → UI, `## Interface: 16001`
+- `MavoAddondon.toc` — load order: Data → Core → fishing and inventory modules → UI, `## Interface: 16001`
 - `Core.lua` — saved state, plan logic, slash commands, events (every handler in `pcall`)
 - `Fishing.lua` — cast/loot event attribution, session journal, goals, live skills and click-guarded pole/lure helpers
 - `UI.lua` — the panel: icon tabs outside the left border with black-boxed names, 16-row list and Fishing subtabs

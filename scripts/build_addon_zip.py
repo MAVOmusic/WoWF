@@ -8,7 +8,7 @@ Deterministic on purpose: sorted entries and a fixed timestamp, so rebuilding th
 same version produces a byte-identical file (no pointless git churn).
 
 Usage:
-    python3 scripts/build_addon_zip.py [--outdir release] [--addon WarRoom]
+    python3 scripts/build_addon_zip.py [--outdir release] [--addon MavoAddondon]
 """
 from __future__ import annotations
 

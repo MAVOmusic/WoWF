@@ -147,7 +147,7 @@ function WR:CreateMinimapButton()
 		button:SetScript("OnEnter", function()
 			if _G.GameTooltip and GameTooltip.SetOwner then
 				GameTooltip:SetOwner(button, "ANCHOR_LEFT")
-				GameTooltip:AddLine("War Room", 1, 0.82, 0)
+				GameTooltip:AddLine("Mavo Addondon", 1, 0.82, 0)
 				GameTooltip:AddLine("Left click: open", 1, 1, 1)
 				GameTooltip:AddLine("Right click: auction tab", 1, 1, 1)
 				GameTooltip:AddLine("Drag: move it anywhere on screen", 0.6, 0.6, 0.6)

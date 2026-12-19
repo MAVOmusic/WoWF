@@ -3,7 +3,7 @@
 Drop-in area. Paste addon folders here **exactly as they are in `Interface\AddOns`**, and we work
 through them one at a time.
 
-This folder is **reference only**. Nothing in here is copied into `addon/WarRoom` or
+This folder is **reference only**. Nothing in here is copied into `addon/MavoAddondon` or
 `addon/ForeverCompanion` — see the third-party rule in [`docs/WARROOM.md`](../docs/WARROOM.md) (D22):
 their Lua, textures and databases stay theirs; we transcribe the *data* we need and credit it.
 

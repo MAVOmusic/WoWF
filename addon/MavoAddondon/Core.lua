@@ -760,14 +760,13 @@ function WR:Help()
 	self:Config("/wr button · buttonpos · angle <degrees> · resetpos (panel)")
 	self:Config("/wr size · size reset · size <width> <height>")
 	self:Config("/wr reload (re-reads every addon, like /reload)")
-	self:Config("/wr bags — one window for every bag (also the B key) · bank · bags client toggles WarRoom/Bagnon ownership")
+	self:Config("/wr bags — one window for every bag (also the B key) · bank · bags client toggles Mavo Addondon/Bagnon ownership")
 	self:Config("/wr xp [show|hide|toggle] — optional Level XP HUD · /wr import [now|on|off] — refresh Checker prices; automatic import can be disabled")
 	self:Config("/wr bankslots <n> — pin the bank grid size when the client lies · bankslots auto")
-	self:Config("/wr use — exact bag/slot secure /use on right-click (fixed; no fallback cycling) · " ..
-		"at the bank right-click transfer is unavailable because the client API is protected; " ..
-		"use drag/drop or left-pickup · use force tries each protected API once · use openbag " ..
-		"keeps the client's bag window open")
-	self:Config("/wr bags client — use the client's own bag window instead of WarRoom's " ..
+	self:Config("/wr use — exact bag/slot secure /use on right-click · at the personal or Guild Bank, " ..
+		"right-click transfers through Blizzard's native secure item handlers · use force is diagnostic only · " ..
+		"use openbag keeps the client's bag window open")
+	self:Config("/wr bags client — use the client's own bag window instead of Mavo Addondon's " ..
 		"(never both) · /wr bags returns to WarRoom's pane")
 	self:Config("/wr bagviews — columns, scale and place for each kind (bags · bank · guild) · " ..
 		"bagviews columns 14 · bagviews bank columns 16 · bagviews reset")
@@ -787,7 +786,7 @@ local function UseWarRoomBags(self)
 	if self.TakeOverBagKeys then pcall(function() self:TakeOverBagKeys() end) end
 	if self.HookBlizzardFrames then pcall(function() self:HookBlizzardFrames() end) end
 	if changed then
-		self:Print("WarRoom's bag pane is back " .. GREY ..
+		self:Print("Mavo Addondon's inventory pane is back " .. GREY ..
 			"— B opens it; the client's bag window is closed|r")
 	end
 	return changed
@@ -862,9 +861,9 @@ local COMMANDS = {
 				self:HookBlizzardFrames()
 				self:CloseBags()
 				self:Print("the client's own bag window is back: " .. GREY ..
-					"press B (or click a bag). WarRoom's pane will not open beside it.|r")
+					"press B (or click a bag). Mavo Addondon's pane will not open beside it.|r")
 			else
-				self:Print("WarRoom takes the bag window again " .. GREY ..
+				self:Print("Mavo Addondon takes the inventory window again " .. GREY ..
 					"— press B to open it|r")
 				self:TakeOverBagKeys()
 				self:HookBlizzardFrames()

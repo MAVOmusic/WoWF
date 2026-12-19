@@ -1,4 +1,4 @@
-local ADDON_NAME = "WarRoom"
+local ADDON_NAME = "MavoAddondon"
 local DEFAULTS = {
     point = "BOTTOMLEFT",
     relativePoint = "BOTTOMLEFT",

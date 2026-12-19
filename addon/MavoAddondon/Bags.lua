@@ -2905,7 +2905,7 @@ local function BuildBags()
 			end
 			if self.guildSource then
 				if self.link then
-					WR:Print("use right-click to withdraw a Guild Bank item; WarRoom routes it through the client's secure handler")
+					WR:Print("use right-click to withdraw a Guild Bank item; Mavo Addondon routes it through the client's secure handler")
 				end
 				return
 			end
@@ -4712,7 +4712,7 @@ function WR:BagKeyStatus()
 			wrapped = wrapped + 1
 		end
 	end
-	local parts = { self.bagKeysTaken and "B/bag keys are WarRoom's" or "the client's bag keys" }
+	local parts = { self.bagKeysTaken and "B/bag keys are Mavo Addondon's" or "the client's bag keys" }
 	parts[#parts + 1] = tostring(wrapped) .. "/" .. tostring(#BAG_KEY_NAMES) .. " wrapped"
 	parts[#parts + 1] = tostring(originals) .. " client originals saved"
 	parts[#parts + 1] = self.bagsDismissed and "pane closed by the player" or "pane may open"

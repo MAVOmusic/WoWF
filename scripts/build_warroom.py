@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Compile the warrior plane into addon/WarRoom/Data.lua.
+"""Compile the warrior plane into addon/MavoAddondon/Data.lua.
 
-WarRoom is the warrior-facing rewrite: same idea as ForeverCompanion (a read-only
+Mavo Addondon is the warrior-facing addon: same idea as ForeverCompanion (a read-only
 snapshot so the addon needs no live data), but organised around the class and
 around actions instead of around tables.
 
@@ -27,7 +27,7 @@ PROF_PLAN = ROOT / "data" / "catalog" / "profession_plan.json"
 FISHING = ROOT / "data" / "catalog" / "fishing.json"
 FOREVER_FISHING = ROOT / "data" / "catalog" / "forever_fishing.json"
 WARRIOR = ROOT / "data" / "catalog" / "warrior_plan.json"
-OUT = ROOT / "addon" / "WarRoom" / "Data.lua"
+OUT = ROOT / "addon" / "MavoAddondon" / "Data.lua"
 VERSION = "0.1.0"
 
 SLOT_LABEL = {

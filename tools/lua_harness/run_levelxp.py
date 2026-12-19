@@ -5,7 +5,7 @@ from pathlib import Path
 from lupa import LuaRuntime
 
 ROOT = Path(__file__).resolve().parents[2]
-ADDON = ROOT / "addon" / "WarRoom" / "LevelXP.lua"
+ADDON = ROOT / "addon" / "MavoAddondon" / "LevelXP.lua"
 
 MOCK_CLIENT = r'''
 MockFrames = {}
@@ -129,7 +129,7 @@ def main() -> None:
         assert actual == expected, f"{current}/{maximum}: {actual!r} != {expected!r}"
 
     events = lua.globals().MockFrameList[1]
-    events.scripts.OnEvent(events, "ADDON_LOADED", "WarRoom")
+    events.scripts.OnEvent(events, "ADDON_LOADED", "MavoAddondon")
     events.scripts.OnEvent(events, "PLAYER_LOGIN")
     hud = lua.globals().LevelXP.frame
     assert hud.shown, "HUD should initialize visible by default after login"

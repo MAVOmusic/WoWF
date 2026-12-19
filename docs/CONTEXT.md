@@ -4,15 +4,15 @@
 > It is not a summary of the code — it is the memory of *why* the repo exists.
 > Never delete entries. Append, then correct.
 
-Last updated: **2026-12-03** · Repo version: **v0.7.59 candidate** · WarRoom **0.6.3** and Checker **0.2.5** are packaged candidates; the new Guild Bank and compact inventory layout remain simulation-only pending live-client validation.
+Last updated: **2026-12-03** · Repo version: **v0.7.60 candidate** · Mavo Addondon **1.0.0** is the renamed, unified package. Checker is bundled inside; the standalone Checker addon is optional. Legacy WarRoom saved variables and `/wr` commands remain compatible.
 
-### Current WarRoom acceptance state (0.6.3 candidate)
+### Current Mavo Addondon acceptance state (1.0.0 candidate)
 
-- WarRoom 0.6.3 brings the Personal Bank footer directly beneath its grid, adds the divider before the backpack grid, preserves the money-left/backpack-free-right footer, and tightens vertical spacing while resizing slot buttons to fit the pane.
-- Guild Bank open now brings up the shared pane, exposes accessible bank tabs, hides the Blizzard frame without destroying its native secure item handlers, and securely deposits/withdraws by right-click. Generated native `/click` routes pass harness checks; do not treat that as live-client confirmation.
-- Both Checker variants refresh on Auctionator's explicit scan completion and use an `Auctionator: Finished processing … items` chat-message fallback, rather than waiting for the Auction House to close.
-- Verification: WarRoom **636/636**, Checker **57/57**, Level XP **6/6**, Forever Companion **52/52** in headless simulations. Guild Bank interaction/layout and Auctionator fallback still require validation in WoW Forever.
-- Release candidates: `release/WarRoom-0.6.3.zip` · SHA-256 `306ff42da903bf1039ffbcae070549ce1cb5006ee5404deaaec8b13c41237307`; `release/Checker-0.2.5.zip` · SHA-256 `b26d3e553938cac033700c1526d94b5a8ace3865f162ee16ca5f3453b4929c21`.
+- The `MavoAddondon` folder/package replaces the old `WarRoom` install. Remove or disable the old folder before installing the renamed package to avoid loading both copies; saved settings are retained.
+- Personal Bank layout is compact: bank slots and footer, divider, backpack slots, then the original money-left/backpack-free-right footer; slot buttons resize to fit.
+- Guild Bank opens the shared pane with accessible tabs and secure native-handler right-click deposits/withdrawals. Auctionator completion refreshes Checker immediately with a `Finished processing … items` chat fallback.
+- Verification: Mavo Addondon **639/639**, standalone Checker **57/57**, Level XP **6/6**, Forever Companion **52/52** in headless simulations. Guild Bank interaction/layout and Auctionator live behavior still require in-game validation.
+- Current archive: `release/MavoAddondon-1.0.0.zip` · SHA-256 `61812627e36534df45fd2e6ea8db7ce2f7d008a67687f419d9939e0a05995079`; `release/WarRoom-0.6.3.zip` is historical, while `release/Checker-0.2.5.zip` is the optional standalone Checker package.
 
 ### Historical WarRoom acceptance state (0.5.34)
 
@@ -90,6 +90,7 @@ no realm field and no numeric character id. **Identity = `region + slug`.**
 | D17 | 2026-12-02 | Snapshot history lives in `data/snapshots.json`, appended by `parse_armory.py` | The `snapshot` table is rebuilt every run, so history stored only there is lost |
 | D18 | 2026-12-02 | Fishing advice is data (`wreck-*` rows + `docs/FISHING.md`), not chat only | The question will come back at 35, 40 and 60; the pool map should persist |
 | D19 | 2026-12-03 | Auctionator scan completion refreshes Checker immediately, with its finished-processing chat line as fallback; Guild Bank transfers use secure clicks on Blizzard's native item buttons | Event delivery and AH-close timing vary by client; invoking protected transfer APIs from addon Lua is unsafe, so completion hooks and hardware-driven native actions are the supported routes |
+| D20 | 2026-12-03 | Rename the unified addon/package to Mavo Addondon starting at 1.0.0; preserve WarRoom's internal API, saved variables, and `/wr` commands for continuity | Renaming the addon folder cleanly separates installs; preserving existing state and command aliases avoids discarding player configuration during the upgrade |
 
 ---
 

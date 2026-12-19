@@ -16,7 +16,7 @@ import lupa
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-ADDON = ROOT / "addon" / "WarRoom"
+ADDON = ROOT / "addon" / "MavoAddondon"
 STUB = HERE / "wow_stub.lua"
 FILES = ["Data.lua", "Core.lua", "Auction.lua", "Tooltip.lua", "Bags.lua", "Scan.lua",
          "Fishing.lua", "LevelXP.lua", "Checker.lua", "UI.lua", "Minimap.lua"]
@@ -39,7 +39,7 @@ def main() -> int:
     lua = lupa.LuaRuntime(unpack_returned_tuples=True)
     lua.execute(STUB.read_text(encoding="utf-8"))
     harness = lua.globals().Harness
-    harness.addonVersion = "0.5.41"
+    harness.addonVersion = "1.0.0"
 
     def slot_click(name, button="RightButton"):
         """Click a slot button the way the client does: the mouse event first, then the click.
@@ -68,6 +68,10 @@ def main() -> int:
     # Real clients pass ("<AddonName>", privateTable) as varargs to every addon file.
     loader = lua.eval("function(source, name, ns) local chunk = assert(load(source, '@' .. name))"
                       " return chunk(ns, nil) end")
+    toc_text = (ADDON / "MavoAddondon.toc").read_text(encoding="utf-8")
+    check("addon metadata publishes the Mavo Addondon title", "## Title: Mavo Addondon" in toc_text)
+    check("renamed addon starts at version 1.0.0", "## Version: 1.0.0" in toc_text)
+    check("Checker is bundled in the unified addon load list", "\nChecker.lua\n" in toc_text)
 
     print("Load")
     for name in FILES:
@@ -75,7 +79,7 @@ def main() -> int:
         if not path.exists():
             sys.exit(f"missing {path}")
         try:
-            loader(path.read_text(encoding="utf-8"), name, "WarRoom")
+            loader(path.read_text(encoding="utf-8"), name, "MavoAddondon")
         except lupa.LuaError as exc:
             sys.exit(f"{name} failed to load: {exc}")
         check(f"{name} loads", True)
@@ -98,7 +102,7 @@ def main() -> int:
     check("stub models a fontstring with no font", lua.eval("Harness.probeFont()") is True)
 
     print("\nEvents")
-    harness.FireEvent(harness, "ADDON_LOADED", "WarRoom")
+    harness.FireEvent(harness, "ADDON_LOADED", "MavoAddondon")
     check("ADDON_LOADED initialises the saved variables",
           lua.eval("type(WarRoomDB)") == "table")
     lua.execute("""
@@ -2712,7 +2716,7 @@ def main() -> int:
           f"client={lua.globals().ContainerFrame1.IsShown(lua.globals().ContainerFrame1)} "
           f"ours={bags_frame.IsShown(bags_frame)}")
     check("diag says the bag keys are ours and the pane is closed by the player",
-          "B/bag keys are WarRoom's" in lua.eval("WarRoom:BagKeyStatus()") and
+          "B/bag keys are Mavo Addondon's" in lua.eval("WarRoom:BagKeyStatus()") and
           "pane closed by the player" in lua.eval("WarRoom:BagKeyStatus()"),
           lua.eval("WarRoom:BagKeyStatus()"))
     # the red X: close ours while the client's window is somehow still on screen, then let
