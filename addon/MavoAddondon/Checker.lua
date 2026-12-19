@@ -2,8 +2,10 @@
 -- Read-only: it imports Auctionator price data and reports opportunities; it never scans, buys, bids or posts.
 
 local ADDON, NS = ...
-local C = ADDON == "WarRoom" and {} or (type(NS) == "table" and NS or {})
-if ADDON == "WarRoom" then
+-- `WarRoom` remains a compatibility identity for older/manual source loads.
+local EMBEDDED = ADDON == "WarRoom" or ADDON == "MavoAddondon"
+local C = EMBEDDED and {} or (type(NS) == "table" and NS or {})
+if EMBEDDED then
 	_G.WarRoomChecker = C
 else
 	_G.Checker = C
@@ -967,7 +969,7 @@ function C:ImportAuctionatorPrices(silent)
 	QueueImportedMetadata(imported)
 	if not silent then Print(string.format("refreshed %d item prices from Auctionator · %s · no Checker scan started", itemCount, tostring(realm or "current realm"))) end
 	if self.Refresh then self:Refresh() end
-	if ADDON == "WarRoom" and _G.WarRoom and _G.WarRoom.Refresh and
+	if EMBEDDED and _G.WarRoom and _G.WarRoom.Refresh and
 		_G.WarRoomFrame and _G.WarRoomFrame.IsShown and _G.WarRoomFrame:IsShown() then
 		_G.WarRoom:Refresh()
 	end
@@ -1763,11 +1765,11 @@ events:SetScript("OnEvent", function(_, event, arg1, arg2)
 		if type(db.items) == "table" and #db.items > 0 then
 			C.writRows, C.planRows, C.vendorRows, C.lowPriceRows, C.vendorFlipRows, C.crateRows = BuildIndexes(db.items)
 		end
-		if ADDON ~= "WarRoom" then C:BuildUI() end
+		if not EMBEDDED then C:BuildUI() end
 	elseif event == "ADDON_LOADED" and arg1 == "Auctionator" then
 		QueueAuctionatorBridge()
 	elseif event == "PLAYER_LOGIN" then
 		QueueAuctionatorBridge()
-		if ADDON ~= "WarRoom" then Print("ready · /checker to open · prices import from Auctionator; Checker does not scan the AH") end
+		if not EMBEDDED then Print("ready · /checker to open · prices import from Auctionator; Checker does not scan the AH") end
 	end
 end)

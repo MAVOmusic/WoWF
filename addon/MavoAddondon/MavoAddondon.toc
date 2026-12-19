@@ -1,8 +1,8 @@
 ## Interface: 16001
-## Title: War Room
-## Notes: WarRoom planning, auction, shopping, bags, and a live Fishing HUD with journal, goals and reference pages.
+## Title: Mavo Addondon
+## Notes: Mavo's planning, Auction House analysis, inventory, Fishing HUD, and character tools.
 ## Author: Mavo Music
-## Version: 0.6.3
+## Version: 1.0.0
 ## SavedVariables: WarRoomDB, WarRoomXPDB, LevelXPDB, CheckerDB
 ## X-Category: Combat
 

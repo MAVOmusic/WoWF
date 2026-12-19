@@ -16,13 +16,13 @@ on the go), an **in-game addon** (the same plan inside the client), and canonica
 
 ## Download the addon
 
-**[WarRoom-0.6.2.zip](https://github.com/MAVOmusic/WoWF/raw/main/release/WarRoom-0.6.2.zip)** — Includes the 0.6.1 Checker, XP HUD, and inventory updates, plus immediate Checker refresh when Auctionator completes a scan; responsive header controls; a right-aligned refreshed-age footer; and improved Personal Bank labels and resize fitting. The header's Scan Me action replaces the removed Bags and Reload buttons; use **B** or `/wr bags` to open inventory and `/wr reload` only for a full UI reload. Harness coverage is simulation-only; verify behavior in-game. See [`addon/WarRoom/README.md`](addon/WarRoom/README.md) and [`docs/BAGS.md`](docs/BAGS.md).
+**[MavoAddondon-1.0.0.zip](https://github.com/MAVOmusic/WoWF/raw/main/release/MavoAddondon-1.0.0.zip)** — the renamed, unified addon. Checker is bundled inside; the standalone Checker addon is not required. It includes the Guild Bank pane, secure right-click transfers, compact Personal Bank/backpack layout, Auctionator scan-completion refresh, XP HUD and Fishing tools. Remove/disable the old `WarRoom` folder before installing to avoid duplicate copies; saved variables and `/wr` commands are preserved. Harness coverage is simulation-only; verify protected actions and the visual layout in-game. See [`addon/MavoAddondon/README.md`](addon/MavoAddondon/README.md) and [`docs/BAGS.md`](docs/BAGS.md).
 
 **[ForeverCompanion-0.2.3.zip](https://github.com/MAVOmusic/WoWF/raw/main/release/ForeverCompanion-0.2.3.zip)** — the reference panel, including Forever Fishing reference subtabs; contains the `ForeverCompanion/` folder. Both addons install side by side.
 
-**Checker** is embedded in WarRoom's Auction tab: BS Profit, AH → Vendor, Vendor → AH, Writs, and Crates use Auctionator price summaries. It does not run its own AH scan; imported prices update immediately after Auctionator signals a completed full or incremental scan, or manually with `/wr import now`. Ordinary database updates from searches do not trigger the automatic import. Disable automatic imports with `/wr import off`. Auctionator's minimum-price and day-level quantity summaries make multi-unit totals estimates, not exact offer-depth calculations. The standalone Checker addon source remains available for compatibility.
+**Checker** is embedded in Mavo Addondon's Auction tab: BS Profit, AH → Vendor, Vendor → AH, Writs, and Crates use Auctionator price summaries. It does not run its own AH scan; imported prices update immediately after Auctionator signals a completed full or incremental scan, or manually with `/wr import now`. Ordinary database updates from searches do not trigger the automatic import. Disable automatic imports with `/wr import off`. Auctionator's minimum-price and day-level quantity summaries make multi-unit totals estimates, not exact offer-depth calculations. The standalone Checker addon source remains available for compatibility.
 
-The former Level XP addon is now included in WarRoom. Its HUD is hidden unless enabled with `/wr xp show` (or `/wr xp toggle`); `/wr xp hide` turns it off.
+The former Level XP addon is now included in Mavo Addondon. Its HUD is hidden unless enabled with `/wr xp show` (or `/wr xp toggle`); `/wr xp hide` turns it off.
 
 Windows, from a copy of this repo (uses the newest zip and extracts it into the client):
 
@@ -33,8 +33,8 @@ install-addon.bat
 Or by hand: unzip so you end up with
 `...\World of Warcraft\_forever_\Interface\AddOns\ForeverCompanion\ForeverCompanion.toc`.
 
-Rebuild the zip after any addon change with `python3 scripts/build_addon_zip.py`
-(or just run `scripts/refresh.sh`, which packages it as its last step).
+Rebuild the unified addon zip after changes with `python3 scripts/build_addon_zip.py --addon MavoAddondon`
+(or run `scripts/refresh.sh`, which packages both ForeverCompanion and Mavo Addondon).
 
 ## Quickstart
 
@@ -53,7 +53,7 @@ python3 -c "import sqlite3; ..."       # or just open data/wowf.xlsx
 | Rebuild the workbook | `python3 scripts/export_xlsx.py` |
 | Apply your Excel edits | `python3 scripts/import_xlsx.py` (add `--dry-run` first) |
 | Compile addon data | `python3 scripts/build_addon_data.py` |
-| Package WarRoom / default addon zip | `python3 scripts/build_addon_zip.py` |
+| Package Mavo Addondon 1.0.0 | `python3 scripts/build_addon_zip.py --addon MavoAddondon` |
 | Test Forever Companion headlessly | `python3 tools/lua_harness/run_harness.py` |
 | Test merged Level XP HUD formatting | `python3 tools/lua_harness/run_levelxp.py` (simulation only) |
 
@@ -77,9 +77,9 @@ data/wowf.db                       generated SQLite database
 data/wowf.xlsx                     generated workbook (16 sheets)
 
 addon/ForeverCompanion/            reference panel: Next / Gear / Farm / Fishing / Profs  (/fw)
-addon/WarRoom/LevelXP.lua          merged optional movable/resizable XP readout  (/wr xp)
+addon/MavoAddondon/LevelXP.lua          merged optional movable/resizable XP readout  (/wr xp)
 data/catalog/forever_fishing.json  independent factual reference model for Fishing subtabs
-addon/WarRoom/                     WarRoom: plans / Auction / Shopping / live Fishing HUD  (/wr)
+addon/MavoAddondon/                Mavo Addondon 1.0.0: plans / Auction / Shopping / Fishing  (/wr)
 release/ForeverCompanion-*.zip     packaged addon, ready to drop into AddOns
 install-addon.bat                  Windows: extract the zip into the client
 tools/lua_harness/                 headless WoW API stub + addon smoke test

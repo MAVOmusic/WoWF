@@ -4,7 +4,7 @@
 #   2. rebuild the SQLite model     -> data/wowf.db
 #   3. rebuild the Excel workbook   -> data/wowf.xlsx
 #   4. compile the addon snapshot   -> addon/ForeverCompanion/Data.lua
-#   5. package both addons          -> release/ForeverCompanion-<v>.zip + WarRoom-<v>.zip
+#   5. package both addons          -> release/ForeverCompanion-<v>.zip + MavoAddondon-<v>.zip
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -26,7 +26,7 @@ echo "==> 4/6 compile addon data"
 
 echo "==> 5/6 package addon zips"
 "$PY" scripts/build_addon_zip.py
-"$PY" scripts/build_addon_zip.py --addon WarRoom
+"$PY" scripts/build_addon_zip.py --addon MavoAddondon
 
 echo
 echo "==> 6/6 harnesses"

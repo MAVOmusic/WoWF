@@ -1,7 +1,7 @@
 # Bags — one window, the way Bagnon does it
 
-**Status: WarRoom 0.6.3 candidate; simulation passes, Guild Bank and revised layout still need live-client confirmation.**
-Opened with **B**, the panel's **Bags** button, or `/wr bags`. Harness: **636/636 WarRoom checks** (simulated).
+**Status: Mavo Addondon 1.0.0 candidate; simulation passes, Guild Bank and revised layout still need live-client confirmation.**
+Opened with **B**, the panel's **Bags** button, or `/wr bags`. Harness: **639/639 Mavo Addondon checks** (simulated).
 Personal-bank right-click transfers are live-confirmed from earlier versions. This change adds an
 interactive Guild Bank pane and the compact Personal Bank → backpack layout; these new behaviors
 have not been validated in game. Transfers use secure clicks on Blizzard's native item buttons and
@@ -25,7 +25,7 @@ data stay theirs (the standing third-party rule, D22).
 
 ## What it does — and what it deliberately does not
 
-| Bagnon does | WarRoom 0.6.3 candidate |
+| Bagnon does | Mavo Addondon 1.0.0 candidate |
 |---|---|
 | One frame holding the backpack and all bags in a single grid | **yes** — 12 columns, backpack then bags 1–4 |
 | Bank window (bank slots + bank bags) | **yes** — its own pane while the bank is open |
@@ -80,7 +80,7 @@ waiting for the Auction House to close.
 
 ## How it is built
 
-`addon/WarRoom/Bags.lua`, loaded after `Auction.lua` (it reuses `WR.ContainerSlots` and
+`addon/MavoAddondon/Bags.lua`, loaded after `Auction.lua` (it reuses `WR.ContainerSlots` and
 `WR.ContainerItem`, the same shims the bag scan uses, so both always agree on what is in a slot).
 
 - `WR:BagGroups()` — the bags (and bank bags when open) with their slot counts.

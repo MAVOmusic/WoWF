@@ -641,7 +641,7 @@ function InCombatLockdown() return Harness.inCombat and true or false end
 
 -- Fire ADDON_ACTION_BLOCKED the way the client does: (addon, action)
 function Harness:FireBlocked(action, addon)
-	self:FireEvent("ADDON_ACTION_BLOCKED", addon or "WarRoom", action)
+	self:FireEvent("ADDON_ACTION_BLOCKED", addon or "MavoAddondon", action)
 end
 
 -- The gossip window a banker puts up, and the one option that matters.

@@ -9,6 +9,14 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — Mavo Addondon 1.0.0 — Rename and unify the addon package
+
+- `[rename]` Move the addon folder and package from `WarRoom` to `MavoAddondon`; retain `/wr`, `WarRoomDB`, the prior XP saved variables, and internal global/frame names for compatibility. Remove/disable the old WarRoom install before installing the renamed package.
+- `[integration]` Checker is already bundled as `MavoAddondon/Checker.lua` and rendered in the Auction tab; the standalone Checker addon is optional, not a dependency.
+- `[versioning]` Start the renamed addon at version 1.0.0; subsequent addon changes use semantic version increments.
+- `[test]` Mavo Addondon 639/639 harness, Checker 57/57, Level XP 6/6 and Forever Companion 52/52 are simulation coverage; no live-client validation is implied.
+- `[release]` `release/MavoAddondon-1.0.0.zip` · SHA-256 `61812627e36534df45fd2e6ea8db7ce2f7d008a67687f419d9939e0a05995079`.
+
 ## 2026-12-03 — WarRoom 0.6.3 / Checker 0.2.5 — Guild Bank transfers and compact inventory layout
 
 - `[bags]` Tighten the vertical layout and shrink slot buttons to the available panel dimensions. Put the Personal Bank label/free-slot footer below its slots, separate it from backpack slots with a divider, and preserve money-left/backpack-free-right at the bottom.
