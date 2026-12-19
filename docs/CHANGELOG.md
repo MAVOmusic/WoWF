@@ -9,6 +9,11 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — Add income-focused plans for final four Alliance alts
+
+- `[xlsx]` Add detailed Hunter, Paladin, Priest and Shaman primary/secondary skill plans, quest-leveling order, guild supply roles, AH margin guardrails, and `Mavo` + three-letter profession-pair name suggestions.
+- `[decision]` Use repeated Herbalism, Alchemy, Tailoring/Enchanting and Leatherworking/Skinning only as optional production capacity or materials income after the original Legacy profession owners reach 150; do not promise duplicate challenge points or guaranteed AH profits.
+
 ## 2026-12-03 — Remove redundant Mining from the Legacy alt plan
 
 - `[decision]` Keep Mining on the existing Fury Warrior; do not repeat it on the Dwarf Rogue when ore can be shared from the main or purchased cheaply. Assign Rogue Engineering + Herbalism instead, feeding ore from the main to Engineering and herbs from Rogue to Warlock Alchemy through the guild bank.
