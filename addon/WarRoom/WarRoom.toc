@@ -2,7 +2,7 @@
 ## Title: War Room
 ## Notes: WarRoom planning, auction, shopping, bags, and a live Fishing HUD with journal, goals and reference pages.
 ## Author: Mavo Music
-## Version: 0.6.1
+## Version: 0.6.2
 ## SavedVariables: WarRoomDB, WarRoomXPDB, LevelXPDB, CheckerDB
 ## X-Category: Combat
 
