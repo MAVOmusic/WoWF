@@ -9,6 +9,12 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — Alliance Legacy roster and profession plan
+
+- `[xlsx]` Rebuild `Legacy_Points_Roster_Plan.xlsx` as an Alliance-only nine-class roster and play order around the current Fury Warrior, reported 3 Legacy points, the next Blacksmithing 225 milestone, and unique 150 crafting challenges. Add guild-material routing, per-character perk suggestions, Dwarf Rogue treasure/lockpick utility, and level-25 roadmaps.
+- `[data]` Refresh the compact addon Legacy reference to the user-reported 3-point state and Blacksmithing 219→225, without treating stale Mining/level captures as current.
+- `[test]` Workbook opens and all roster/roadmap sheets parse; WarRoom harness passes 656/656. No live-game challenge, skill, or profession tests implied.
+
 ## 2026-12-03 — Mavo Addondon 1.0.1 — Professions, Levelling/Gold and rewards
 
 - `[ui]` Add **Professions** and **Levelling/Gold** main tabs after Auction, Shopping and Fishing, with compact sections for current skills, the Level 35 profession roadmap, gold farms, trunk routes, legacy milestones and perks.
