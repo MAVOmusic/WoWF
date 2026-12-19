@@ -8,7 +8,7 @@ if type(WR) ~= "table" then
 end
 _G.WarRoom = WR
 
-WR.version = "0.5.41"
+WR.version = "0.5.42"
 WR.displayName = "|cffffd200War|r|cffffffffRoom|r"
 
 local Data = _G.WarRoomData
@@ -131,6 +131,75 @@ local function TalentPathName()
 	return nil
 end
 
+local function LiveTalents()
+	local talents = {}
+	if type(_G.GetNumTalentTabs) ~= "function" or type(_G.GetTalentTabInfo) ~= "function" then
+		return talents
+	end
+	local okCount, count = pcall(_G.GetNumTalentTabs, false, false)
+	if not okCount or type(count) ~= "number" or (issecretvalue and issecretvalue(count)) then return talents end
+	for index = 1, count do
+		local ok, name, _, points = pcall(_G.GetTalentTabInfo, index, false, false)
+		if ok and type(name) == "string" and name ~= "" then
+			local rank = type(points) == "number" and not (issecretvalue and issecretvalue(points)) and points or nil
+			local tree = { name = name, points = rank, selected = {} }
+			if type(_G.GetNumTalents) == "function" and type(_G.GetTalentInfo) == "function" then
+				local okNum, talentCount = pcall(_G.GetNumTalents, index, false, false)
+				if okNum and type(talentCount) == "number" and not (issecretvalue and issecretvalue(talentCount)) then
+					for talentIndex = 1, talentCount do
+						local values = { pcall(_G.GetTalentInfo, index, talentIndex, false, false) }
+						local picked, pickedRank = values[2], values[6]
+					if type(picked) == "string" and type(pickedRank) == "number" and
+						pickedRank > 0 and not (issecretvalue and issecretvalue(pickedRank)) then
+						tree.selected[#tree.selected + 1] = { name = picked, rank = pickedRank }
+					end
+					end
+				end
+				end
+				talents[#talents + 1] = tree
+		end
+	end
+	return talents
+end
+
+local function LiveProfessions()
+	local found, seen = {}, {}
+	local function Add(name, current, cap)
+		if type(name) ~= "string" or name == "" then return end
+		if type(current) ~= "number" or (issecretvalue and issecretvalue(current)) then return end
+		if type(cap) ~= "number" or (issecretvalue and issecretvalue(cap)) then cap = 0 end
+		local key = string.lower(name)
+		if seen[key] then return end
+		seen[key] = true
+		found[#found + 1] = { name = name, current = current, cap = cap }
+	end
+	if type(_G.GetProfessions) == "function" and type(_G.GetProfessionInfo) == "function" then
+		local ok, a, b, c, d, e, f, g, h, i = pcall(_G.GetProfessions)
+		if ok then
+			for _, index in pairs({ a, b, c, d, e, f, g, h, i }) do
+				if index then
+					local values = { pcall(_G.GetProfessionInfo, index) }
+					if values[1] then Add(values[2], values[4], values[5]) end
+				end
+			end
+		end
+	end
+	-- Classic-era builds expose some secondary skills only through the skill-line API.
+	if #found == 0 and type(_G.GetNumSkillLines) == "function" and type(_G.GetSkillLineInfo) == "function" then
+		local okCount, count = pcall(_G.GetNumSkillLines)
+		if okCount and type(count) == "number" then
+			for index = 1, count do
+				local values = { pcall(_G.GetSkillLineInfo, index) }
+				if values[1] and type(values[2]) == "string" then
+					Add(values[2], values[4], values[7])
+				end
+			end
+		end
+	end
+	table.sort(found, function(left, right) return left.name < right.name end)
+	return found
+end
+
 function WR:ScanCharacter()
 	local db = self:DB()
 	local okName, name = pcall(function() return UnitName("player") end)
@@ -143,6 +212,7 @@ function WR:ScanCharacter()
 		level = self:Level()
 	end
 	local spec = TalentPathName()
+	local talents = LiveTalents()
 
 	db.character = db.character or {}
 	if okName and type(name) == "string" and name ~= "" then db.character.name = name end
@@ -154,6 +224,8 @@ function WR:ScanCharacter()
 	db.character.level = tonumber(level) or db.character.level
 	db.character.spec = spec
 	db.character.scannedAt = time and time() or 0
+	db.character.professions = LiveProfessions()
+	db.character.talents = talents
 
 	-- what is worn, slot by slot: item, item level, quality
 	local worn, equipped = {}, 0
@@ -168,7 +240,8 @@ function WR:ScanCharacter()
 			local meta
 			if itemID and self.ItemInfo then meta = self:ItemInfo(itemID) end
 			worn[info.slot] = {
-				itemID = itemID, link = link, name = meta and meta.name or nil,
+				itemID = itemID, link = link,
+				name = meta and meta.name or (link:match("%[(.-)%]") or nil),
 				iLevel = meta and meta.iLevel or nil, quality = meta and meta.quality or nil,
 			}
 			equipped = equipped + 1
@@ -184,7 +257,11 @@ function WR:ScanCharacter()
 		Data.character.name = db.character.name
 		Data.character.level = db.character.level
 		Data.character.class = db.character.class
+		Data.character.className = db.character.className
 		Data.character.spec = db.character.spec
+		Data.character.professions = db.character.professions
+		Data.character.talents = db.character.talents
+		Data.character.scannedAt = db.character.scannedAt
 		Data.character.generatedAt = Data.character.generatedAt or nil
 	end
 
@@ -987,6 +1064,9 @@ events:SetScript("OnEvent", function(_, event, arg1)
 			if WarRoom.Build then
 				WarRoom:Build()
 			end
+			-- Treat the live character as authoritative on every login/reload; saved
+			-- workbook-era level and profession snapshots are only fallbacks.
+			if WarRoom.ScanCharacter then WarRoom:ScanCharacter() end
 			if WarRoom.MinimapButton then
 				WarRoom:MinimapButton(WarRoom:DB().minimap ~= false)
 			end

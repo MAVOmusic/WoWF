@@ -11,7 +11,7 @@ _G.WarRoom = WR
 local Data = _G.WarRoomData
 
 -- Defaults only: the panel resizes (see Layout) and remembers its own width.
-local ROW_HEIGHT = 40
+local ROW_HEIGHT = 42
 -- Side tab strip: icon buttons OUTSIDE the left border, the tab's name in a black
 -- box beside the icon (the character-pane pattern).
 local TAB_SIZE = 40
@@ -97,28 +97,6 @@ local function FontString(parent, name, template, size, flags)
 	return created
 end
 
-local function Cut(text, limit)
-	text = tostring(text or "")
-	if #text <= limit then
-		return text
-	end
-	local shortened = text:sub(1, limit - 3)
-	-- Lua string lengths are bytes; don't leave a broken UTF-8 code point at the
-	-- end of a compact row (several workbook labels contain arrows and en dashes).
-	local start = #shortened
-	while start > 0 do
-		local byte = shortened:byte(start)
-		if byte < 128 or byte > 191 then break end
-		start = start - 1
-	end
-	if start > 0 then
-		local lead = shortened:byte(start)
-		local expected = lead >= 240 and 4 or (lead >= 224 and 3 or (lead >= 192 and 2 or 1))
-		if expected > #shortened - start + 1 then shortened = shortened:sub(1, start - 1) end
-	end
-	return shortened .. "..."
-end
-
 local function Tick(flag)
 	return flag and GREEN .. "[x]|r " or GREY .. "[ ]|r "
 end
@@ -137,7 +115,7 @@ local function MilestoneRow(milestone)
 	end
 	return {
 		title = title,
-		detail = (done and GREY or WHITE) .. Cut(milestone.action, 96) .. "|r",
+		detail = (done and GREY or WHITE) .. tostring(milestone.action or "") .. "|r",
 		key = milestone.key,
 		kind = "milestone",
 		milestone = milestone,
@@ -145,7 +123,7 @@ local function MilestoneRow(milestone)
 end
 
 local function InfoRow(title, detail)
-	return { title = title, detail = GREY .. Cut(detail, 96) .. "|r", kind = "info" }
+	return { title = title, detail = GREY .. tostring(detail or "") .. "|r", kind = "info" }
 end
 
 local function LevelRows()
@@ -178,7 +156,7 @@ local function NextRows()
 	table.insert(list, {
 		title = string.format("%sL%02d|r %s%s|r", GOLD, nextMilestone.level or 0,
 			WHITE, tostring(nextMilestone.title)),
-		detail = GREEN .. Cut(nextMilestone.action, 96) .. "|r",
+		detail = GREEN .. tostring(nextMilestone.action or "") .. "|r",
 		key = nextMilestone.key,
 		kind = "milestone",
 		milestone = nextMilestone,
@@ -205,10 +183,27 @@ local function GearRows()
 	if not Data or not Data.equipment then
 		return { InfoRow(RED .. "No equipment in this build|r", "re-run scripts/build_warroom.py") }
 	end
-	table.insert(list, InfoRow(GOLD .. "What you are wearing|r",
-		"from the armory snapshot " .. tostring(Data.generatedAt)))
-
+	local character = Data.character or {}
+	local saved = WR:DB()
+	local worn = saved.equipment or {}
+	if character.scannedAt and WR.EQUIP_SLOTS then
+		local scannedAt = type(_G.date) == "function" and date("%Y-%m-%d %H:%M", character.scannedAt) or tostring(character.scannedAt)
+		table.insert(list, InfoRow(GOLD .. "Live equipped gear · " .. tostring(character.name or "character") .. "|r",
+			"Scanned " .. scannedAt .. " · item names and item levels come from the active character."))
+		for _, slot in ipairs(WR.EQUIP_SLOTS) do
+			local item = worn[slot.slot]
+			if item then
+				local detail = item.iLevel and ("item level " .. tostring(item.iLevel)) or "item level pending"
+				if item.quality then detail = detail .. " · quality " .. tostring(item.quality) end
+				table.insert(list, InfoRow(GOLD .. tostring(slot.name) .. "|r " .. WHITE ..
+					tostring(item.name or ("item " .. tostring(item.itemID or "?"))) .. "|r", detail))
+			end
+		end
+	else
+		table.insert(list, InfoRow(GOLD .. "Live gear not scanned yet|r", "Scan Me or relog to read this character's equipped items."))
+	end
 	local empty = {}
+	table.insert(list, InfoRow(GOLD .. "Workbook gear reference|r", "Starting target set from " .. tostring(Data.generatedAt) .. "; not a live equipment report."))
 	for _, slot in ipairs(Data.equipment) do
 		if slot.empty then
 			table.insert(empty, slot.label)
@@ -226,49 +221,125 @@ local function GearRows()
 	return list
 end
 
-local function ProfRows()
-	local list = {}
-	table.insert(list, InfoRow(GOLD .. "Professions|r",
-		"a capped skill earns nothing - train it before farming more"))
-	for _, p in ipairs(Data and Data.professions or {}) do
-		local capped = p.capped
-		local detail = capped and (RED .. "CAPPED — train first|r")
-			or (GREEN .. "has room|r")
-		table.insert(list, {
-			title = WHITE .. tostring(p.name) .. "|r  " .. GREY ..
-				tostring(p.current) .. "/" .. tostring(p.cap) .. "|r",
-			detail = detail .. "  " .. GREY .. Cut(tostring(p.next or ""), 70) .. "|r",
-			kind = "info",
-		})
+local function CharacterProfessions()
+	local character = Data and Data.character or {}
+	local live = character.professions
+	if type(live) ~= "table" then
+		local db = WR:DB()
+		live = db.character and db.character.professions or {}
 	end
-	for _, zone in ipairs(Data and Data.zones or {}) do
-		if zone.mining and (tonumber(zone.min) or 0) <= (WR:Level() or 27) + 3 then
-			table.insert(list, InfoRow(GOLD .. "Ore in " .. tostring(zone.name) .. "|r " ..
-				GREY .. string.format("%s-%s", tostring(zone.min), tostring(zone.max)) .. "|r",
-				tostring(zone.mining)))
+	return live
+end
+
+local function ProfessionRows()
+	local list = {}
+	local level = WR:Level() or 0
+	local character = Data and Data.character or {}
+	local spec = character.spec
+	local className = character.className or character.class or "class not detected"
+	local talentParts = {}
+	for _, talent in ipairs(character.talents or {}) do
+		if talent.points ~= nil then
+			talentParts[#talentParts + 1] = tostring(talent.name) .. " " .. tostring(talent.points)
+		end
+	end
+	local talentText = #talentParts > 0 and (" · Talents: " .. table.concat(talentParts, " / ")) or " · talent points unavailable"
+	table.insert(list, InfoRow(GOLD .. "Live character profile|r",
+		"Level " .. tostring(level) .. " · " .. tostring(className) ..
+		(spec and (" · " .. tostring(spec)) or " · specialization not detected") .. talentText ..
+		". Current skill ranks are scanned from this character; workbook paths below are references."))
+	local selectedTalents = {}
+	for _, tree in ipairs(character.talents or {}) do
+		for _, talent in ipairs(tree.selected or {}) do
+			selectedTalents[#selectedTalents + 1] = tostring(talent.name) .. " " .. tostring(talent.rank)
+		end
+	end
+	if #selectedTalents > 0 then
+		table.insert(list, InfoRow(GOLD .. "Selected talents|r", table.concat(selectedTalents, " · ")))
+	end
+	local live = CharacterProfessions()
+	local references, byName = Data and Data.professions or {}, {}
+	for _, ref in ipairs(references) do byName[string.lower(tostring(ref.name or ""))] = ref end
+	if #live == 0 then
+		table.insert(list, InfoRow(GOLD .. "No trained professions detected|r",
+			"This character is new or the client has not exposed profession data yet. Learn professions in game; Scan Me will retry."))
+	else
+		for _, profession in ipairs(live) do
+			local current, cap = tonumber(profession.current) or 0, tonumber(profession.cap) or 0
+			local reference = byName[string.lower(tostring(profession.name or ""))]
+			local detail
+			if cap > 0 and current >= cap then
+				detail = RED .. "At current trained cap — visit a trainer before farming more skill points.|r"
+			else
+				detail = GREEN .. (cap > 0 and "Within current cap" or "Live skill detected") ..
+					"|r · " .. GREY .. "use recipes/nodes appropriate to this rank; check the trainer for the next unlock.|r"
+			end
+			if reference and reference.next and reference.next ~= "" then
+				detail = detail .. "  " .. GREY .. "Workbook reference (verify against current rank): " ..
+					tostring(reference.next) .. "|r"
+			end
+			table.insert(list, { title = WHITE .. tostring(profession.name) .. "|r  " .. GREY ..
+				tostring(current) .. (cap > 0 and ("/" .. tostring(cap)) or " skill") .. "|r",
+				detail = detail, kind = "info" })
+		end
+	end
+
+	local mining
+	for _, profession in ipairs(live) do
+		if string.lower(tostring(profession.name or "")) == "mining" then mining = profession end
+	end
+	if mining and (tonumber(mining.current) or 0) > 0 then
+		for _, zone in ipairs(Data and Data.zones or {}) do
+			local minLevel, maxLevel = tonumber(zone.min) or 0, tonumber(zone.max) or 0
+			if zone.mining and level >= minLevel - 5 and (maxLevel == 0 or level <= maxLevel + 5) then
+				table.insert(list, InfoRow(GOLD .. "Mining · " .. tostring(zone.name) .. "|r " ..
+					GREY .. string.format("level %s-%s", tostring(zone.min), tostring(zone.max)) .. "|r",
+					tostring(zone.mining) .. " · compare node difficulty with live Mining " .. tostring(mining.current)))
+			end
 		end
 	end
 	return list
 end
 
+local function ProfRows()
+	return ProfessionRows()
+end
 local function MoneyRows()
 	local list = {}
-	table.insert(list, InfoRow(GOLD .. "Trunk routes (band 130+ water)|r",
-		"pools roll the zone's band, so pools drop trunks"))
+	local level, liveFishing = WR:Level() or 0, nil
+	for _, profession in ipairs(CharacterProfessions()) do
+		if string.lower(tostring(profession.name or "")) == "fishing" then liveFishing = profession end
+	end
+	local fishingSkill = liveFishing and (tonumber(liveFishing.current) or 0) or 0
+	table.insert(list, InfoRow(GOLD .. "Trunk routes · level " .. tostring(level) .. " · Fishing " ..
+		tostring(fishingSkill) .. "|r", "Only show workbook routes supported by this character's live level and Fishing rank. Prices are estimates."))
+	local shown = 0
 	for _, route in ipairs(Data and Data.moneyRoutes or {}) do
-		local detail
-		if route.boxes then
-			detail = GREEN .. tostring(route.boxes) .. "|r" ..
-				(route.value and (" · " .. tostring(route.value) .. "/hr") or "")
-		else
-			detail = GREY .. "untested — read the Fishing Book here|r"
+		local required = tonumber(route.skill) or 0
+		local low, high = tostring(route.mobs or ""):match("(%d+)[%-%–](%d+)")
+		low, high = tonumber(low), tonumber(high)
+		local levelFits = level == 0 or not low or (level >= low - 5 and (not high or level <= high + 5))
+		if liveFishing and fishingSkill >= required and levelFits then
+			local detail
+			if route.boxes then
+				detail = GREEN .. tostring(route.boxes) .. "|r" ..
+					(route.value and (" · " .. tostring(route.value) .. "/hr") or "")
+			else
+				detail = GREY .. "untested — read the Fishing Book here|r"
+			end
+			table.insert(list, {
+				title = WHITE .. tostring(route.zone) .. "|r " .. GREY .. string.format("needs %s Fishing · mobs %s",
+					tostring(route.skill), tostring(route.mobs)) .. "|r",
+				detail = detail, kind = "info",
+			})
+			shown = shown + 1
 		end
-		table.insert(list, {
-			title = WHITE .. tostring(route.zone) .. "|r " .. GREY .. string.format("needs %s · mobs %s",
-				tostring(route.skill), tostring(route.mobs)) .. "|r",
-			detail = detail,
-			kind = "info",
-		})
+	end
+	if shown == 0 then
+		local reason = not liveFishing and "No trained Fishing profession was detected; learn it and scan again."
+			or (fishingSkill < 130 and ("Current Fishing " .. tostring(fishingSkill) .. " is below the first 130-skill reference route.")
+			or "No workbook route matches this character level band.")
+		table.insert(list, InfoRow(GOLD .. "No currently suitable trunk route|r", reason))
 	end
 	for _, loot in ipairs(Data and Data.trunkLoot or {}) do
 		table.insert(list, InfoRow(GOLD .. "In trunks|r " .. WHITE .. tostring(loot.item) .. "|r",
@@ -292,36 +363,51 @@ local function ActivePlanningSubtab(tabKey)
 end
 
 local function SkillsRows()
-	local list = {}
-	for _, p in ipairs(Data and Data.professions or {}) do
-		local current, cap = tonumber(p.current) or 0, tonumber(p.cap) or 0
-		local color = cap > 0 and current >= cap and RED or GREEN
-		table.insert(list, {
-			title = color .. tostring(p.name) .. "  " .. current .. "/" .. cap .. "|r",
-			detail = GREY .. Cut(p.band or p.next or "", 90) .. "|r",
-			kind = "info",
-		})
-		if p.next and p.next ~= "" then
-			table.insert(list, InfoRow(GOLD .. "Next · " .. tostring(p.name) .. "|r", p.next))
-		end
-	end
-	return list
+	return ProfessionRows()
 end
 
 local function RoadmapRows()
 	local wb = _G.WarRoomWorkbookData or {}
-	local list = { InfoRow(GOLD .. "Level 35 workbook roadmap · verify snapshot|r", wb.level35Caveat or "Verify skill values in game") }
+	local level = WR:Level() or 0
+	local list = { InfoRow(GOLD .. "Workbook roadmap · character level " .. tostring(level) .. "|r",
+		"Starting reference only; live skill ranks below override its old snapshot. " ..
+		tostring(wb.level35Caveat or "Verify skill values in game")) }
+	local live = {}
+	for _, profession in ipairs(CharacterProfessions()) do
+		live[string.lower(tostring(profession.name or ""))] = profession
+	end
 	for _, row in ipairs(wb.level35Roadmap or {}) do
-		table.insert(list, InfoRow(WHITE .. row.title .. "|r", row.detail))
+		local detail = tostring(row.detail or "")
+		local title = string.lower(tostring(row.title or ""))
+		for name, profession in pairs(live) do
+			if string.find(title, name, 1, true) then
+				detail = detail .. " · Live rank: " .. tostring(profession.current or "?") ..
+					(profession.cap and profession.cap > 0 and ("/" .. tostring(profession.cap)) or "") .. "."
+				break
+			end
+		end
+		table.insert(list, InfoRow(WHITE .. row.title .. "|r", detail))
 	end
 	return list
 end
 
 local function GoldFarmRows()
 	local wb = _G.WarRoomWorkbookData or {}
-	local list = { InfoRow(GOLD .. "Level-35 farms · target normal mobs 33–37|r", "Separate Level 35 snapshot vs character Level 27; gold/hour is an estimate, avoid elites") }
+	local level = WR:Level() or 0
+	local list = { InfoRow(GOLD .. "Gold Farms · level-35 farms workbook · character level " .. tostring(level) .. "|r",
+		"Workbook routes are estimates, not live-market promises; matching normal-mob level bands are shown.") }
+	local shown = 0
 	for _, row in ipairs(wb.level35GoldFarms or {}) do
-		table.insert(list, InfoRow(WHITE .. row.title .. "|r", row.detail))
+		local low, high = tostring(row.title or ""):match("(%d+)[%-%–](%d+)")
+		low, high = tonumber(low), tonumber(high)
+		if not low or not high or level == 0 or (level >= low - 5 and level <= high + 5) then
+			table.insert(list, InfoRow(WHITE .. row.title .. "|r", row.detail))
+			shown = shown + 1
+		end
+	end
+	if shown == 0 then
+		table.insert(list, InfoRow(GOLD .. "No workbook farm matches this level band|r",
+			"Use the character level and local Auction House prices to choose a safer target."))
 	end
 	return list
 end
@@ -452,21 +538,66 @@ function WR:ResetPanelPosition()
 	self:Print("panel position reset")
 end
 
+local function PlainFontString(text)
+	text = tostring(text or "")
+	text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+	text = text:gsub("|H.-|h(.-)|h", "%1"):gsub("|T.-|t", "")
+	local count, index = 0, 1
+	while index <= #text do
+		local byte = text:byte(index)
+		if not byte or byte < 128 or byte >= 192 then count = count + 1 end
+		index = index + 1
+	end
+	return count
+end
+
+local function EstimateLines(text, width, fontSize)
+	local chars = math.max(8, math.floor((tonumber(width) or 200) / (fontSize * 0.55)))
+	return math.max(1, math.ceil(PlainFontString(text) / chars))
+end
+
+local function BuildRowMetrics(self, list)
+	local heights, offsets, metrics = {}, {}, {}
+	local cursor, width = 0, tonumber(self.listWidth) or 280
+	for index, entry in ipairs(list or {}) do
+		local hasIcon = entry.icon ~= nil or entry.itemID ~= nil
+		local titleWidth = math.max(70, width - (hasIcon and 44 or 8))
+		local detailWidth = math.max(60, width - (hasIcon and 44 or 26))
+		local titleLines = entry.isHeader and 1 or EstimateLines(entry.title, titleWidth, 16)
+		local detailLines = entry.isHeader and 0 or EstimateLines(entry.detail, detailWidth, 14)
+		local titleHeight = math.max(16, titleLines * 16)
+		local detailHeight = detailLines * 14
+		local height = math.max(ROW_HEIGHT, titleHeight + (detailLines > 0 and 4 or 0) + detailHeight + 6)
+		heights[index], offsets[index] = height, cursor
+		metrics[index] = { titleHeight = titleHeight, detailHeight = detailHeight,
+			titleWidth = titleWidth, detailWidth = detailWidth }
+		cursor = cursor + height
+	end
+	self.rowHeights, self.rowOffsets, self.rowMetrics = heights, offsets, metrics
+	self.contentHeight = math.max(cursor, ROW_HEIGHT)
+end
+
 local function RenderRows(self, list, firstIndex)
 	firstIndex = math.max(1, math.floor(tonumber(firstIndex) or 1))
 	for rowIndex, row in ipairs(rows or {}) do
 		local dataIndex = firstIndex + rowIndex - 1
 		local entry = list and list[dataIndex]
 		row:ClearAllPoints()
-		row:SetPoint("TOPLEFT", WR.content, "TOPLEFT", 0, -((dataIndex - 1) * ROW_HEIGHT))
+		local rowTop = self.rowOffsets and self.rowOffsets[dataIndex] or ((dataIndex - 1) * ROW_HEIGHT)
+		local rowHeight = self.rowHeights and self.rowHeights[dataIndex] or ROW_HEIGHT
+		local metric = self.rowMetrics and self.rowMetrics[dataIndex] or { titleHeight = 16, detailHeight = 20,
+			titleWidth = math.max(80, (self.listWidth or 280) - 8), detailWidth = math.max(60, (self.listWidth or 280) - 26) }
+		row:SetSize(self.listWidth or 300, rowHeight)
+		row:SetPoint("TOPLEFT", WR.content, "TOPLEFT", 0, -rowTop)
 		if entry then
 			row.entry = entry
 			row.title:SetText(entry.title or "")
 			row.detail:SetText(entry.isHeader and "" or (entry.detail or ""))
 			if entry.isHeader then
 				row.title:ClearAllPoints()
-				row.title:SetPoint("TOPLEFT", row, "TOPLEFT", 4, -1)
+					row.title:SetPoint("TOPLEFT", row, "TOPLEFT", 4, -1)
 				row.title:SetWidth(math.max(80, (WR.listWidth or 280) - 8))
+				if row.title.SetHeight then row.title:SetHeight(metric.titleHeight) end
 				row.title:SetJustifyH("LEFT")
 				row.detail:Hide()
 				if row.icon then row.icon:Hide() end
@@ -497,8 +628,12 @@ local function RenderRows(self, list, firstIndex)
 			end
 			row.title:ClearAllPoints()
 			row.title:SetPoint("TOPLEFT", row, "TOPLEFT", hasIcon and 38 or 4, -1)
+			if row.title.SetWidth then row.title:SetWidth(metric.titleWidth) end
+			if row.title.SetHeight then row.title:SetHeight(metric.titleHeight) end
 			row.detail:ClearAllPoints()
-			row.detail:SetPoint("TOPLEFT", row, "TOPLEFT", hasIcon and 38 or 20, -20)
+			row.detail:SetPoint("TOPLEFT", row, "TOPLEFT", hasIcon and 38 or 20, -(metric.titleHeight + 4))
+			if row.detail.SetWidth then row.detail:SetWidth(metric.detailWidth) end
+			if row.detail.SetHeight then row.detail:SetHeight(math.max(16, metric.detailHeight)) end
 			row:Show()
 			row.title:Show()
 			if entry.isHeader then row.detail:Hide() else row.detail:Show() end
@@ -534,6 +669,7 @@ function WR:Refresh()
 
 		self.rowCount = #list
 		self.renderList = list
+		BuildRowMetrics(self, list)
 		RenderRows(self, list, 1)
 
 		-- the bar is context aware: milestones on the plan tabs, auction on the ah tab
@@ -569,18 +705,37 @@ function WR:Refresh()
 				local count = checker and checker.WarRoomImportedCount and checker:WarRoomImportedCount() or 0
 				if hintText then hintText:SetText(GOLD .. tostring(count) .. (count == 1 and " imported item|r" or " imported items|r")) end
 				local scan = checker and checker.WarRoomLastScan and checker:WarRoomLastScan()
-				local age = scan and scan.at and math.max(0, (time and time() or 0) - scan.at) or nil
-				local refreshAge = "Not refreshed yet"
-				if age then
-					local minutes = math.floor(age / 60)
-					local hours = math.floor(minutes / 60)
-					minutes = minutes % 60
-					refreshAge = hours > 0 and (hours .. (hours == 1 and " hour " or " hours ") ..
-						minutes .. (minutes == 1 and " minute" or " minutes")) or
-						(minutes .. (minutes == 1 and " minute" or " minutes"))
+				local function Clock(at)
+					if type(at) ~= "number" or at <= 0 then return "unknown time" end
+					if type(_G.date) == "function" then
+						local okClock, value = pcall(_G.date, "%H:%M", at)
+						if okClock and value then return value end
+					end
+					return tostring(at)
 				end
-				statusText:SetText(GREY .. "Refreshed " .. refreshAge .. (age and " ago" or "") .. "|r")
-				if scanTimeText then scanTimeText:SetText("") end
+				if self:ScanRunning() and checker and checker.auctionatorScanRunning then
+					statusText:SetText(GOLD .. "Auctionator + War Room scans in progress|r")
+					if scanTimeText then scanTimeText:SetText("Auctionator started " .. Clock(checker.auctionatorScanStartedAt) .. " · " .. self:ScanStatus()) end
+				elseif checker and checker.auctionatorScanRunning then
+					statusText:SetText(GOLD .. "Auctionator full scan in progress|r")
+					if scanTimeText then scanTimeText:SetText("Started " .. Clock(checker.auctionatorScanStartedAt)) end
+				elseif self:ScanRunning() then
+					statusText:SetText(GOLD .. "War Room browse scan in progress|r")
+					if scanTimeText then scanTimeText:SetText(self:ScanStatus()) end
+				elseif scan and scan.at then
+					statusText:SetText(GREY .. "Auctionator data imported · " .. tostring(scan.items or count) .. " items|r")
+					if scanTimeText then
+						local completedAt = (checker and checker.auctionatorScanCompletedAt) or scan.scanCompletedAt
+						local completed = completedAt and (" · scan completed " .. Clock(completedAt)) or ""
+						scanTimeText:SetText("Imported " .. Clock(scan.importedAt or scan.at) .. completed)
+					end
+				elseif checker and checker.auctionatorScanCompletedAt then
+					statusText:SetText(GREY .. "Auctionator scan completed · import not available|r")
+					if scanTimeText then scanTimeText:SetText("Scan completed " .. Clock(checker.auctionatorScanCompletedAt)) end
+				else
+					statusText:SetText(GREY .. "Waiting for Auctionator prices|r")
+					if scanTimeText then scanTimeText:SetText("Use Refresh or scan in Auctionator, then import") end
+				end
 			elseif fishing and self.EnsureFishingSession then
 				if scanTimeText then scanTimeText:SetText("") end
 				local f, session = self:EnsureFishingSession()
@@ -1277,13 +1432,14 @@ function WR:Layout()
 	if tabs then
 		pcall(function() WR:StyleTabs(WR:ActiveTab()) end)
 	end
+	if self.renderList then BuildRowMetrics(self, self.renderList) end
 	WR:UpdateScrollRange()
 end
 
 function WR:UpdateScrollRange()
 	if not scrollFrame then return end
 	local count = math.max(self.rowCount or 0, 1)
-	local contentHeight = count * ROW_HEIGHT
+	local contentHeight = self.contentHeight or (count * ROW_HEIGHT)
 	if WR.content then pcall(function() WR.content:SetHeight(contentHeight) end) end
 	local view = self.viewHeight or 200
 	local maxScroll = contentHeight - view
@@ -1304,7 +1460,7 @@ function WR:ScrollTo(value)
 	value = tonumber(value) or 0
 	if value < 0 then value = 0 end
 	local view = self.viewHeight or 200
-	local maxScroll = (math.max(self.rowCount or 0, 1) * ROW_HEIGHT) - view
+	local maxScroll = (self.contentHeight or (math.max(self.rowCount or 0, 1) * ROW_HEIGHT)) - view
 	if maxScroll < 0 then maxScroll = 0 end
 	if value > maxScroll then value = maxScroll end
 	if scrollFrame then
@@ -1313,7 +1469,16 @@ function WR:ScrollTo(value)
 	if scrollBar then
 		pcall(function() scrollBar:SetValue(value) end)
 	end
-	if self.renderList then RenderRows(self, self.renderList, math.floor(value / ROW_HEIGHT) + 1) end
+	if self.renderList then
+		local firstIndex = 1
+		for index = 1, self.rowCount or 0 do
+			local top = self.rowOffsets and self.rowOffsets[index] or ((index - 1) * ROW_HEIGHT)
+			local height = self.rowHeights and self.rowHeights[index] or ROW_HEIGHT
+			if top + height > value then firstIndex = index; break end
+			firstIndex = index
+		end
+		RenderRows(self, self.renderList, firstIndex)
+	end
 	return value
 end
 
@@ -1444,6 +1609,11 @@ function WR:Build(force)
 		scanMe:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -40, -11)
 		scanMe:SetScript("OnClick", function()
 			if WR.ScanCharacter then WR:ScanCharacter() end
+			local checker = _G.WarRoomChecker
+			if checker and checker.ImportAuctionatorPrices then
+				pcall(function() checker:ImportAuctionatorPrices(true) end)
+			end
+			if WR.Refresh then WR:Refresh() end
 		end)
 		scanMe:SetScript("OnEnter", function()
 			if _G.GameTooltip and GameTooltip.SetOwner then
@@ -1456,6 +1626,25 @@ function WR:Build(force)
 		end)
 		scanMe:SetScript("OnLeave", function()
 			if _G.GameTooltip and GameTooltip.Hide then GameTooltip:Hide() end
+		end)
+
+		local refreshAH = MakeButton("WarRoomRefreshAH", frame, 72, 22, "Refresh", 13)
+		refreshAH:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -112, -11)
+		refreshAH:SetScript("OnClick", function()
+			local checker = _G.WarRoomChecker
+			if checker and checker.ImportAuctionatorPrices then
+				checker:ImportAuctionatorPrices(false)
+			elseif WR.ImportAuctionatorDatabase then
+				WR:ImportAuctionatorDatabase()
+			end
+			if WR.Refresh then WR:Refresh() end
+		end)
+
+		local scanAH = MakeButton("WarRoomScanAH", frame, 64, 22, "Scan AH", 13)
+		scanAH:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -190, -11)
+		scanAH:SetScript("OnClick", function()
+			if WR.StartScan then WR:StartScan() end
+			if WR.Refresh then WR:Refresh() end
 		end)
 
 		local close = CreateFrame("Button", "WarRoomClose", frame)
@@ -1559,8 +1748,8 @@ function WR:Build(force)
 			row.title:SetPoint("TOPLEFT", row, "TOPLEFT", 4, -1)
 			row.title:SetWidth(280)
 			row.title:SetJustifyH("LEFT")
-			if row.title.SetWordWrap then row.title:SetWordWrap(false) end
-			if row.title.SetTextHeight then row.title:SetTextHeight(16) end
+			if row.title.SetWordWrap then row.title:SetWordWrap(true) end
+			if row.title.SetNonSpaceWrap then row.title:SetNonSpaceWrap(true) end
 			-- an item icon, when the row has one (the shopping list does)
 			local icon = row:CreateTexture("WarRoomRow" .. index .. "Icon", "ARTWORK")
 			icon:SetSize(26, 26)
@@ -1572,8 +1761,8 @@ function WR:Build(force)
 			row.detail:SetPoint("TOPLEFT", row, "TOPLEFT", 20, -20)
 			row.detail:SetWidth(260)
 			row.detail:SetJustifyH("LEFT")
-			if row.detail.SetWordWrap then row.detail:SetWordWrap(false) end
-			if row.detail.SetTextHeight then row.detail:SetTextHeight(14) end
+			if row.detail.SetWordWrap then row.detail:SetWordWrap(true) end
+			if row.detail.SetNonSpaceWrap then row.detail:SetNonSpaceWrap(true) end
 			row:SetScript("OnClick", function(self, button) WR:RowClicked(self, button) end)
 			-- every row carries its item link when it has one: hovering gives the real
 			-- Blizzard tooltip (stats, damage, armour) so an upgrade can be judged
@@ -1845,7 +2034,8 @@ function WR:Rebuild()
 			"WarRoomTabLabelText", "WarRoomScroll", "WarRoomContent", "WarRoomScrollBar",
 			"WarRoomHint", "WarRoomStatus", "WarRoomResize", "WarRoomReload", "WarRoomRebuild",
 			"WarRoomReloadLabel", "WarRoomRebuildLabel", "WarRoomBagsBtn", "WarRoomBagsBtnLabel",
-			"WarRoomScanMe", "WarRoomScanMeLabel",
+			"WarRoomScanMe", "WarRoomScanMeLabel", "WarRoomRefreshAH", "WarRoomRefreshAHLabel",
+			"WarRoomScanAH", "WarRoomScanAHLabel",
 		}) do
 			_G[name] = nil
 		end
@@ -1917,3 +2107,22 @@ function WR:Show()
 	self:Refresh()
 	frame:Show()
 end
+
+
+-- Keep the War Room in view with the Auction House and compare the current
+-- Auctionator realm snapshot whenever the AH is opened.
+local auctionHouseEvents = CreateFrame("Frame", "WarRoomAuctionHouseEvents")
+pcall(function() auctionHouseEvents:RegisterEvent("AUCTION_HOUSE_SHOW") end)
+auctionHouseEvents:SetScript("OnEvent", function(_, event)
+	if event ~= "AUCTION_HOUSE_SHOW" then return end
+	pcall(function()
+		local checker = _G.WarRoomChecker
+		if checker and checker.ImportAuctionatorPrices then
+			checker:ImportAuctionatorPrices(true)
+		elseif WR.ImportAuctionatorDatabase then
+			WR:ImportAuctionatorDatabase()
+		end
+		if WR.DB then WR:DB().tab = "ah" end
+		if WR.Show then WR:Show() else WR:Build(true) end
+	end)
+end)

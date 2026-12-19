@@ -75,6 +75,7 @@ local HEADER = 42 -- centered search box plus a compact gap before the first gri
 local FOOTER = 36 -- purse/free-space line and its bottom margin
 local SECTION_STATUS = 22
 local SECTION_GAP = 7
+local SECTION_TOP_PAD = 7
 local GUILD_TAB_HEIGHT = 26
 -- backpack + 4 bags + bank (24) + 6 bank bags of 18 = 212 on a full vanilla character
 local MAX_SLOT_BUTTONS = 260
@@ -97,8 +98,9 @@ local slotButtons = {}
 local bankOpen = false
 local guildBankOpenState = nil
 local savedGuildBankUI = nil
+local hookedGuildBankFrames = {}
 local GuildBankItemCount
-local GuildBankClickButton, GuildBankEmptySlot, GuildBankNativeTab
+local GuildBankClickButton, GuildBankEmptySlot, GuildBankEmptyBagSlot, GuildBankNativeTab
 -- A bank *visit* starts when the client says the bank opened, not when `IsShown()` starts
 -- answering true: the event arrives first, and between the two this client answers
 -- `GetContainerNumSlots(-1)` with whatever it feels like (80 on the player's client). Treating
@@ -1282,10 +1284,21 @@ local function ArmSecure(button, item, readonly, transfer)
 		if not ProbeButton() then
 			want = nil
 		elseif transfer == "guildWithdraw" then
+			-- A right-click on Blizzard's guild-bank slot opens its menu; it does not
+			-- withdraw the item. Match the ordinary shift-click transfer with two native
+			-- item-button clicks: pick the guild item up, then place it in an empty bag slot.
 			local native = GuildBankClickButton and GuildBankClickButton(button.guildTab, button.slot)
-			local name = native and type(native.GetName) == "function" and native:GetName()
-			if name then
-				want = "/click " .. name .. " RightButton\n/click WarRoomSecureProbe"
+			local targetBag, targetSlot
+			if GuildBankEmptyBagSlot then
+				targetBag, targetSlot = GuildBankEmptyBagSlot(item.itemID, Num(item.stackCount) or 1)
+			end
+			local destination = targetBag ~= nil and targetSlot and WR.BlizzardClickButton and
+				WR.BlizzardClickButton(targetBag, targetSlot, "ContainerFrameItemButtonTemplate")
+			local sourceName = native and type(native.GetName) == "function" and native:GetName()
+			local destinationName = destination and type(destination.GetName) == "function" and destination:GetName()
+			if sourceName and destinationName then
+				want = "/click " .. sourceName .. " LeftButton\n/click " .. destinationName ..
+					" LeftButton\n/click WarRoomSecureProbe"
 				form = "guild-bank-withdraw"
 			end
 		elseif transfer == "guildDeposit" then
@@ -1492,6 +1505,30 @@ GuildBankEmptySlot = function(tab)
 		end
 	end
 	return nil
+end
+
+-- The destination is an empty personal bag slot or a matching stack with enough room.
+-- The native container button is the second half of the secure macro; addon Lua never
+-- calls PickupContainerItem or another protected pickup/store API.
+GuildBankEmptyBagSlot = function(itemID, incoming)
+	local personal = Num(_G.NUM_BAG_SLOTS) or 4
+	local emptyBag, emptySlot
+	local metadata = WR.ItemInfo and WR:ItemInfo(itemID)
+	local maxStack = metadata and Num(metadata.maxStack)
+	incoming = Num(incoming) or 1
+	for bag = 0, personal do
+		for slot = 1, math.min(BagSlots(bag) or 0, BANK_SCAN_LIMIT) do
+			local existing = BagItem(bag, slot)
+			if not existing then
+				if emptyBag == nil then emptyBag, emptySlot = bag, slot end
+			elseif maxStack and maxStack > 1 and tonumber(existing.itemID) == tonumber(itemID) and
+				(Num(existing.stackCount) or 1) + incoming <= maxStack then
+				-- Prefer an exact-fit stack merge; otherwise use the first empty slot below.
+				return bag, slot
+			end
+		end
+	end
+	return emptyBag, emptySlot
 end
 
 -- `C_Container.UseContainerItem(bag, slot, unit, bankType, reagentBank)` reads the bank type from
@@ -3106,7 +3143,7 @@ function WR:BagsUpdate()
 			local hasGuild = false
 			for _, group in ipairs(layout) do if group.key == "guild" then hasGuild = true end end
 			local fixedHeight = HEADER + (hasGuild and GUILD_TAB_HEIGHT or 0) + FOOTER +
-				(sectionCount * (SECTION_STATUS + SECTION_GAP))
+				(sectionCount * (SECTION_TOP_PAD + SECTION_STATUS + SECTION_GAP))
 			local widthFit = (targetWidth - 40 - ((candidateColumns - 1) * SLOT_GAP)) / candidateColumns
 			local heightFit = (targetHeight - fixedHeight) / math.max(1, rows) - SLOT_GAP
 			local fit = math.min(SLOT_SIZE, widthFit, heightFit)
@@ -3293,6 +3330,7 @@ function WR:BagsUpdate()
 		if (group.key == "bank" or group.key == "guild") and bankHeader and bankFreeText and bankSeparator then
 			bankSectionShown = true
 			local free = math.max(0, groupTotal - groupUsed)
+			y = y + SECTION_TOP_PAD
 			bankHeader:ClearAllPoints()
 			bankFreeText:ClearAllPoints()
 			bankSeparator:ClearAllPoints()
@@ -4344,28 +4382,49 @@ function WR:RestoreClientBankUI(reason)
 	return true
 end
 
+local function GuildBankUIFrameState(frame, saved)
+	if type(frame) ~= "table" then return end
+	saved.frames = saved.frames or {}
+	if not saved.frames[frame] then
+		local alpha, mouse = 1, true
+		if type(frame.GetAlpha) == "function" then
+			local ok, value = pcall(frame.GetAlpha, frame)
+			if ok and type(value) == "number" then alpha = value end
+		end
+		if type(frame.IsMouseEnabled) == "function" then
+			local ok, value = pcall(frame.IsMouseEnabled, frame)
+			if ok and value ~= nil then mouse = value and true or false end
+		end
+		saved.frames[frame] = { alpha = alpha, mouse = mouse }
+	end
+	if type(frame.SetAlpha) == "function" then pcall(frame.SetAlpha, frame, 0) end
+	if type(frame.EnableMouse) == "function" then pcall(frame.EnableMouse, frame, false) end
+	if type(frame.GetChildren) == "function" then
+		local ok, children = pcall(function() return { frame:GetChildren() } end)
+		if ok then for _, child in pairs(children) do GuildBankUIFrameState(child, saved) end end
+	end
+	if type(frame.GetRegions) == "function" then
+		local ok, regions = pcall(function() return { frame:GetRegions() } end)
+		if ok then for _, region in pairs(regions) do GuildBankUIFrameState(region, saved) end end
+	end
+end
+
 function WR:HideClientGuildBankUI()
 	local guild = _G.GuildBankFrame
 	if type(guild) ~= "table" then return false end
-	if savedGuildBankUI then
-		if savedGuildBankUI.frame ~= guild then return false end
-		pcall(function() guild:SetAlpha(0) end)
-		if type(guild.EnableMouse) == "function" then pcall(guild.EnableMouse, guild, false) end
-		self.guildBankUIHidden = true
-		return true
+	if savedGuildBankUI and savedGuildBankUI.frame ~= guild then return false end
+	if not savedGuildBankUI then savedGuildBankUI = { frame = guild, frames = {} } end
+	GuildBankUIFrameState(guild, savedGuildBankUI)
+	-- Blizzard may show the root again after the opened event; reapply visual suppression
+	-- after its Show handler without hiding it (the live guild-bank session must stay open).
+	if not hookedGuildBankFrames[guild] and type(_G.hooksecurefunc) == "function" then
+		local okHook = pcall(_G.hooksecurefunc, guild, "Show", function()
+			if savedGuildBankUI and savedGuildBankUI.frame == guild then
+				GuildBankUIFrameState(guild, savedGuildBankUI)
+			end
+		end)
+		if okHook then hookedGuildBankFrames[guild] = true end
 	end
-	local alpha, mouse = 1, true
-	if type(guild.GetAlpha) == "function" then
-		local ok, value = pcall(guild.GetAlpha, guild)
-		if ok and type(value) == "number" then alpha = value end
-	end
-	if type(guild.IsMouseEnabled) == "function" then
-		local ok, value = pcall(guild.IsMouseEnabled, guild)
-		if ok and value ~= nil then mouse = value and true or false end
-	end
-	savedGuildBankUI = { frame = guild, alpha = alpha, mouse = mouse }
-	pcall(function() guild:SetAlpha(0) end)
-	if type(guild.EnableMouse) == "function" then pcall(guild.EnableMouse, guild, false) end
 	self.guildBankUIHidden = true
 	return true
 end
@@ -4373,10 +4432,11 @@ end
 function WR:RestoreClientGuildBankUI()
 	local saved = savedGuildBankUI
 	if not saved then self.guildBankUIHidden = false; return false end
-	local guild = saved.frame
-	if type(guild) == "table" then
-		if type(guild.SetAlpha) == "function" then pcall(guild.SetAlpha, guild, saved.alpha or 1) end
-		if type(guild.EnableMouse) == "function" then pcall(guild.EnableMouse, guild, saved.mouse ~= false) end
+	for clientFrame, state in pairs(saved.frames or {}) do
+		if type(clientFrame) == "table" then
+			if type(clientFrame.SetAlpha) == "function" then pcall(clientFrame.SetAlpha, clientFrame, state.alpha or 1) end
+			if type(clientFrame.EnableMouse) == "function" then pcall(clientFrame.EnableMouse, clientFrame, state.mouse ~= false) end
+		end
 	end
 	savedGuildBankUI = nil
 	self.guildBankUIHidden = false

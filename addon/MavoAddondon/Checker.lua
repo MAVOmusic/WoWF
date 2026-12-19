@@ -998,8 +998,12 @@ function C:ImportAuctionatorPrices(silent)
 	self:IndexSavedRecipes()
 	self.writRows, self.planRows, self.vendorRows, self.lowPriceRows, self.vendorFlipRows, self.crateRows = BuildIndexes(imported)
 	self.page = 1
+	local importedAt = time and time() or 0
 	db.lastScan = {
-		at = time and time() or 0,
+		at = importedAt,
+		importedAt = importedAt,
+		scanStartedAt = self.auctionatorScanStartedAt,
+		scanCompletedAt = self.auctionatorScanCompletedAt,
 		items = itemCount,
 		listings = 0,
 		pages = 0,
@@ -1025,6 +1029,10 @@ function C:StartScan()
 end
 
 function C:ScanStatus()
+	if self.auctionatorScanRunning then
+		local elapsed = math.max(0, (time and time() or 0) - (self.auctionatorScanStartedAt or 0))
+		return string.format("Auctionator full scan in progress · started %d min ago", math.floor(elapsed / 60))
+	end
 	if db.lastScan and db.lastScan.at then
 		local age = math.max(0, (time and time() or 0) - db.lastScan.at)
 		if db.lastScan.source == "auctionator" then
@@ -1711,30 +1719,69 @@ local function QueueTradeSkillScan()
 end
 
 local auctionatorUpdateRegistered = false
-local function FinishAuctionatorImport()
+
+function C:BeginAuctionatorScan()
+	self.auctionatorScanRunning = true
+	self.auctionatorScanStartedAt = time and time() or 0
+	self.auctionatorScanCompletedAt = nil
+	if self.Refresh then self:Refresh() end
+	if _G.WarRoom and _G.WarRoom.Refresh then _G.WarRoom:Refresh() end
+end
+
+local function FinishAuctionatorImport(scanCompleted)
 	if not C.auctionatorImportPending then return false end
+	local wasScanning = C.auctionatorScanRunning
+	C.auctionatorScanRunning = false
+	if scanCompleted or wasScanning then C.auctionatorScanCompletedAt = time and time() or 0 end
 	local enabled = not _G.WarRoomDB or _G.WarRoomDB.autoCheckerImport ~= false
 	C.auctionatorImportPending = false
 	C.auctionatorImportQueued = false
 	if not enabled then return false end
 	local imported = C:ImportAuctionatorPrices(true)
 	if type(imported) == "number" and imported > 0 then C.auctionatorInitialImportComplete = true end
-	-- ImportAuctionatorPrices refreshes Checker and, when integrated, WarRoom itself.
+	-- ImportAuctionatorPrices refreshes Checker and, when integrated, WarRoom itself;
+	-- refresh once more when no numeric rows were available so the finished state is visible.
+	if _G.WarRoom and _G.WarRoom.Refresh then _G.WarRoom:Refresh() end
 	return imported
 end
 
-local function QueueAuctionatorImport()
-	-- Auctionator's explicit scan event is preferred, but some client builds only expose
-	-- its completion line in chat. Both routes import the already-processed realm database
-	-- synchronously, so the Checker does not wait for AUCTION_HOUSE_CLOSED.
+local function QueueAuctionatorImport(scanCompleted)
+	-- Import the already-processed realm database immediately. Only a scan-complete signal
+	-- (or a previously observed scan start) changes scan completion time; ordinary DB updates
+	-- refresh imported prices without pretending a full scan just finished.
 	C.auctionatorImportPending = true
-	FinishAuctionatorImport()
+	FinishAuctionatorImport(scanCompleted and true or false)
+end
+
+local auctionatorDatabaseImportQueued = false
+local function QueueAuctionatorDatabaseImport()
+	if C.auctionatorScanRunning or auctionatorDatabaseImportQueued then return end
+	auctionatorDatabaseImportQueued = true
+	local function ImportWhenSettled()
+		auctionatorDatabaseImportQueued = false
+		if not C.auctionatorScanRunning then QueueAuctionatorImport(false) end
+	end
+	if _G.C_Timer and type(_G.C_Timer.After) == "function" then
+		_G.C_Timer.After(0.4, ImportWhenSettled)
+	else
+		ImportWhenSettled()
+	end
+end
+
+local function PlainAuctionatorMessage(message)
+	if type(message) ~= "string" then return "" end
+	return string.lower(message:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+end
+
+local function IsAuctionatorStartedMessage(message)
+	local plain = PlainAuctionatorMessage(message)
+	return plain:find("starting a full scan", 1, true) ~= nil or
+		plain:find("starting full scan", 1, true) ~= nil
 end
 
 local function IsAuctionatorFinishedMessage(message)
-	if type(message) ~= "string" then return false end
-	local plain = message:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
-	return string.lower(plain):match("auctionator:%s*finished processing%s+[%d,]+%s+items?%s*%.?$") ~= nil
+	local plain = PlainAuctionatorMessage(message)
+	return plain:match("auctionator:%s*finished processing%s+[%d,]+%s+items?%s*%.?$") ~= nil
 end
 
 local function HookAuctionatorFinishedChat()
@@ -1743,9 +1790,20 @@ local function HookAuctionatorFinishedChat()
 	if type(chatFrame) ~= "table" or type(chatFrame.AddMessage) ~= "function" or
 		type(_G.hooksecurefunc) ~= "function" then return false end
 	local ok = pcall(_G.hooksecurefunc, chatFrame, "AddMessage", function(_, message)
-		if IsAuctionatorFinishedMessage(message) and
-			(not _G.WarRoomDB or _G.WarRoomDB.autoCheckerImport ~= false) then
-			QueueAuctionatorImport()
+		if IsAuctionatorStartedMessage(message) then
+			C:BeginAuctionatorScan()
+		elseif IsAuctionatorFinishedMessage(message) then
+			-- Mark the actual processing completion even when automatic imports are off.
+			C.auctionatorScanRunning = false
+			C.auctionatorScanCompletedAt = time and time() or 0
+			C.auctionatorImportPending = true
+			if not _G.WarRoomDB or _G.WarRoomDB.autoCheckerImport ~= false then
+				FinishAuctionatorImport()
+			else
+				C.auctionatorImportPending = false
+				if C.Refresh then C:Refresh() end
+				if _G.WarRoom and _G.WarRoom.Refresh then _G.WarRoom:Refresh() end
+			end
 		end
 	end)
 	if ok then C.auctionatorChatHooked = true end
@@ -1760,11 +1818,14 @@ local function SetupAuctionatorBridge()
 		type(api.RegisterForDBUpdate) == "function" then
 		local ok = pcall(api.RegisterForDBUpdate, ADDON or "Checker", function()
 			C.auctionatorDatabaseChanged = true
+			-- Searches and incremental updates can change stored prices without a full scan.
+			-- Import those snapshots too, but defer while Auctionator is actively scanning.
+			QueueAuctionatorDatabaseImport()
 		end)
 		auctionatorUpdateRegistered = ok
 	end
-	-- The DB callback also fires for ordinary searches; only a scan-completion event or
-	-- Auctionator's "Finished processing … items" chat line triggers automatic import.
+	-- Database changes refresh prices unless a full scan is running; scan completion imports
+	-- the final snapshot and stamps the completed scan separately from the import timestamp.
 	local eventBus = type(auctionator) == "table" and auctionator.EventBus
 	local fullEvents = {}
 	local fullScanEvents = auctionator and auctionator.FullScan and auctionator.FullScan.Events
@@ -1779,7 +1840,7 @@ local function SetupAuctionatorBridge()
 		type(eventBus.Register) == "function" and #fullEvents > 0 then
 		C.auctionatorFullScanListener = { ReceiveEvent = function()
 			local enabled = not _G.WarRoomDB or _G.WarRoomDB.autoCheckerImport ~= false
-			if enabled then QueueAuctionatorImport() end
+			if enabled then QueueAuctionatorImport(true) end
 		end }
 		pcall(eventBus.Register, eventBus, C.auctionatorFullScanListener, fullEvents)
 	end

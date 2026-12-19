@@ -39,7 +39,7 @@ def main() -> int:
     lua = lupa.LuaRuntime(unpack_returned_tuples=True)
     lua.execute(STUB.read_text(encoding="utf-8"))
     harness = lua.globals().Harness
-    harness.addonVersion = "1.0.1"
+    harness.addonVersion = "1.0.2"
 
     def slot_click(name, button="RightButton"):
         """Click a slot button the way the client does: the mouse event first, then the click.
@@ -70,7 +70,7 @@ def main() -> int:
                       " return chunk(ns, nil) end")
     toc_text = (ADDON / "MavoAddondon.toc").read_text(encoding="utf-8")
     check("addon metadata publishes the Mavo Addondon title", "## Title: Mavo Addondon" in toc_text)
-    check("feature update uses semantic patch version 1.0.1", "## Version: 1.0.1" in toc_text)
+    check("feature update uses semantic patch version 1.0.2", "## Version: 1.0.2" in toc_text)
     check("Checker is bundled in the unified addon load list", "\nChecker.lua\n" in toc_text)
 
     print("Load")
@@ -138,6 +138,8 @@ def main() -> int:
     frame = lua.globals().WarRoomFrame
     check("panel is built on login", frame is not None)
     check("panel starts hidden", frame.IsShown(frame) is False)
+    check("character data is scanned automatically on login",
+          lua.eval("WarRoomDB.character.scannedAt ~= nil and WarRoomDB.character.level == Harness.unitLevel"))
     lua.execute("WarRoom:UpdateFishingHUD()")
     cast_button = lua.globals().WarRoomFishingCastButton
     compact_hud = lua.globals().WarRoomFishingHUD
@@ -357,7 +359,7 @@ CheckerDB.items = Harness.checkerItemsBefore
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("diag")')
     text = harness.GetChatText(harness)
-    check("/wr diag reports the version", "0.5.41" in text, text[:80])
+    check("/wr diag reports the version", "0.5.42" in text, text[:80])
     check("/wr diag reports the panel state", "panel" in text.lower())
     # three questions every "it does not work" report turns into: can the addon use an
     # item at all, is the banker a click or automatic, and has the client refused anything
@@ -512,7 +514,7 @@ CheckerDB.items = Harness.checkerItemsBefore
     check("exactly one name box exists for the whole strip",
           label_frames() == ["WarRoomTabLabel"], str(label_frames()))
 
-    check("gear tab renders", "wearing" in (gear_title.GetText(gear_title) or "").lower(),
+    check("gear tab renders live character equipment", "equipped gear" in (gear_title.GetText(gear_title) or "").lower(),
           str(gear_title.GetText(gear_title))[:60])
     harness.FireScript(harness, "WarRoomTab8", "OnClick")
     money_title = lua.globals().WarRoomRow1Title
@@ -839,6 +841,7 @@ CheckerDB.items = Harness.checkerItemsBefore
           lua.eval("WarRoomDB.fishing.history[#WarRoomDB.fishing.history].catches") == 3)
 
     print("\nSecret values (Midnight client)")
+    lua.execute("Harness.unitLevel = 27 WarRoom:ScanCharacter()")
     harness.returnSecret = True
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("status")')
@@ -1998,6 +2001,7 @@ CheckerDB.items = Harness.checkerItemsBefore
         Harness.items[60001] = { name = "Test Vendor Lead", sellPrice = 1000, quality = 2, class = "Trade Goods", subclass = "Other" }
         CheckerDB.items = { { itemID = 60001, name = "Test Vendor Lead", price = 100,
             source = "auctionator", quantity = 3, vendor = 1000, vendorKnown = true, offers = {} } }
+        CheckerDB.lastScan = { at = time(), importedAt = time(), items = 1, source = "auctionator" }
         WarRoomDB.checkerTab = "ahvendor"
         WarRoom:Refresh()
     """)
@@ -2014,11 +2018,19 @@ CheckerDB.items = Harness.checkerItemsBefore
     check("import count reflects the current Checker database, not a previous scan count",
           "1 imported item" in (lua.globals().WarRoomHint.GetText(lua.globals().WarRoomHint) or ""),
           lua.globals().WarRoomHint.GetText(lua.globals().WarRoomHint) or "" )
-    check("Auction footer says when prices were refreshed and omits the snapshot label",
-          "Refreshed " in (lua.globals().WarRoomStatus.GetText(lua.globals().WarRoomStatus) or "") and
-          "Auctionator snapshot" not in (lua.globals().WarRoomStatus.GetText(lua.globals().WarRoomStatus) or "") and
-          not (lua.globals().WarRoomScanTime.GetText(lua.globals().WarRoomScanTime) or ""),
-          f"center={lua.globals().WarRoomScanTime.GetText(lua.globals().WarRoomScanTime)} right={lua.globals().WarRoomStatus.GetText(lua.globals().WarRoomStatus)}")
+    check("Auction footer distinguishes imported data and its timestamp",
+          "Auctionator data imported" in (lua.globals().WarRoomStatus.GetText(lua.globals().WarRoomStatus) or "") and
+          "Imported " in (lua.globals().WarRoomScanTime.GetText(lua.globals().WarRoomScanTime) or "") and
+          "Auctionator snapshot" not in (lua.globals().WarRoomStatus.GetText(lua.globals().WarRoomStatus) or ""),
+          f"center={lua.globals().WarRoomScanTime.GetText(lua.globals().WarRoomScanTime)} right={lua.globals().WarRoomStatus.GetText(lua.globals().WarRoomStatus)} db={lua.eval('CheckerDB.lastScan and CheckerDB.lastScan.at')} live={lua.eval('WarRoomChecker:WarRoomLastScan() and WarRoomChecker:WarRoomLastScan().at')}")
+    lua.execute('DEFAULT_CHAT_FRAME:AddMessage("Auctionator: Starting a full scan.")')
+    check("Auctionator start event changes the War Room status to scanning",
+          lua.eval("WarRoomChecker.auctionatorScanRunning == true") and
+          "full scan in progress" in (lua.globals().WarRoomStatus.GetText(lua.globals().WarRoomStatus) or "").lower())
+    lua.execute('DEFAULT_CHAT_FRAME:AddMessage("Auctionator: Finished processing 7,487 items.")')
+    check("Auctionator completion clears scanning and stores a separate completion timestamp",
+          lua.eval("WarRoomChecker.auctionatorScanRunning == false and WarRoomChecker.auctionatorScanCompletedAt ~= nil") and
+          "scan completed" in (lua.globals().WarRoomScanTime.GetText(lua.globals().WarRoomScanTime) or "").lower())
     lua.execute("""
         CheckerDB.items = {}
         for i = 1, 65 do
@@ -2229,6 +2241,8 @@ CheckerDB.items = Harness.checkerItemsBefore
     lua.execute("Harness:FireEvent('AUCTION_HOUSE_SHOW')")
     check("the panel takes the auction window's width",
           frame.GetWidth(frame) >= 650, str(frame.GetWidth(frame)))
+    check("opening the Auction House automatically shows the War Room on its AH tab",
+          frame.IsShown(frame) is True and lua.eval("WarRoom:ActiveTab() == 'ah'"))
 
     print("\nButtons")
     bar_button = lua.globals().WarRoomBar1
@@ -4204,7 +4218,26 @@ CheckerDB.items = Harness.checkerItemsBefore
     """)
     check("modern specialization APIs provide the character path when talent tabs are absent",
           lua.eval("WarRoomDB.character.spec == 'Fury'"))
-    lua.execute("GetSpecialization = nil GetSpecializationInfo = nil UnitName = function() return 'Mavo Music' end Harness.unitLevel = 27 Harness.talentPoints = { 0, 0, 0 } WarRoom:ScanCharacter()")
+    lua.execute("""
+        GetProfessions = function() return nil, nil, nil, 1, 2 end
+        WarRoom:ScanCharacter()
+    """)
+    check("character scan stores live profession ranks despite nil profession slots",
+          lua.eval("#WarRoomDB.character.professions == 2 and WarRoomDB.character.professions[1].name == 'Cooking' and WarRoomDB.character.professions[2].current == 125"),
+          lua.eval("#WarRoomDB.character.professions"))
+    check("talent scan records the active tree point allocation",
+          lua.eval("WarRoomDB.character.talents[1].points == 5"))
+    lua.execute("""
+        GetNumTalents = function() return 2 end
+        GetTalentInfo = function(_, index)
+            if index == 1 then return "Improved Heroic Strike", nil, 1, 1, 2, 3 end
+            return "Deflection", nil, 1, 2, 0, 5
+        end
+        WarRoom:ScanCharacter()
+    """)
+    check("talent scan records selected talents and ranks",
+          lua.eval("WarRoomDB.character.talents[1].selected[1].name == 'Improved Heroic Strike' and WarRoomDB.character.talents[1].selected[1].rank == 2"))
+    lua.execute("GetNumTalents = nil GetTalentInfo = nil GetSpecialization = nil GetSpecializationInfo = nil UnitName = function() return 'Mavo Music' end Harness.unitLevel = 27 Harness.talentPoints = { 0, 0, 0 } WarRoom:ScanCharacter()")
     check("the scan records what is worn", lua.globals().WarRoomDB.equipment is not None and
           lua.globals().WarRoomDB.equipment[1] is not None)
     profile = lua.globals().WarRoom.gearProfile
@@ -4423,6 +4456,8 @@ CheckerDB.items = Harness.checkerItemsBefore
         GuildBankColumn1Button2 = CreateFrame("Button", "GuildBankColumn1Button2", GuildBankFrame)
         Harness.bags[0] = Harness.bags[0] or {}
         Harness.bags[0][1] = { itemID = 56789, count = 1 }
+        Harness.slotClaims = Harness.slotClaims or {}
+        Harness.slotClaims[0] = 16
         WarRoom:BagsUpdate()
         Harness:FireEventOn('WarRoomBags', 'GUILDBANKFRAME_OPENED')
     """)
@@ -4438,8 +4473,9 @@ CheckerDB.items = Harness.checkerItemsBefore
           lua.globals().WarRoomBags.IsShown(lua.globals().WarRoomBags) is True and
           guild_frame.GetAlpha(guild_frame) == 0 and guild_frame.IsMouseEnabled(guild_frame) is False)
     guild_withdraw_macro = lua.eval("WarRoomBagSlot1:GetAttribute('macrotext2')") or ""
-    check("guild-bank item slots are armed to withdraw through Blizzard's native item handler",
-          "GuildBankColumn1Button1 RightButton" in guild_withdraw_macro,
+    check("guild-bank withdrawals pick up from Blizzard and place into an empty bag slot",
+          "GuildBankColumn1Button1 LeftButton" in guild_withdraw_macro and
+          "WarRoomClickBag" in guild_withdraw_macro and "LeftButton" in guild_withdraw_macro,
           guild_withdraw_macro)
     bag_deposit_macro = lua.eval("WarRoomBagSlot99:GetAttribute('macrotext2')") or ""
     check("player bag items can be securely deposited into an empty guild-bank slot",
