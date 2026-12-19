@@ -121,6 +121,10 @@ lua.execute('Harness.auctionatorListener:ReceiveEvent("replicate_scan_complete")
 check("full-scan completion imports prices immediately without waiting for AH close", checker.savedItemsByID[900002].price == 250 and checker.writRows[1].targetCost == 250, f"price={checker.savedItemsByID[900002].price} target={checker.writRows[1].targetCost} pending={checker.auctionatorImportPending}")
 lua.execute('AUCTIONATOR_PRICE_DATABASE["Test Realm"]["900002"].m = 225; Harness:FireEvent("AUCTION_HOUSE_CLOSED")')
 check("closing the AH does not trigger a second import", checker.savedItemsByID[900002].price == 250)
+lua.execute('AUCTIONATOR_PRICE_DATABASE["Test Realm"]["900002"].m = 225; DEFAULT_CHAT_FRAME:AddMessage("Auctionator: Finished processing 7,456 items.")')
+check("Auctionator's finished-processing chat line imports prices immediately", checker.savedItemsByID[900002].price == 225 and checker.writRows[1].targetCost == 225)
+lua.execute('AUCTIONATOR_PRICE_DATABASE["Test Realm"]["900002"].m = 200; DEFAULT_CHAT_FRAME:AddMessage("Auctionator: Searching for items")')
+check("non-completion Auctionator chat does not trigger an import", checker.savedItemsByID[900002].price == 225)
 check("legacy scan command alias imports locally without creating a scanner", lua.eval("Checker:StartScan() == 15 and Checker.scan == nil"))
 
 # No default combined writ maximum: higher totals remain in the list.

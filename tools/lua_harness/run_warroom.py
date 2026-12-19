@@ -2982,8 +2982,30 @@ def main() -> int:
     pinned_caption = lua.globals().WarRoomBagsBankLabel.GetText(lua.globals().WarRoomBagsBankLabel) or ""
     check("the bank label beneath the tabs is Personal Bank", "PERSONAL BANK" in pinned_caption and "48 slots" not in pinned_caption, pinned_caption)
     check("bank footer reports free Personal Bank slots on the right",
-          "personal bank slots free" in (lua.globals().WarRoomBagsFree.GetText(lua.globals().WarRoomBagsFree) or ""),
-          lua.globals().WarRoomBagsFree.GetText(lua.globals().WarRoomBagsFree) or "")
+          "personal bank slots free" in (lua.globals().WarRoomBagsBankFree.GetText(lua.globals().WarRoomBagsBankFree) or ""),
+          lua.globals().WarRoomBagsBankFree.GetText(lua.globals().WarRoomBagsBankFree) or "")
+    check("backpack footer keeps the player's money on the left and bag free-space on the right",
+          "backpack slots free" in (lua.globals().WarRoomBagsFree.GetText(lua.globals().WarRoomBagsFree) or "") and
+          "|cffffd200" in (lua.globals().WarRoomBagsMoney.GetText(lua.globals().WarRoomBagsMoney) or ""),
+          (lua.globals().WarRoomBagsMoney.GetText(lua.globals().WarRoomBagsMoney) or "") + " / " +
+          (lua.globals().WarRoomBagsFree.GetText(lua.globals().WarRoomBagsFree) or ""))
+    search_point = lua.globals().WarRoomBagsSearch.GetPoint(lua.globals().WarRoomBagsSearch)
+    bank_slot_point = lua.globals().WarRoomBagSlot1.GetPoint(lua.globals().WarRoomBagSlot1)
+    bank_footer_point = lua.globals().WarRoomBagsBankLabel.GetPoint(lua.globals().WarRoomBagsBankLabel)
+    divider_point = lua.globals().WarRoomBagsBankSeparator.GetPoint(lua.globals().WarRoomBagsBankSeparator)
+    bag_slot_point = lua.globals().WarRoomBagSlot49.GetPoint(lua.globals().WarRoomBagSlot49)
+    check("search, bank grid, bank footer, divider, and backpack follow the requested vertical order",
+          search_point[0] == "TOP" and bank_slot_point[0] == "TOPLEFT" and
+          bank_footer_point[0] == "TOPLEFT" and divider_point[0] == "TOPLEFT" and
+          bag_slot_point[0] == "TOPLEFT" and bank_slot_point[4] > bank_footer_point[4] >
+          divider_point[4] > bag_slot_point[4],
+          f"search={search_point[0]} bank={bank_slot_point[4]} footer={bank_footer_point[4]} "
+          f"divider={divider_point[4]} bags={bag_slot_point[4]}")
+    money_point = lua.globals().WarRoomBagsMoney.GetPoint(lua.globals().WarRoomBagsMoney)
+    free_point = lua.globals().WarRoomBagsFree.GetPoint(lua.globals().WarRoomBagsFree)
+    check("money and backpack free-space stay aligned to the bottom-left and bottom-right",
+          money_point[0] == "BOTTOMLEFT" and free_point[0] == "BOTTOMRIGHT",
+          f"{money_point[0]}/{free_point[0]}")
 
     # the same client, auto mode: the phantom bags must not come back on their own
     lua.execute("WarRoom:BankSlotsCommand('auto') WarRoom:BagsUpdate()")
@@ -3847,7 +3869,7 @@ def main() -> int:
                 " WarRoom:BagsUpdate()")
     check("and the pane uses the bank's columns while the bank is open",
           abs(float(lua.globals().WarRoomBags.GetWidth(lua.globals().WarRoomBags)) -
-              (16 * (36 + 2) + 24)) < 1.5,
+              (16 * (36 + 2) + 40)) < 1.5,
           str(lua.globals().WarRoomBags.GetWidth(lua.globals().WarRoomBags)))
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("bagviews bank scale 1.2")')
@@ -4321,8 +4343,9 @@ def main() -> int:
           lua.eval("WarRoom.bagSlotSize <= 36 and WarRoom.bagsContentHeight <= 250"),
           f"slot={lua.eval('WarRoom.bagSlotSize')} content={lua.eval('WarRoom.bagsContentHeight')}")
 
-    # ---- guild-bank tab content is safely browsable without pretending it is a movable bag
+    # ---- guild-bank tabs use the combined interactive inventory pane
     lua.execute("""
+        Harness:FireEventOn('WarRoomBags', 'BANKFRAME_CLOSED')
         GuildBankFrame = CreateFrame("Frame", "GuildBankFrame", UIParent)
         GuildBankFrame:Show()
         MAX_GUILDBANK_SLOTS_PER_TAB = 98
@@ -4335,15 +4358,59 @@ def main() -> int:
             if tab == 2 and slot == 1 then return "|cff1eff00|Hitem:12345::::::::|h[Guild Test Item]|h|r" end
             return nil
         end
+        GetNumGuildBankTabs = function() return 3 end
+        GetGuildBankTabInfo = function(tab)
+            return "Guild Tab " .. tab, "icon", true, true, 0
+        end
+        GuildBankFrame.BankTabs = {}
+        for tab = 1, 3 do
+            local nativeTab = CreateFrame("Frame", "GuildBankNativeTabFrame" .. tab, GuildBankFrame)
+            nativeTab.Button = CreateFrame("Button", "GuildBankNativeTabButton" .. tab, nativeTab)
+            GuildBankFrame.BankTabs[tab] = nativeTab
+        end
+        NUM_SLOTS_PER_GUILDBANK_GROUP = 14
+        GuildBankColumn1Button1 = CreateFrame("Button", "GuildBankColumn1Button1", GuildBankFrame)
+        GuildBankColumn1Button2 = CreateFrame("Button", "GuildBankColumn1Button2", GuildBankFrame)
+        Harness.bags[0] = Harness.bags[0] or {}
+        Harness.bags[0][1] = { itemID = 56789, count = 1 }
         WarRoom:BagsUpdate()
+        Harness:FireEventOn('WarRoomBags', 'GUILDBANKFRAME_OPENED')
     """)
     groups = lua.globals().WarRoom.BagLayout(lua.globals().WarRoom)
-    check("guild-bank contents appear as their own read-only view",
-          groups[1].key == "guild" and groups[1].tab == 2 and groups[1].entries[1].readonly is True,
+    check("guild-bank contents appear as their own interactive view",
+          groups[1].key == "guild" and groups[1].tab == 2 and groups[1].entries[1].readonly is False,
           f"{groups[1].key}/{groups[1].tab}/{groups[1].entries[1].readonly}")
     check("guild-bank view displays the current tab label",
           "GUILD BANK" in (lua.globals().WarRoomBagsBankLabel.GetText(lua.globals().WarRoomBagsBankLabel) or ""),
           lua.globals().WarRoomBagsBankLabel.GetText(lua.globals().WarRoomBagsBankLabel) or "")
+    guild_frame = lua.globals().GuildBankFrame
+    check("opening Guild Bank automatically opens the combined WarRoom pane and hides Blizzard's window",
+          lua.globals().WarRoomBags.IsShown(lua.globals().WarRoomBags) is True and
+          guild_frame.GetAlpha(guild_frame) == 0 and guild_frame.IsMouseEnabled(guild_frame) is False)
+    guild_withdraw_macro = lua.eval("WarRoomBagSlot1:GetAttribute('macrotext2')") or ""
+    check("guild-bank item slots are armed to withdraw through Blizzard's native item handler",
+          "GuildBankColumn1Button1 RightButton" in guild_withdraw_macro,
+          guild_withdraw_macro)
+    bag_deposit_macro = lua.eval("WarRoomBagSlot99:GetAttribute('macrotext2')") or ""
+    check("player bag items can be securely deposited into an empty guild-bank slot",
+          "GuildBankColumn1Button2 LeftButton" in bag_deposit_macro and
+          "WarRoomClickBag0Slot1Template LeftButton" in bag_deposit_macro,
+          bag_deposit_macro)
+    tab_buttons = lua.eval("""(function()
+        local shown = 0
+        for i = 1, 8 do
+            local button = _G['WarRoomGuildBankTab' .. i]
+            if button and button:IsShown() then shown = shown + 1 end
+        end
+        return shown
+    end)()""")
+    check("guild-bank tabs are available in the shared pane", int(tab_buttons) == 3, str(tab_buttons))
+    guild_tab_macro = lua.eval("WarRoomGuildBankTab3:GetAttribute('macrotext')") or ""
+    check("shared-pane tab buttons click the matching Blizzard tab securely",
+          "GuildBankNativeTabButton3 LeftButton" in guild_tab_macro, guild_tab_macro)
+    lua.execute("Harness:FireEventOn('WarRoomBags', 'GUILDBANKFRAME_CLOSED')")
+    check("closing Guild Bank restores the Blizzard window", guild_frame.GetAlpha(guild_frame) == 1 and
+          guild_frame.IsMouseEnabled(guild_frame) is True)
 
     print(f"\n{count - len(failures)}/{count} checks passed")
     return 1 if failures else 0

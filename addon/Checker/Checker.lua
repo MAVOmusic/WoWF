@@ -1590,13 +1590,36 @@ local function FinishAuctionatorImport()
 end
 
 local function QueueAuctionatorImport()
-	-- ScanComplete fires after Auctionator processes the database; update now rather
-	-- than leaving the old list in place until the Auction House closes.
+	-- Auctionator's explicit scan event is preferred, but some client builds only expose
+	-- its completion line in chat. Both routes import the already-processed realm database
+	-- synchronously, so the Checker does not wait for AUCTION_HOUSE_CLOSED.
 	C.auctionatorImportPending = true
 	FinishAuctionatorImport()
 end
 
+local function IsAuctionatorFinishedMessage(message)
+	if type(message) ~= "string" then return false end
+	local plain = message:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+	return string.lower(plain):match("auctionator:%s*finished processing%s+[%d,]+%s+items?%s*%.?$") ~= nil
+end
+
+local function HookAuctionatorFinishedChat()
+	if C.auctionatorChatHooked then return true end
+	local chatFrame = _G.DEFAULT_CHAT_FRAME
+	if type(chatFrame) ~= "table" or type(chatFrame.AddMessage) ~= "function" or
+		type(_G.hooksecurefunc) ~= "function" then return false end
+	local ok = pcall(_G.hooksecurefunc, chatFrame, "AddMessage", function(_, message)
+		if IsAuctionatorFinishedMessage(message) and
+			(not _G.WarRoomDB or _G.WarRoomDB.autoCheckerImport ~= false) then
+			QueueAuctionatorImport()
+		end
+	end)
+	if ok then C.auctionatorChatHooked = true end
+	return ok
+end
+
 local function SetupAuctionatorBridge()
+	HookAuctionatorFinishedChat()
 	local auctionator = _G.Auctionator
 	local api = type(auctionator) == "table" and auctionator.API and auctionator.API.v1
 	if not auctionatorUpdateRegistered and type(api) == "table" and
@@ -1606,8 +1629,8 @@ local function SetupAuctionatorBridge()
 		end)
 		auctionatorUpdateRegistered = ok
 	end
-	-- The DB callback also fires for ordinary searches. Automatic refresh is gated on
-	-- Auctionator's explicit full-scan completion event, then deferred until AH close.
+	-- The DB callback also fires for ordinary searches; only a scan-completion event or
+	-- Auctionator's "Finished processing … items" chat line triggers automatic import.
 	local eventBus = type(auctionator) == "table" and auctionator.EventBus
 	local fullEvents = {}
 	local fullScanEvents = auctionator and auctionator.FullScan and auctionator.FullScan.Events

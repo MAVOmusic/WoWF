@@ -2,7 +2,7 @@
 ## Title: Checker
 ## Notes: Auctionator-fed AH craft profitability, vendor/trainer recipes, Waylaid Crates, and arbitrage.
 ## Author: Mavo Music
-## Version: 0.2.4
+## Version: 0.2.5
 ## SavedVariables: CheckerDB
 ## X-Category: Auction
 ## OptionalDeps: Auctionator

@@ -51,10 +51,10 @@ The Fishing journal recognizes player Fishing cast events (`SENT`, `START`, `CHA
 | `/wr reset` | clear done/skipped |
 | `/wr scan` | scan the whole auction house into the price book |
 | `/wr ah` | open the Auction tab with the five Checker analysis views |
-| `/wr import now` · `import on` · `import off` | manually import Auctionator prices, or enable/disable the deferred automatic import after leaving the AH |
+| `/wr import now` · `import on` · `import off` | manually import Auctionator prices, or enable/disable automatic imports at Auctionator scan completion |
 | `/wr xp show` · `xp hide` · `xp toggle` | show/hide the merged Level XP HUD (shown by default; `/wr xp hide` persists) |
 | `/wr bags client` | switch between WarRoom's bags and the client's own bag window (for Bagnon development/testing) |
-| `/wr bagviews` · `/wr bagviews bank columns 16` | inspect or set grid columns/scale; drag the lower-right grip to resize in both dimensions (slots reflow/shrink; labels keep their size) |
+| `/wr bagviews` · `/wr bagviews bank columns 16` · `/wr bagviews guild columns 10` | inspect or set per-kind grid columns/scale; drag the lower-right grip to resize (slots reflow/shrink; labels keep their size) |
 | `/wr tabs` | list the tabs (auction, shopping, …) · `tabs <name> on\|off` · `tabs all` · `tabs reset` |
 | `/wr size` | print the size · `size <width> <height>` · `size reset` (or drag the corner) |
 | `/wr reload` | reload the whole interface (`ReloadUI()`, same as `/reload`) |
@@ -66,7 +66,7 @@ The Fishing journal recognizes player Fishing cast events (`SENT`, `START`, `CHA
 | `/wr status` | character, data build, progress |
 | `/wr diag` | versions, data counts, panel state — paste this when reporting a bug |
 
-The inventory view draws the live **Personal Bank** section above character bags when the bank is open, and reflows the grid to fit both resize dimensions while keeping footer text stable. The Auction panel displays scan completion as soon as Auctionator finishes processing, without waiting for the AH window to close. The selected Guild Bank tab is a read-only view; deposits/withdrawals are not implemented. The panel has no Bags or Reload buttons: use `/wr bags` (or B) for inventory, `/wr rebuild` to redraw WarRoom, and `/wr reload` only when you intentionally want a full UI reload. Toggling a Dummy addon cannot unload/re-execute already-loaded WarRoom Lua.
+The inventory pane orders search, Personal Bank slots and their compact label/free-space footer, a divider, backpack/bag slots, then the original money-left/free-space-right footer. Slots shrink to fit both resize dimensions. Opening the Guild Bank automatically opens the same WarRoom pane, hides the Blizzard window while preserving it for secure native item actions, and exposes viewable tabs; right-click a bag item to deposit it or a guild item to withdraw it. Guild transfers are routed through Blizzard's secure item-button handlers, never direct protected pickup/store calls. Auctionator scan completion refreshes Checker immediately, including its `Finished processing … items` chat line fallback, without waiting for the AH to close. The panel has no Bags or Reload buttons: use `/wr bags` (or B) for inventory, `/wr rebuild` to redraw WarRoom, and `/wr reload` only when you intentionally want a full UI reload. Toggling a Dummy addon cannot unload/re-execute already-loaded WarRoom Lua.
 
 ## Files
 

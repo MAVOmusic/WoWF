@@ -5,6 +5,23 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.59 — 2026-12-03 — "WarRoom 0.6.3 / Checker 0.2.5: Guild Bank transfers and compact inventory"
+
+**Status:** candidate; WarRoom 636/636 and Checker 57/57 simulation checks pass; Guild Bank, layout, and Auctionator completion behavior still need live-client confirmation · **Addons:** WarRoom 0.6.3, Checker 0.2.5
+**Packages:** `release/WarRoom-0.6.3.zip` · SHA-256 `306ff42da903bf1039ffbcae070549ce1cb5006ee5404deaaec8b13c41237307`; `release/Checker-0.2.5.zip` · SHA-256 `b26d3e553938cac033700c1526d94b5a8ace3865f162ee16ca5f3453b4929c21`
+
+### Added / changed
+- Reflow the bags pane to compact vertical spacing; show Personal Bank slots, bank label/free-slot footer, divider, then player bags and the original money/free-space footer. Resize actual slot buttons to fit.
+- Open WarRoom's shared pane with the Guild Bank, expose viewable tabs, hide/restore Blizzard's window, and route right-click deposits/withdrawals through native secure item handlers.
+- Refresh both Checker variants immediately on Auctionator completion, with the `Finished processing … items` chat fallback.
+
+### Verification
+- `python tools/lua_harness/run_warroom.py`: **636/636**.
+- `python tools/lua_harness/run_checker.py`: **57/57**.
+- Level XP **6/6** and Forever Companion **52/52**; harnesses are simulations, not live-client validation.
+
+---
+
 ## LevelXP 0.1.9 — 2026-12-03 — "Match bar width and shrink below it"
 
 **Status:** candidate; resize-minimum and responsive-font simulation pass; live resize still needs confirmation · **Addon:** Level XP 0.1.9

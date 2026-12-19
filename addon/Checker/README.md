@@ -1,15 +1,15 @@
 # Checker
 
-A read-only Auction House analyzer for WoW Forever (Interface 16001). Checker **does not scan the Auction House**. It imports the current-realm price summary from Auctionator and only refreshes automatically after Auctionator signals a completed full scan, then waits until the AH closes. The same analysis is embedded in WarRoom's Auction tab; the standalone addon remains available for compatibility. It never buys, bids or posts.
+A read-only Auction House analyzer for WoW Forever (Interface 16001). Checker **does not scan the Auction House**. It imports the current-realm price summary from Auctionator when a full scan completes, including the `Auctionator: Finished processing … items` chat-message fallback, and refreshes without waiting for the Auction House to close. The same analysis is embedded in WarRoom's Auction tab; the standalone addon remains available for compatibility. It never buys, bids or posts.
 
 ## Install
 
-Unzip `release/Checker-0.2.4.zip` into `World of Warcraft/_forever_/Interface/AddOns/` so the client sees `AddOns/Checker/Checker.toc`, then `/reload` or restart. Auctionator must also be installed and enabled for AH prices to appear; it remains the only addon doing AH searches/scans.
+Unzip `release/Checker-0.2.5.zip` into `World of Warcraft/_forever_/Interface/AddOns/` so the client sees `AddOns/Checker/Checker.toc`, then `/reload` or restart. Auctionator must also be installed and enabled for AH prices to appear; it remains the only addon doing AH searches/scans.
 
 ## Use
 
 1. Open the AH and use Auctionator's own search or scan.
-2. Checker imports existing Auctionator prices at login; ordinary search database updates do not auto-refresh; after Auctionator reports a full scan, close the AH to import. You can also request an immediate manual import with **Refresh AH** / `/checker refresh`.
+2. Checker imports existing Auctionator prices at login. Ordinary searches do not trigger a refresh; when Auctionator reports that scanning is finished, Checker imports immediately even if the AH remains open. You can also request a manual import with **Refresh AH** / `/checker refresh`.
 3. Checker updates its saved price snapshot and recalculates the tabs; it does not send browse queries or page the AH itself.
 
 `/checker` opens the panel. Tabs:

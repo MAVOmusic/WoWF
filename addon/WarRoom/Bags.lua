@@ -35,11 +35,7 @@ local VIEW_KINDS = { "bags", "bank", "guild" }
 local VIEW_DEFAULTS = { columns = 12, scale = 1 }
 
 function WR:BagViewKind()
-	local guildBank = _G.GuildBankFrame
-	if guildBank and type(guildBank.IsShown) == "function" then
-		local ok, shown = pcall(function() return guildBank:IsShown() end)
-		if ok and shown then return "guild" end
-	end
+	if self.GuildBankIsOpen and self:GuildBankIsOpen() then return "guild" end
 	if self.BankIsOpen and self:BankIsOpen() then return "bank" end
 	return "bags"
 end
@@ -75,8 +71,11 @@ end
 local SLOT_SIZE = 36
 local SLOT_GAP = 2
 local function SlotSize() return tonumber(WR.bagSlotSize) or SLOT_SIZE end
-local HEADER = 34
-local FOOTER = 62
+local HEADER = 42 -- centered search box plus a compact gap before the first grid
+local FOOTER = 36 -- purse/free-space line and its bottom margin
+local SECTION_STATUS = 22
+local SECTION_GAP = 7
+local GUILD_TAB_HEIGHT = 26
 -- backpack + 4 bags + bank (24) + 6 bank bags of 18 = 212 on a full vanilla character
 local MAX_SLOT_BUTTONS = 260
 
@@ -90,11 +89,16 @@ local QUALITY = {
 	[6] = { 0.9, 0.8, 0.5 },
 }
 
-local frame, searchBox, moneyText, freeText, bagsTitle
+local frame, searchBox, moneyText, freeText, bagsTitle, bankFreeText, bankSeparator
 local bankSnapshotMode = false
 local bankShopButton
+local guildTabButtons = {}
 local slotButtons = {}
 local bankOpen = false
+local guildBankOpenState = nil
+local savedGuildBankUI = nil
+local GuildBankItemCount
+local GuildBankClickButton, GuildBankEmptySlot, GuildBankNativeTab
 -- A bank *visit* starts when the client says the bank opened, not when `IsShown()` starts
 -- answering true: the event arrives first, and between the two this client answers
 -- `GetContainerNumSlots(-1)` with whatever it feels like (80 on the player's client). Treating
@@ -736,40 +740,55 @@ function WR:SaveBankSnapshot()
 	return true
 end
 
-function WR:GuildBankGroup()
+function WR:GuildBankIsOpen()
+	if guildBankOpenState ~= nil then return guildBankOpenState end
 	local frame = _G.GuildBankFrame
-	local shown = false
 	if frame and type(frame.IsShown) == "function" then
 		local ok, value = pcall(frame.IsShown, frame)
-		shown = ok and value and true or false
+		return ok and value and true or false
 	end
-	if not shown then return nil end
+	return false
+end
+
+local function GuildBankSlotItem(tab, slot)
+	local icon, count, locked, filtered, quality
+	if type(_G.GetGuildBankItemInfo) == "function" then
+		local ok, a, b, c, d, e = pcall(_G.GetGuildBankItemInfo, tab, slot)
+		if ok then icon, count, locked, filtered, quality = a, b, c, d, e end
+	end
+	local link
+	if type(_G.GetGuildBankItemLink) == "function" then
+		local ok, value = pcall(_G.GetGuildBankItemLink, tab, slot)
+		if ok then link = value end
+	end
+	if not link and (not icon or icon == "") then return nil end
+	local itemID = type(link) == "string" and tonumber(link:match("item:(%d+)")) or nil
+	return { itemID = itemID, stackCount = Num(count) or 1, quality = quality or filtered,
+		itemLink = link, iconTexture = icon, locked = locked }
+end
+
+GuildBankItemCount = function(tab, itemID)
+	local total = 0
+	local slots = tonumber(_G.MAX_GUILDBANK_SLOTS_PER_TAB) or 98
+	for slot = 1, slots do
+		local item = GuildBankSlotItem(tab, slot)
+		if item and tonumber(item.itemID) == tonumber(itemID) then
+			total = total + (Num(item.stackCount) or 1)
+		end
+	end
+	return total
+end
+
+function WR:GuildBankGroup()
+	if not self:GuildBankIsOpen() then return nil end
 	local tab = 1
 	if type(_G.GetCurrentGuildBankTab) == "function" then
 		local ok, value = pcall(_G.GetCurrentGuildBankTab)
 		if ok and type(value) == "number" then tab = value end
 	end
 	local slots = tonumber(_G.MAX_GUILDBANK_SLOTS_PER_TAB) or 98
-	local snapshot = {}
-	for slot = 1, slots do
-		local icon, count, locked, quality
-		if type(_G.GetGuildBankItemInfo) == "function" then
-			local ok, a, b, c, d = pcall(_G.GetGuildBankItemInfo, tab, slot)
-			if ok then icon, count, locked, quality = a, b, c, d end
-		end
-		local link
-		if type(_G.GetGuildBankItemLink) == "function" then
-			local ok, value = pcall(_G.GetGuildBankItemLink, tab, slot)
-			if ok then link = value end
-		end
-		if link or (icon and icon ~= "") then
-			local itemID = type(link) == "string" and tonumber(link:match("item:(%d+)")) or nil
-			snapshot[slot] = { itemID = itemID, count = Num(count) or 1,
-				quality = quality, link = link, icon = icon }
-		end
-	end
-	return { key = "guild", label = "Guild Bank", readonly = true,
-		bags = { { bag = -100 - tab, slots = slots, snapshot = snapshot } }, tab = tab }
+	return { key = "guild", label = "Guild Bank", readonly = false, tab = tab,
+		bags = { { bag = -100 - tab, slots = slots, guildTab = tab } } }
 end
 
 function WR:BagGroups()
@@ -811,10 +830,13 @@ function WR:BagLayout()
 							quality = saved.quality, itemLink = saved.link,
 							iconTexture = saved.icon }
 					end
+				elseif holder.guildTab then
+					item = GuildBankSlotItem(holder.guildTab, slot)
 				else
 					item = BagItem(holder.bag, slot)
 				end
 				entries[#entries + 1] = { bag = holder.bag, slot = slot, item = item,
+					guildTab = holder.guildTab, groupKey = group.key,
 					readonly = group.readonly and true or false }
 			end
 		end
@@ -934,12 +956,14 @@ end
 
 local function BagsHeight(columns, slotSize)
 	slotSize = slotSize or SlotSize()
-	local rows = 0
+	local rows, sections, guildTabs = 0, 0, false
 	for _, group in ipairs(WR:BagLayout()) do
 		rows = rows + RowsFor(#group.entries, columns)
-		if group.key == "bank" or group.key == "guild" then rows = rows + 1 end -- caption row
+		if group.key == "bank" or group.key == "guild" then sections = sections + 1 end
+		if group.key == "guild" then guildTabs = true end
 	end
-	return HEADER + (rows * (slotSize + SLOT_GAP)) + FOOTER
+	return HEADER + (guildTabs and GUILD_TAB_HEIGHT or 0) + (rows * (slotSize + SLOT_GAP)) +
+		(sections * (SECTION_STATUS + SECTION_GAP)) + FOOTER
 end
 
 local function QualityColor(quality)
@@ -1127,11 +1151,12 @@ local function SlotItem(bag, slot)
 	return item
 end
 
-local function SecureTransferMoved(bag, slot, itemID, count, destinationCount)
-	local item = SlotItem(bag, slot)
+local function SecureTransferMoved(button, itemID, count, destinationCount)
+	local item = button and button.guildSource and GuildBankSlotItem(button.guildTab, button.slot) or
+		(button and SlotItem(button.bag, button.slot))
 	local sourceChanged = (not item) or (item.itemID ~= itemID) or
 		((count or 1) > (Num(item.stackCount) or 1))
-	local afterDestination = TransferDestinationCount({ bag = bag, slot = slot }, itemID, true)
+	local afterDestination = TransferDestinationCount(button or {}, itemID, true)
 	return sourceChanged and afterDestination > (destinationCount or 0), afterDestination
 end
 
@@ -1208,20 +1233,32 @@ local function ItemCountInContainers(itemID, containers)
 end
 
 TransferDestinationCount = function(button, itemID, refresh)
-	local bankIDs = BankContainerIDs()
 	local destination, side = {}, "bank"
-	if bankIDs[button.bag] then
+	local personal = Num(_G.NUM_BAG_SLOTS) or 4
+	if button.transferKind == "guildDeposit" then
+		side = "guild:" .. tostring(button.guildTab or 1)
+	elseif button.transferKind == "guildWithdraw" then
 		side = "bags"
-		local personal = Num(_G.NUM_BAG_SLOTS) or 4
 		for bag = 0, personal do destination[bag] = true end
 	else
-		destination = bankIDs
+		local bankIDs = BankContainerIDs()
+		if bankIDs[button.bag] then
+			side = "bags"
+			for bag = 0, personal do destination[bag] = true end
+		else
+			destination = bankIDs
+		end
 	end
 	local cacheKey = side .. ":" .. tostring(itemID)
 	if not refresh and cachedTransferCounts[cacheKey] ~= nil then
 		return cachedTransferCounts[cacheKey]
 	end
-	local count = ItemCountInContainers(itemID, destination)
+	local count
+	if button.transferKind == "guildDeposit" then
+		count = GuildBankItemCount and GuildBankItemCount(button.guildTab or 1, itemID) or 0
+	else
+		count = ItemCountInContainers(itemID, destination)
+	end
 	if not refresh then cachedTransferCounts[cacheKey] = count end
 	return count
 end
@@ -1244,6 +1281,29 @@ local function ArmSecure(button, item, readonly, transfer)
 	if item and not readonly then
 		if not ProbeButton() then
 			want = nil
+		elseif transfer == "guildWithdraw" then
+			local native = GuildBankClickButton and GuildBankClickButton(button.guildTab, button.slot)
+			local name = native and type(native.GetName) == "function" and native:GetName()
+			if name then
+				want = "/click " .. name .. " RightButton\n/click WarRoomSecureProbe"
+				form = "guild-bank-withdraw"
+			end
+		elseif transfer == "guildDeposit" then
+			local source = WR.BlizzardClickButton and
+				WR.BlizzardClickButton(button.bag, button.slot, "ContainerFrameItemButtonTemplate")
+			local destinationSlot = GuildBankEmptySlot and GuildBankEmptySlot(button.guildTab)
+			local destination = destinationSlot and GuildBankClickButton and
+				GuildBankClickButton(button.guildTab, destinationSlot)
+			local sourceName = source and type(source.GetName) == "function" and source:GetName()
+			local destinationName = destination and type(destination.GetName) == "function" and destination:GetName()
+			if sourceName and destinationName then
+				-- The player's secure click lifts the item with Blizzard's native bag handler,
+				-- then places it into an empty native guild-bank slot. No addon code calls the
+				-- protected pickup/store APIs.
+				want = "/click " .. sourceName .. " LeftButton\n/click " .. destinationName ..
+					" LeftButton\n/click WarRoomSecureProbe"
+				form = "guild-bank-deposit"
+			end
 		elseif transfer then
 			-- Route through the client's own ContainerFrame item-button handler. The macro
 			-- /click originates from the player's secure right-click, so this is the same
@@ -1256,7 +1316,6 @@ local function ArmSecure(button, item, readonly, transfer)
 			if name then
 				want = "/click " .. name .. " RightButton\n/click WarRoomSecureProbe"
 				form = "client-transfer"
-				button.secureProbeAtArm = WR.secureProbeCount or 0
 			end
 		else
 			-- Away from a bank, the exact bag/slot is the client's secure item-use path.
@@ -1264,9 +1323,9 @@ local function ArmSecure(button, item, readonly, transfer)
 			if useLine then
 				want = useLine .. "\n/click WarRoomSecureProbe"
 				form = usedForm
-				button.secureProbeAtArm = WR.secureProbeCount or 0
 			end
 		end
+		if want then button.secureProbeAtArm = WR.secureProbeCount or 0 end
 	end
 	button.secureTransfer = transfer and true or nil
 	-- the state of the slot *before* the click: the click itself may consume it
@@ -1377,6 +1436,63 @@ local function ClickButton(bag, slot, template)
 end
 
 WR.BlizzardClickButton = function(bag, slot, template) return ClickButton(bag, slot, template) end
+
+
+local function GuildBankNativeSlot(tab, slot)
+	local guild = _G.GuildBankFrame
+	if not guild or not slot then return nil end
+	local perColumn = tonumber(_G.NUM_SLOTS_PER_GUILDBANK_GROUP) or 14
+	local column = math.floor((slot - 1) / perColumn) + 1
+	local row = ((slot - 1) % perColumn) + 1
+	local columnFrame = guild.Columns and guild.Columns[column]
+	local button = columnFrame and columnFrame.Buttons and columnFrame.Buttons[row]
+	if not button then
+		button = _G["GuildBankColumn" .. column .. "Button" .. row] or
+			_G["GuildBankFrameColumn" .. column .. "Button" .. row]
+	end
+	if not button or type(button.GetName) ~= "function" then return nil end
+	if WR:GuildBankIsOpen() and type(_G.GetCurrentGuildBankTab) == "function" then
+		local ok, current = pcall(_G.GetCurrentGuildBankTab)
+		if ok and current ~= tab then return nil end
+	end
+	return button
+end
+
+GuildBankClickButton = function(tab, slot)
+	return GuildBankNativeSlot(tab, slot)
+end
+
+GuildBankNativeTab = function(tab)
+	local guild = _G.GuildBankFrame
+	local tabFrame = guild and guild.BankTabs and guild.BankTabs[tab]
+	local button = tabFrame and (tabFrame.Button or tabFrame)
+	if not button then
+		tabFrame = _G["GuildBankTab" .. tostring(tab)]
+		button = tabFrame and (tabFrame.Button or tabFrame)
+	end
+	if not button and tab then button = _G["GuildBankTab" .. tostring(tab) .. "Button"] end
+	if not button or type(button.GetName) ~= "function" then return nil end
+	return button
+end
+
+GuildBankEmptySlot = function(tab)
+	if not tab or type(_G.GetGuildBankItemInfo) ~= "function" then return nil end
+	local canDeposit
+	if type(_G.GetGuildBankTabInfo) == "function" then
+		local ok, _, _, _, allowed = pcall(_G.GetGuildBankTabInfo, tab)
+		if ok then canDeposit = allowed end
+	end
+	if canDeposit == false then return nil end
+	local slots = tonumber(_G.MAX_GUILDBANK_SLOTS_PER_TAB) or 98
+	for slot = 1, slots do
+		local item = GuildBankSlotItem(tab, slot)
+		if not item then
+			local _, _, locked = _G.GetGuildBankItemInfo(tab, slot)
+			if not locked then return slot end
+		end
+	end
+	return nil
+end
 
 -- `C_Container.UseContainerItem(bag, slot, unit, bankType, reagentBank)` reads the bank type from
 -- the bank window, and the bank window is *read*: the value is taken when the client offers it
@@ -2259,7 +2375,7 @@ function WR:NoteSecureTransfer(button)
 	self.secureClicked = true
 	self.secureClickedAt = (_G.GetTime and GetTime()) or 0
 	self.secureMacroRan = probeFired and true or false
-	local moved, destinationCount = SecureTransferMoved(button.bag, button.slot,
+	local moved, destinationCount = SecureTransferMoved(button,
 		armed.itemID, armed.count, armed.destinationCount)
 	if moved then
 		self.bankTransferCount = (self.bankTransferCount or 0) + 1
@@ -2268,7 +2384,8 @@ function WR:NoteSecureTransfer(button)
 		self.pendingUse = nil
 		return true
 	end
-	self.pendingUse = { bag = button.bag, slot = button.slot, itemID = armed.itemID,
+	self.pendingUse = { bag = button.bag, slot = button.slot, guildTab = button.guildTab,
+		guildSource = button.guildSource, transferKind = button.transferKind, itemID = armed.itemID,
 		count = armed.count, destinationCount = armed.destinationCount,
 		winner = "banktransfer", at = self.secureClickedAt, macroRan = probeFired }
 	return false
@@ -2329,11 +2446,14 @@ function WR:CheckPendingUse(now)
 	if not self.pendingForced and (now - (pending.at or 0)) < 0.35 then return false end
 	self.pendingUse = nil
 	self.pendingForced = nil
-	local item = SlotItem(pending.bag, pending.slot)
+	local pendingButton = { bag = pending.bag, slot = pending.slot, guildTab = pending.guildTab,
+		guildSource = pending.guildSource, transferKind = pending.transferKind }
+	local item = pending.guildSource and GuildBankSlotItem(pending.guildTab, pending.slot) or
+		SlotItem(pending.bag, pending.slot)
 	local gone = (not item) or (item.itemID ~= pending.itemID) or
 		((pending.count or 0) > 1 and (tonumber(item.stackCount) or 1) < pending.count)
 	if pending.winner == "banktransfer" then
-		local moved, destinationCount = SecureTransferMoved(pending.bag, pending.slot,
+		local moved, destinationCount = SecureTransferMoved(pendingButton,
 			pending.itemID, pending.count, pending.destinationCount)
 		if moved then
 			self.bankTransferCount = (self.bankTransferCount or 0) + 1
@@ -2507,6 +2627,34 @@ local function BuildBags()
 		searchBox = nil
 	end
 
+	for tab = 1, 8 do
+		local name = "WarRoomGuildBankTab" .. tab
+		local button = _G[name]
+		if not button then
+			local template = SecureButton() and "SecureActionButtonTemplate" or nil
+			local ok, created = pcall(function() return CreateFrame("Button", name, frame, template) end)
+			if ok then button = created end
+		end
+		if button then
+			guildTabButtons[tab] = button
+			button.tabIndex = tab
+			button:SetSize(48, 20)
+			local bg = button:CreateTexture(name .. "Bg", "BACKGROUND")
+			bg:SetTexture("Interface\\Buttons\\WHITE8X8")
+			bg:SetAllPoints(button)
+			bg:SetVertexColor(0.08, 0.06, 0.04, 0.9)
+			button.bg = bg
+			local label = button:CreateFontString(name .. "Label", "OVERLAY", "GameFontNormalSmall")
+			label:SetPoint("CENTER", button, "CENTER", 0, 0)
+			button.label = label
+			button:HookScript("OnClick", function(self, _, down)
+				if down == true or down == 1 then return end
+				if WR.BagsUpdate then WR:BagsUpdate() end
+			end)
+			button:Hide()
+		end
+	end
+
 	-- money and free space: the two numbers a player actually reads, so they get a
 	-- bigger font and their own band above the bag bar instead of being squeezed in
 	moneyText = frame:CreateFontString("WarRoomBagsMoney", "OVERLAY", "GameFontNormal")
@@ -2532,6 +2680,18 @@ local function BuildBags()
 	end
 	if moneyText.SetJustifyH then moneyText:SetJustifyH("LEFT") end
 	if freeText.SetJustifyH then freeText:SetJustifyH("RIGHT") end
+
+	bankHeader = frame:CreateFontString("WarRoomBagsBankLabel", "OVERLAY", "GameFontNormalSmall")
+	bankFreeText = frame:CreateFontString("WarRoomBagsBankFree", "OVERLAY", "GameFontNormalSmall")
+	if bankHeader.SetJustifyH then bankHeader:SetJustifyH("LEFT") end
+	if bankFreeText.SetJustifyH then bankFreeText:SetJustifyH("RIGHT") end
+	bankSeparator = frame:CreateTexture("WarRoomBagsBankSeparator", "BORDER")
+	if bankSeparator.SetColorTexture then bankSeparator:SetColorTexture(0.65, 0.45, 0.25, 0.9)
+	elseif bankSeparator.SetTexture then
+		bankSeparator:SetTexture("Interface\\Buttons\\WHITE8X8")
+		if bankSeparator.SetVertexColor then bankSeparator:SetVertexColor(0.65, 0.45, 0.25, 0.9) end
+	end
+	bankSeparator:Hide()
 
 	-- one button per bag slot, created once and reused: no growing frame on every update
 	--
@@ -2602,9 +2762,11 @@ local function BuildBags()
 					-- a snapshot: the client has nothing to show for a bank slot that is
 					-- empty right now, so the saved link is what goes on the tooltip
 					okTip = false
+				elseif self.guildSource and self.guildTab then
+					okTip = pcall(function() GameTooltip:SetGuildBankItem(self.guildTab, self.slot) end)
 				elseif self.bag < 0 then
-					-- the bank is inventory slots 39..62 on a vanilla client
-					local invSlot
+					-- the personal bank is inventory slots 39..62 on a vanilla client
+						local invSlot
 					if _G.BankButtonIDToInvSlotID then
 						invSlot = _G.BankButtonIDToInvSlotID(self.slot)
 					end
@@ -2657,6 +2819,10 @@ local function BuildBags()
 			if self.bag == nil then return end
 			if self.readonly then
 				WR:Print("that is the saved bank snapshot: nothing is really there to move")
+				return
+			end
+			if self.guildSource then
+				if mouseButton == "RightButton" then WR.bankTransferUnavailable = true end
 				return
 			end
 			if self.dragged or DragJustEnded(self) then
@@ -2714,6 +2880,9 @@ local function BuildBags()
 				WR:BagsUpdate()
 				return
 			end
+			-- Empty guild-bank slots have no withdraw action; do not mistake a right click
+			-- on one for an unsupported item-use action.
+			if self.guildSource and not self.secureTransfer then return end
 			-- The secure slot macro has already invoked the hidden native item-button proxy.
 			-- Verify both a source decrease and an increase on the destination side; a cursor
 			-- pickup, consumed item, or no-op is never reported as a transfer.
@@ -2734,6 +2903,12 @@ local function BuildBags()
 				WR:Print("that is the saved bank snapshot: nothing is really there to move")
 				return
 			end
+			if self.guildSource then
+				if self.link then
+					WR:Print("use right-click to withdraw a Guild Bank item; WarRoom routes it through the client's secure handler")
+				end
+				return
+			end
 			if self.dragged or DragJustEnded(self) then
 				self.dragged = nil
 				WR:BagsUpdate()
@@ -2749,7 +2924,7 @@ local function BuildBags()
 			button:SetScript("OnClick", onClick)
 		end
 		button:SetScript("OnDragStart", function(self)
-			if self.bag == nil or self.readonly then return end
+			if self.bag == nil or self.readonly or self.guildSource then return end
 			self.dragged = true
 			BagCall("PickupContainerItem", self.bag, self.slot, "drag")
 		end)
@@ -2759,7 +2934,7 @@ local function BuildBags()
 			WR:BagsUpdate()
 		end)
 		button:SetScript("OnReceiveDrag", function(self)
-			if self.bag == nil or self.readonly then return end
+			if self.bag == nil or self.readonly or self.guildSource then return end
 			self.dragged = nil
 			self.dragEndedAt = (_G.GetTime and GetTime()) or 0
 			BagCall("PickupContainerItem", self.bag, self.slot, "drop")
@@ -2823,6 +2998,7 @@ local function BuildBags()
 			if WR.BankIsOpen and WR:BankIsOpen() then
 				if WR.CloseBank then pcall(function() WR:CloseBank() end) end
 			end
+			if WR:GuildBankIsOpen() then pcall(function() WR:RestoreClientGuildBankUI() end) end
 		end)
 	end)
 
@@ -2836,7 +3012,18 @@ local function BuildBags()
 	frame:RegisterEvent("BANKFRAME_CLOSED")
 	frame:SetScript("OnEvent", function(_, event)
 		local restoredOnClose = false
-		if event == "BANKFRAME_OPENED" then
+		if event == "GUILDBANKFRAME_OPENED" then
+			guildBankOpenState = true
+			if not WR:LeaveClientBags() then
+				pcall(function() WR:OpenBags("guild") end)
+				pcall(function() WR:HideClientGuildBankUI() end)
+			end
+		elseif event == "GUILDBANKFRAME_CLOSED" then
+			guildBankOpenState = false
+			pcall(function() WR:RestoreClientGuildBankUI() end)
+			restoredOnClose = true
+			if frame and frame:IsShown() then WR:BagsUpdate() end
+		elseif event == "BANKFRAME_OPENED" then
 			bankOpen = true
 			WR.bankVisit = true
 			WR.bankOpenedAt = (_G.GetTime and GetTime()) or 0
@@ -2862,6 +3049,7 @@ local function BuildBags()
 		end
 		if event == "PLAYER_LOGOUT" then
 			WR:SaveBankSnapshot()
+			pcall(function() WR:RestoreClientGuildBankUI() end)
 			-- never leave a client window hidden behind us
 			pcall(function() WR:RestoreClientBankUI("logout") end)
 			restoredOnClose = true
@@ -2899,29 +3087,28 @@ function WR:BagsUpdate()
 	local search = self.bagsSearch or ""
 
 	local index, shown, used, total = 0, 0, 0, 0
-	local y = -HEADER
+	local y = HEADER
 	local view = self:BagView()
 	local hasResizeBounds = tonumber(view.width) and tonumber(view.height)
-	local targetWidth = tonumber(view.width) or ((self:BagColumns() * (SLOT_SIZE + SLOT_GAP)) + 24)
+	local targetWidth = tonumber(view.width) or ((self:BagColumns() * (SLOT_SIZE + SLOT_GAP)) + 40)
 	local targetHeight = tonumber(view.height) or BagsHeight(self:BagColumns(), SLOT_SIZE)
 	local columns = self:BagColumns()
-	if hasResizeBounds then
-		columns = math.max(4, math.min(24, math.floor((targetWidth - 24) / (SLOT_SIZE + SLOT_GAP))))
+	local sectionCount = 0
+	for _, group in ipairs(layout) do
+		if group.key == "bank" or group.key == "guild" then sectionCount = sectionCount + 1 end
 	end
-	-- Search both axes for the largest square slot that actually fits. The prior
-	-- implementation moved cell anchors without resizing the cell buttons, which made
-	-- smaller grids overlap and large grids look like the slots were moving backwards.
-	local bankHeaders = 0
-	for _, group in ipairs(layout) do if group.key == "bank" or group.key == "guild" then bankHeaders = bankHeaders + 1 end end
 	local bestSize, bestColumns = SLOT_SIZE, columns
 	if hasResizeBounds then
 		bestSize = 0
 		for candidateColumns = 4, 24 do
-			local slotRows = 0
-			for _, group in ipairs(layout) do slotRows = slotRows + RowsFor(#group.entries, candidateColumns) end
-			local effectiveRows = slotRows + (bankHeaders * 0.9)
-			local widthFit = (targetWidth - 24 - ((candidateColumns - 1) * SLOT_GAP)) / candidateColumns
-			local heightFit = (targetHeight - HEADER - FOOTER - 6 - (effectiveRows * SLOT_GAP)) / math.max(1, effectiveRows)
+			local rows = 0
+			for _, group in ipairs(layout) do rows = rows + RowsFor(#group.entries, candidateColumns) end
+			local hasGuild = false
+			for _, group in ipairs(layout) do if group.key == "guild" then hasGuild = true end end
+			local fixedHeight = HEADER + (hasGuild and GUILD_TAB_HEIGHT or 0) + FOOTER +
+				(sectionCount * (SECTION_STATUS + SECTION_GAP))
+			local widthFit = (targetWidth - 40 - ((candidateColumns - 1) * SLOT_GAP)) / candidateColumns
+			local heightFit = (targetHeight - fixedHeight) / math.max(1, rows) - SLOT_GAP
 			local fit = math.min(SLOT_SIZE, widthFit, heightFit)
 			if fit > bestSize then bestSize, bestColumns = fit, candidateColumns end
 		end
@@ -2930,9 +3117,6 @@ function WR:BagsUpdate()
 	self.bagSlotSize = slotSize
 	columns = bestColumns
 	view.columns = columns
-	-- Never leave the last grid rows outside the frame. When an extremely short height
-	-- cannot fit even the minimum readable cells, preserve the cells and enforce the
-	-- content minimum by growing the window back to the grid's required height.
 	local contentHeight = BagsHeight(columns, slotSize)
 	if contentHeight > targetHeight then
 		targetHeight = contentHeight
@@ -2942,49 +3126,72 @@ function WR:BagsUpdate()
 		pcall(function()
 			searchBox:SetWidth(math.max(120, math.min(180, targetWidth - 220)))
 			searchBox:ClearAllPoints()
-			searchBox:SetPoint("TOP", frame, "TOP", 0, -14)
+			searchBox:SetPoint("TOP", frame, "TOP", 0, -12)
 		end)
 	end
-	if bagsTitle then bagsTitle:Hide() end
+	local hasGuildSection = false
+	for _, group in ipairs(layout) do if group.key == "guild" then hasGuildSection = true end end
+	local guildTabOffset = hasGuildSection and GUILD_TAB_HEIGHT or 0
+	if hasGuildSection then
+		local count = 0
+		if type(_G.GetNumGuildBankTabs) == "function" then
+			local ok, value = pcall(_G.GetNumGuildBankTabs)
+			if ok then count = tonumber(value) or 0 end
+		end
+		if count <= 0 then count = math.min(8, tonumber(_G.MAX_GUILDBANK_TABS) or 8) end
+		local visible = {}
+		for tab = 1, math.min(8, count) do
+			local tabName, viewable = nil, true
+			if type(_G.GetGuildBankTabInfo) == "function" then
+				local ok, name, _, canView = pcall(_G.GetGuildBankTabInfo, tab)
+				if ok then tabName, viewable = name, canView ~= false end
+			end
+			local button = guildTabButtons[tab]
+			local native = GuildBankNativeTab and GuildBankNativeTab(tab)
+			local nativeName = native and native.GetName and native:GetName()
+			if button and viewable then
+				visible[#visible + 1] = { tab = tab, button = button, nativeName = nativeName,
+					label = (type(tabName) == "string" and tabName ~= "" and tabName) or ("Tab " .. tab) }
+			end
+		end
+		local buttonGap = 4
+		local buttonWidth = #visible > 0 and math.min(82, (targetWidth - 40 - ((#visible - 1) * buttonGap)) / #visible) or 82
+		local stripWidth = (#visible * buttonWidth) + (math.max(0, #visible - 1) * buttonGap)
+		local startX = math.max(20, (targetWidth - stripWidth) / 2)
+		local selected = 1
+		if type(_G.GetCurrentGuildBankTab) == "function" then
+			local ok, value = pcall(_G.GetCurrentGuildBankTab)
+			if ok then selected = tonumber(value) or 1 end
+		end
+		for i, info in ipairs(visible) do
+			local button = info.button
+			button:ClearAllPoints()
+			button:SetPoint("TOPLEFT", frame, "TOPLEFT", startX + ((i - 1) * (buttonWidth + buttonGap)), -36)
+			button.label:SetText((info.tab == selected and GOLD or WHITE) .. tostring(info.label) .. "|r")
+			button:SetWidth(math.min(buttonWidth, targetWidth - 40))
+			if info.nativeName and button.SetAttribute and not InCombat() then
+				pcall(function()
+					button:SetAttribute("type", "macro")
+					button:SetAttribute("macrotext", "/click " .. info.nativeName .. " LeftButton\n/click WarRoomSecureProbe")
+					button:SetAttribute("useOnKeyDown", false)
+				end)
+			end
+			if button.RegisterForClicks then pcall(button.RegisterForClicks, button, "LeftButtonUp") end
+			button:Show()
+		end
+		for tab, button in pairs(guildTabButtons) do
+			local shown = false
+			for _, info in ipairs(visible) do if info.tab == tab then shown = true; break end end
+			if not shown then button:Hide() end
+		end
+	else
+		for _, button in pairs(guildTabButtons) do button:Hide() end
+	end
+	y = HEADER + guildTabOffset
+	local bankSectionShown = false
 	local personalBankFree, personalBankTotal
 
-
 	for _, group in ipairs(layout) do
-		if group.key == "bank" or group.key == "guild" then
-			if not bankHeader then
-				bankHeader = frame:CreateFontString("WarRoomBagsBankLabel", "OVERLAY", "GameFontNormalSmall")
-			end
-			bankHeader:ClearAllPoints()
-			bankHeader:SetPoint("TOP", frame, "TOP", 0, y)
-			if bankHeader.SetJustifyH then bankHeader:SetJustifyH("CENTER") end
-			local bankCaption
-			if group.key == "guild" then
-				bankCaption = GOLD .. "GUILD BANK|r " .. GREY .. "· tab " .. tostring(group.tab or 1) .. " · view only|r"
-			elseif group.readonly then
-				-- a snapshot: say so, and say how old it is, or it will be mistaken for live
-				local age = ""
-				if group.at and _G.time then
-					local seconds = math.max(0, time() - group.at)
-					if seconds < 3600 then
-						age = " · " .. math.max(1, math.floor(seconds / 60)) .. "m ago"
-					elseif seconds < 172800 then
-						age = " · " .. math.floor(seconds / 3600) .. "h ago"
-					else
-						age = " · " .. math.floor(seconds / 86400) .. "d ago"
-					end
-				end
-				bankCaption = GOLD .. "PERSONAL BANK SNAPSHOT|r " .. GREY .. "- nothing here can be moved" .. age .. "|r"
-			else
-				-- the caption is the number of rows actually drawn, and it is remembered so
-				-- `/wr diag` can repeat it word for word
-				WR.bankDrawn = #group.entries
-				bankCaption = GOLD .. "PERSONAL BANK|r"
-				personalBankTotal = #group.entries
-			end
-			bankHeader:SetText(bankCaption)
-			y = y - (slotSize * 0.9)
-		end
-
 		local groupUsed = 0
 		local groupTotal = #group.entries
 		for slotIndex, entry in ipairs(group.entries) do
@@ -2997,7 +3204,7 @@ function WR:BagsUpdate()
 				button:ClearAllPoints()
 				button:SetSize(slotSize, slotSize)
 				button:SetPoint("TOPLEFT", frame, "TOPLEFT", 20 + (column * (slotSize + SLOT_GAP)),
-					y - (row * (slotSize + SLOT_GAP)))
+					-y - (row * (slotSize + SLOT_GAP)))
 				button.bag, button.slot, button.readonly = entry.bag, entry.slot,
 					entry.readonly and true or false
 				local item = entry.item
@@ -3010,8 +3217,23 @@ function WR:BagsUpdate()
 					button.link = item.itemLink
 					button.itemLink, button.itemID = item.itemLink, item.itemID
 					button.count_value = Num(item.stackCount) or 1
-					local atBank = WR.BankIsOpen and WR:BankIsOpen()
-					ArmSecure(button, item, entry.readonly, atBank)
+					local activeGuildTab
+				if WR:GuildBankIsOpen() and type(_G.GetCurrentGuildBankTab) == "function" then
+					local ok, value = pcall(_G.GetCurrentGuildBankTab)
+					if ok then activeGuildTab = value end
+				end
+				button.guildSource = group.key == "guild" and true or nil
+				button.guildTab = entry.guildTab or activeGuildTab
+				local transfer
+				if group.key == "guild" then
+					transfer = "guildWithdraw"
+				elseif group.key == "bags" and WR:GuildBankIsOpen() then
+					transfer = "guildDeposit"
+				elseif WR.BankIsOpen and WR:BankIsOpen() then
+					transfer = true
+				end
+				button.transferKind = type(transfer) == "string" and transfer or nil
+				ArmSecure(button, item, entry.readonly, transfer)
 					button.icon:SetTexture(IconFor(item) or "Interface\\Icons\\INV_Misc_QuestionMark")
 					button.icon:Show()
 					if Matches(entry, search) then
@@ -3043,6 +3265,9 @@ function WR:BagsUpdate()
 					button.icon:Hide()
 					button.count:SetText("")
 					button.link = nil
+					button.guildSource = group.key == "guild" and true or nil
+					button.guildTab = entry.guildTab or activeGuildTab
+					button.transferKind = nil
 					ArmSecure(button, nil)
 					if button.bg and button.bg.SetVertexColor then
 						button.bg:SetVertexColor(1, 1, 1, 0.12)
@@ -3052,13 +3277,7 @@ function WR:BagsUpdate()
 			end
 		end
 
-		if group.key == "bank" and bankHeader then
-			local free = math.max(0, groupTotal - groupUsed)
-			personalBankFree, personalBankTotal = free, groupTotal
-			local text = GOLD .. (group.readonly and "PERSONAL BANK SNAPSHOT" or "PERSONAL BANK") .. "|r"
-			if group.readonly then text = text .. GREY .. " · read only|r" end
-			bankHeader:SetText(text)
-		elseif group.key == "bags" then
+		if group.key == "bags" then
 			local backpackTotal, backpackUsed = 0, 0
 			for _, entry in ipairs(group.entries) do
 				if entry.bag == 0 then
@@ -3070,7 +3289,39 @@ function WR:BagsUpdate()
 			WR.backpackFree, WR.backpackTotal = apiFree or math.max(0, backpackTotal - backpackUsed), backpackTotal
 		end
 		local rows = RowsFor(#group.entries, columns)
-		y = y - (rows * (slotSize + SLOT_GAP)) - ((group.key == "bank" or group.key == "guild") and 0 or 6)
+		y = y + (rows * (slotSize + SLOT_GAP))
+		if (group.key == "bank" or group.key == "guild") and bankHeader and bankFreeText and bankSeparator then
+			bankSectionShown = true
+			local free = math.max(0, groupTotal - groupUsed)
+			bankHeader:ClearAllPoints()
+			bankFreeText:ClearAllPoints()
+			bankSeparator:ClearAllPoints()
+			bankHeader:SetPoint("TOPLEFT", frame, "TOPLEFT", 20, -(y + 1))
+			bankFreeText:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -20, -(y + 1))
+			local leftWidth = math.max(90, (targetWidth - 40) * 0.34)
+			local rightWidth = math.max(150, (targetWidth - 40) * 0.66)
+			bankHeader:SetWidth(leftWidth)
+			bankFreeText:SetWidth(rightWidth)
+			local statusFont = math.max(9, math.min(13, targetWidth * 0.03))
+			if bankHeader.SetFont then bankHeader:SetFont(_G.STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", statusFont, "OUTLINE") end
+			if bankFreeText.SetFont then bankFreeText:SetFont(_G.STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", statusFont, "OUTLINE") end
+			if group.key == "guild" then
+				bankHeader:SetText(GOLD .. "GUILD BANK · TAB " .. tostring(group.tab or 1) .. "|r")
+				bankFreeText:SetText(GREEN .. tostring(free) .. "|r " .. GREY .. "of " ..
+					tostring(groupTotal) .. " guild bank slots free|r")
+			else
+				local prefix = group.readonly and "PERSONAL BANK SNAPSHOT" or "PERSONAL BANK"
+				bankHeader:SetText(GOLD .. prefix .. "|r")
+				bankFreeText:SetText(GREEN .. tostring(free) .. "|r " .. GREY .. "of " ..
+					tostring(groupTotal) .. " personal bank slots free|r")
+				personalBankFree, personalBankTotal = free, groupTotal
+				WR.bankDrawn = groupTotal
+			end
+			bankSeparator:SetPoint("TOPLEFT", frame, "TOPLEFT", 20, -(y + SECTION_STATUS))
+			bankSeparator:SetSize(math.max(100, targetWidth - 40), 1)
+			bankSeparator:Show()
+			y = y + SECTION_STATUS + SECTION_GAP
+		end
 	end
 
 	for index = index + 1, MAX_SLOT_BUTTONS do
@@ -3079,13 +3330,11 @@ function WR:BagsUpdate()
 	-- a fresh layout means no drag is in flight: clear the guard so a later click on
 	-- the same slot is honoured (the flag only lives for the drag that set it)
 	for _, button in pairs(slotButtons) do button.dragged = nil end
-	if bankHeader then
-		if (WR.BankIsOpen and WR:BankIsOpen()) or (bankSnapshotMode and self:BankSnapshot()) or self:GuildBankGroup() then
-			bankHeader:Show()
-		else
-			bankHeader:Hide()
-		end
+	if bankHeader and bankFreeText then
+		if bankSectionShown then bankHeader:Show(); bankFreeText:Show()
+		else bankHeader:Hide(); bankFreeText:Hide() end
 	end
+	if bankSeparator and not bankSectionShown then bankSeparator:Hide() end
 	if bankShopButton then
 		if WR.BankIsOpen and WR:BankIsOpen() then bankShopButton:Show() else bankShopButton:Hide() end
 	end
@@ -3104,18 +3353,11 @@ function WR:BagsUpdate()
 			local ok, value = pcall(_G.GetMoney)
 			if ok then money = Num(value) or 0 end
 		end
-		local liveBank = WR.BankIsOpen and WR:BankIsOpen()
-		moneyText:SetText(liveBank and (GOLD .. "Personal Bank|r") or MoneyText(money))
+		moneyText:SetText(MoneyText(money))
 	end
 	if freeText then
-		local liveBank = WR.BankIsOpen and WR:BankIsOpen()
-		if liveBank then
-			freeText:SetText(GREEN .. tostring(personalBankFree or 0) .. "|r " .. GREY .. "of " ..
-				tostring(personalBankTotal or 0) .. " personal bank slots free|r")
-		else
-			freeText:SetText(GREEN .. tostring(WR.backpackFree or 0) .. "|r " .. GREY .. "of " ..
-				tostring(WR.backpackTotal or 0) .. " backpack slots free|r")
-		end
+		freeText:SetText(GREEN .. tostring(WR.backpackFree or 0) .. "|r " .. GREY .. "of " ..
+			tostring(WR.backpackTotal or 0) .. " backpack slots free|r")
 		local footerAvailable = math.max(240, targetWidth - 40)
 		local leftWidth, rightWidth = footerAvailable * 0.36, footerAvailable * 0.64
 		freeText:SetWidth(rightWidth)
@@ -3847,6 +4089,9 @@ function WR:HideBlizzardBags()
 		WR.bagsShown and frame and frame:IsShown() then
 		return WR:HideClientBankUI()
 	end
+	if WR:GuildBankIsOpen() and not WR:LeaveClientBags() and WR.bagsShown and frame and frame:IsShown() then
+		WR:HideClientGuildBankUI()
+	end
 	return WR:UpdateClientCurtain()
 end
 
@@ -4096,6 +4341,45 @@ function WR:RestoreClientBankUI(reason)
 		end
 		if frame.warRoomBaseLevel then frame:SetFrameLevel(frame.warRoomBaseLevel) end
 	end
+	return true
+end
+
+function WR:HideClientGuildBankUI()
+	local guild = _G.GuildBankFrame
+	if type(guild) ~= "table" then return false end
+	if savedGuildBankUI then
+		if savedGuildBankUI.frame ~= guild then return false end
+		pcall(function() guild:SetAlpha(0) end)
+		if type(guild.EnableMouse) == "function" then pcall(guild.EnableMouse, guild, false) end
+		self.guildBankUIHidden = true
+		return true
+	end
+	local alpha, mouse = 1, true
+	if type(guild.GetAlpha) == "function" then
+		local ok, value = pcall(guild.GetAlpha, guild)
+		if ok and type(value) == "number" then alpha = value end
+	end
+	if type(guild.IsMouseEnabled) == "function" then
+		local ok, value = pcall(guild.IsMouseEnabled, guild)
+		if ok and value ~= nil then mouse = value and true or false end
+	end
+	savedGuildBankUI = { frame = guild, alpha = alpha, mouse = mouse }
+	pcall(function() guild:SetAlpha(0) end)
+	if type(guild.EnableMouse) == "function" then pcall(guild.EnableMouse, guild, false) end
+	self.guildBankUIHidden = true
+	return true
+end
+
+function WR:RestoreClientGuildBankUI()
+	local saved = savedGuildBankUI
+	if not saved then self.guildBankUIHidden = false; return false end
+	local guild = saved.frame
+	if type(guild) == "table" then
+		if type(guild.SetAlpha) == "function" then pcall(guild.SetAlpha, guild, saved.alpha or 1) end
+		if type(guild.EnableMouse) == "function" then pcall(guild.EnableMouse, guild, saved.mouse ~= false) end
+	end
+	savedGuildBankUI = nil
+	self.guildBankUIHidden = false
 	return true
 end
 
