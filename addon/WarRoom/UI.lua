@@ -292,7 +292,16 @@ local function RowsForTab(key)
 			local ok, list = pcall(checker.WarRoomRows, checker, active)
 			if ok and type(list) == "table" and #list > 0 then return list end
 		end
-		return { InfoRow(GOLD .. "No Checker data yet|r", "Auctionator prices appear here after its database refreshes; run /wr import now to refresh manually") }
+		local imported = checker and checker.WarRoomImportedCount and checker:WarRoomImportedCount() or 0
+		if imported > 0 then
+			local labels = { bsprofit = "BS Profit", ahvendor = "AH → Vendor", vendorah = "Vendor → AH",
+				writs = "Writs", crates = "Crates" }
+			return { InfoRow(GOLD .. "No " .. (labels[active] or "Checker") .. " matches|r",
+				string.format("%s Auctionator prices are imported; no qualifying rows are available for this view right now.",
+					tostring(imported))) }
+		end
+		return { InfoRow(GOLD .. "No Auctionator prices imported|r",
+			"Open Auctionator and complete a scan, or run /wr import now to retry the local import") }
 	end
 	local builder = BUILDERS[key] or NextRows
 	local ok, list = pcall(builder)
@@ -439,18 +448,20 @@ function WR:Refresh()
 			if ah then
 				local checker = _G.WarRoomChecker
 				local count = checker and checker.WarRoomImportedCount and checker:WarRoomImportedCount() or 0
-				statusText:SetText(GREY .. "Auctionator snapshot|r")
-				if hintText then hintText:SetText(GOLD .. tostring(count) .. (count == 1 and " Imported item|r" or " Imported items|r")) end
+				if hintText then hintText:SetText(GOLD .. tostring(count) .. (count == 1 and " imported item|r" or " imported items|r")) end
 				local scan = checker and checker.WarRoomLastScan and checker:WarRoomLastScan()
 				local age = scan and scan.at and math.max(0, (time and time() or 0) - scan.at) or nil
-				if scanTimeText then
-					if age then
-						local minutes = math.floor(age / 60)
-						local hours = math.floor(minutes / 60)
-						minutes = minutes % 60
-						scanTimeText:SetText(GREY .. (hours > 0 and (hours .. " hours " .. minutes .. " minutes") or (minutes .. " minutes")) .. "|r")
-					else scanTimeText:SetText(GREY .. "Not scanned|r") end
+				local refreshAge = "Not refreshed yet"
+				if age then
+					local minutes = math.floor(age / 60)
+					local hours = math.floor(minutes / 60)
+					minutes = minutes % 60
+					refreshAge = hours > 0 and (hours .. (hours == 1 and " hour " or " hours ") ..
+						minutes .. (minutes == 1 and " minute" or " minutes")) or
+						(minutes .. (minutes == 1 and " minute" or " minutes"))
 				end
+				statusText:SetText(GREY .. "Refreshed " .. refreshAge .. (age and " ago" or "") .. "|r")
+				if scanTimeText then scanTimeText:SetText("") end
 			elseif fishing and self.EnsureFishingSession then
 				if scanTimeText then scanTimeText:SetText("") end
 				local f, session = self:EnsureFishingSession()
@@ -956,6 +967,19 @@ function WR:Layout()
 	width = okW and tonumber(width) or DEFAULT_WIDTH
 	height = okH and tonumber(height) or DEFAULT_HEIGHT
 
+	local scanButton = _G.WarRoomScanMe
+	local headerWidth = math.max(100, width - (scanButton and 150 or 48))
+	if headerText then
+		pcall(function()
+			headerText:SetWidth(headerWidth)
+			if headerText.SetWordWrap then headerText:SetWordWrap(false) end
+			if headerText.SetFont then
+				headerText:SetFont(_G.STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF",
+					math.max(11, math.min(20, headerWidth * 0.034)), "OUTLINE")
+			end
+		end)
+	end
+
 	local listWidth = math.max(240, width - 92)
 	WR.listWidth = listWidth
 	-- the chips are measured from this width, and the list is placed under them, so they
@@ -986,11 +1010,18 @@ function WR:Layout()
 			scrollBar:SetPoint("BOTTOMLEFT", scrollFrame, "BOTTOMRIGHT", 12, 16)
 		end)
 	end
+	local rowScale = math.min(1, listWidth / 560)
 	for _, row in ipairs(rows or {}) do
 		pcall(function()
 			row:SetSize(listWidth, ROW_HEIGHT)
-			if row.title then row.title:SetWidth(listWidth - 8) end
-			if row.detail then row.detail:SetWidth(listWidth - 26) end
+			if row.title then
+				row.title:SetWidth(listWidth - 8)
+				if row.title.SetFont then row.title:SetFont(_G.STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", math.max(10, 16 * rowScale), "OUTLINE") end
+			end
+			if row.detail then
+				row.detail:SetWidth(listWidth - 26)
+				if row.detail.SetFont then row.detail:SetFont(_G.STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", math.max(9, 14 * rowScale), "OUTLINE") end
+			end
 		end)
 	end
 
@@ -1217,45 +1248,10 @@ function WR:Build(force)
 		tabLabel.text:SetPoint("CENTER", tabLabel, "CENTER", 0, 0)
 		tabLabel:Hide()
 
-		-- One click gets a new addon build live: reload the whole interface, or
-		-- rebuild just this panel. No more AddOns-menu toggling.
-		local reload = MakeButton("WarRoomReload", frame, 74, 22, "Reload", 13)
-		reload:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -40, -11)
-		reload:SetScript("OnClick", function() WR:ReloadUI() end)
-		reload:SetScript("OnEnter", function()
-			if _G.GameTooltip and GameTooltip.SetOwner then
-				GameTooltip:SetOwner(reload, "ANCHOR_TOP")
-				GameTooltip:AddLine("Reload the interface", 1, 0.82, 0)
-				GameTooltip:AddLine("Re-reads every addon from disk — the same as /reload.", 1, 1, 1)
-				GameTooltip:Show()
-			end
-		end)
-		reload:SetScript("OnLeave", function()
-			if _G.GameTooltip and GameTooltip.Hide then GameTooltip:Hide() end
-		end)
-
-		-- One key window for the whole inventory, a click away from the panel.
-		local bagsBtn = MakeButton("WarRoomBagsBtn", frame, 62, 22, "Bags", 13)
-		bagsBtn:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -120, -11)
-		bagsBtn:SetScript("OnClick", function()
-			if WR.ToggleBags then WR:ToggleBags() end
-		end)
-		bagsBtn:SetScript("OnEnter", function()
-			if _G.GameTooltip and GameTooltip.SetOwner then
-				GameTooltip:SetOwner(bagsBtn, "ANCHOR_TOP")
-				GameTooltip:AddLine("Bags", 1, 0.82, 0)
-				GameTooltip:AddLine("Every bag in one window. The B key opens it too.", 1, 1, 1)
-				GameTooltip:Show()
-			end
-		end)
-		bagsBtn:SetScript("OnLeave", function()
-			if _G.GameTooltip and GameTooltip.Hide then GameTooltip:Hide() end
-		end)
-
 		-- Scan me: read class, level, spec and everything worn, then fit the whole panel
 		-- to that character. The addon is meant to be handed to anyone, at any level.
-		local scanMe = MakeButton("WarRoomScanMe", frame, 66, 22, "Scan me", 13)
-		scanMe:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -272, -11)
+		local scanMe = MakeButton("WarRoomScanMe", frame, 66, 22, "Scan Me", 13)
+		scanMe:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -40, -11)
 		scanMe:SetScript("OnClick", function()
 			if WR.ScanCharacter then WR:ScanCharacter() end
 		end)

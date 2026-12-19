@@ -66,7 +66,7 @@ The Fishing journal recognizes player Fishing cast events (`SENT`, `START`, `CHA
 | `/wr status` | character, data build, progress |
 | `/wr diag` | versions, data counts, panel state — paste this when reporting a bug |
 
-The inventory view draws the live **Personal Bank** section above character bags when the bank is open, and remembers a two-dimensional grid size per view. It can also display the selected Guild Bank tab as a read-only view; this does not implement guild-bank deposits/withdrawals. `/wr rebuild` recreates WarRoom's panel but cannot reload changed Lua. The Reload button and `/wr reload` deliberately perform a full UI reload; enabling/disabling a Dummy addon only affects addon state on a later reload and does not unload/re-execute WarRoom code.
+The inventory view draws the live **Personal Bank** section above character bags when the bank is open, and reflows the grid to fit both resize dimensions while keeping footer text stable. The Auction panel displays scan completion as soon as Auctionator finishes processing, without waiting for the AH window to close. The selected Guild Bank tab is a read-only view; deposits/withdrawals are not implemented. The panel has no Bags or Reload buttons: use `/wr bags` (or B) for inventory, `/wr rebuild` to redraw WarRoom, and `/wr reload` only when you intentionally want a full UI reload. Toggling a Dummy addon cannot unload/re-execute already-loaded WarRoom Lua.
 
 ## Files
 
@@ -78,7 +78,7 @@ The inventory view draws the live **Personal Bank** section above character bags
 - `Auction.lua` — bag sync, price book, sell sheet, posting
 - `Scan.lua` — the auction house scanner + the War Room tab on the AH frame
 - `Tooltip.lua` — Vendor / Auction prices on item tooltips (Shift = bag totals)
-- `Bags.lua` — the Bagnon-style bag window (B, `/wr bags`, or the Bags button)
+- `Bags.lua` — the Bagnon-style bag window (B or `/wr bags`)
 - `Data.lua` — **generated** by `scripts/build_warroom.py`, never edited by hand
 - `Minimap.lua` — the minimap button (left = panel, right = auction tab; drag it anywhere, a
   drag never counts as a click)

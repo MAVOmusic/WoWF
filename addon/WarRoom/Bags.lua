@@ -90,7 +90,7 @@ local QUALITY = {
 	[6] = { 0.9, 0.8, 0.5 },
 }
 
-local frame, searchBox, moneyText, freeText
+local frame, searchBox, moneyText, freeText, bagsTitle
 local bankSnapshotMode = false
 local bankShopButton
 local slotButtons = {}
@@ -2431,7 +2431,7 @@ local function BuildBags()
 	frame:SetMovable(true)
 	frame:SetClampedToScreen(true)
 	if frame.SetResizable then pcall(frame.SetResizable, frame, true) end
-	if frame.SetMinResize then pcall(frame.SetMinResize, frame, (4 * (SLOT_SIZE + SLOT_GAP)) + 24, 180) end
+	if frame.SetMinResize then pcall(frame.SetMinResize, frame, 300, 180) end
 	if frame.SetMaxResize then pcall(frame.SetMaxResize, frame, (24 * (SLOT_SIZE + SLOT_GAP)) + 24, 1200) end
 	frame:RegisterForDrag("LeftButton")
 	if frame.SetScript then
@@ -2450,13 +2450,7 @@ local function BuildBags()
 		})
 	end
 
-	local title
-	local ok = pcall(function()
-		title = frame:CreateFontString("WarRoomBagsTitle", "OVERLAY", "GameFontNormal")
-	end)
-	if not ok or not title then title = frame:CreateFontString("WarRoomBagsTitle", "OVERLAY") end
-	title:SetPoint("TOPLEFT", frame, "TOPLEFT", 20, -14)
-	title:SetText(GOLD .. "BAGS|r")
+	bagsTitle = nil -- the inventory window intentionally has no generic "Bags" heading
 
 	local close = CreateFrame("Button", "WarRoomBagsClose", frame)
 	close:SetSize(24, 24)
@@ -2495,7 +2489,7 @@ local function BuildBags()
 	end)
 	if okBox and searchBox then
 		searchBox:SetSize(180, 20)
-		searchBox:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -40, -14)
+		searchBox:SetPoint("TOP", frame, "TOP", 0, -14)
 		searchBox:SetAutoFocus(false)
 		if searchBox.SetTextInsets then searchBox:SetTextInsets(0, 0, 0, 0) end
 		if searchBox.SetScript then
@@ -2905,9 +2899,7 @@ function WR:BagsUpdate()
 	local search = self.bagsSearch or ""
 
 	local index, shown, used, total = 0, 0, 0, 0
-	local slotSize = SlotSize()
 	local y = -HEADER
-	-- the pane's shape is the current kind's shape: the bank's columns are its own
 	local view = self:BagView()
 	local hasResizeBounds = tonumber(view.width) and tonumber(view.height)
 	local targetWidth = tonumber(view.width) or ((self:BagColumns() * (SLOT_SIZE + SLOT_GAP)) + 24)
@@ -2916,27 +2908,46 @@ function WR:BagsUpdate()
 	if hasResizeBounds then
 		columns = math.max(4, math.min(24, math.floor((targetWidth - 24) / (SLOT_SIZE + SLOT_GAP))))
 	end
-	-- Fit the largest possible square slots inside both dimensions. The title, search,
-	-- money and free-space text remain anchored at their normal font size; only the item
-	-- grid changes density/slot size.
+	-- Search both axes for the largest square slot that actually fits. The prior
+	-- implementation moved cell anchors without resizing the cell buttons, which made
+	-- smaller grids overlap and large grids look like the slots were moving backwards.
 	local bankHeaders = 0
 	for _, group in ipairs(layout) do if group.key == "bank" or group.key == "guild" then bankHeaders = bankHeaders + 1 end end
-	local bestSize = hasResizeBounds and 16 or SLOT_SIZE
-	local bestColumns = columns
-	for candidateColumns = (hasResizeBounds and 4 or columns), (hasResizeBounds and 24 or columns) do
-		local rowCount = 0
-		for _, group in ipairs(layout) do
-			rowCount = rowCount + RowsFor(#group.entries, candidateColumns)
-			if group.key == "bank" or group.key == "guild" then rowCount = rowCount + 1 end
+	local bestSize, bestColumns = SLOT_SIZE, columns
+	if hasResizeBounds then
+		bestSize = 0
+		for candidateColumns = 4, 24 do
+			local slotRows = 0
+			for _, group in ipairs(layout) do slotRows = slotRows + RowsFor(#group.entries, candidateColumns) end
+			local effectiveRows = slotRows + (bankHeaders * 0.9)
+			local widthFit = (targetWidth - 24 - ((candidateColumns - 1) * SLOT_GAP)) / candidateColumns
+			local heightFit = (targetHeight - HEADER - FOOTER - 6 - (effectiveRows * SLOT_GAP)) / math.max(1, effectiveRows)
+			local fit = math.min(SLOT_SIZE, widthFit, heightFit)
+			if fit > bestSize then bestSize, bestColumns = fit, candidateColumns end
 		end
-		local widthFit = (targetWidth - 24 - ((candidateColumns - 1) * SLOT_GAP)) / candidateColumns
-		local heightFit = (targetHeight - HEADER - FOOTER - (bankHeaders * 24) - (rowCount * SLOT_GAP)) / math.max(1, rowCount)
-		local fit = math.min(SLOT_SIZE, widthFit, heightFit)
-		if fit > bestSize then bestSize, bestColumns = fit, candidateColumns end
 	end
-	self.bagSlotSize = math.max(16, math.floor(bestSize))
+	local slotSize = math.max(12, math.floor(bestSize))
+	self.bagSlotSize = slotSize
 	columns = bestColumns
 	view.columns = columns
+	-- Never leave the last grid rows outside the frame. When an extremely short height
+	-- cannot fit even the minimum readable cells, preserve the cells and enforce the
+	-- content minimum by growing the window back to the grid's required height.
+	local contentHeight = BagsHeight(columns, slotSize)
+	if contentHeight > targetHeight then
+		targetHeight = contentHeight
+		view.height = targetHeight
+	end
+	if searchBox then
+		pcall(function()
+			searchBox:SetWidth(math.max(120, math.min(180, targetWidth - 220)))
+			searchBox:ClearAllPoints()
+			searchBox:SetPoint("TOP", frame, "TOP", 0, -14)
+		end)
+	end
+	if bagsTitle then bagsTitle:Hide() end
+	local personalBankFree, personalBankTotal
+
 
 	for _, group in ipairs(layout) do
 		if group.key == "bank" or group.key == "guild" then
@@ -2967,14 +2978,8 @@ function WR:BagsUpdate()
 				-- the caption is the number of rows actually drawn, and it is remembered so
 				-- `/wr diag` can repeat it word for word
 				WR.bankDrawn = #group.entries
-				local mainSlots, bagSlots = self:BankRowSplit()
-				bankCaption = GOLD .. "PERSONAL BANK|r " .. GREY .. tostring(#group.entries) .. " slots|r"
-				if bagSlots > 0 then
-					-- `60 slots · 48 + 12`: main store followed by the purchased bank bag.
-					bankCaption = bankCaption .. GREY .. " · " .. tostring(mainSlots) .. " + " ..
-						tostring(bagSlots) .. "|r"
-				end
-				bankCaption = bankCaption .. GREY .. " · right-click uses secure native item-button handler|r"
+				bankCaption = GOLD .. "PERSONAL BANK|r"
+				personalBankTotal = #group.entries
 			end
 			bankHeader:SetText(bankCaption)
 			y = y - (slotSize * 0.9)
@@ -2990,6 +2995,7 @@ function WR:BagsUpdate()
 				local column = (slotIndex - 1) % columns
 				local row = math.floor((slotIndex - 1) / columns)
 				button:ClearAllPoints()
+				button:SetSize(slotSize, slotSize)
 				button:SetPoint("TOPLEFT", frame, "TOPLEFT", 20 + (column * (slotSize + SLOT_GAP)),
 					y - (row * (slotSize + SLOT_GAP)))
 				button.bag, button.slot, button.readonly = entry.bag, entry.slot,
@@ -3048,17 +3054,9 @@ function WR:BagsUpdate()
 
 		if group.key == "bank" and bankHeader then
 			local free = math.max(0, groupTotal - groupUsed)
-			local mainSlots, bagSlots = self:BankRowSplit()
-			local detail = (bagSlots > 0) and (" · " .. tostring(mainSlots) .. " + " .. tostring(bagSlots)) or ""
-			local age = ""
-			if group.readonly and group.at and _G.time then
-				local seconds = math.max(0, time() - group.at)
-				if seconds < 3600 then age = " · " .. math.max(1, math.floor(seconds / 60)) .. "m ago"
-				elseif seconds < 172800 then age = " · " .. math.floor(seconds / 3600) .. "h ago"
-				else age = " · " .. math.floor(seconds / 86400) .. "d ago" end
-			end
-			local text = GOLD .. (group.readonly and "PERSONAL BANK SNAPSHOT" or "PERSONAL BANK") .. "|r " ..
-				GREEN .. tostring(free) .. " free|r " .. GREY .. "/ " .. tostring(groupTotal) .. " slots" .. detail .. age .. "|r"
+			personalBankFree, personalBankTotal = free, groupTotal
+			local text = GOLD .. (group.readonly and "PERSONAL BANK SNAPSHOT" or "PERSONAL BANK") .. "|r"
+			if group.readonly then text = text .. GREY .. " · read only|r" end
 			bankHeader:SetText(text)
 		elseif group.key == "bags" then
 			local backpackTotal, backpackUsed = 0, 0
@@ -3106,14 +3104,26 @@ function WR:BagsUpdate()
 			local ok, value = pcall(_G.GetMoney)
 			if ok then money = Num(value) or 0 end
 		end
-		moneyText:SetText(MoneyText(money))
+		local liveBank = WR.BankIsOpen and WR:BankIsOpen()
+		moneyText:SetText(liveBank and (GOLD .. "Personal Bank|r") or MoneyText(money))
 	end
 	if freeText then
-		local free = math.max(0, total - used)
-		local backpackText = GREEN .. tostring(WR.backpackFree or 0) .. "|r " .. GREY .. "of " ..
-			tostring(WR.backpackTotal or 0) .. " backpack slots free|r"
-		freeText:SetText(backpackText)
-		WR.bagsFree = free
+		local liveBank = WR.BankIsOpen and WR:BankIsOpen()
+		if liveBank then
+			freeText:SetText(GREEN .. tostring(personalBankFree or 0) .. "|r " .. GREY .. "of " ..
+				tostring(personalBankTotal or 0) .. " personal bank slots free|r")
+		else
+			freeText:SetText(GREEN .. tostring(WR.backpackFree or 0) .. "|r " .. GREY .. "of " ..
+				tostring(WR.backpackTotal or 0) .. " backpack slots free|r")
+		end
+		local footerAvailable = math.max(240, targetWidth - 40)
+		local leftWidth, rightWidth = footerAvailable * 0.36, footerAvailable * 0.64
+		freeText:SetWidth(rightWidth)
+		moneyText:SetWidth(leftWidth)
+		local footerFont = math.max(9, math.min(16, targetWidth * 0.035))
+		if freeText.SetFont then freeText:SetFont(_G.STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", footerFont, "OUTLINE") end
+		if moneyText.SetFont then moneyText:SetFont(_G.STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", footerFont, "OUTLINE") end
+		WR.bagsFree = math.max(0, total - used)
 	end
 
 	-- An item can also leave the bags without our button: Blizzard's own window, a macro, the
