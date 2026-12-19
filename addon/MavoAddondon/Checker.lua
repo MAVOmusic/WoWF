@@ -226,7 +226,7 @@ function C:IndexSavedItems(requestMissing)
 	for _, entry in ipairs(db.items or {}) do
 		if entry.itemID then
 			self.savedItemsByID[entry.itemID] = entry
-			if requestMissing ~= false and (not entry.vendorKnown or not entry.name or entry.name == ("Item " .. entry.itemID)) then
+			if requestMissing ~= false and (not entry.vendorKnown or not entry.quality or not entry.name or entry.name == ("Item " .. entry.itemID)) then
 				RequestItemData(entry.itemID)
 			end
 		end
@@ -244,6 +244,7 @@ function C:ItemInfoReceived(itemID, success)
 		if not entry then return end
 		if info.name and entry.name ~= info.name then entry.name = info.name; changed = true end
 		if info.link and entry.link ~= info.link then entry.link = info.link; changed = true end
+		if info.quality and entry.quality ~= info.quality then entry.quality = info.quality; changed = true end
 		if info.sellPrice ~= nil then
 			if entry.vendor ~= info.sellPrice or not entry.vendorKnown then changed = true end
 			entry.vendor = info.sellPrice
@@ -349,6 +350,25 @@ local function WaylaidOptions(crateName)
 	if type(crateName) ~= "string" then return nil end
 	local suffix = string.lower(crateName):match("^waylaid crate:%s*(.+)$")
 	return suffix and WAYLAID_CRATE_OPTIONS[Trim(suffix)] or nil
+end
+
+-- Source: data/Deliverables/Crate Info.jpeg (common/uncommon only; rare and Elite remain unconfirmed).
+local CRATE_BASE_FAVOR = { apprentice = 5, journeyman = 10, expert = 15, artisan = 20 }
+local CRATE_UNCOMMON_FAVOR = { apprentice = 10, journeyman = 20, expert = 30, artisan = 40 }
+
+local function CrateRank(name)
+	local low = string.lower(tostring(name or ""))
+	for _, rank in ipairs({ "apprentice", "journeyman", "expert", "artisan" }) do
+		if low:find(rank, 1, true) then return rank end
+	end
+	return nil
+end
+
+local function CrateFavor(name, quality)
+	local rank = CrateRank(name)
+	if quality == 1 then return rank and CRATE_BASE_FAVOR[rank], rank, "Common" end
+	if quality == 2 then return rank and CRATE_UNCOMMON_FAVOR[rank], rank, "Uncommon" end
+	return nil, rank, quality == 3 and "Rare · unconfirmed" or "Quality unknown"
 end
 
 local function ReadRecipe(recipeID)
@@ -734,9 +754,12 @@ local function BuildIndexes(items)
 				local minimum = db.settings.dealMin or 1
 				local maximum = db.settings.dealLimit or 0
 				if combined >= minimum and WithinMaximum(combined, maximum) then
+					local favor, rank, qualityLabel = CrateFavor(entry.name, entry.quality)
 					crates[#crates + 1] = {
 						crate = entry, optionName = bestOption[1], optionQuantity = bestOption[2],
 						material = bestItem, materialCost = bestCost, combinedCost = combined,
+						rank = rank, qualityLabel = qualityLabel, favorReward = favor,
+					rewardAmount = favor, rewardType = "favor",
 					}
 				end
 			end
@@ -814,8 +837,12 @@ local function BuildIndexes(items)
 		end
 	end
 	local writRows = {}
+	local WRIT_REPUTATION = { journeyman = 175, expert = 225, artisan = 300 }
+	local WRIT_GOLD_COPPER = { journeyman = 10000, expert = 25000, artisan = 60000 }
 	for _, writ in ipairs(writs) do
 		local requested = WritTarget(writ.name)
+		local tier = writ.tier or CrateRank(writ.name)
+		local reputation = tier and WRIT_REPUTATION[tier] or nil
 		local target = TargetEntry(requested, byName)
 		local qty = requested and (WRIT_QUANTITIES[Normalize(requested)] or 1) or 1
 		local targetCost = target and CostForQuantity(target, qty) or nil
@@ -823,10 +850,17 @@ local function BuildIndexes(items)
 		writRows[#writRows + 1] = {
 			writ = writ, requested = requested or "Unknown requested item", target = target,
 			quantity = qty, targetCost = targetCost, completeCost = completeCost,
+			tier = tier, reputationReward = reputation, rewardAmount = reputation,
+			rewardType = "reputation", goldReward = tier and WRIT_GOLD_COPPER[tier] or nil,
 			underLimit = completeCost and WithinMaximum(completeCost, db.settings.writLimit) or false,
 		}
 	end
 	table.sort(writRows, function(a, b)
+		if a.reputationReward and b.reputationReward and a.reputationReward ~= b.reputationReward then
+			return a.reputationReward > b.reputationReward
+		end
+		if a.reputationReward and not b.reputationReward then return true end
+		if b.reputationReward and not a.reputationReward then return false end
 		if a.completeCost and b.completeCost and a.completeCost ~= b.completeCost then return a.completeCost < b.completeCost end
 		if a.completeCost then return true end
 		if b.completeCost then return false end
@@ -841,7 +875,13 @@ local function BuildIndexes(items)
 	table.sort(bargains, function(a, b) return (a.vendorProfit or 0) > (b.vendorProfit or 0) end)
 	table.sort(deals, function(a, b) return (a.vendorProfit or 0) > (b.vendorProfit or 0) end)
 	table.sort(flips, function(a, b) return (a.vendorFlipProfit or 0) > (b.vendorFlipProfit or 0) end)
-	table.sort(crates, function(a, b) return a.combinedCost < b.combinedCost end)
+	table.sort(crates, function(a, b)
+		if a.favorReward and b.favorReward and a.favorReward ~= b.favorReward then return a.favorReward > b.favorReward end
+		if a.favorReward and not b.favorReward then return true end
+		if b.favorReward and not a.favorReward then return false end
+		if a.combinedCost ~= b.combinedCost then return a.combinedCost < b.combinedCost end
+		return tostring(a.crate.name) < tostring(b.crate.name)
+	end)
 	return writRows, plans, bargains, deals, flips, crates
 end
 
@@ -890,7 +930,7 @@ end
 local function QueueImportedMetadata(items)
 	local ids = {}
 	for _, entry in ipairs(items) do
-		if not entry.name or entry.name == ("Item " .. entry.itemID) then
+		if not entry.quality or not entry.name or entry.name == ("Item " .. entry.itemID) then
 			ids[#ids + 1] = entry.itemID
 		end
 	end
@@ -935,6 +975,7 @@ function C:ImportAuctionatorPrices(silent)
 				vendorKnown = info and info.sellPrice ~= nil or false,
 				class = info and info.class or "",
 				subclass = info and info.subclass or "",
+				quality = info and info.quality or nil,
 				link = info and info.link or nil,
 				source = "auctionator",
 				quantityEstimate = true,
@@ -1352,11 +1393,33 @@ function C:WarRoomRows(tab)
 	end
 	table.sort(entries, function(a, b)
 		local ac, bc = Cost(a) or math.huge, Cost(b) or math.huge
+		if sourceTab == "crates" or sourceTab == "writs" then
+			local ar = SafeNumber(a.favorReward or a.reputationReward)
+			local br = SafeNumber(b.favorReward or b.reputationReward)
+			if ar and br and ar ~= br then return ar > br end
+			if ar and not br then return true end
+			if br and not ar then return false end
+		end
 		if (money ~= nil and ((ac <= money) ~= (bc <= money))) then return ac <= money end
 		if ac ~= bc then return ac < bc end
 		return tostring(a.name or a.itemID or "") < tostring(b.name or b.itemID or "")
 	end)
 	local rows, affordable, unaffordable = {}, {}, {}
+	if sourceTab == "writs" then
+		-- Source: data/Deliverables/Writ Info 2.jpeg and Writ Info 3.jpeg.
+		rows[#rows + 1] = { isHeader = true, title = GOLD .. "Base turn-in rewards · reputation (not character XP)|r" }
+		rows[#rows + 1] = { isHeader = true, title = "|cff80cfffArtisan  300 rep/order · up to 6g|r" }
+		rows[#rows + 1] = { isHeader = true, title = "|cff80cfffExpert  225 rep/order · up to 2g 50s|r" }
+		rows[#rows + 1] = { isHeader = true, title = "|cff80cfffJourneyman  175 rep/order · up to 1g|r" }
+		rows[#rows + 1] = { isHeader = true, title = GREY .. "AH orders: cheapest combined cost first; generic item name doesn't identify tier|r" }
+		rows[#rows + 1] = { isHeader = true, title = GREY .. "Regular writ favor: not specified in source|r" }
+		rows[#rows + 1] = { isHeader = true, title = GREEN .. "Special Deliveries  4,000 rep + 30 favor · one-time|r" }
+		rows[#rows + 1] = { isHeader = true, title = GREEN .. "You're Hired!  3,000 rep + 25 favor · one-time|r" }
+		rows[#rows + 1] = { isHeader = true, title = GREEN .. "Shipping Label  2,000 rep + 50 favor · one-time|r" }
+	elseif sourceTab == "crates" then
+		rows[#rows + 1] = { isHeader = true, title = GOLD .. "Favor reward order · best reward first, cheapest total breaks ties|r" }
+		rows[#rows + 1] = { isHeader = true, title = GREY .. "Blue/Elite crate rewards unconfirmed; Performance Bonus may double favor.|r" }
+	end
 	for _, entry in ipairs(entries) do
 		if money == nil or (Cost(entry) or math.huge) <= money then
 			affordable[#affordable + 1] = entry
@@ -1394,9 +1457,16 @@ function C:WarRoomRows(tab)
 				-- the title already names and links this item; remove its redundant leading link.
 				if type(detail) == "string" then detail = detail:gsub("^.-%s%s", "", 1) end
 			end
-			local reward = SafeNumber(entry.rewardAmount or entry.reputationReward or entry.writPointReward)
+			local reward = SafeNumber(entry.rewardAmount or entry.reputationReward or entry.writPointReward or entry.favorReward)
 			if reward and (sourceTab == "writs" or sourceTab == "crates") then
-				detail = detail .. "  |cff80cfff" .. tostring(reward) .. (entry.rewardType == "reputation" and " rep" or " points") .. "|r"
+				local label = entry.rewardType == "reputation" and " rep" or " favor"
+				local tint = entry.rewardType == "reputation" and "|cff80cfff" or GREEN
+				detail = detail .. "  " .. tint .. tostring(reward) .. label .. "|r"
+			end
+			if sourceTab == "crates" then
+				detail = detail .. "  " .. (entry.favorReward and GREEN .. tostring(entry.qualityLabel) .. "|r" or RED .. tostring(entry.qualityLabel or "Favor unconfirmed") .. "|r")
+			elseif sourceTab == "writs" and entry.goldReward then
+				detail = detail .. "  " .. GOLD .. "up to " .. Money(entry.goldReward) .. "|r"
 			end
 			rows[#rows + 1] = { title = title, detail = detail, kind = "checker",
 				itemID = itemID, icon = meta and meta.texture, link = meta and meta.link, checkerEntry = entry,

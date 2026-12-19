@@ -16,7 +16,7 @@ on the go), an **in-game addon** (the same plan inside the client), and canonica
 
 ## Download the addon
 
-**[MavoAddondon-1.0.0.zip](https://github.com/MAVOmusic/WoWF/raw/main/release/MavoAddondon-1.0.0.zip)** — the renamed, unified addon. Checker is bundled inside; the standalone Checker addon is not required. It includes the Guild Bank pane, secure right-click transfers, compact Personal Bank/backpack layout, Auctionator scan-completion refresh, XP HUD and Fishing tools. Remove/disable the old `WarRoom` folder before installing to avoid duplicate copies; saved variables and `/wr` commands are preserved. Harness coverage is simulation-only; verify protected actions and the visual layout in-game. See [`addon/MavoAddondon/README.md`](addon/MavoAddondon/README.md) and [`docs/BAGS.md`](docs/BAGS.md).
+**[MavoAddondon-1.0.1.zip](https://github.com/MAVOmusic/WoWF/raw/main/release/MavoAddondon-1.0.1.zip)** — the renamed, unified addon with Professions and Levelling/Gold main tabs, compact workbook sections, and Writ/Crate reward references. Checker is bundled inside; the standalone Checker addon is not required. It also includes the Guild Bank pane, secure right-click transfers, compact Personal Bank/backpack layout, Auctionator scan-completion refresh, XP HUD and Fishing tools. Remove/disable the old `WarRoom` folder before installing to avoid duplicate copies; saved variables and `/wr` commands are preserved. Harness coverage is simulation-only; verify protected actions and the visual layout in-game. See [`addon/MavoAddondon/README.md`](addon/MavoAddondon/README.md) and [`docs/BAGS.md`](docs/BAGS.md).
 
 **[ForeverCompanion-0.2.3.zip](https://github.com/MAVOmusic/WoWF/raw/main/release/ForeverCompanion-0.2.3.zip)** — the reference panel, including Forever Fishing reference subtabs; contains the `ForeverCompanion/` folder. Both addons install side by side.
 
@@ -53,7 +53,7 @@ python3 -c "import sqlite3; ..."       # or just open data/wowf.xlsx
 | Rebuild the workbook | `python3 scripts/export_xlsx.py` |
 | Apply your Excel edits | `python3 scripts/import_xlsx.py` (add `--dry-run` first) |
 | Compile addon data | `python3 scripts/build_addon_data.py` |
-| Package Mavo Addondon 1.0.0 | `python3 scripts/build_addon_zip.py --addon MavoAddondon` |
+| Package Mavo Addondon (version from its TOC) | `python3 scripts/build_addon_zip.py --addon MavoAddondon` |
 | Test Forever Companion headlessly | `python3 tools/lua_harness/run_harness.py` |
 | Test merged Level XP HUD formatting | `python3 tools/lua_harness/run_levelxp.py` (simulation only) |
 
@@ -79,7 +79,7 @@ data/wowf.xlsx                     generated workbook (16 sheets)
 addon/ForeverCompanion/            reference panel: Next / Gear / Farm / Fishing / Profs  (/fw)
 addon/MavoAddondon/LevelXP.lua          merged optional movable/resizable XP readout  (/wr xp)
 data/catalog/forever_fishing.json  independent factual reference model for Fishing subtabs
-addon/MavoAddondon/                Mavo Addondon 1.0.0: plans / Auction / Shopping / Fishing  (/wr)
+addon/MavoAddondon/                Mavo Addondon 1.0.1: plans / Auction / Shopping / Fishing / Professions / Levelling-Gold  (/wr)
 release/ForeverCompanion-*.zip     packaged addon, ready to drop into AddOns
 install-addon.bat                  Windows: extract the zip into the client
 tools/lua_harness/                 headless WoW API stub + addon smoke test

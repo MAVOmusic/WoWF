@@ -1,11 +1,11 @@
 # Mavo Addondon
 
-Mavo Addondon 1.0.0 — character planning, Auction House analysis, shopping, inventory, and the live Fishing journal/HUD. Checker is included in this addon; the standalone Checker addon is not required and should be disabled while using the bundled copy to avoid duplicate Checker panels.
+Mavo Addondon 1.0.1 — character planning, Auction House analysis, shopping, inventory, and the live Fishing journal/HUD. Checker is included in this addon; the standalone Checker addon is not required and should be disabled while using the bundled copy to avoid duplicate Checker panels.
 
 ## Install
 
-1. Remove or disable the older `WarRoom` addon folder to avoid loading both copies. Keep the saved variables; Mavo Addondon 1.0.0 reuses them.
-2. Put the `MavoAddondon` folder into `World of Warcraft\_forever_\Interface\AddOns\` (or unzip `release/MavoAddondon-1.0.0.zip` there — it contains that folder).
+1. Remove or disable the older `WarRoom` addon folder to avoid loading both copies. Keep the saved variables; Mavo Addondon 1.0.1 reuses them.
+2. Put the `MavoAddondon` folder into `World of Warcraft\_forever_\Interface\AddOns\` (or unzip `release/MavoAddondon-1.0.1.zip` there — it contains that folder).
 3. **Restart the client** (a renamed addon folder is not picked up by `/reload`).
 4. Type `/wr`; the legacy slash commands and saved data are retained for compatibility.
 
@@ -16,11 +16,11 @@ Mavo Addondon 1.0.0 — character planning, Auction House analysis, shopping, in
 | **Level** | The 27 → 40 plan in order, with tips |
 | **Next** | The single next move: where, what, why |
 | **Gear** | Every slot from the last armory capture; empty slots marked |
-| **Profs** | Skill / cap, capped skills flagged, the next step |
-| **Money** | Trunk routes by boxes/hour, and what trunks are worth |
-| **Auction** | Checker analysis: BS Profit, AH → Vendor, Vendor → AH, Writs, and Crates. Uses Auctionator prices and Mavo Addondon’s scrollable list; no separate Auction House tab. |
+| **Auction** | Checker analysis: BS Profit, AH → Vendor, Vendor → AH, Writs, and Crates. Writs show verified reputation/gold tiers and one-time favor rewards; crates show common/uncommon favor values and sort by reward, then cheapest total. Rare/Elite crate rewards remain unconfirmed. |
 | **Shopping** | Searchable item upgrade list with quality/category filters |
 | **Fishing** | Live cast/catch session counters; Catch Journal; session history and goals; live Fishing/Cooking skill; secure cast control with lure/effect timers; recognized pole/lure scan with click-to-equip/use; guide subtabs |
+| **Professions** | Compact **Skill Plan**, **Level 35 Roadmap**, and **Legacy Points** subtabs. |
+| **Levelling/Gold** | Compact **Gold Farms**, **Trunk Routes**, **Milestones**, and **Perks** subtabs. The Level 35 plan is a separate workbook snapshot; its own caveat notes it conflicts with the current Level 27 character workbook. |
 
 **Left-click a row** = mark it done. **Right-click** = skip it. The action bar does the same for the
 next open milestone, plus `Next`, `Reset` and `Help`. Progress is saved per character in `WarRoomDB`.
@@ -70,11 +70,11 @@ The inventory pane orders search, Personal Bank slots and their compact label/fr
 
 ## Files
 
-- `MavoAddondon.toc` — load order: Data → Core → fishing and inventory modules → UI, `## Interface: 16001`
+- `MavoAddondon.toc` — load order: Data → Core → Fishing → workbook references → Checker/UI, `## Interface: 16001`
 - `Core.lua` — saved state, plan logic, slash commands, events (every handler in `pcall`)
 - `Fishing.lua` — cast/loot event attribution, session journal, goals, live skills and click-guarded pole/lure helpers
-- `UI.lua` — the panel: icon tabs outside the left border with black-boxed names, 16-row list and Fishing subtabs
-  with a scroll bar, action bar; drag it anywhere (`/wr resetpos`)
+- `UI.lua` — icon tabs outside the left border, compact workbook subtabs, scrollable rows and the action bar; drag it anywhere (`/wr resetpos`)
+- `WorkbookData.lua` — compact Legacy Points and Level 35 plan excerpts; the latter flags its conflict with the current character snapshot
 - `Auction.lua` — bag sync, price book, sell sheet, posting
 - `Scan.lua` — the auction house scanner + the War Room tab on the AH frame
 - `Tooltip.lua` — Vendor / Auction prices on item tooltips (Shift = bag totals)
