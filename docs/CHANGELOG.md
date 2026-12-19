@@ -9,6 +9,11 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — Remove redundant Mining from the Legacy alt plan
+
+- `[decision]` Keep Mining on the existing Fury Warrior; do not repeat it on the Dwarf Rogue when ore can be shared from the main or purchased cheaply. Assign Rogue Engineering + Herbalism instead, feeding ore from the main to Engineering and herbs from Rogue to Warlock Alchemy through the guild bank.
+- `[xlsx]` Reserve unused primary-profession slots on the non-crafting class alts until a real guild/market need appears; assign the six unique Legacy crafts and three needed gatherers once each before considering duplicates.
+
 ## 2026-12-03 — Alliance Legacy roster and profession plan
 
 - `[xlsx]` Rebuild `Legacy_Points_Roster_Plan.xlsx` as an Alliance-only nine-class roster and play order around the current Fury Warrior, reported 3 Legacy points, the next Blacksmithing 225 milestone, and unique 150 crafting challenges. Add guild-material routing, per-character perk suggestions, Dwarf Rogue treasure/lockpick utility, and level-25 roadmaps.
