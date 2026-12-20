@@ -56,19 +56,18 @@
 
 The armory gives skill values, not recipe knowledge or bags/materials. Recipe names and craft counts below are **route estimates**; yellow/green recipes can take extra crafts. Check your recipe book and buy/gather in small batches. You previously completed Triage, Clamlette Surprise and Nat Pagle's fishing quest, so these plans assume Artisan is already unlocked for First Aid, Cooking and Fishing.
 
-### Blacksmithing — 212 → 300
+### Blacksmithing — the character's Weaponsmith route, 240 → 300
 
-**Budget assumption requested:** count Artisan as already funded from the shared 10g target (standard guide price is 5g). Train at **Brikk Keencraft, Booty Bay**; character level 35 and skill 200 are met.
+The live character is Blacksmithing 240/300 and owns the four plans below. The previous Mithril Spurs band is retained only as history: 11 crafts already completed over 235–240. Do not buy the 14 remaining Spurs crafts from the website route. These craft counts are estimates; stop to check the live skill/color after each small batch.
 
-| Skill stage | Next action | Estimated materials / cautions |
-|---|---|---|
-| 212–225 | Continue **Mithril Coif** if learned/available; otherwise use an orange/yellow trainer recipe shown in your book. If you already own **Plans: Mithril Spurs**, those can be a lower-material alternative. | Coif route estimate: up to ~13–17 crafts, 10 Mithril Bars + 6 Mageweave Cloth each. Counts vary; stop at 225. Spurs require the rare plan and Solid Grinding Stones. |
-| 225–235 | Dense Sharpening Stone (or Dense Grinding Stone if that is the trainer recipe available to you). | Roughly 10–20 Dense Stone depending on recipe and skill-ups. |
-| 235–255 | Thorium Bracers, if you have/obtain the plans. | About 23 crafts × 12 Thorium Bars + 4 Blue Power Crystals. Check plan availability before farming. |
-| 255–275 | Thorium Boots, if you have the plans. | About 20 crafts × 20 Thorium Bars + 8 Rugged Leather + 4 Green Power Crystals. |
-| 275–300 | Thorium Leggings, if you have the plans. | About 27 crafts × 26 Thorium Bars + 4 Red Power Crystals. Very material-heavy; buy/farm in stages. |
+| Skill target | Craft | Estimated crafts | Saved recipe materials / notes |
+|---|---|---:|---|
+| 240–255 | Thorium Bracers | About 18 remaining at skill 240 | 12 Thorium Bars + 4 Blue Power Crystals per craft; saved guide estimated 23 crafts across 235–255 |
+| 255–265 | Thorium Boots | About 10 | 20 Thorium Bars + 8 Rugged Leather + 4 Green Power Crystals per craft; saved guide estimates about 20 crafts for its 255–275 span |
+| 265–280 | Radiant Boots | Estimate from the active character's learned recipe and live skillups | Use the learned recipe's reagent list; do not buy from a stale website route |
+| 280–300 | Radiant Leggings | Estimate from the active character's learned recipe and live skillups | Use the learned recipe's reagent list; stop at 300 |
 
-This is a plan-dependent late route, not a promise every pattern is trainer-taught. Check the Auction House for plans and compare pattern cost against finished skill-ups before committing. A separate option is a trainer/quest Thorium weapon route (e.g. Huge Thorium Battleaxe plans from Magnus Frostwake), but access and materials are later-game. Relevant Forever-specific leveling references: [ClassicWoWForever guide](https://classicwowforever.com/professions/blacksmithing/leveling/) and [Zockify's alternative route](https://www.zockify.com/forever/professions/blacksmithing/leveling/).
+The profession planner reads the exact ingredient counts from this character's recipe snapshot when available and uses the saved Thorium Bracer/Boots material references as fallback. Each priced raw input is shown separately with quantity, unit cost and extended cost. If Mining has learned the matching smelt and the latest AH scan prices its inputs more cheaply, the material line uses the ore/component input. Scan AH immediately before buying; prices and stock change. The Weaponsmith specialization's four quest turn-ins, if not already completed, are 4 Moonsteel Broadswords, 4 Massive Iron Axes, 2 Heavy Mithril Axes and 2 Big Black Maces. Their recipe inputs appear separately when captured and are not added to the 240–300 leveling total. No Armorsmith-only items or requirements are part of this character's route.
 
 ### Mining — 222 → 300
 

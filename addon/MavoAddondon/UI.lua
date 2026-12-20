@@ -54,7 +54,7 @@ local CHECKER_TABS = {
 }
 local scrollFrame, scrollBar, resizeGrip
 local filterChips, fishingSubtabs, fishingSubtabBackdrop
-local planningSubtabs, planningSubtabBackdrop
+local planningSubtabs, planningSubtabBackdrop, profMatsSubtabs
 local PLANNING_SUBTABS = {
 	profs = {
 		{ id = "skills", label = "Skill Plan" },
@@ -375,6 +375,42 @@ end
 
 local function SkillsRows()
 	return ProfessionRows()
+end
+
+local PROF_MATS_VIEWS = {
+	{ id = "remaining", label = "Remaining" },
+	{ id = "completed", label = "Completed" },
+	{ id = "holygrail", label = "Holy Grail" },
+}
+
+local function ProfMatsProfession()
+	return ActivePlanningSubtab("ah") or "blacksmithing"
+end
+
+local function ActiveProfMatsView()
+	local db = WR:DB()
+	db.professionPlanViews = type(db.professionPlanViews) == "table" and db.professionPlanViews or {}
+	local profession = ProfMatsProfession()
+	local selected = db.professionPlanViews[profession]
+	for _, view in ipairs(PROF_MATS_VIEWS) do
+		if view.id == selected and (view.id ~= "holygrail" or profession == "blacksmithing") then return selected end
+	end
+	db.professionPlanViews[profession] = "remaining"
+	return "remaining"
+end
+
+function WR:SetProfMatsView(id)
+	local profession = ProfMatsProfession()
+	for _, view in ipairs(PROF_MATS_VIEWS) do
+		if view.id == id and (id ~= "holygrail" or profession == "blacksmithing") then
+			local db = self:DB()
+			db.professionPlanViews = type(db.professionPlanViews) == "table" and db.professionPlanViews or {}
+			db.professionPlanViews[profession] = id
+			self:Refresh()
+			return true
+		end
+	end
+	return false
 end
 
 local function RoadmapRows()
@@ -1092,7 +1128,7 @@ function WR:PlanningSubtabBarHeight()
 	local key = self:ActiveTab()
 	local auctionMats = key == "ah" and (self:DB().checkerTab or "bsprofit") == "profmet"
 	if (key ~= "profs" and key ~= "money" and not auctionMats) or not planningSubtabs then return 0 end
-	return self.planningSubtabHeight or 0
+	return (self.planningSubtabHeight or 0) + (self.profMatsSubtabHeight or 0)
 end
 
 function WR:SetPlanningSubtab(tabKey, id)
@@ -1130,10 +1166,31 @@ function WR:PlanningSubtabLayout()
 	end
 	local rowsNeeded = math.ceil(#activeTabs / perRow)
 	self.planningSubtabHeight = rowsNeeded > 0 and (12 + rowsNeeded * 21) or 0
+	local showProfMats = key == "ah" and (self:DB().checkerTab or "bsprofit") == "profmet"
+	self.profMatsSubtabHeight = showProfMats and 25 or 0
+	if showProfMats then
+		local profession = ActivePlanningSubtab("ah") or "blacksmithing"
+		local visibleViews = profession == "blacksmithing" and 3 or 2
+		local buttonWidth, gap = 122, 6
+		local totalWidth = visibleViews * buttonWidth + (visibleViews - 1) * gap
+		local startX = 20 + math.max(0, math.floor((listWidth - totalWidth) / 2))
+		local rowY = -(44 + rowsNeeded * 21)
+		for _, button in ipairs(profMatsSubtabs or {}) do
+			if button.value == "holygrail" and profession ~= "blacksmithing" then button:Hide()
+			else button:Show() end
+			local index = button.value == "remaining" and 0 or (button.value == "completed" and 1 or 2)
+			button:SetSize(buttonWidth, 18)
+			button:ClearAllPoints()
+			button:SetPoint("TOPLEFT", frame, "TOPLEFT", startX + index * (buttonWidth + gap), rowY)
+		end
+	else
+		self.profMatsSubtabHeight = 0
+		for _, button in ipairs(profMatsSubtabs or {}) do button:Hide() end
+	end
 	if planningSubtabBackdrop then
 		planningSubtabBackdrop:ClearAllPoints()
 		planningSubtabBackdrop:SetPoint("TOPLEFT", frame, "TOPLEFT", 16, -40)
-		planningSubtabBackdrop:SetSize(listWidth + 8, math.max(1, self.planningSubtabHeight - 4))
+		planningSubtabBackdrop:SetSize(listWidth + 8, math.max(1, self.planningSubtabHeight + self.profMatsSubtabHeight - 4))
 	end
 end
 
@@ -1146,6 +1203,19 @@ function WR:SyncPlanningSubtabs()
 		local inTab = button.parentTab == key
 		if visible and inTab then button:Show() else button:Hide() end
 		local active = visible and inTab and button.value == selectedID
+		if button.label and button.label.SetTextColor then
+			if active then button.label:SetTextColor(1, 0.82, 0)
+			else button.label:SetTextColor(0.78, 0.78, 0.78) end
+		end
+		button.active = active
+	end
+	local showProfMats = visible and key == "ah" and (self:DB().checkerTab or "bsprofit") == "profmet"
+	local selectedView = showProfMats and ActiveProfMatsView() or nil
+	local profession = showProfMats and ProfMatsProfession() or nil
+	for _, button in ipairs(profMatsSubtabs or {}) do
+		local shown = showProfMats and (button.value ~= "holygrail" or profession == "blacksmithing")
+		if shown then button:Show() else button:Hide() end
+		local active = shown and button.value == selectedView
 		if button.label and button.label.SetTextColor then
 			if active then button.label:SetTextColor(1, 0.82, 0)
 			else button.label:SetTextColor(0.78, 0.78, 0.78) end
@@ -1893,6 +1963,14 @@ function WR:Build(force)
 				planningSubtabs[#planningSubtabs + 1] = button
 			end
 		end
+		profMatsSubtabs = {}
+		for _, tab in ipairs(PROF_MATS_VIEWS) do
+			local tabID, tabLabel = tab.id, tab.label
+			local button = MakeButton("WarRoomProfMatsView" .. tabID, frame, 122, 18, tabLabel, 11)
+			button.value = tabID
+			button:SetScript("OnClick", function() WR:SetProfMatsView(tabID) end)
+			profMatsSubtabs[#profMatsSubtabs + 1] = button
+		end
 		WR:PlanningSubtabLayout()
 		WR:SyncPlanningSubtabs()
 	end
@@ -1982,7 +2060,8 @@ function WR:DiscardFrame()
 	rows, tabs, statusText, headerText, hintText, tabLabel, scanTimeText = nil, nil, nil, nil, nil, nil, nil
 	scrollFrame, scrollBar, resizeGrip = nil, nil, nil
 	filterChips = nil
-	planningSubtabs, planningSubtabBackdrop = nil, nil
+	planningSubtabs, planningSubtabBackdrop, profMatsSubtabs = nil, nil, nil
+	WR.profMatsSubtabHeight = 0
 	WR.content, WR.rowCount = nil, 0
 	WR.discardedAt = time and time() or 0
 	return true
@@ -2035,6 +2114,11 @@ function WR:Rebuild()
 			_G["WarRoomBar" .. index] = nil
 			_G["WarRoomBar" .. index .. "Label"] = nil
 		end
+		for _, view in ipairs(PROF_MATS_VIEWS) do
+			local name = "WarRoomProfMatsView" .. view.id
+			_G[name], _G[name .. "Label"] = nil, nil
+		end
+		profMatsSubtabs, WR.profMatsSubtabHeight = nil, 0
 		rows, tabs, statusText, headerText, hintText, tabLabel, scanTimeText = nil, nil, nil, nil, nil, nil, nil
 		scrollFrame, scrollBar, resizeGrip = nil, nil, nil
 		WR.content, WR.rowCount = nil, 0

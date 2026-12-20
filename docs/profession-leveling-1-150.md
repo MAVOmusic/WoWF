@@ -123,29 +123,38 @@ This route is read from the saved Timesaver guide link in `docs/timesaver-profes
 
 ---
 
-## Blacksmithing — extension from 150 to 300
+## Blacksmithing — extension from 150 to 235, then the character's Weaponsmith route
 
-This continues the Timesaver route. The source's 142–175 Green Iron Bracers band was split at 150 above; the remaining 27 crafts and their reagents below preserve the source total of 36. Recipe learning fees listed by the guide are planning references; AH pattern prices always come from the current in-addon scan.
+The saved Timesaver route is a reference through skill 235. Do not apply its later website steps to Mavo Music: the character is Blacksmithing 240/300 and owns Thorium Bracers, Thorium Boots, Radiant Boots and Radiant Leggings. The addon records the replaced Mithril Spurs segment as completed history (235–240; 11 crafts already made) and must not recommend the remaining 14 Spurs crafts.
 
-| Skill | Craft | Crafts | Reagents for the step | Learn source / guide fee |
+| Skill | Craft | Crafts | Reagents | Learning/source |
 |---|---|---:|---|---|
-| 150–175 | Green Iron Bracers | 27 | Iron Bar ×162; Green Dye ×27 | Trainer, 10s; already learned if completed in the first step |
+| 150–175 | Green Iron Bracers | 27 | Iron Bar ×162; Green Dye ×27 | Trainer, 10s |
 | 175–185 | Solid Sharpening Stone | 30 | Solid Stone ×30 | Trainer, 25s |
 | 185–190 | Truesilver Skeleton Key | 13 | Truesilver Bar ×13; Solid Grinding Stone ×13 | Trainer, 25s |
 | 190–207 | Heavy Mithril Gauntlet | 19 | Mithril Bar ×114; Mageweave Cloth ×76 | Trainer, 50s |
 | 207–210 | Mithril Plate Bracers | 3 | Mithril Bar ×24; Citrine ×6 | Harggan, The Hinterlands · 60s |
-| 210–225 | Mithril Spurs | 15 | Mithril Bar ×60; Solid Grinding Stone ×45 | Plans AH; use scanned price (guide listing 5g 45s) |
+| 210–225 | Mithril Spurs | 15 | Mithril Bar ×60; Solid Grinding Stone ×45 | Plans: Mithril Spurs · AH; use scan price |
 | 225–235 | Dense Sharpening Stone | 17 | Dense Stone ×17 | Trainer, 1g |
-| 235–246 | Mithril Spurs | 25 | Mithril Bar ×100; Solid Grinding Stone ×75 | Already learned above |
-| 246–258 | Runed Mithril Hammer | 17 | Mithril Bar ×306; Core of Earth ×34; Solid Grinding Stone ×17; Thick Leather ×68 | Plans AH; use scanned price (guide listing 3g 38s) |
-| 258–264 | Ebon Shiv | 8 | Mithril Bar ×96; Truesilver Bar ×48; Star Ruby ×16; Solid Grinding Stone ×8; Thick Leather ×16 | Magnus Frostwake, Western Plaguelands · 1g |
-| 264–270 | Imperial Plate Bracers | 7 | Thorium Bar ×140; Star Ruby ×7 | Quest: Imperial Plate Bracer |
-| 270–290 | Girdle of the Dawn | 21 | Thorium Bar ×168; Truesilver Bar ×126; Righteous Orb ×21 | Quartermaster Miranda Breechlock, Eastern Plaguelands · 2g 20s |
-| 290–300 | Thorium Leggings | 11 | Thorium Bar ×286; Red Power Crystal ×44 | Plans AH; use scanned price (guide listing 1g 64s) |
 
-**Additional shopping totals from 150 to 300:** Iron Bar ×162; Green Dye ×27; Solid Stone ×30; Truesilver Bar ×187; Solid Grinding Stone ×158; Mithril Bar ×700; Mageweave Cloth ×76; Citrine ×6; Dense Stone ×17; Core of Earth ×34; Thick Leather ×84; Star Ruby ×23; Thorium Bar ×594; Righteous Orb ×21; Red Power Crystal ×44. The Blacksmithing subtab prices bar ingredients by the cheaper available route only when this character's saved Mining recipe list shows the relevant smelt recipe learned and the AH scan has prices for its inputs. It includes smelt yields and can recursively price Bronze from Copper/Tin bars; otherwise it uses the bar AH price. Open Mining once to refresh the active character's learned smelt list. The Mining subtab then lists each learned/unlearned smelt and its current scan comparison. Never use guide snapshot reagent prices as current AH quotes.
+### Personal route from the current 240 skill
 
-**Rank checkpoints:** Journeyman at 50 (5s, cap 150); Expert at 125 (50s, cap 225); Artisan at 200 (5g, cap 300). Stop at 300. The guide's 1–300 route uses 531 crafts total; the 1–150 portion is estimated at 318, with 9 of the source's 36 Green Iron Bracers assigned to 142–150.
+| Skill target | Craft | Plan ownership | Shopping inputs |
+|---|---|---|---|
+| 240–255 | Thorium Bracers | Owned; about 18 crafts estimated remaining at skill 240 | 12 Thorium Bars + 4 Blue Power Crystals per craft (saved recipe fallback; live recipe snapshot takes precedence) |
+| 255–265 | Thorium Boots | Owned; about 10 crafts estimated | 20 Thorium Bars + 8 Rugged Leather + 4 Green Power Crystals per craft (saved recipe fallback; live recipe snapshot takes precedence) |
+| 265–280 | Radiant Boots | Owned; estimate from live skillups | Read from this character's learned recipe snapshot |
+| 280–300 | Radiant Leggings | Owned; estimate from live skillups | Read from this character's learned recipe snapshot |
+
+The four route patterns above are the user's confirmed owned plans; this character-only fallback does not transfer that ownership to other characters. A live recipe scan is authoritative when one exists. Material quantities are calculated from the saved recipe reagent counts and crafts remaining, then expanded to ores/components only when the character's saved Mining snapshot shows the relevant learned smelt. The UI prints each priced input on its own line (`material ×quantity @ unit price each = extended total`) and puts the remaining subtotal in the segment heading. Prices are live values from the latest native in-addon AH scan, not guide prices. If a recipe, source, or price is not observed, the UI says so instead of inventing a vendor or fee.
+
+### Weaponsmith specialization and scope
+
+This character follows Weaponsmith, not Armorsmith. If not already completed, the Weaponsmith quest's crafted turn-ins are 4 Moonsteel Broadswords, 4 Massive Iron Axes, 2 Heavy Mithril Axes and 2 Big Black Maces. These specialization items are called out separately from the 240–300 leveling route; they are not counted again in the remaining-to-300 material total. Mining and its learned smelts are the connected input path for the Blacksmithing materials. Imperial Plate/Armorsmith-only progression and requirements are intentionally excluded; those may be planned separately for a future character.
+
+**Subtabs:** Remaining contains only the still-needed route; Completed preserves finished steps from skill 1 through current progress, including the replaced 235–240 Mithril Spurs history. Blacksmithing's Holy Grail lists unlearned plans found in the saved guide/catalog and the latest AH scan, along with current scanned price and skill/source data when known. Unknown requirements or learning locations remain explicitly unknown. Other professions also have Remaining and Completed views. All saved learned-state snapshots remain per character.
+
+**Rank checkpoints:** Journeyman at 50 (5s, cap 150); Expert at 125 (50s, cap 225); Artisan at 200 (5g, cap 300). Stop at 300. Keep using the Blacksmithing/Mining profession windows to refresh the live learned-recipe list before bulk-buying materials. There is no post-235 recommendation to craft Mithril Spurs, Runed Mithril Hammer, Ebon Shiv, Imperial Plate Bracers, Girdle of the Dawn, or Thorium Leggings on this character's Weaponsmith route.
 
 ---
 
