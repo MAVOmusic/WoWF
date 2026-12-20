@@ -4763,6 +4763,7 @@ end
 -- What the bag keys are doing, for `/wr diag`: a B that opens the client's backpack is a key
 -- that is not ours (a late bag UI, another addon), and the report should say so.
 function WR:BagKeyStatus()
+	if self.customBagsDisabled then return "custom bag and bank UI disabled · client/Bagnon keys untouched" end
 	local originals, wrapped = 0, 0
 	for _, name in ipairs(BAG_KEY_NAMES) do
 		if type(self.bagKeyOriginals and self.bagKeyOriginals[name]) == "function" then
@@ -4838,10 +4839,13 @@ function WR:BagsOnLoad()
 	return true
 end
 
-WR:BagsOnLoad()
+-- Keep the inventory implementation shipped but dormant: Bagnon owns bags and bank UI
+-- until the custom pane is deliberately re-enabled in a later release.
+WR.customBagsDisabled = true
+if not WR.customBagsDisabled then WR:BagsOnLoad() end
 
--- start the banker watcher as soon as the file is read
-WR:TakeOverBanker()
+-- start the banker watcher only when the custom inventory feature is enabled
+if not WR.customBagsDisabled then WR:TakeOverBanker() end
 
 -- The only timer this file needs: the bank fills in a moment after the client opens it,
 -- and a use the client ignored has to be noticed rather than hoped about. Twice a second.
@@ -4865,4 +4869,4 @@ function WR:StartTick()
 	return ticker
 end
 
-WR:StartTick()
+if not WR.customBagsDisabled then WR:StartTick() end

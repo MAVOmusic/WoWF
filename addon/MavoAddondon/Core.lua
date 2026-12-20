@@ -29,7 +29,7 @@ end
 -- ------------------------------------------------------------------ saved state
 
 -- tab: the saved tab opens when available; Fishing is now enabled by default.
-local DEFAULTS = { done = {}, skipped = {}, tab = "ah", minimap = true, autoCheckerImport = true,
+local DEFAULTS = { done = {}, skipped = {}, tab = "ah", minimap = true, autoCheckerImport = false,
 	minimapAngle = 200, durationHours = 48, tabs = {} }
 
 function WR:InitDB()
@@ -41,6 +41,9 @@ function WR:InitDB()
 			WarRoomDB[key] = value
 		end
 	end
+	-- Automatic Auctionator imports are intentionally retired; only the explicit
+	-- optional command may read its local database.
+	WarRoomDB.autoCheckerImport = false
 	-- 0.5.26's trial modes were saved. A `leaveClientBags` left over from one of them makes
 	-- B open the original backpack and leaves the bank to the client, which looks exactly
 	-- like WarRoom not loading. The reset has to happen here, after the saved variables are
@@ -823,7 +826,7 @@ function WR:Help()
 	self:Config("/wr next — the single next move")
 	self:Config("/wr level · gear · profs · money — chat views")
 	self:Config("/wr done <n|key> · skip <n|key> · reset")
-	self:Config("/wr ah — auction tab · ah list · ah import · ah probe · ah post <itemID>")
+	self:Config("/wr ah — Auction tab · /wr scan — native AH scan · /wr ah import — optional Auctionator import · ah post <itemID>")
 	self:Config("/wr ah postall <itemID> · ah postbag · ah duration 12|24|48")
 	self:Config("/wr fishing [hud|gear|chef|journal|stats|guide|audio|masteries|more]")
 	self:Config("/wr fishing goal casts|catches|unique <number> · fishing lure auto|<itemID>")
@@ -838,16 +841,13 @@ function WR:Help()
 	self:Config("/wr button · buttonpos · angle <degrees> · resetpos (panel)")
 	self:Config("/wr size · size reset · size <width> <height>")
 	self:Config("/wr reload (re-reads every addon, like /reload)")
-	self:Config("/wr bags — one window for every bag (also the B key) · bank · bags client toggles Mavo Addondon/Bagnon ownership")
-	self:Config("/wr xp [show|hide|toggle] — optional Level XP HUD · /wr import [now|on|off] — refresh Checker prices; automatic import can be disabled")
+	self:Config("Inventory UI is disabled for now; use Bagnon (or Blizzard's bags).")
+	self:Config("/wr xp [show|hide|toggle] — optional Level XP HUD · /wr import now — optional secondary Auctionator price import")
 	self:Config("/wr bankslots <n> — pin the bank grid size when the client lies · bankslots auto")
 	self:Config("/wr use — exact bag/slot secure /use on right-click · at the personal or Guild Bank, " ..
 		"right-click transfers through Blizzard's native secure item handlers · use force is diagnostic only · " ..
 		"use openbag keeps the client's bag window open")
-	self:Config("/wr bags client — use the client's own bag window instead of Mavo Addondon's " ..
-		"(never both) · /wr bags returns to WarRoom's pane")
-	self:Config("/wr bagviews — columns, scale and place for each kind (bags · bank · guild) · " ..
-		"bagviews columns 14 · bagviews bank columns 16 · bagviews reset")
+	self:Config("Bagnon owns inventory windows while WarRoom's custom bags are disabled.")
 	self:Config("/wr scanchar — read this character and fit the panel to it")
 	self:Config("/wr shop [rare|epic|helm|all] — the shopping filter chips, in chat")
 	self:Config("/wr price <itemID|link> — what the scan knows about one item")
@@ -855,19 +855,11 @@ end
 
 -- ------------------------------------------------------------------ slash
 
--- `/wr bags` is the way back to WarRoom's own pane. Client mode is a trial, and a saved
--- trial must never be able to make the addon look absent.
 local function UseWarRoomBags(self)
 	local db = self:DB()
-	local changed = db.leaveClientBags and true or false
 	db.leaveClientBags = false
 	if self.TakeOverBagKeys then pcall(function() self:TakeOverBagKeys() end) end
 	if self.HookBlizzardFrames then pcall(function() self:HookBlizzardFrames() end) end
-	if changed then
-		self:Print("Mavo Addondon's inventory pane is back " .. GREY ..
-			"— B opens it; the client's bag window is closed|r")
-	end
-	return changed
 end
 
 local COMMANDS = {
@@ -882,8 +874,11 @@ local COMMANDS = {
 	end,
 	import = function(self, rest)
 		rest = tostring(rest or "now"):lower():gsub("^%s+", ""):gsub("%s+$", "")
-		if rest == "off" or rest == "disable" then self:DB().autoCheckerImport = false; self:Print("automatic Auctionator import after leaving the AH is off"); return end
-		if rest == "on" or rest == "enable" then self:DB().autoCheckerImport = true; self:Print("automatic Auctionator import after leaving the AH is on"); return end
+		if rest == "off" or rest == "disable" or rest == "on" or rest == "enable" then
+			self:DB().autoCheckerImport = false
+			self:Print("automatic Auctionator imports are disabled; use /wr import now for an optional manual import")
+			return
+		end
 		local checker = _G.WarRoomChecker
 		if checker and checker.ImportAuctionatorPrices then
 			local count = checker:ImportAuctionatorPrices(false)
@@ -928,49 +923,36 @@ local COMMANDS = {
 	buttonpos = function(self) self:MinimapReset() end,
 	price = function(self, rest) self:PriceReport(rest) end,
 	bags = function(self, rest)
-		rest = string.lower(tostring(rest or "")):gsub("%s+$", "")
-		if rest == "client" or rest == "blizzard" then
-			-- One bag window at a time. In client mode B opens the client's own bags and
-			-- WarRoom's bag pane stays out of the way; it never opens beside it.
-			local db = self:DB()
-			db.leaveClientBags = not db.leaveClientBags
-			if db.leaveClientBags then
-				self:TakeOverBagKeys()
-				self:HookBlizzardFrames()
-				self:CloseBags()
-				self:Print("the client's own bag window is back: " .. GREY ..
-					"press B (or click a bag). Mavo Addondon's pane will not open beside it.|r")
-			else
-				self:Print("Mavo Addondon takes the inventory window again " .. GREY ..
-					"— press B to open it|r")
-				self:TakeOverBagKeys()
-				self:HookBlizzardFrames()
-				self:CloseBags()
-			end
-			return db.leaveClientBags
-		end
-		if rest == "" then UseWarRoomBags(self) end
-		if self.ToggleBags then return self:ToggleBags() end
-	end,
-	bag = function(self)
-		UseWarRoomBags(self)
-		if self.ToggleBags then return self:ToggleBags() end
-	end,
-	bank = function(self)
-		if not self.OpenBags then return end
-		self:OpenBags("bank")
-		-- say which of the three things the player is looking at, because "the bank did
-		-- not open" and "this is a photograph" are different problems
-		if self.BankIsOpen and self:BankIsOpen() then
-			self:Print("live bank " .. GREY .. "- click an item to take it out|r")
+		if self.customBagsDisabled then
+			self:Print("custom bags are disabled; use Bagnon (or the Blizzard bag UI)")
 			return
 		end
-		if self.BankSnapshot and self:BankSnapshot() then
-			self:Print("the bank is closed " .. GREY .. "- this is the snapshot (" ..
-				tostring(self:BankStatus()) .. ")|r")
+		rest = string.lower(tostring(rest or "")):gsub("%s+$", "")
+		if rest == "client" or rest == "blizzard" then
+			local db = self:DB()
+			db.leaveClientBags = not db.leaveClientBags
+			self:TakeOverBagKeys(); self:HookBlizzardFrames(); self:CloseBags()
+			self:Print(db.leaveClientBags and "client bag UI enabled" or "custom bag UI enabled")
+			return
+		end
+		UseWarRoomBags(self)
+		if self.ToggleBags then self:ToggleBags() end
+	end,
+	bag = function(self)
+		if self.customBagsDisabled then self:Print("custom bags are disabled; use Bagnon (or the Blizzard bag UI)"); return end
+		UseWarRoomBags(self)
+		if self.ToggleBags then self:ToggleBags() end
+	end,
+	bank = function(self)
+		if self.customBagsDisabled then self:Print("custom bank UI is disabled; use Bagnon (or the Blizzard bank UI)"); return end
+		if not self.OpenBags then return end
+		self:OpenBags("bank")
+		if self.BankIsOpen and self:BankIsOpen() then
+			self:Print("live bank " .. GREY .. "- click an item to take it out|r")
+		elseif self.BankSnapshot and self:BankSnapshot() then
+			self:Print("the bank is closed " .. GREY .. "- this is the snapshot (" .. tostring(self:BankStatus()) .. ")|r")
 		else
-			self:Print(GREY .. "the bank has not been opened yet: right-click a banker, " ..
-				"click the deposit option, and this pane fills itself|r")
+			self:Print(GREY .. "the bank has not been opened yet: right-click a banker, click the deposit option, and this pane fills itself|r")
 		end
 	end,
 	scan = function(self) self:StartScan() end,
@@ -1069,18 +1051,6 @@ events:SetScript("OnEvent", function(_, event, arg1)
 			if WarRoom.ScanCharacter then WarRoom:ScanCharacter() end
 			if WarRoom.MinimapButton then
 				WarRoom:MinimapButton(WarRoom:DB().minimap ~= false)
-			end
-			-- If Auctionator's database happens to be installed, take its prices at
-			-- login instead of waiting for a command. A scan outranks an import, so this
-			-- can never overwrite fresher numbers (SetPrice keeps the better source).
-			if WarRoom.ImportAuctionatorDatabase then
-				local okImport, imported = pcall(function()
-					return WarRoom:ImportAuctionatorDatabase()
-				end)
-				if okImport and type(imported) == "number" and imported > 0 then
-					WarRoom.importedAtLogin = imported
-					WarRoom:Config("Auctionator prices taken at login: " .. imported)
-				end
 			end
 			WarRoom:Print("ready — /wr opens the panel, /wr help lists commands")
 		end

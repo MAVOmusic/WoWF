@@ -140,6 +140,10 @@ def main() -> int:
     check("panel starts hidden", frame.IsShown(frame) is False)
     check("character data is scanned automatically on login",
           lua.eval("WarRoomDB.character.scannedAt ~= nil and WarRoomDB.character.level == Harness.unitLevel"))
+    check("custom inventory starts disabled with client/Bagnon bindings untouched",
+          lua.eval("WarRoom.customBagsDisabled == true and WarRoom.bagKeysTaken ~= true and WarRoomBagsWatch == nil"))
+    # Explicitly opt in only for the legacy implementation's isolated regression suite below.
+    lua.execute("WarRoom.customBagsDisabled = false; WarRoom:BagsOnLoad(); WarRoom:TakeOverBanker(); WarRoom:StartTick()")
     lua.execute("WarRoom:UpdateFishingHUD()")
     cast_button = lua.globals().WarRoomFishingCastButton
     compact_hud = lua.globals().WarRoomFishingHUD
@@ -1987,7 +1991,7 @@ CheckerDB.items = Harness.checkerItemsBefore
     check("Auction tab is rendered by the Checker analysis, not WarRoom scan controls",
           lua.eval("WarRoomChecker ~= nil and WarRoom:ActiveTab() == 'ah'"),
           str(ah_title.GetText(ah_title))[:70])
-    expected_tabs = ["BS Profit", "AH → Vendor", "Vendor → AH", "Writs", "Crates"]
+    expected_tabs = ["BS Profit", "AH → Vendor", "Prof Mets", "Writs", "Crates"]
     actual_tabs = [lua.globals()[f"WarRoomBar{i}Label"].GetText(lua.globals()[f"WarRoomBar{i}Label"]) for i in range(1, 6)]
     check("the Auction action row contains exactly the five requested Checker tabs",
           len(actual_tabs) == 5 and all(label in (actual_tabs[i] or "") for i, label in enumerate(expected_tabs)),
@@ -2016,21 +2020,21 @@ CheckerDB.items = Harness.checkerItemsBefore
           "Affordable" in (lua.globals().WarRoomRow1.title.GetText(lua.globals().WarRoomRow1.title) or "") and
           "Test Vendor Lead" not in (imported_row.detail.GetText(imported_row.detail) or ""))
     check("import count reflects the current Checker database, not a previous scan count",
-          "1 imported item" in (lua.globals().WarRoomHint.GetText(lua.globals().WarRoomHint) or ""),
+          "1 priced item" in (lua.globals().WarRoomHint.GetText(lua.globals().WarRoomHint) or ""),
           lua.globals().WarRoomHint.GetText(lua.globals().WarRoomHint) or "" )
     check("Auction footer distinguishes imported data and its timestamp",
-          "Auctionator data imported" in (lua.globals().WarRoomStatus.GetText(lua.globals().WarRoomStatus) or "") and
+          "Optional Auctionator import" in (lua.globals().WarRoomStatus.GetText(lua.globals().WarRoomStatus) or "") and
           "Imported " in (lua.globals().WarRoomScanTime.GetText(lua.globals().WarRoomScanTime) or "") and
           "Auctionator snapshot" not in (lua.globals().WarRoomStatus.GetText(lua.globals().WarRoomStatus) or ""),
           f"center={lua.globals().WarRoomScanTime.GetText(lua.globals().WarRoomScanTime)} right={lua.globals().WarRoomStatus.GetText(lua.globals().WarRoomStatus)} db={lua.eval('CheckerDB.lastScan and CheckerDB.lastScan.at')} live={lua.eval('WarRoomChecker:WarRoomLastScan() and WarRoomChecker:WarRoomLastScan().at')}")
     lua.execute('DEFAULT_CHAT_FRAME:AddMessage("Auctionator: Starting a full scan.")')
-    check("Auctionator start event changes the War Room status to scanning",
-          lua.eval("WarRoomChecker.auctionatorScanRunning == true") and
-          "full scan in progress" in (lua.globals().WarRoomStatus.GetText(lua.globals().WarRoomStatus) or "").lower())
+    check("Auctionator chat does not control the in-addon Checker scan state",
+          lua.eval("WarRoomChecker.auctionatorScanRunning ~= true") and
+          "full scan in progress" not in (lua.globals().WarRoomStatus.GetText(lua.globals().WarRoomStatus) or "").lower())
     lua.execute('DEFAULT_CHAT_FRAME:AddMessage("Auctionator: Finished processing 7,487 items.")')
-    check("Auctionator completion clears scanning and stores a separate completion timestamp",
-          lua.eval("WarRoomChecker.auctionatorScanRunning == false and WarRoomChecker.auctionatorScanCompletedAt ~= nil") and
-          "scan completed" in (lua.globals().WarRoomScanTime.GetText(lua.globals().WarRoomScanTime) or "").lower())
+    check("Auctionator completion chatter does not replace Checker scan results",
+          lua.globals().CheckerDB.lastScan.source == "auctionator" and
+          lua.eval("WarRoomChecker.auctionatorScanCompletedAt == nil"))
     lua.execute("""
         CheckerDB.items = {}
         for i = 1, 65 do
@@ -2116,8 +2120,31 @@ CheckerDB.items = Harness.checkerItemsBefore
     last_listings = lua.eval("WarRoomDB.lastScan and WarRoomDB.lastScan.listings or 0")
     check("scan metadata is saved", last_items >= 3 and last_listings >= 4,
           f"{last_items} items / {last_listings} listings")
+    check("completed native scan synchronizes the Checker price book",
+          lua.eval("CheckerDB.lastScan.source == 'checker' and WarRoomChecker.savedItemsByID[12345] ~= nil and WarRoomChecker.savedItemsByID[12345].price == 40500"),
+          str(lua.eval("CheckerDB.lastScan and CheckerDB.lastScan.source")))
     check("status line shows the last scan", "items" in wr.ScanStatus(wr),
           wr.ScanStatus(wr))
+
+    lua.execute("""
+        CheckerDB.vendorCosts[12346] = { unitPrice=1000, merchant='Test Merchant', zone='Stormwind', available=8 }
+        CheckerDB.recipes[424242] = { recipeID=424242, name='Test Iron Craft',
+          outputItemID=424243, outputName='Test Iron Item', professionName='Blacksmithing',
+          reagents={{ itemIDs={12345}, name='Test Scan Reagent', count=2 },
+                    { itemIDs={12346}, name='Vendor Material', count=3 }} }
+        WarRoomChecker:IndexSavedRecipes()
+        WarRoomDB.checkerTab = 'profmet'
+        WarRoomDB.planningSubtabs = { ah='blacksmithing' }
+        WarRoom:Refresh()
+    """)
+    prof_rows = lua.eval("WarRoomChecker:WarRoomRows('profmet', 'blacksmithing')")
+    prof_button = lua.globals().WarRoomPlanningSubtabahblacksmithing
+    check("Prof Mets has profession-specific tabs and recipe rows",
+          len(prof_rows) == 3 and prof_button.IsShown(prof_button) is True)
+    check("Prof Mets costs reflect scan data and identify a cheaper observed vendor/location",
+          "Total 8g 40s 00c" in (prof_rows[3].detail or "") and
+          "vendor Test Merchant · Stormwind" in (prof_rows[3].detail or ""),
+          str(prof_rows[3].detail))
 
     # closing the AH mid-scan must not leave a dead scan
     lua.execute("Harness.browseResults = {}; Harness.browseFull = false")
@@ -2125,6 +2152,10 @@ CheckerDB.items = Harness.checkerItemsBefore
     check("scan restarts", wr.ScanRunning(wr) is True)
     harness.FireEvent(harness, "AUCTION_HOUSE_CLOSED")
     check("closing the auction house ends the scan", wr.ScanRunning(wr) is False)
+    lua.execute("AuctionHouseFrame:Show(); Harness.browseResults = {}; Harness.browseFull = false; SlashCmdList.CHECKER('scan')")
+    check("Checker scan command delegates to the native browse scanner", wr.ScanRunning(wr) is True)
+    harness.FireEvent(harness, "AUCTION_HOUSE_CLOSED")
+    check("Checker scan command remains cancellable when the AH closes", wr.ScanRunning(wr) is False)
 
     print("\nAuction house button")
     check("the separate WarRoom tab is absent from the Blizzard Auction House",

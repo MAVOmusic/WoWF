@@ -9,6 +9,15 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — Checker-first AH refresh and Prof Mets groundwork
+
+- `[checker]` Make the bundled Checker scan use the addon’s native browse scanner; copy completed scan prices and quantities into Checker, refresh its rows on completion, and retain Auctionator only as an explicit optional import. Opening the AH/login no longer imports Auctionator automatically.
+- `[ui]` Replace the Auction `Vendor → AH` action with **Prof Mets** and nine unique-primary-profession subtabs. The initial view prices recipes discovered from the open profession window against actual Checker scan prices and separately observed merchant prices; a full curated 1–300 leveling route dataset is not part of this change yet.
+- `[quiet]` Stop chat output on repeated profession schematic refreshes.
+- `[bags]` Keep `Bags.lua` dormant without runtime bag/bank hooks or key overrides; route `/wr bags` to an informational Bagnon message.
+- `[docs]` Reconcile the 1–150 guide’s stale Blacksmithing value with the 2 December Mining 156 / Blacksmithing 132 repository snapshot.
+- `[test]` WarRoom 662/662, Checker 57/57, Level XP 6/6 and Forever Companion 52/52 simulated checks pass. No live-client validation is implied.
+
 ## 2026-12-03 — Add income-focused plans for final four Alliance alts
 
 - `[xlsx]` Add detailed Hunter, Paladin, Priest and Shaman primary/secondary skill plans, quest-leveling order, guild supply roles, AH margin guardrails, and `Mavo` + three-letter profession-pair name suggestions.

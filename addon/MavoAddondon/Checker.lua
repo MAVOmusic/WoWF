@@ -1,5 +1,5 @@
--- Checker — standalone auction-house research helper for WoW Forever.
--- Read-only: it imports Auctionator price data and reports opportunities; it never scans, buys, bids or posts.
+-- Checker — embedded Auction House research for WoW Forever.
+-- Native browse scans are the primary price source; Auctionator import is explicit/optional.
 
 local ADDON, NS = ...
 -- `WarRoom` remains a compatibility identity for older/manual source loads.
@@ -639,6 +639,12 @@ function C:IndexSavedRecipes()
 	end
 end
 
+local PROFESSION_BY_ID = {
+	[164] = "Blacksmithing", [171] = "Alchemy", [165] = "Leatherworking",
+	[197] = "Tailoring", [202] = "Engineering", [333] = "Enchanting",
+	[186] = "Mining", [182] = "Herbalism", [393] = "Skinning",
+}
+
 function C:ScanBlacksmithRecipes()
 	local api = _G.C_TradeSkillUI
 	if type(api) ~= "table" or type(api.GetRecipeSchematic) ~= "function" then return false end
@@ -662,11 +668,10 @@ function C:ScanBlacksmithRecipes()
 		end
 	end
 	local professionID = base and base.professionID
-	local professionName = base and base.professionName
-	local profession = string.lower(tostring(professionName or ""))
-	if not string.find(profession, "blacksmith", 1, true) and SafeNumber(professionID) ~= 164 then
-		return false
-	end
+	local professionName = (base and base.professionName) or PROFESSION_BY_ID[SafeNumber(professionID)]
+	-- Recipe capture follows whichever crafting profession window the player opens;
+	-- do not hard-code Blacksmithing, since Prof Mets covers every roster profession.
+	if not professionID and not professionName then return false end
 	local ids
 	if type(api.GetAllRecipeIDs) == "function" then
 		local ok, value = pcall(api.GetAllRecipeIDs)
@@ -687,6 +692,8 @@ function C:ScanBlacksmithRecipes()
 		if info and not info.isDummyRecipe and not info.isGatheringRecipe and not info.isSalvageRecipe then
 			local recipe = ReadRecipe(id)
 			if recipe then
+				recipe.professionID = SafeNumber(professionID) or recipe.professionID
+				recipe.professionName = professionName or recipe.professionName
 				if info.name and info.name ~= "" then recipe.name = info.name end
 				recipe.learned = info.learned
 			recipe.source = info.source or info.sourceText or info.recipeSource or recipe.source
@@ -711,7 +718,8 @@ function C:ScanBlacksmithRecipes()
 		end
 	end
 	self:Refresh()
-	if captured > 0 then Print("loaded " .. captured .. " Blacksmithing recipe schematics from the client") end
+	-- Opening professions repeatedly fires TRADE_SKILL_LIST_UPDATE. Do not emit a chat
+	-- line for this routine refresh; the saved recipe cache and UI are updated quietly.
 	return captured > 0
 end
 
@@ -1021,28 +1029,70 @@ function C:ImportAuctionatorPrices(silent)
 	return itemCount
 end
 
--- Kept as a command/API alias so old buttons/macros now refresh Auctionator data;
--- Checker itself never starts a browse query.
+-- Synchronize the embedded Checker from the price entries produced by the native
+-- browse scanner. This keeps cost/ranking code shared across the Auction views.
+function C:ImportWarRoomScan(silent)
+	local warRoomDB = _G.WarRoomDB
+	local prices = type(warRoomDB) == "table" and warRoomDB.prices or nil
+	if type(prices) ~= "table" then return 0 end
+	local imported = {}
+	for key, observed in pairs(prices) do
+		local itemID = SafeNumber(key)
+		local price = type(observed) == "table" and SafeNumber(observed.value) or nil
+		if itemID and price and price > 0 and observed.source == "scan" then
+			local info = ItemInfo(itemID)
+			imported[#imported + 1] = {
+				itemID = itemID, name = (info and info.name) or ("Item " .. itemID),
+				price = price, quantity = SafeNumber(observed.qty) or 0,
+				listings = SafeNumber(observed.listings) or 0,
+				vendor = info and info.sellPrice or 0,
+				vendorKnown = info and info.sellPrice ~= nil or false,
+				class = info and info.class or "", subclass = info and info.subclass or "",
+				quality = info and info.quality or nil, link = info and info.link or nil,
+				source = "scan", offers = { { price = price, quantity = SafeNumber(observed.qty) or 0 } },
+			}
+		end
+	end
+	table.sort(imported, function(a, b) return a.itemID < b.itemID end)
+	if #imported == 0 then return 0 end
+	db.items = imported
+	self:IndexSavedItems(false)
+	self:IndexSavedRecipes()
+	self.writRows, self.planRows, self.vendorRows, self.lowPriceRows, self.vendorFlipRows, self.crateRows = BuildIndexes(imported)
+	local sourceScan = warRoomDB.lastScan or {}
+	db.lastScan = {
+		at = sourceScan.at or (time and time() or 0), items = #imported,
+		listings = sourceScan.listings or 0, pages = sourceScan.pages or 0,
+		source = "checker", reason = sourceScan.reason or "WarRoom Checker browse scan",
+	}
+	self.page = 1
+	if self.Refresh then self:Refresh() end
+	if _G.WarRoom and _G.WarRoom.Refresh then _G.WarRoom:Refresh() end
+	if not silent then Print("Checker updated from the in-addon Auction House scan: " .. #imported .. " items") end
+	return #imported
+end
+
 function C:StartScan()
-	-- Legacy method name retained for external macros; it performs a local import only.
-	return self:ImportAuctionatorPrices(false)
+	-- The shared embedded Checker is driven by WarRoom's native browse scanner; no
+	-- Auctionator install or data import is needed.
+	local warRoom = _G.WarRoom
+	if warRoom and type(warRoom.StartScan) == "function" then
+		return warRoom:StartScan()
+	end
+	if not EMBEDDED then Print("the in-addon Auction House scanner is unavailable") end
+	return false
 end
 
 function C:ScanStatus()
-	if self.auctionatorScanRunning then
-		local elapsed = math.max(0, (time and time() or 0) - (self.auctionatorScanStartedAt or 0))
-		return string.format("Auctionator full scan in progress · started %d min ago", math.floor(elapsed / 60))
+	local warRoom = _G.WarRoom
+	if warRoom and type(warRoom.ScanStatus) == "function" then
+		return "Checker · " .. tostring(warRoom:ScanStatus())
 	end
 	if db.lastScan and db.lastScan.at then
 		local age = math.max(0, (time and time() or 0) - db.lastScan.at)
-		if db.lastScan.source == "auctionator" then
-			return string.format("Auctionator · %d items · imported %d min ago",
-				db.lastScan.items or 0, math.floor(age / 60))
-		end
-		return string.format("legacy snapshot · %d items · %d min ago",
-			db.lastScan.items or 0, math.floor(age / 60))
+		return string.format("Checker snapshot · %d items · %d min ago", db.lastScan.items or 0, math.floor(age / 60))
 	end
-	return "waiting for Auctionator prices"
+	return "open the Auction House and run a Checker scan"
 end
 
 local function ItemIDFromLink(link)
@@ -1063,10 +1113,14 @@ function C:CaptureMerchant(silent)
 		if ok then count = SafeNumber(value) end
 	end
 	if not count or count < 1 then return 0 end
-	local merchantName
+	local merchantName, zoneName
 	if type(_G.UnitName) == "function" then
 		local ok, value = pcall(_G.UnitName, "npc")
 		if ok and type(value) == "string" then merchantName = value end
+	end
+	if type(_G.GetZoneText) == "function" then
+		local ok, value = pcall(_G.GetZoneText)
+		if ok and type(value) == "string" and value ~= "" then zoneName = value end
 	end
 	local captured = 0
 	for index = 1, count do
@@ -1108,7 +1162,7 @@ function C:CaptureMerchant(silent)
 			if unitPrice > 0 then
 				db.vendorCosts[itemID] = {
 					unitPrice = unitPrice, bundleQuantity = quantity, available = available,
-					merchant = merchantName or "visited merchant", itemName = name,
+					merchant = merchantName or "visited merchant", zone = zoneName, itemName = name,
 					observedAt = time and time() or 0,
 				}
 				captured = captured + 1
@@ -1382,10 +1436,92 @@ local function ShowSnapshotTooltip(button, entry, tab)
 	GameTooltip:Show()
 end
 
+local PROFESSION_NAMES = {
+	blacksmithing = "blacksmith", engineering = "engineering", tailoring = "tailoring",
+	enchanting = "enchanting", alchemy = "alchemy", leatherworking = "leatherworking",
+	mining = "mining", herbalism = "herbalism", skinning = "skinning",
+}
+
+local function ProfessionMaterialRows(professionKey)
+	local target = PROFESSION_NAMES[professionKey]
+	if not target then return {} end
+	local rows = {
+		{ isHeader = true, title = GOLD .. professionKey:gsub("^%l", string.upper) ..
+			" · observed recipe costs|r", kind = "checker-header" },
+		{ isHeader = true, title = GREY .. "AH prices are from the in-addon Checker scan only. Vendor prices/name appear only after visiting that merchant.|r", kind = "checker-header" },
+	}
+	local recipes = {}
+	for _, recipe in pairs(db.recipes or {}) do
+		local professionName = string.lower(tostring(recipe.professionName or ""))
+		if professionName:find(target, 1, true) and recipe.outputItemID then
+			recipes[#recipes + 1] = recipe
+		end
+	end
+	table.sort(recipes, function(a, b)
+			return tostring(a.name or a.outputName or "") < tostring(b.name or b.outputName or "")
+		end)
+	if #recipes == 0 then
+		rows[#rows + 1] = { title = GOLD .. "No recipe scan saved for " ..
+			professionKey:gsub("^%l", string.upper) .. "|r",
+			detail = "Open this profession's own recipe window, then return here. Routes for gathering skills must be followed in the world; AH prices do not level Mining, Herbalism or Skinning.", kind = "info" }
+		return rows
+	end
+	local scanItems = {}
+	for _, item in ipairs(db.items or {}) do
+		if item.source == "scan" then scanItems[item.itemID] = item end
+	end
+	for _, recipe in ipairs(recipes) do
+		local ingredients, craftCost, missing = {}, 0, false
+		for _, reagent in ipairs(recipe.reagents or {}) do
+			local bestAH, bestVendor
+			for _, itemID in ipairs(reagent.itemIDs or {}) do
+				local item = scanItems[itemID]
+				if item and item.price and (not bestAH or item.price < bestAH.price) then bestAH = item end
+				local vendor = db.vendorCosts[itemID]
+				if vendor and vendor.unitPrice and (not vendor.available or vendor.available > 0) and
+					(not bestVendor or vendor.unitPrice < bestVendor.unitPrice) then
+					bestVendor = vendor
+				end
+			end
+			local chosenCost, source = nil, nil
+			if bestAH then chosenCost, source = bestAH.price, "AH scan"
+				if bestVendor and bestVendor.unitPrice < chosenCost then
+					chosenCost, source = bestVendor.unitPrice, "vendor " .. tostring(bestVendor.merchant or "observed") ..
+						(bestVendor.zone and (" · " .. bestVendor.zone) or "")
+				end
+			elseif bestVendor then
+				chosenCost, source = bestVendor.unitPrice, "vendor " .. tostring(bestVendor.merchant or "observed") ..
+					(bestVendor.zone and (" · " .. bestVendor.zone) or "")
+			end
+			local label = reagent.name or "Required reagent"
+			if chosenCost then
+				craftCost = craftCost + chosenCost * (reagent.count or 1)
+				ingredients[#ingredients + 1] = string.format("%s ×%d · %s each (%s)", label,
+					reagent.count or 1, Money(chosenCost), source)
+			else
+				missing = true
+				ingredients[#ingredients + 1] = label .. " ×" .. tostring(reagent.count or 1) .. " · no observed price"
+			end
+		end
+		local outputInfo = ItemInfo(recipe.outputItemID)
+		local outputName = recipe.outputName or (outputInfo and outputInfo.name) or recipe.name or "Recipe"
+		local title = ItemLink({ itemID = recipe.outputItemID, name = outputName }) ..
+			"  " .. WHITE .. tostring(recipe.name or outputName) .. "|r"
+		local detail = "Per craft: " .. table.concat(ingredients, " · ") ..
+			(missing and (" · " .. RED .. "partial estimate" .. "|r") or
+				(" · " .. ORANGE .. "Total " .. Money(craftCost) .. "|r"))
+		rows[#rows + 1] = { title = title, detail = detail, kind = "checker", itemID = recipe.outputItemID,
+			icon = outputInfo and outputInfo.texture, link = outputInfo and outputInfo.link,
+			checkerSourceTab = "profmet", cost = not missing and craftCost or nil, recipe = recipe }
+	end
+	return rows
+end
+
 -- WarRoom embeds this analyzer and reuses its saved Checker data, while rendering rows
 -- in WarRoom's existing scroll region.
-function C:WarRoomRows(tab)
-	local sourceTab = ({bsprofit="plans", ahvendor="reference", vendorah="flips", writs="writs", crates="crates"})[tab]
+function C:WarRoomRows(tab, professionKey)
+	if tab == "profmet" then return ProfessionMaterialRows(professionKey or "blacksmithing") end
+	local sourceTab = ({bsprofit="plans", ahvendor="reference", writs="writs", crates="crates"})[tab]
 	if not sourceTab then return {} end
 	local entries = VisibleList(self, sourceTab)
 	local function Cost(entry)
@@ -1495,7 +1631,9 @@ function C:WarRoomDetail(tab, entry)
 end
 function C:WarRoomImportedCount()
 	local n = 0
-	for _, item in pairs(db.items or {}) do if item.source == "auctionator" then n = n + 1 end end
+	for _, item in pairs(db.items or {}) do
+		if item.source == "scan" or item.source == "auctionator" then n = n + 1 end
+	end
 	return n
 end
 function C:WarRoomLastScan()
@@ -1563,7 +1701,7 @@ function C:BuildUI()
 	close:SetPoint("TOPRIGHT", f, "TOPRIGHT", -10, -8)
 	close:SetScript("OnClick", function() f:Hide() end)
 
-	local scan = CreateButton(f, "CheckerScanButton", "Refresh AH", 90, 24)
+	local scan = CreateButton(f, "CheckerScanButton", "Scan AH", 90, 24)
 	scan:SetPoint("TOPLEFT", f, "TOPLEFT", 14, -42)
 	scan:SetScript("OnClick", function() C:StartScan() end)
 	f.scanButton = scan
@@ -1637,7 +1775,7 @@ function C:BuildUI()
 	f.pageText = pageText
 	local note = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	note:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -14, 17)
-	note:SetText("/checker refresh · prices from Auctionator")
+	note:SetText("/checker scan · native in-addon AH browse; Auctionator import is optional")
 	f.note = note
 	self:Refresh()
 	return f
@@ -1667,7 +1805,9 @@ local function Command(message)
 	local args = {}
 	for token in string.gmatch(message or "", "%S+") do args[#args + 1] = token end
 	local sub = string.lower(args[1] or "")
-	if sub == "scan" or sub == "import" or sub == "refresh" then
+	if sub == "scan" or sub == "refresh" then
+		C:StartScan()
+	elseif sub == "auctionator" or sub == "import" then
 		C:ImportAuctionatorPrices(false)
 	elseif sub == "writs" then
 		C:Toggle("writs")
@@ -1697,7 +1837,7 @@ local function Command(message)
 		Print(C:ScanStatus())
 	else
 		C:Toggle()
-		Print("/checker refresh · writs · plans · bargains · deals · flips · crates · limit <money> · plancap <money> · dealmin <money> · dealcap <money>")
+		Print("/checker scan · status · auctionator (optional import) · writs · plans · bargains · deals · flips · crates · limit <money> · plancap <money> · dealmin <money> · dealcap <money>")
 	end
 end
 
@@ -1713,7 +1853,7 @@ local function QueueTradeSkillScan()
 	tradeScanQueued = true
 	local function run()
 		tradeScanQueued = false
-		C:ScanBlacksmithRecipes()
+		C:ScanBlacksmithRecipes() -- legacy API name; captures whichever trade skill is open
 	end
 	if _G.C_Timer and type(_G.C_Timer.After) == "function" then _G.C_Timer.After(0.35, run) else run() end
 end
@@ -1898,9 +2038,9 @@ events:SetScript("OnEvent", function(_, event, arg1, arg2)
 		end
 		if not EMBEDDED then C:BuildUI() end
 	elseif event == "ADDON_LOADED" and arg1 == "Auctionator" then
-		QueueAuctionatorBridge()
+		-- Auctionator is intentionally optional. Use /checker auctionator for a one-off
+		-- secondary import; the in-addon browse scan is the default price source.
 	elseif event == "PLAYER_LOGIN" then
-		QueueAuctionatorBridge()
-		if not EMBEDDED then Print("ready · /checker to open · prices import from Auctionator; Checker does not scan the AH") end
+		if not EMBEDDED then Print("ready · /checker to open · scan the AH in-addon; Auctionator import is optional") end
 	end
 end)
