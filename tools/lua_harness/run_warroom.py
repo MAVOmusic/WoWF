@@ -19,7 +19,7 @@ ROOT = HERE.parent.parent
 ADDON = ROOT / "addon" / "MavoAddondon"
 STUB = HERE / "wow_stub.lua"
 FILES = ["Data.lua", "Core.lua", "Auction.lua", "Tooltip.lua", "Bags.lua", "Scan.lua",
-         "Fishing.lua", "WorkbookData.lua", "LevelXP.lua", "Checker.lua", "UI.lua", "Minimap.lua"]
+         "Fishing.lua", "WorkbookData.lua", "LevelXP.lua", "ProfessionPlan.lua", "Checker.lua", "UI.lua", "Minimap.lua"]
 
 failures: list[str] = []
 count = 0
@@ -1991,7 +1991,7 @@ CheckerDB.items = Harness.checkerItemsBefore
     check("Auction tab is rendered by the Checker analysis, not WarRoom scan controls",
           lua.eval("WarRoomChecker ~= nil and WarRoom:ActiveTab() == 'ah'"),
           str(ah_title.GetText(ah_title))[:70])
-    expected_tabs = ["BS Profit", "AH → Vendor", "Prof Mets", "Writs", "Crates"]
+    expected_tabs = ["BS Profit", "AH → Vendor", "Prof Mats", "Writs", "Crates"]
     actual_tabs = [lua.globals()[f"WarRoomBar{i}Label"].GetText(lua.globals()[f"WarRoomBar{i}Label"]) for i in range(1, 6)]
     check("the Auction action row contains exactly the five requested Checker tabs",
           len(actual_tabs) == 5 and all(label in (actual_tabs[i] or "") for i, label in enumerate(expected_tabs)),
@@ -2137,14 +2137,67 @@ CheckerDB.items = Harness.checkerItemsBefore
         WarRoomDB.planningSubtabs = { ah='blacksmithing' }
         WarRoom:Refresh()
     """)
-    prof_rows = lua.eval("WarRoomChecker:WarRoomRows('profmet', 'blacksmithing')")
-    prof_button = lua.globals().WarRoomPlanningSubtabahblacksmithing
-    check("Prof Mets has profession-specific tabs and recipe rows",
-          len(prof_rows) == 3 and prof_button.IsShown(prof_button) is True)
-    check("Prof Mets costs reflect scan data and identify a cheaper observed vendor/location",
-          "Total 8g 40s 00c" in (prof_rows[3].detail or "") and
-          "vendor Test Merchant · Stormwind" in (prof_rows[3].detail or ""),
+    lua.execute("""
+        CheckerDB.items = {
+          {itemID=62001,name="Peacebloom",price=100,source="scan",quantity=100,offers={}},
+          {itemID=62002,name="Empty Vial",price=50,source="scan",quantity=100,offers={}},
+          {itemID=62003,name="Recipe: Minor Mageblood Elixir",price=5000,source="scan",quantity=1,offers={}},
+        }
+        WarRoomDB.character.professions = {{name="Alchemy",current=5,cap=75}}
+        WarRoomChecker.liveRecipeSnapshot = {characterKey="Mavo Music-?",professionKey="alchemy",recipes={}}
+        WarRoomDB.checkerTab = "profmet"
+        WarRoomDB.planningSubtabs = {ah="alchemy"}
+        WarRoom:Refresh()
+    """)
+    prof_rows = lua.eval("WarRoomChecker:WarRoomRows('profmet', 'alchemy')")
+    prof_button = lua.globals().WarRoomPlanningSubtabahalchemy
+    check("Prof Mats loads the 1–150 route and keeps profession-specific subtabs", len(prof_rows) > 10 and prof_button.IsShown(prof_button) is True)
+    check("Prof Mats adjusts a nine-craft segment to four remaining crafts at skill 5",
+          "4/9 crafts remaining" in (prof_rows[3].title or ""), str(prof_rows[3].title))
+    check("Prof Mats retains reagents and shows current AH prices for a missing recipe",
+          "Not Learned Yet" in (prof_rows[3].detail or "") and "Peacebloom ×4" in (prof_rows[3].detail or "") and "Segment 6s" in (prof_rows[3].detail or ""),
           str(prof_rows[3].detail))
+    check("Prof Mats prices learnable recipe items from the AH scan",
+          "Recipe: Minor Mageblood Elixir" in (prof_rows[5].detail or "") and "50s 00c" in (prof_rows[5].detail or ""),
+          str(prof_rows[5].detail))
+    check("Prof Mats reports a live skill-based grand total", "Remaining to 150" in (prof_rows[len(prof_rows)-1].title or ""))
+    lua.execute("CheckerDB.trainerCosts['journeyman'] = {name='Journeyman',price=10000,trainer='Stormwind trainer'}")
+    rank_rows = lua.eval("WarRoomChecker:WarRoomRows('profmet','alchemy')")
+    rank_cost_found = lua.eval("(function(rows) for _,r in ipairs(rows) do if r.title and r.title:find('Rank training',1,true) then return r.detail end end return '' end)(WarRoomChecker:WarRoomRows('profmet','alchemy'))")
+    check("Prof Mats includes observed Journeyman trainer cost in the remaining plan", "trainer cost 1g" in (rank_cost_found or "") and "Stormwind trainer" in (rank_cost_found or ""), str(rank_cost_found))
+    lua.execute("WarRoomDB.character.professions = {{name='Alchemy',current=9,cap=75}}")
+    advanced_rows = lua.eval("WarRoomChecker:WarRoomRows('profmet','alchemy')")
+    check("completed segments grey out and progress advances to the next required segment",
+          "Complete" in (advanced_rows[3].title or "") and "Next required" in (advanced_rows[4].title or "") and "15/15 crafts remaining" in (advanced_rows[4].title or ""),
+          str(advanced_rows[3].title) + " · " + str(advanced_rows[4].title))
+    lua.execute("WarRoomDB.character.professions = {{name='Alchemy',current=5,cap=75}}")
+    lua.execute("""
+        WarRoomChecker.liveRecipeSnapshot.recipes = {{name="Minor Mageblood Elixir",outputName="Minor Mageblood Elixir",learned=true}}
+    """)
+    learned_rows = lua.eval("WarRoomChecker:WarRoomRows('profmet','alchemy')")
+    check("learned recipe items are shown as learned and their acquisition price is excluded",
+          "Learned: Recipe: Minor Mageblood Elixir" in (learned_rows[5].detail or "") and "AH 50s" not in (learned_rows[5].detail or ""),
+          str(learned_rows[5].detail))
+    lua.execute("""
+        UnitName = function() return "Alt" end
+        WarRoomDB.character.professions = {{name="Alchemy",current=2,cap=75}}
+    """)
+    alt_rows = lua.eval("WarRoomChecker:WarRoomRows('profmet','alchemy')")
+    check("a different active character does not inherit the previous character's learned recipes or skill",
+          "Not Learned Yet" in (alt_rows[3].detail or "") and "7/9 crafts remaining" in (alt_rows[3].title or ""),
+          str(alt_rows[3].title) + " · " + str(alt_rows[3].detail))
+    lua.execute("""
+        UnitName = function() return "Mavo Music" end
+        C_TradeSkillUI = {
+          GetBaseProfessionInfo=function() return {professionID=171,professionName="Alchemy"} end,
+          GetAllRecipeIDs=function() return {777001} end,
+          GetRecipeInfo=function() return {name="Minor Arcane Elixir",learned=true} end,
+          GetRecipeSchematic=function() return {outputItemID=62004,quantityMin=1,reagentSlotSchematics={}} end,
+        }
+        WarRoomChecker:ScanBlacksmithRecipes()
+    """)
+    check("live recipe scans store a per-character learned-recipe snapshot for the active profession",
+          lua.eval("WarRoomChecker.liveRecipeSnapshot.characterKey == 'Mavo Music-?' and WarRoomChecker.liveRecipeSnapshot.professionKey == 'alchemy' and WarRoomChecker.liveRecipeSnapshot.recipes[1].learned == true and CheckerDB.professionRecipeSnapshots['Mavo Music-?'].alchemy.recipes[1].learned == true"))
 
     # closing the AH mid-scan must not leave a dead scan
     lua.execute("Harness.browseResults = {}; Harness.browseFull = false")

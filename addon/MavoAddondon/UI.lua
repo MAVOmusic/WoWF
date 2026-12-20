@@ -48,7 +48,7 @@ local frame, rows, tabs, statusText, headerText, hintText, tabLabel, selected, s
 local CHECKER_TABS = {
 	{ key = "bsprofit", label = "BS Profit" },
 	{ key = "ahvendor", label = "AH → Vendor" },
-	{ key = "profmet", label = "Prof Mets" },
+	{ key = "profmet", label = "Prof Mats" },
 	{ key = "writs", label = "Writs" },
 	{ key = "crates", label = "Crates" },
 }
@@ -511,7 +511,7 @@ local function RowsForTab(key)
 		end
 		local imported = checker and checker.WarRoomImportedCount and checker:WarRoomImportedCount() or 0
 		if imported > 0 then
-			local labels = { bsprofit = "BS Profit", ahvendor = "AH → Vendor", profmet = "Prof Mets",
+			local labels = { bsprofit = "BS Profit", ahvendor = "AH → Vendor", profmet = "Prof Mats",
 				writs = "Writs", crates = "Crates" }
 			return { InfoRow(GOLD .. "No " .. (labels[active] or "Checker") .. " matches|r",
 				string.format("Checker has %d priced item(s), but this view has no qualifying rows yet.", imported)) }
@@ -687,7 +687,7 @@ function WR:Refresh()
 		-- the bar is context aware: milestones on the plan tabs, auction on the ah tab
 		local ah = tabKey == "ah"
 		local fishing = tabKey == "fishing"
-		local labels = ah and { "BS Profit", "AH → Vendor", "Prof Mets", "Writs", "Crates" }
+		local labels = ah and { "BS Profit", "AH → Vendor", "Prof Mats", "Writs", "Crates" }
 			or fishing and { "Refresh", "Alerts", "New Session", "Goal +", "Help" }
 			or { "Done", "Skip", "Next", "Reset", "Help" }
 		for index, label in ipairs(labels) do
