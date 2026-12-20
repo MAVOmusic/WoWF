@@ -5,6 +5,22 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.61 — 2026-12-03 — "Refresh Mavo Music Armory snapshot"
+
+**Status:** data refresh complete; generated artifacts and harness checks pass · **Character:** level 38 · **Addons:** Forever Companion 0.2.3, Mavo Addondon 1.0.2
+**Packages:** `release/ForeverCompanion-0.2.3.zip` · SHA-256 `4d424f463267327379ec5280185454a011db0afc07652682f4cc55c8c6ccd095`; `release/MavoAddondon-1.0.2.zip` · SHA-256 `d650e1e74ace01d4ab4dbcd3bf91a6987768f8c61cba5626bac77357243dc105`
+
+### Added / changed
+- Refresh the normalized capture and canonical profile, including 20 equipment records (18 equipped), all five professions, 29 Fury talents, and updated stats.
+- Upsert 17 newly captured equipment items; append the level-38 snapshot; rebuild the SQLite database and addon data.
+- Close level-27 upgrade-plan entries superseded by current gear and remove completed weapon/profession milestones from the current Warrior plan.
+
+### Verification
+- Checker 57/57, Forever Companion 52/52, Level XP 6/6, Mavo Addondon 662/662 simulated checks; database integrity is `ok`.
+- No live-client validation is claimed. Armory's displayed Dec 19 last-online timestamp is retained verbatim but flagged as anomalous against the Dec 3 capture date.
+
+---
+
 ## v0.7.60 — 2026-12-03 — "Mavo Addondon 1.0.0: renamed unified package"
 
 **Status:** candidate; bundled Checker and core behavior simulation checks pass; renamed-folder startup and live-client UI/actions still need in-game confirmation · **Addon:** Mavo Addondon 1.0.0

@@ -36,7 +36,7 @@
       "mob_level": "10-20",
       "requirement": "Mining 65+",
       "verification": "classic",
-      "notes": "Current band (112). Efficient tin loop."
+      "notes": "Early-skill tin route; not the character’s current Mining band (253/300)."
     },
     {
       "source_key": "tin-loch-modan",
@@ -84,7 +84,7 @@
       "mob_level": "20-30",
       "requirement": "Mining 125+",
       "verification": "classic",
-      "notes": "First real iron zone for Alliance. Mining 112 → 125 first."
+      "notes": "Early/mid-level iron route; Mining 253/300 is already beyond this deposit band."
     },
     {
       "source_key": "iron-arathi",
@@ -120,7 +120,7 @@
       "mob_level": "3-10",
       "drop_rate": "common",
       "verification": "classic",
-      "notes": "First Aid fodder; low value at 23."
+      "notes": "Early First Aid material; low value as a direct sale at the current character level."
     },
     {
       "source_key": "wool-redridge",
@@ -132,7 +132,7 @@
       "mob_level": "15-25",
       "drop_rate": "common",
       "verification": "classic",
-      "notes": "Best wool spot while questing. Wool Bandage → First Aid 150."
+      "notes": "Good early cloth route; see current in-game bandage skill-up requirements for First Aid 225/300."
     },
     {
       "source_key": "wool-duskwood",
@@ -168,7 +168,7 @@
       "mob_level": "n/a",
       "requirement": "Fishing 55+",
       "verification": "classic",
-      "notes": "Fishing is 150/150 — strongest gold-per-minute lever you own."
+      "notes": "Fishing is 236/300; compare local catch and Auction House prices before choosing a gold route."
     },
     {
       "source_key": "fish-sagefish-loch",
@@ -180,7 +180,7 @@
       "mob_level": "n/a",
       "requirement": "Fishing 60+",
       "verification": "classic",
-      "notes": "Cooks into Sagefish / Sagefish Delight — Cooking is 150/150, so this is pure profit."
+      "notes": "Cooks into Sagefish / Sagefish Delight; Cooking is 237/300. Compare ingredient and finished-food prices."
     },
     {
       "source_key": "fish-catfish-wetlands",
@@ -314,7 +314,7 @@
       "mob_level": "n/a",
       "requirement": "Fishing pole in hand — pool catches ignore your fishing skill",
       "verification": "classic",
-      "notes": "Traffic: quiet. Catch: Oily Blackmouth, Firefin Snapper, Stranglekelp. Best pick for Alliance at 27: long shoreline, 10-20 mobs, almost no anglers."
+      "notes": "Traffic: quiet. Catch: Oily Blackmouth, Firefin Snapper, Stranglekelp. Long shoreline, low-level mobs, and usually few anglers; route description is not a current-level recommendation."
     },
     {
       "source_key": "wreck-darkshore-south",
@@ -386,7 +386,7 @@
       "mob_level": "n/a",
       "requirement": "Fishing pole in hand — pool catches ignore your fishing skill",
       "verification": "classic",
-      "notes": "Traffic: quiet. Catch: Oily Blackmouth, Firefin Snapper, Stranglekelp. Mobs 35-40 — go at 35+, not at 27."
+      "notes": "Traffic: quiet. Catch: Oily Blackmouth, Firefin Snapper, Stranglekelp. Mobs are around levels 35-40; choose based on current gear and comfort."
     },
     {
       "source_key": "wreck-tanaris-east",

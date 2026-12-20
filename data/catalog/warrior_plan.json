@@ -2,55 +2,25 @@
   "schema_version": 1,
   "_note": "Warrior leveling plane for the WarRoom addon. verification: 'classic' = vanilla-era knowledge, NOT yet re-tested on WoW Forever - confirm in game before trusting a level. The user's own observations outrank anything here (see docs/CONTEXT.md D19/D20).",
   "class": "Warrior",
-  "spec_note": "Fury so far (18 points: Cruelty 5, Unbridled Wrath 5, Furious Precision 3, Blood Craze 2, Dual Wield Spec 2, Improved Execute 1). Dual-wield needs two weapons; until the level-30 quest weapon lands, one good two-hander outdamages two bad one-handers.",
+  "spec_note": "Fury (29 points; Arms 0, Protection 0). Dual-wield setup is now equipped: Excavator's Brand main hand and Gloom Reaper of the Champion off hand. Current ranks are in the canonical character snapshot; this note is descriptive, not a build recommendation.",
   "milestones": [
-    {
-      "key": "weapon-swap",
-      "level": 27,
-      "title": "Stop fighting with the fishing pole",
-      "where": "anywhere",
-      "action": "Swap the Strong Fishing Pole (5.7 dps) for a real weapon before every pull, then re-equip it to fish.",
-      "why": "The armory capture shows the pole in main hand and the off hand empty. That is roughly half the melee damage the character can do at 27.",
-      "priority": 1,
-      "verification": "armory"
-    },
-    {
-      "key": "bs-expert",
-      "level": 27,
-      "title": "Train Expert Blacksmithing",
-      "where": "any Blacksmithing trainer (Stormwind)",
-      "action": "Blacksmithing is parked at 132/150 - the Journeyman cap. Expert lifts it to 225.",
-      "why": "Smithing your own weapon at 30 and your own plate at 40 saves the auction-house price on both.",
-      "priority": 2,
-      "verification": "classic"
-    },
-    {
-      "key": "fa-expert",
-      "level": 27,
-      "title": "Train Expert First Aid",
-      "where": "any First Aid trainer",
-      "action": "First Aid is 140/150 - train Expert to lift the cap to 225.",
-      "why": "A warrior with no self-heal lives on bandages. This is the cheapest survivability upgrade in the game.",
-      "priority": 3,
-      "verification": "classic"
-    },
     {
       "key": "finish-28",
       "level": 28,
-      "title": "Finish the 27-30 quest bands",
+      "title": "Optional catch-up: level 27–30 quest chains",
       "where": "Duskwood, Wetlands, Redridge Mountains",
-      "action": "Clear the elite-free quest chains in those three zones before moving to Stranglethorn.",
-      "why": "They are one flight from Stormwind and their quest density is the fastest XP available to an Alliance warrior at 28.",
+      "action": "At level 38, revisit only unfinished chains with useful rewards or completion value; this is no longer an XP route.",
+      "why": "These chains are below the current character level and are optional cleanup, not a current leveling recommendation.",
       "priority": 4,
       "verification": "classic"
     },
     {
       "key": "stv-quests",
       "level": 30,
-      "title": "Stranglethorn Vale quest hub",
+      "title": "Optional Stranglethorn Vale quest cleanup",
       "where": "Rebel Camp, northern Stranglethorn",
-      "action": "Take the Rebel Camp chain, kill page-collecting and tiger/panther quests on the way south.",
-      "why": "Band-130 fishing water is already your income; questing the same zone means zero travel between money and XP.",
+      "action": "At level 38, finish only any remaining useful Rebel Camp or page/tiger/panther quests; prioritize current-level goals.",
+      "why": "This used to be a level-30 route; the character is now level 38.",
       "priority": 5,
       "verification": "classic"
     },
@@ -87,10 +57,10 @@
     {
       "key": "whirlwind-ability",
       "level": 36,
-      "title": "Whirlwind (ability, 36)",
+      "title": "Check Whirlwind training (available from 36)",
       "where": "warrior trainer",
-      "action": "Train Whirlwind and start pulling two mobs at once with it.",
-      "why": "It is the first real multi-target button a warrior gets. Two-mob pulls become the fast way to grind.",
+      "action": "If Whirlwind is not already trained, check with a warrior trainer; use it when multiple enemies can be engaged safely.",
+      "why": "The Armory does not show learned abilities, so verify this in game rather than assuming it is trained.",
       "priority": 9,
       "verification": "classic"
     },
@@ -129,7 +99,7 @@
     "Weapon first, armor second. A warrior's damage is the weapon; armor only decides how long you live between bandages.",
     "Bandage between every second pull, not when you are nearly dead - a warrior at 40% health is one crit away from a corpse run.",
     "Keep Battle Shout up on yourself even when solo; the attack power is free damage on every swing.",
-    "Fight one mob at a time until Whirlwind at 36. Two-mob pulls before that are how warriors die at 27.",
+    "Whirlwind is available from 36; use it for multi-target damage only when the pull is safe for your health and recovery.",
     "Sell greys and quest rewards you do not wear. The mount is bought with the money you did not spend at 30.",
     "Do not vendor trunk contents: bags and reagents go to the auction house first (see the Money tab)."
   ]

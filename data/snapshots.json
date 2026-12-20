@@ -19,6 +19,15 @@
       "equipped_count": 12,
       "source": "https://wowarmory.gg/?region=us&forever=mavo-music",
       "notes": "level 27; head/chest/legs replaced, fishing pole equipped"
+    },
+    {
+      "character_key": "us/mavo-music",
+      "fetched_at": "2026-12-03T00:00:00Z",
+      "level": 38,
+      "item_level": 37,
+      "equipped_count": 18,
+      "source": "https://wowarmory.gg/?region=us&forever=mavo-music",
+      "notes": "level 38; updated dual-wield weapons, ranged weapon and ammunition; 29 Fury talent points"
     }
   ]
 }

@@ -180,7 +180,7 @@ def main() -> int:
     lua.execute("WarRoom:Toggle()")
     check("toggle shows the panel", frame.IsShown(frame) is True)
     done, total = wr.Progress(wr)
-    check("12 milestones counted", (done, total) == (0, 12), f"{done}/{total}")
+    check("9 current milestones counted", (done, total) == (0, 9), f"{done}/{total}")
 
     for index in range(1, 6):
         check(f"tab {index} exists", lua.globals()[f"WarRoomTab{index}"] is not None)
@@ -317,30 +317,30 @@ CheckerDB.items = Harness.checkerItemsBefore
     check("row click script fires", fired is True, str(fired))
     text = harness.GetChatText(harness)
     check("clicking a row marks it done", "done:" in text.lower(), text[:80])
-    check("progress moved to 1/12", wr.Progress(wr) == (1, 12), str(wr.Progress(wr)))
+    check("progress moved to 1/9", wr.Progress(wr) == (1, 9), str(wr.Progress(wr)))
     harness.FireScript(harness, "WarRoomRow2", "OnClick", "LeftButton")
-    check("clicking again reopens it", wr.Progress(wr) == (0, 12), str(wr.Progress(wr)))
+    check("clicking again reopens it", wr.Progress(wr) == (0, 9), str(wr.Progress(wr)))
     harness.FireScript(harness, "WarRoomRow2", "OnClick", "RightButton")
-    check("right click skips", lua.eval('WarRoomDB.skipped["weapon-swap"]') is True)
+    check("right click skips", lua.eval('WarRoomDB.skipped["finish-28"]') is True)
     fired = harness.FireScript(harness, "WarRoomBar4", "OnClick")
     check("reset button clears the flags", fired is True and
-          wr.Progress(wr) == (0, 12) and lua.eval("next(WarRoomDB.skipped)") is None,
+          wr.Progress(wr) == (0, 9) and lua.eval("next(WarRoomDB.skipped)") is None,
           str(wr.Progress(wr)))
 
     print("\nSlash commands")
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("next")')
     text = harness.GetChatText(harness)
-    check("/wr next names the first milestone", "fishing pole" in text.lower(), text[:80])
+    check("/wr next names the first current milestone", "optional catch-up" in text.lower(), text[:80])
 
     harness.ResetChat(harness)
-    lua.execute('SlashCmdList["WARROOM"]("done weapon-swap")')
-    check("/wr done <key> works", wr.IsDone(wr, "weapon-swap") is True)
+    lua.execute('SlashCmdList["WARROOM"]("done finish-28")')
+    check("/wr done <key> works", wr.IsDone(wr, "finish-28") is True)
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("next")')
     text = harness.GetChatText(harness)
     check("/wr next advances to the second milestone",
-          "blacksmithing" in text.lower(), text[:80])
+          "stranglethorn vale" in text.lower(), text[:80])
 
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("gear")')
@@ -351,8 +351,8 @@ CheckerDB.items = Harness.checkerItemsBefore
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("profs")')
     text = harness.GetChatText(harness)
-    check("/wr profs flags a capped skill", "capped" in text.lower() and "132/150" in text,
-          text[:80])
+    check("/wr profs shows refreshed skill ranks", "240/300" in text and "225/300" in text and "132/150" not in text,
+          text[:120])
 
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("money")')

@@ -114,6 +114,10 @@ def build() -> str:
 
     equipment = []
     for eq in char_doc.get("equipment", []):
+        # The addon UI models the classic 18 worn slots; ranged/ammo remain in
+        # the canonical armory record and database without widening that panel.
+        if eq.get("slot") not in SLOT_LABEL:
+            continue
         key = eq.get("item_key")
         equipment.append({
             "slot": eq["slot"],
@@ -227,7 +231,7 @@ def build() -> str:
         ],
     }
 
-    generated = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    generated = (char.get("fetched_at") or datetime.now(timezone.utc).strftime("%Y-%m-%d"))[:10]
     blocks = [
         "-- Data.lua — GENERATED FILE, do not edit by hand.",
         "-- Source: data/characters + data/catalog  →  scripts/build_addon_data.py",

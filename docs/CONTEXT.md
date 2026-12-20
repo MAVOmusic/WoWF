@@ -55,11 +55,11 @@ merged back into JSON with `scripts/import_xlsx.py`, never written to the DB dir
 | Region | **US** — WoW Forever is US **or** EU only, no sub-realms |
 | Mode | Normal (`forever`) |
 | Faction / Race / Class | Alliance / Human / **Warrior** |
-| Build | **Fury** (18 points) — Cruelty 5/5, Unbridled Wrath 5/5, Furious Precision 3/3, Blood Craze 2/3, Dual Wield Specialization 2/5, Improved Execute 1/2 |
-| Level | **27** (2026-12-02 capture) |
+| Build | **Fury** (29 points); Arms 0, Protection 0. Key ranks: Cruelty 5/5, Unbridled Wrath 5/5, Furious Precision 3/3, Blood Craze 3/3, Dual Wield Specialization 5/5, Death Wish 1/1, Gore Drinker 2/2, Improved Whirlwind 2/2, Flurry 2/3 |
+| Level / item level | **38 / 37** (Armory capture 2026-12-03; source reports last online Dec 19, 2026, an anomalous future timestamp) |
 | Guild | `<Mustard Network>` |
-| Professions | Mining 156/225 · Blacksmithing 132/150 (capped) · Cooking 225/225 · Fishing 225/225 · First Aid 140/150 |
-| Weapons | **Strong Fishing Pole** in main hand, off hand empty (see D18) |
+| Professions | Mining 253/300 · Blacksmithing 240/300 · Cooking 237/300 · Fishing 236/300 · First Aid 225/300 |
+| Weapons | Excavator's Brand (main hand) + Gloom Reaper of the Champion (off hand); Concealed Hand Crossbow and Razor Arrow equipped |
 | Armory | https://wowarmory.gg/?region=us&forever=mavo-music |
 
 Because Forever uses `First Surname`, the armory slug is unique **per region** — there is
