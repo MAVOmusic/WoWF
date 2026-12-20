@@ -179,6 +179,12 @@ function WR:FinishScan(reason)
 		pages = scan.pages or 0,
 		reason = reason or "done",
 	}
+	-- Keep the embedded Checker price/index snapshot synchronized with the same
+	-- completed native scan, so all Auction views refresh from one authoritative source.
+	local checker = _G.WarRoomChecker
+	if checker and type(checker.ImportWarRoomScan) == "function" then
+		pcall(checker.ImportWarRoomScan, checker, true)
+	end
 
 	self:Print(string.format("|cff20ff20scan finished|r — %d items priced from %d listings (%d pages)",
 		count, scan.results or 0, scan.pages or 0))

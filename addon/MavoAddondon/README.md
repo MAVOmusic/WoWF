@@ -1,6 +1,6 @@
 # Mavo Addondon
 
-Mavo Addondon 1.0.2 — character planning, Auction House analysis, shopping, inventory, and the live Fishing journal/HUD. Checker is included in this addon; the standalone Checker addon is not required and should be disabled while using the bundled copy to avoid duplicate Checker panels.
+Mavo Addondon 1.0.2 — character planning, Auction House analysis, shopping, and the live Fishing journal/HUD. Checker is included in this addon; the standalone Checker addon is not required and should be disabled while using the bundled copy to avoid duplicate Checker panels. The custom bags/bank pane is dormant; use Bagnon or Blizzard's inventory UI.
 
 ## Install
 
@@ -16,13 +16,13 @@ Mavo Addondon 1.0.2 — character planning, Auction House analysis, shopping, in
 | **Level** | The 27 → 40 plan in order, with tips |
 | **Next** | The single next move: where, what, why |
 | **Gear** | Live equipped items and item levels from the current character scan, followed by the workbook target set as a clearly labelled reference |
-| **Auction** | Checker analysis: BS Profit, AH → Vendor, Vendor → AH, Writs, and Crates. Writs show verified reputation/gold tiers and one-time favor rewards; crates show common/uncommon favor values and sort by reward, then cheapest total. Rare/Elite crate rewards remain unconfirmed. |
+| **Auction** | Checker analysis: BS Profit, AH → Vendor, **Prof Mets**, Writs, and Crates. Prof Mets has subtabs for the nine unique primary professions and prices recipes learned by opening that profession window; AH costs come from the native in-addon Checker scan, while visited vendor prices are identified separately. Writs show verified reputation/gold tiers and one-time favor rewards; crates show common/uncommon favor values and sort by reward, then cheapest total. Rare/Elite crate rewards remain unconfirmed. |
 | **Shopping** | Searchable item upgrade list with quality/category filters |
 | **Fishing** | Live cast/catch session counters; Catch Journal; session history and goals; live Fishing/Cooking skill; secure cast control with lure/effect timers; recognized pole/lure scan with click-to-equip/use; guide subtabs |
 | **Professions** | Live character level/class/spec, legacy talent-tree point totals, and profession ranks/caps; workbook **Roadmap** and **Legacy Points** subtabs are explicitly references. |
 | **Levelling/Gold** | Compact **Gold Farms**, **Trunk Routes**, **Milestones**, and **Perks** subtabs. Farm bands are filtered by the active level; trunk-route suggestions require a live Fishing rank and matching level band. Workbook routes remain estimates. |
 
-On every login/reload, the addon scans the active character's name, class, level, specialization, talent-tree points, equipped items, and profession skill/cap data; **Scan Me** repeats that scan and reimports the latest local Auctionator data. New characters show an explicit no-professions-found state rather than inheriting the workbook character's ranks. Opening the Auction House automatically shows War Room on its Auction tab. The header keeps **Refresh** (Auctionator import) and **Scan AH** (War Room browse scan) available beside **Scan Me**.
+On every login/reload, the addon scans the active character's name, class, level, specialization, talent-tree points, equipped items, and profession skill/cap data; **Scan Me** repeats that character scan. New characters show an explicit no-professions-found state rather than inheriting the workbook character's ranks. Opening the Auction House shows War Room on its Auction tab. Use **Scan AH** to page the Auction House with the native browse API; Checker updates when that scan completes. It may take time, and the panel refreshes from the completed scan. Auctionator is optional and is read only when explicitly requested. Prof Mets currently prices observed learned recipes; the full static 1–300 profession route data is still pending integration.
 
 **Left-click a row** = mark it done. **Right-click** = skip it. The action bar does the same for the
 next open milestone, plus `Next`, `Reset` and `Help`. Progress is saved per character in `WarRoomDB`.
@@ -53,10 +53,9 @@ The Fishing journal recognizes player Fishing cast events (`SENT`, `START`, `CHA
 | `/wr reset` | clear done/skipped |
 | `/wr scan` | scan the whole auction house into the price book |
 | `/wr ah` | open the Auction tab with the five Checker analysis views |
-| `/wr import now` · `import on` · `import off` | manually import Auctionator prices, or enable/disable automatic imports at Auctionator scan completion |
+| `/wr import now` · `/wr ah import` | optional secondary Auctionator price import; neither login nor AH open triggers it |
 | `/wr xp show` · `xp hide` · `xp toggle` | show/hide the merged Level XP HUD (shown by default; `/wr xp hide` persists) |
-| `/wr bags client` | switch between Mavo Addondon's inventory and the client's own bag window (for Bagnon development/testing) |
-| `/wr bagviews` · `/wr bagviews bank columns 16` · `/wr bagviews guild columns 10` | inspect or set per-kind grid columns/scale; drag the lower-right grip to resize (slots reflow/shrink; labels keep their size) |
+| `/wr bags` | reports that the custom inventory is disabled; use Bagnon or Blizzard's bags/bank |
 | `/wr tabs` | list the tabs (auction, shopping, …) · `tabs <name> on\|off` · `tabs all` · `tabs reset` |
 | `/wr size` | print the size · `size <width> <height>` · `size reset` (or drag the corner) |
 | `/wr reload` | reload the whole interface (`ReloadUI()`, same as `/reload`) |
@@ -68,7 +67,7 @@ The Fishing journal recognizes player Fishing cast events (`SENT`, `START`, `CHA
 | `/wr status` | character, data build, progress |
 | `/wr diag` | versions, data counts, panel state — paste this when reporting a bug |
 
-The inventory pane orders search, Personal Bank slots and their compact label/free-space footer, a divider, backpack/bag slots, then the original money-left/free-space-right footer. Slots shrink to fit both resize dimensions. Opening the Guild Bank automatically opens the Mavo Addondon pane and visually suppresses the full Blizzard frame tree while retaining the live session for secure native item actions; tabs remain available in the custom pane. Right-click a bag item to deposit it or a guild item to withdraw it. A withdrawal uses a native guild-slot pickup followed by placement in an empty personal-bag slot or a matching stack with enough room; addon Lua never calls protected pickup/store APIs. Auctionator start/completion status is timestamped separately from each data import; DB updates refresh imported prices when no full scan is running, and full-scan completion imports immediately without waiting for the AH to close. The panel has no Bags or Reload buttons: use `/wr bags` (or B) for inventory, `/wr rebuild` to redraw Mavo Addondon, and `/wr reload` only when you intentionally want a full UI reload. Toggling a Dummy addon cannot unload/re-execute already-loaded WarRoom Lua.
+The custom inventory implementation remains in the repository for reference but its runtime hooks, bag-key overrides, bank watcher and UI are disabled; Bagnon/Blizzard retains the inventory and bank windows. `/wr bags` is informational only. The panel has no Bags or Reload buttons; `/wr rebuild` redraws Mavo Addondon and `/wr reload` intentionally reloads the interface. Native Checker browse results are the primary AH price source. An explicit Auctionator import is secondary and is clearly labelled; opening the Auction House or logging in never imports Auctionator data automatically.
 
 ## Files
 
@@ -80,14 +79,13 @@ The inventory pane orders search, Personal Bank slots and their compact label/fr
 - `Auction.lua` — bag sync, price book, sell sheet, posting
 - `Scan.lua` — the auction house scanner + the War Room tab on the AH frame
 - `Tooltip.lua` — Vendor / Auction prices on item tooltips (Shift = bag totals)
-- `Bags.lua` — the Bagnon-style bag window (B or `/wr bags`)
+- `Bags.lua` — dormant custom inventory implementation; runtime loading hooks are disabled
 - `Data.lua` — **generated** by `scripts/build_warroom.py`, never edited by hand
 - `Minimap.lua` — the minimap button (left = panel, right = auction tab; drag it anywhere, a
   drag never counts as a click)
 - `Bindings.xml` — key bindings (toggle, auction tab, next move)
 
-Prices live in `WarRoomDB.prices` (per character), filled by `/wr ah import`, `/wr ah price` and,
-once the auction API names are known, our own scans. See `docs/AUCTION.md`.
+Native AH prices live in `WarRoomDB.prices` (per character) and are mirrored into bundled Checker after scan completion. The optional Auctionator import and manual `/wr ah price` override remain secondary. See `docs/AUCTION.md`.
 
 Every claim in the data carries a `verification` tag: `armory` (read off the capture),
 `observed` (seen in game by the player), `classic` (vanilla knowledge, not yet re-tested here).

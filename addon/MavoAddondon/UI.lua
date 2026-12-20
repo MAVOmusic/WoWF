@@ -48,7 +48,7 @@ local frame, rows, tabs, statusText, headerText, hintText, tabLabel, selected, s
 local CHECKER_TABS = {
 	{ key = "bsprofit", label = "BS Profit" },
 	{ key = "ahvendor", label = "AH → Vendor" },
-	{ key = "vendorah", label = "Vendor → AH" },
+	{ key = "profmet", label = "Prof Mets" },
 	{ key = "writs", label = "Writs" },
 	{ key = "crates", label = "Crates" },
 }
@@ -60,6 +60,17 @@ local PLANNING_SUBTABS = {
 		{ id = "skills", label = "Skill Plan" },
 		{ id = "roadmap", label = "Level 35 Roadmap" },
 		{ id = "legacy", label = "Legacy Points" },
+	},
+	ah = {
+		{ id = "blacksmithing", label = "Blacksmithing" },
+		{ id = "engineering", label = "Engineering" },
+		{ id = "tailoring", label = "Tailoring" },
+		{ id = "enchanting", label = "Enchanting" },
+		{ id = "alchemy", label = "Alchemy" },
+		{ id = "leatherworking", label = "Leatherworking" },
+		{ id = "mining", label = "Mining" },
+		{ id = "herbalism", label = "Herbalism" },
+		{ id = "skinning", label = "Skinning" },
 	},
 	money = {
 		{ id = "farms", label = "Gold Farms" },
@@ -492,20 +503,21 @@ local function RowsForTab(key)
 	if key == "ah" then
 		local checker = _G.WarRoomChecker
 		local active = WR:DB().checkerTab or "bsprofit"
+		if active == "vendorah" then active = "profmet"; WR:DB().checkerTab = active end
 		if checker and checker.WarRoomRows then
-			local ok, list = pcall(checker.WarRoomRows, checker, active)
+			local profession = active == "profmet" and ActivePlanningSubtab("ah") or nil
+			local ok, list = pcall(checker.WarRoomRows, checker, active, profession)
 			if ok and type(list) == "table" and #list > 0 then return list end
 		end
 		local imported = checker and checker.WarRoomImportedCount and checker:WarRoomImportedCount() or 0
 		if imported > 0 then
-			local labels = { bsprofit = "BS Profit", ahvendor = "AH → Vendor", vendorah = "Vendor → AH",
+			local labels = { bsprofit = "BS Profit", ahvendor = "AH → Vendor", profmet = "Prof Mets",
 				writs = "Writs", crates = "Crates" }
 			return { InfoRow(GOLD .. "No " .. (labels[active] or "Checker") .. " matches|r",
-				string.format("%s Auctionator prices are imported; no qualifying rows are available for this view right now.",
-					tostring(imported))) }
+				string.format("Checker has %d priced item(s), but this view has no qualifying rows yet.", imported)) }
 		end
-		return { InfoRow(GOLD .. "No Auctionator prices imported|r",
-			"Open Auctionator and complete a scan, or run /wr import now to retry the local import") }
+		return { InfoRow(GOLD .. "No Checker scan data yet|r",
+			"Open the Auction House and click Scan AH; /checker scan also starts the in-addon browse scan") }
 	end
 	local builder = BUILDERS[key] or NextRows
 	local ok, list = pcall(builder)
@@ -675,7 +687,7 @@ function WR:Refresh()
 		-- the bar is context aware: milestones on the plan tabs, auction on the ah tab
 		local ah = tabKey == "ah"
 		local fishing = tabKey == "fishing"
-		local labels = ah and { "BS Profit", "AH → Vendor", "Vendor → AH", "Writs", "Crates" }
+		local labels = ah and { "BS Profit", "AH → Vendor", "Prof Mets", "Writs", "Crates" }
 			or fishing and { "Refresh", "Alerts", "New Session", "Goal +", "Help" }
 			or { "Done", "Skip", "Next", "Reset", "Help" }
 		for index, label in ipairs(labels) do
@@ -703,7 +715,7 @@ function WR:Refresh()
 			if ah then
 				local checker = _G.WarRoomChecker
 				local count = checker and checker.WarRoomImportedCount and checker:WarRoomImportedCount() or 0
-				if hintText then hintText:SetText(GOLD .. tostring(count) .. (count == 1 and " imported item|r" or " imported items|r")) end
+				if hintText then hintText:SetText(GOLD .. tostring(count) .. (count == 1 and " priced item|r" or " priced items|r")) end
 				local scan = checker and checker.WarRoomLastScan and checker:WarRoomLastScan()
 				local function Clock(at)
 					if type(at) ~= "number" or at <= 0 then return "unknown time" end
@@ -713,28 +725,18 @@ function WR:Refresh()
 					end
 					return tostring(at)
 				end
-				if self:ScanRunning() and checker and checker.auctionatorScanRunning then
-					statusText:SetText(GOLD .. "Auctionator + War Room scans in progress|r")
-					if scanTimeText then scanTimeText:SetText("Auctionator started " .. Clock(checker.auctionatorScanStartedAt) .. " · " .. self:ScanStatus()) end
-				elseif checker and checker.auctionatorScanRunning then
-					statusText:SetText(GOLD .. "Auctionator full scan in progress|r")
-					if scanTimeText then scanTimeText:SetText("Started " .. Clock(checker.auctionatorScanStartedAt)) end
-				elseif self:ScanRunning() then
-					statusText:SetText(GOLD .. "War Room browse scan in progress|r")
+				if self:ScanRunning() then
+					statusText:SetText(GOLD .. "Checker browse scan in progress|r")
 					if scanTimeText then scanTimeText:SetText(self:ScanStatus()) end
-				elseif scan and scan.at then
-					statusText:SetText(GREY .. "Auctionator data imported · " .. tostring(scan.items or count) .. " items|r")
-					if scanTimeText then
-						local completedAt = (checker and checker.auctionatorScanCompletedAt) or scan.scanCompletedAt
-						local completed = completedAt and (" · scan completed " .. Clock(completedAt)) or ""
-						scanTimeText:SetText("Imported " .. Clock(scan.importedAt or scan.at) .. completed)
-					end
-				elseif checker and checker.auctionatorScanCompletedAt then
-					statusText:SetText(GREY .. "Auctionator scan completed · import not available|r")
-					if scanTimeText then scanTimeText:SetText("Scan completed " .. Clock(checker.auctionatorScanCompletedAt)) end
+				elseif scan and scan.at and scan.source == "checker" then
+					statusText:SetText(GREY .. "Checker scan · " .. tostring(scan.items or count) .. " items|r")
+					if scanTimeText then scanTimeText:SetText("Updated " .. Clock(scan.at) .. " · " .. self:ScanStatus()) end
+				elseif scan and scan.at and scan.source == "auctionator" then
+					statusText:SetText(GREY .. "Optional Auctionator import · " .. tostring(scan.items or count) .. " items|r")
+					if scanTimeText then scanTimeText:SetText("Imported " .. Clock(scan.at) .. " · run Checker scan for live browse data") end
 				else
-					statusText:SetText(GREY .. "Waiting for Auctionator prices|r")
-					if scanTimeText then scanTimeText:SetText("Use Refresh or scan in Auctionator, then import") end
+					statusText:SetText(GREY .. "No Checker scan yet|r")
+					if scanTimeText then scanTimeText:SetText("Open the AH and click Scan AH; it can take a while") end
 				end
 			elseif fishing and self.EnsureFishingSession then
 				if scanTimeText then scanTimeText:SetText("") end
@@ -1088,7 +1090,8 @@ end
 
 function WR:PlanningSubtabBarHeight()
 	local key = self:ActiveTab()
-	if (key ~= "profs" and key ~= "money") or not planningSubtabs then return 0 end
+	local auctionMats = key == "ah" and (self:DB().checkerTab or "bsprofit") == "profmet"
+	if (key ~= "profs" and key ~= "money" and not auctionMats) or not planningSubtabs then return 0 end
 	return self.planningSubtabHeight or 0
 end
 
@@ -1136,7 +1139,8 @@ end
 
 function WR:SyncPlanningSubtabs()
 	local key = self:ActiveTab()
-	local visible = key == "profs" or key == "money"
+	local visible = key == "profs" or key == "money" or
+		(key == "ah" and (self:DB().checkerTab or "bsprofit") == "profmet")
 	local selectedID = ActivePlanningSubtab(key)
 	for _, button in ipairs(planningSubtabs or {}) do
 		local inTab = button.parentTab == key
@@ -1628,20 +1632,8 @@ function WR:Build(force)
 			if _G.GameTooltip and GameTooltip.Hide then GameTooltip:Hide() end
 		end)
 
-		local refreshAH = MakeButton("WarRoomRefreshAH", frame, 72, 22, "Refresh", 13)
-		refreshAH:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -112, -11)
-		refreshAH:SetScript("OnClick", function()
-			local checker = _G.WarRoomChecker
-			if checker and checker.ImportAuctionatorPrices then
-				checker:ImportAuctionatorPrices(false)
-			elseif WR.ImportAuctionatorDatabase then
-				WR:ImportAuctionatorDatabase()
-			end
-			if WR.Refresh then WR:Refresh() end
-		end)
-
-		local scanAH = MakeButton("WarRoomScanAH", frame, 64, 22, "Scan AH", 13)
-		scanAH:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -190, -11)
+		local scanAH = MakeButton("WarRoomScanAH", frame, 72, 22, "Scan AH", 13)
+		scanAH:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -112, -11)
 		scanAH:SetScript("OnClick", function()
 			if WR.StartScan then WR:StartScan() end
 			if WR.Refresh then WR:Refresh() end
@@ -2109,19 +2101,13 @@ function WR:Show()
 end
 
 
--- Keep the War Room in view with the Auction House and compare the current
--- Auctionator realm snapshot whenever the AH is opened.
+-- Keep the War Room in view with the Auction House. Price updates come from the
+-- native in-addon scan; Auctionator is a manual, optional secondary import only.
 local auctionHouseEvents = CreateFrame("Frame", "WarRoomAuctionHouseEvents")
 pcall(function() auctionHouseEvents:RegisterEvent("AUCTION_HOUSE_SHOW") end)
 auctionHouseEvents:SetScript("OnEvent", function(_, event)
 	if event ~= "AUCTION_HOUSE_SHOW" then return end
 	pcall(function()
-		local checker = _G.WarRoomChecker
-		if checker and checker.ImportAuctionatorPrices then
-			checker:ImportAuctionatorPrices(true)
-		elseif WR.ImportAuctionatorDatabase then
-			WR:ImportAuctionatorDatabase()
-		end
 		if WR.DB then WR:DB().tab = "ah" end
 		if WR.Show then WR:Show() else WR:Build(true) end
 	end)
