@@ -39,7 +39,7 @@ def main() -> int:
     lua = lupa.LuaRuntime(unpack_returned_tuples=True)
     lua.execute(STUB.read_text(encoding="utf-8"))
     harness = lua.globals().Harness
-    harness.addonVersion = "1.0.3"
+    harness.addonVersion = "1.0.4"
 
     def slot_click(name, button="RightButton"):
         """Click a slot button the way the client does: the mouse event first, then the click.
@@ -70,7 +70,7 @@ def main() -> int:
                       " return chunk(ns, nil) end")
     toc_text = (ADDON / "MavoAddondon.toc").read_text(encoding="utf-8")
     check("addon metadata publishes the Mavo Addondon title", "## Title: Mavo Addondon" in toc_text)
-    check("feature update uses semantic patch version 1.0.3", "## Version: 1.0.3" in toc_text)
+    check("feature update uses semantic patch version 1.0.4", "## Version: 1.0.4" in toc_text)
     check("Checker is bundled in the unified addon load list", "\nChecker.lua\n" in toc_text)
 
     print("Load")
@@ -2198,6 +2198,33 @@ CheckerDB.items = Harness.checkerItemsBefore
     """)
     check("live recipe scans store a per-character learned-recipe snapshot for the active profession",
           lua.eval("WarRoomChecker.liveRecipeSnapshot.characterKey == 'Mavo Music-?' and WarRoomChecker.liveRecipeSnapshot.professionKey == 'alchemy' and WarRoomChecker.liveRecipeSnapshot.recipes[1].learned == true and CheckerDB.professionRecipeSnapshots['Mavo Music-?'].alchemy.recipes[1].learned == true"))
+    lua.execute("""
+        CheckerDB.trainerCosts['journeyman'] = nil
+        CheckerDB.items = {
+          {itemID=62101,name="Rough Stone",price=100,source="scan",quantity=500,offers={}},
+          {itemID=62102,name="Plans: Green Iron Gauntlets",price=5000,source="scan",quantity=1,offers={}},
+          {itemID=62103,name="Iron Bar",price=200,source="scan",quantity=200,offers={}},
+          {itemID=62104,name="Small Lustrous Pearl",price=300,source="scan",quantity=20,offers={}},
+          {itemID=62105,name="Coarse Grinding Stone",price=150,source="scan",quantity=100,offers={}},
+          {itemID=62106,name="Green Dye",price=100,source="scan",quantity=30,offers={}},
+          {itemID=62107,name="Bronze Bar",price=150,source="scan",quantity=500,offers={}},
+          {itemID=62108,name="Medium Leather",price=200,source="scan",quantity=100,offers={}},
+        }
+        WarRoomDB.character.professions = {{name="Blacksmithing",current=1,cap=75}}
+        WarRoomDB.planningSubtabs.ah = "blacksmithing"
+    """)
+    blacksmith_rows = lua.eval("WarRoomChecker:WarRoomRows('profmet','blacksmithing')")
+    check("Blacksmithing imports the guide's full starting segment and reagent count",
+          "53/53 crafts remaining" in (blacksmith_rows[3].title or "") and "Rough Stone ×53" in (blacksmith_rows[3].detail or "") and "Segment 53s" in (blacksmith_rows[3].detail or ""),
+          str(blacksmith_rows[3].title) + " · " + str(blacksmith_rows[3].detail))
+    rank_fee = lua.eval("(function(rows) for _,r in ipairs(rows) do if r.title and r.title:find('Rank training',1,true) then return r.detail end end return '' end)(WarRoomChecker:WarRoomRows('profmet','blacksmithing'))")
+    check("Blacksmithing uses the guide-listed Journeyman fee when no trainer visit is recorded", "5s 00c" in (rank_fee or "") and "Timesaver guide fee" in (rank_fee or ""), str(rank_fee))
+    lua.execute("WarRoomDB.character.professions = {{name='Blacksmithing',current=139,cap=150}}")
+    blacksmith_139 = lua.eval("WarRoomChecker:WarRoomRows('profmet','blacksmithing')")
+    check("Blacksmithing reads the Plans AH scan price and route vendor learn cost",
+          "Plans: Green Iron Gauntlets" in (blacksmith_139[10].detail or "") and "50s 00c" in (blacksmith_139[10].detail or "") and
+          "Vendor Anvil" in (blacksmith_139[11].detail or "") and "15s 00c" in (blacksmith_139[11].detail or ""),
+          str(blacksmith_139[10].detail) + " · " + str(blacksmith_139[11].detail))
 
     # closing the AH mid-scan must not leave a dead scan
     lua.execute("Harness.browseResults = {}; Harness.browseFull = false")

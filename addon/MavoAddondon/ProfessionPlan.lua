@@ -48,6 +48,18 @@ P.routes = {
     {95,139,45,'Dark Leather Gloves',false,{{'Fine Leather Gloves',45}, {'Cured Medium Hide',45}, {'Fine Thread',45}, {'Gray Dye',45}},''},
     {140,149,10,'Forceful Heavy Armor Kit',false,{{'Heavy Armor Kit',10}, {'Soul Dust',20}, {'Elixir of Giant Growth',20}},''},
   },
+  blacksmithing = {
+    {1,40,53,'Rough Sharpening Stone',false,{{'Rough Stone',53}},''},
+    {40,85,177,'Rough Grinding Stone',false,{{'Rough Stone',354}},''},
+    {85,100,15,'Rough Bronze Leggings',false,{{'Bronze Bar',90}},''},
+    {100,111,19,'Heavy Sharpening Stone',false,{{'Heavy Stone',19}},''},
+    {111,125,15,'Rough Bronze Leggings',false,{{'Bronze Bar',90}},''},
+    {125,129,7,'Iron Buckle',false,{{'Iron Bar',7}},''},
+    {129,139,19,'Rough Bronze Leggings',false,{{'Bronze Bar',114}},''},
+    {139,140,1,'Green Iron Gauntlets',false,{{'Iron Bar',4},{'Small Lustrous Pearl',2},{'Coarse Grinding Stone',2},{'Green Dye',1}},''},
+    {140,142,3,'Anvil',false,{{'Bronze Bar',15},{'Coarse Grinding Stone',6},{'Medium Leather',6}},''},
+    {142,150,9,'Green Iron Bracers',true,{{'Iron Bar',54},{'Green Dye',9}},''},
+  },
   engineering = {
     {1,19,19,'Rough Blasting Powder',false,{},''},
     {20,29,10,'Rough Dynamite',false,{},''},
@@ -74,6 +86,7 @@ P.learnables = {
  tailoring = { ["Red Linen Vest"]="Pattern: Red Linen Vest", ["Red Linen Bag"]="Pattern: Red Linen Bag", ["Woolen Reagent Bag"]="Pattern: Woolen Reagent Bag", ["Green Woolen Bag"]="Pattern: Green Woolen Bag", ["Heavy Woolen Cloak"]="Pattern: Heavy Woolen Cloak", ["Red Woolen Bag"]="Pattern: Red Woolen Bag", ["Bright Yellow Shirt"]="Pattern: Bright Yellow Shirt", ["Dark Silk Shirt"]="Pattern: Dark Silk Shirt", ["Spider Silk Slippers"]="Pattern: Spider Silk Slippers", ["Shadow Hood"]="Pattern: Shadow Hood" },
  leatherworking = { ["Kodo Hide Bag"]="Pattern: Kodo Hide Bag", ["Cloudy Gustwoven Bracers"]="Pattern: Cloudy Gustwoven Bracers", ["Fine Leather Gloves"]="Pattern: Fine Leather Gloves", ["Hillman's Leather Vest"]="Pattern: Hillman's Leather Vest", ["Dark Leather Gloves"]="Pattern: Dark Leather Gloves", ["Forceful Heavy Armor Kit"]="Pattern: Forceful Heavy Armor Kit" },
  engineering = { ["SAF-T Copper Bomb"]="Schematic: SAF-T Copper Bomb", ["Mechanical Squirrel"]="Schematic: Mechanical Squirrel", ["EZ-Thro Dynamite"]="Schematic: EZ-Thro Dynamite", ["Small Seaforium Charge"]="Schematic: Small Seaforium Charge", ["Shadow Goggles"]="Schematic: Shadow Goggles", ["Minor Recombobulator"]="Schematic: Minor Recombobulator" },
+ blacksmithing = { ["Green Iron Gauntlets"]="Plans: Green Iron Gauntlets" },
 }
 P.guideTotals = {
  engineering = {
@@ -86,6 +99,19 @@ P.guideTotals = {
 }
 P.guideTotalNote = "Engineering totals are minimum full-route quantities from the guide, not allocated to skill segments. Copper Modulator ×40 (or the additional 80 Handful of Copper Bolts to make them) is an either/or AH choice; avoid buying both."
 P.training = { {skill=50, name="Journeyman", requiredLevel=10} }
-P.blacksmithingNote = "The source Markdown includes no Blacksmithing 1–150 step table; do not invent a route. The live skill and rank are still shown."
+-- Copper amounts; these are guide-listed learning fees, not reagent AH prices.
+P.learnCosts = {
+ blacksmithing = {
+  ["Rough Grinding Stone"]={price=100,sourceType="Trainer"},
+  ["Rough Bronze Leggings"]={price=300,sourceType="Trainer"},
+  ["Heavy Sharpening Stone"]={price=1000,sourceType="Trainer"},
+  ["Iron Buckle"]={price=250,sourceType="Trainer"},
+  ["Anvil"]={price=1500,sourceType="Vendor",sourceName="Happy Camper · Dun Morogh"},
+  ["Green Iron Bracers"]={price=1000,sourceType="Trainer"},
+ },
+}
+P.trainingCosts = { blacksmithing = { Apprentice=10, Journeyman=500 } }
+P.craftScaling = { blacksmithing = true }
+P.blacksmithingNote = "The source route row 142–175 is prorated to an estimated 9 crafts through skill 150. Skill-up results can vary; watch live skill and stop at 150."
 _G.WarRoomProfessionPlan = P
 return P
