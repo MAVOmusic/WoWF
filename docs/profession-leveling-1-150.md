@@ -12,7 +12,7 @@ The latest repository snapshot (2 December 2026) reports the main Warrior at **M
 
 ## Rank-training checkpoint
 
-For all these professions, train **Journeyman** at 50 skill (character level 10 or higher) before continuing beyond the Apprentice cap. Journeyman raises the cap to 150. This guide stops at 150; it does not require Expert training. Check the trainer and Legacy panel on the character before purchasing a full route.
+For routes ending at 150, train **Journeyman** at 50 skill (character level 10 or higher); it raises the cap to 150. The Blacksmithing extension continues to 300 and therefore also requires Expert at 125 and Artisan at 200. Check the active character’s cap and trainer before purchasing a full route.
 
 ---
 
@@ -120,6 +120,32 @@ This route is read from the saved Timesaver guide link in `docs/timesaver-profes
 | 142–150 | Green Iron Bracers | 9 estimated | Iron Bar ×54; Green Dye ×9 | Trainer, 10s; original guide row is 142–175 ×36 |
 
 **Full-route minimum shopping totals to 150:** Rough Stone ×407; Bronze Bar ×309; Heavy Stone ×19; Iron Bar ×65; Small Lustrous Pearl ×2; Coarse Grinding Stone ×8; Green Dye ×10; Medium Leather ×6. Recipe/learning checklist: Rough Sharpening Stone, Rough Grinding Stone, Rough Bronze Leggings, Heavy Sharpening Stone, Iron Buckle, Plans: Green Iron Gauntlets, Anvil, and Green Iron Bracers. Journeyman training at 50 raises the cap to 150; the guide lists 5s. Use current scanned AH prices for the Plans and all reagents; confirm any trainer/vendor fees in-game because the guide’s market snapshot is not an addon quote. At skill 150, stop; Expert is outside this first step.
+
+---
+
+## Blacksmithing — extension from 150 to 300
+
+This continues the Timesaver route. The source's 142–175 Green Iron Bracers band was split at 150 above; the remaining 27 crafts and their reagents below preserve the source total of 36. Recipe learning fees listed by the guide are planning references; AH pattern prices always come from the current in-addon scan.
+
+| Skill | Craft | Crafts | Reagents for the step | Learn source / guide fee |
+|---|---|---:|---|---|
+| 150–175 | Green Iron Bracers | 27 | Iron Bar ×162; Green Dye ×27 | Trainer, 10s; already learned if completed in the first step |
+| 175–185 | Solid Sharpening Stone | 30 | Solid Stone ×30 | Trainer, 25s |
+| 185–190 | Truesilver Skeleton Key | 13 | Truesilver Bar ×13; Solid Grinding Stone ×13 | Trainer, 25s |
+| 190–207 | Heavy Mithril Gauntlet | 19 | Mithril Bar ×114; Mageweave Cloth ×76 | Trainer, 50s |
+| 207–210 | Mithril Plate Bracers | 3 | Mithril Bar ×24; Citrine ×6 | Harggan, The Hinterlands · 60s |
+| 210–225 | Mithril Spurs | 15 | Mithril Bar ×60; Solid Grinding Stone ×45 | Plans AH; use scanned price (guide listing 5g 45s) |
+| 225–235 | Dense Sharpening Stone | 17 | Dense Stone ×17 | Trainer, 1g |
+| 235–246 | Mithril Spurs | 25 | Mithril Bar ×100; Solid Grinding Stone ×75 | Already learned above |
+| 246–258 | Runed Mithril Hammer | 17 | Mithril Bar ×306; Core of Earth ×34; Solid Grinding Stone ×17; Thick Leather ×68 | Plans AH; use scanned price (guide listing 3g 38s) |
+| 258–264 | Ebon Shiv | 8 | Mithril Bar ×96; Truesilver Bar ×48; Star Ruby ×16; Solid Grinding Stone ×8; Thick Leather ×16 | Magnus Frostwake, Western Plaguelands · 1g |
+| 264–270 | Imperial Plate Bracers | 7 | Thorium Bar ×140; Star Ruby ×7 | Quest: Imperial Plate Bracer |
+| 270–290 | Girdle of the Dawn | 21 | Thorium Bar ×168; Truesilver Bar ×126; Righteous Orb ×21 | Quartermaster Miranda Breechlock, Eastern Plaguelands · 2g 20s |
+| 290–300 | Thorium Leggings | 11 | Thorium Bar ×286; Red Power Crystal ×44 | Plans AH; use scanned price (guide listing 1g 64s) |
+
+**Additional shopping totals from 150 to 300:** Iron Bar ×162; Green Dye ×27; Solid Stone ×30; Truesilver Bar ×187; Solid Grinding Stone ×158; Mithril Bar ×700; Mageweave Cloth ×76; Citrine ×6; Dense Stone ×17; Core of Earth ×34; Thick Leather ×84; Star Ruby ×23; Thorium Bar ×594; Righteous Orb ×21; Red Power Crystal ×44. The Blacksmithing subtab prices bar ingredients by the cheaper available route only when this character's saved Mining recipe list shows the relevant smelt recipe learned and the AH scan has prices for its inputs. It includes smelt yields and can recursively price Bronze from Copper/Tin bars; otherwise it uses the bar AH price. Open Mining once to refresh the active character's learned smelt list. The Mining subtab then lists each learned/unlearned smelt and its current scan comparison. Never use guide snapshot reagent prices as current AH quotes.
+
+**Rank checkpoints:** Journeyman at 50 (5s, cap 150); Expert at 125 (50s, cap 225); Artisan at 200 (5g, cap 300). Stop at 300. The guide's 1–300 route uses 531 crafts total; the 1–150 portion is estimated at 318, with 9 of the source's 36 Green Iron Bracers assigned to 142–150.
 
 ---
 
