@@ -1662,11 +1662,26 @@ local function MiningSmeltRows(scanItems)
 	return rows
 end
 
+local function CharacterKnownLearned(professionKey, craftName, recipe)
+	if recipe and recipe.learned ~= nil then return recipe.learned == true end
+	local P = _G.WarRoomProfessionPlan or {}
+	local overrides = P.characterLearnedOverrides or {}
+	local playerName
+	if type(_G.UnitName) == "function" then
+		local ok, value = pcall(_G.UnitName, "player")
+		if ok then playerName = value end
+	end
+	for _, known in ipairs(overrides[playerName or ""] or {}) do
+		if RecipeNameKey(known) == RecipeNameKey(craftName) then return true end
+	end
+	return false
+end
+
 local function LearnableCost(professionKey, craftName, recipe)
 	local P = _G.WarRoomProfessionPlan or {}
 	local learnableName = P.learnables and P.learnables[professionKey] and P.learnables[professionKey][craftName]
 	local source
-	if recipe and recipe.learned == true then return nil, "Learned", learnableName end
+	if CharacterKnownLearned(professionKey, craftName, recipe) then return nil, "Learned", learnableName end
 	if recipe then source = TrainerCostForRecipe(recipe) end
 	if not source then
 		for key, record in pairs(db.trainerCosts or {}) do
@@ -1682,11 +1697,134 @@ local function LearnableCost(professionKey, craftName, recipe)
 	if not source and guideCost then
 		source = {price=guideCost.price, sourceType=guideCost.sourceType, sourceName=guideCost.sourceName or "Timesaver guide fee"}
 	end
-	return source, recipe and recipe.learned == true and "Learned" or "Not Learned Yet", learnableName
+	return source, CharacterKnownLearned(professionKey, craftName, recipe) and "Learned" or "Not Learned Yet", learnableName
+end
+
+local function BlacksmithingHolyGrailRows(scanItems)
+	local P = _G.WarRoomProfessionPlan or {}
+	local candidates = {}
+	local function addCandidate(craft, itemName, requiredSkill)
+		if type(craft) ~= "string" or craft == "" then return end
+		local itemName = itemName or ((P.learnables and P.learnables.blacksmithing or {})[craft]) or ("Plans: " .. craft)
+		local key = RecipeNameKey(craft)
+		local candidate = candidates[key] or {craft=craft, item=itemName}
+		candidate.skill = candidate.skill or requiredSkill
+		candidate.item = itemName
+		candidates[key] = candidate
+	end
+	for craft, learnable in pairs((P.learnables and P.learnables.blacksmithing) or {}) do
+		local requirement
+		for _, step in ipairs((P.routes and P.routes.blacksmithing) or {}) do
+			if step[4] == craft then requirement = step[1]; break end
+		end
+		addCandidate(craft, learnable, requirement)
+	end
+	for _, item in ipairs(P.blacksmithingLearnables or {}) do
+		addCandidate(item.craft, item.item, item.skill)
+	end
+	for _, item in ipairs(scanItems or {}) do
+		if type(item.name) == "string" and item.name:lower():match("^plans:%s*") then
+			local craft = item.name:gsub("^[Pp]lans:%s*", "")
+			addCandidate(craft, item.name)
+		end
+	end
+	local rows = {
+		{isHeader=true,title=GOLD .. "Blacksmithing Holy Grail · unlearned plans from the saved guide and current AH scan|r",kind="checker-header"},
+		{title=GREY .. "Skill/source data is shown only where recorded. Current prices come from the latest in-addon scan; open Blacksmithing to refresh learned state. Weaponsmith scope only; no Armorsmith-only plans.|r",kind="info"},
+	}
+	local ordered = {}
+	for _, candidate in pairs(candidates) do ordered[#ordered + 1] = candidate end
+	table.sort(ordered, function(a,b) return a.craft < b.craft end)
+	for _, candidate in ipairs(ordered) do
+		local recipe = LiveRecipeForCraft("blacksmithing", candidate.craft)
+		local armorsmithOnly = candidate.craft:lower():find("imperial plate", 1, true) ~= nil
+		if not armorsmithOnly and not CharacterKnownLearned("blacksmithing", candidate.craft, recipe) then
+			local scanned = FindScannedItem(candidate.item, scanItems)
+			local learnCost = LearnableCost("blacksmithing", candidate.craft, recipe)
+			local requirement = candidate.skill and ("Blacksmithing skill " .. candidate.skill .. "+") or "Blacksmithing skill requirement not recorded"
+			local price = scanned and ("AH " .. Money(scanned.price)) or "No AH listing in latest scan"
+			local sourceNote = P.guideSourceNotes and P.guideSourceNotes[candidate.craft]
+			local learnableCost = learnCost and ((learnCost.sourceType or "Trainer") ..
+				(learnCost.sourceName and (" · " .. learnCost.sourceName) or "") .. " · " .. Money(learnCost.price)) or nil
+			local source = learnableCost or sourceNote or "Learning source not recorded in saved guide"
+			rows[#rows + 1] = {title=WHITE .. candidate.craft .. " · " .. candidate.item .. "|r",
+				detail=requirement .. " · " .. price .. " · " .. source,
+				kind="checker",itemID=scanned and scanned.itemID}
+		end
+	end
+	if #rows == 2 then
+		rows[#rows + 1] = {title=GREEN .. "No unlearned Blacksmithing plans found in the saved catalog or current scan.|r",kind="info"}
+	end
+	return rows
+end
+
+local function WeaponsmithQuestRows(scanItems, scanByID, smeltIndex)
+	local P = _G.WarRoomProfessionPlan or {}
+	local rows = {
+		{title=GOLD .. "Weaponsmith specialization prep · optional if already completed · excluded from Remaining to 300|r",
+			detail="Quest turn-ins: 4 Moonsteel Broadswords, 4 Massive Iron Axes, 2 Heavy Mithril Axes, 2 Big Black Maces.",kind="checker-header"},
+	}
+	local aggregateCost, aggregateKnown = 0, true
+	for _, questItem in ipairs(P.weaponsmithQuest or {}) do
+		local recipe = LiveRecipeForCraft("blacksmithing", questItem.craft)
+		local lines, itemCost, itemKnown = {}, 0, recipe ~= nil
+		if recipe then
+			local outputQuantity = math.max(1, SafeNumber(recipe.outputQuantity) or 1)
+			local craftCount = math.ceil(questItem.count / outputQuantity)
+			if #(recipe.reagents or {}) == 0 then
+				itemKnown = false
+				lines[#lines+1] = "Recipe is saved, but its reagent list is empty; reopen Blacksmithing to refresh it"
+			end
+			for _, reagent in ipairs(recipe.reagents or {}) do
+				local reagentName = reagent.name or "Required reagent"
+				for _, id in ipairs(reagent.itemIDs or {}) do
+					local scanned = scanByID[id]
+					local info = not scanned and ItemInfo(id) or nil
+					if scanned and scanned.name then reagentName = scanned.name; break end
+					if info and info.name then reagentName = info.name; break end
+				end
+				local quantity = (SafeNumber(reagent.count) or 1) * craftCount
+				local quote = QuoteMaterial(reagentName, quantity, scanItems, scanByID, smeltIndex, {})
+				if quote and next(quote.components or {}) then
+					itemCost = itemCost + quote.cost
+					local components = {}
+					for name, count in pairs(quote.components) do components[#components+1] = {name=name,count=count} end
+					table.sort(components, function(a,b) return a.name < b.name end)
+					for _, component in ipairs(components) do
+						local scanned = FindScannedItem(component.name, scanItems)
+					if scanned then
+						lines[#lines+1] = string.format("%s ×%d @ %s each = %s",component.name,component.count,Money(scanned.price),Money(scanned.price*component.count))
+					else itemKnown = false; lines[#lines+1] = component.name .. " ×" .. component.count .. " · no AH price" end
+					end
+				else
+					itemKnown = false
+					lines[#lines+1] = reagentName .. " ×" .. quantity .. " · no AH price or learned smelt route"
+				end
+			end
+		else
+			lines[#lines+1] = "Open Blacksmithing to capture this recipe's exact reagents; no saved recipe data"
+		end
+		aggregateCost = aggregateCost + itemCost
+		if not itemKnown then aggregateKnown = false end
+		rows[#rows+1] = {title=WHITE .. string.format("%d × %s%s",questItem.count,questItem.craft,
+			recipe and (recipe.learned == true and " · Learned recipe" or " · recipe found") or " · recipe not scanned") .. "|r",
+			detail=#lines > 0 and table.concat(lines,"\n") or "No reagent data in saved recipe.",kind="checker-header"}
+	end
+	local total = aggregateKnown and Money(aggregateCost) or (Money(aggregateCost) .. " + unpriced")
+	rows[#rows+1] = {isHeader=true,title=GREY .. "Weaponsmith optional prep input estimate · " .. total .. " · not counted in leveling total|r",kind="checker-header"}
+	return rows
 end
 
 local function ProfessionMaterialRows(professionKey)
 	local P = _G.WarRoomProfessionPlan or {}
+	local warRoomDB = _G.WarRoomDB or {}
+	local views = type(warRoomDB.professionPlanViews) == "table" and warRoomDB.professionPlanViews or {}
+	local view = views[professionKey] or "remaining"
+	if view == "holygrail" and professionKey == "blacksmithing" then
+		local scanItems = {}
+		for _, item in ipairs(db.items or {}) do if item.source == "scan" then scanItems[#scanItems + 1] = item end end
+		return BlacksmithingHolyGrailRows(scanItems)
+	end
 	local display = PROFESSION_DISPLAY[professionKey] or professionKey:gsub("^%l", string.upper)
 	local current, cap, rank = LiveProfessionSkill(professionKey)
 	local targetSkill = (P.targets and P.targets[professionKey]) or 150
@@ -1696,9 +1834,13 @@ local function ProfessionMaterialRows(professionKey)
 	end
 	local smeltIndex, scanByID = BuildSmeltRecipeIndex(scanItems)
 	local rows = {
-		{isHeader=true,title=GOLD .. display .. " · live 1–" .. targetSkill .. " leveling plan|r",kind="checker-header"},
+		{isHeader=true,title=GOLD .. display .. " · live 1–" .. targetSkill ..
+			(professionKey == "blacksmithing" and " · Weaponsmith path" or " leveling plan") .. "|r",kind="checker-header"},
 		{isHeader=true,title=GREY .. string.format("Character skill %d/%d · %s · AH unit prices use the latest saved in-addon scan",current,cap,rank or "rank unknown") .. "|r",kind="checker-header"},
 	}
+	if professionKey == "blacksmithing" then
+		rows[#rows+1] = {title=GREY .. "Weaponsmith only · optional quest recipes and their connected Mining inputs appear below when data is available; they are excluded from Remaining to 300. No Armorsmith-only progression is included.|r",kind="info"}
+	end
 	local route = P.routes and P.routes[professionKey]
 	local gathering = P.gathering and P.gathering[professionKey]
 	if gathering then
@@ -1706,15 +1848,23 @@ local function ProfessionMaterialRows(professionKey)
 			local low, high, focus, zones = segment[1], segment[2], segment[3], segment[4]
 			local complete = current >= high
 			local active = current >= low and current < high
+			local isHistory = view == "completed" and complete
+			local shouldShow = isHistory or (view ~= "completed" and not complete)
 			local tint = complete and GREY or (active and GOLD or WHITE)
-			local status = complete and "Complete" or (active and "Current segment" or "Next segment")
-			rows[#rows+1] = {title=tint .. low .. "–" .. high .. " · " .. status .. "|r",
-				detail=focus .. " · " .. zones .. " · Gathering route; no AH material cost",kind="checker-header"}
+			local status = isHistory and "Completed" or (active and "Current segment" or "Next segment")
+			if shouldShow then
+				rows[#rows+1] = {title=tint .. low .. "–" .. high .. " · " .. status .. "|r",
+					detail=focus .. " · " .. zones .. " · Gathering route; no AH material cost",kind="checker-header"}
+			end
 		end
-		if professionKey == "mining" then
+		if professionKey == "mining" and view == "remaining" then
 			for _, row in ipairs(MiningSmeltRows(scanItems)) do rows[#rows+1] = row end
 		end
-		rows[#rows+1] = {isHeader=true,title=GREEN .. string.format("Progress: %d/150 · gathering has no fixed AH material total",math.min(current,150)) .. "|r",kind="checker-header"}
+		if view == "completed" then
+			rows[#rows+1] = {isHeader=true,title=GREEN .. string.format("Completed history · gathering progress %d/150",math.min(current,150)) .. "|r",kind="checker-header"}
+		else
+			rows[#rows+1] = {isHeader=true,title=GREEN .. string.format("Remaining · progress %d/150 · gathering has no fixed AH material total",math.min(current,150)) .. "|r",kind="checker-header"}
+		end
 		return rows
 	end
 	if not route then
@@ -1733,13 +1883,16 @@ local function ProfessionMaterialRows(professionKey)
 	end
 	for index, step in ipairs(route) do
 		local low, high, plannedCrafts, craftName, approximate, materials, color = step[1], step[2], step[3], step[4], step[5], step[6], step[7]
+		local countLow = tonumber(step[8]) or low
 		local done = current >= high
 		local active = current >= low and current < high
 		local isNext = index == nextRequired
+		local isHistory = view == "completed" and done
+		local shouldShow = (view == "completed" and done) or (view ~= "completed" and not done)
 		local remaining
-		if done then remaining = 0
+		if done then remaining = isHistory and plannedCrafts or 0
 		elseif active and P.craftScaling and P.craftScaling[professionKey] then
-			local span = math.max(1, high - low)
+			local span = math.max(1, high - countLow)
 			remaining = math.max(0, math.min(plannedCrafts, math.ceil(plannedCrafts * (high - current) / span)))
 		elseif active then remaining = math.max(0, math.min(plannedCrafts, high - current))
 		else remaining = plannedCrafts end
@@ -1763,23 +1916,28 @@ local function ProfessionMaterialRows(professionKey)
 		local segmentCost, segmentKnown, detailParts = recipeCost or 0, true, {}
 		if not done and learnedState ~= "Learned" and not recipeCost then segmentKnown = false end
 		local learnText = learnedState == "Learned" and GREEN .. "Learned" ..
-			(learnableName and (": " .. learnableName) or "") .. "|r" or
-			(RED .. "Not Learned Yet" .. "|r" .. (learnableName and (" · " .. learnableName) or ""))
+			(learnableName and (" · " .. learnableName) or "") .. "|r" or
+			(RED .. "Not learned" .. "|r" .. (learnableName and (" · " .. learnableName) or ""))
 		if not done and learnedState ~= "Learned" then
 			if learningAlreadyCharged then
-				detailParts[#detailParts+1] = "learn cost counted once in earlier segment"
+				detailParts[#detailParts+1] = "Learning cost already counted once"
 			else
-				if learnCost then detailParts[#detailParts+1] = (learnCost.sourceType or "Trainer") .. " " .. (learnableName or craftName) .. " · " .. Money(learnCost.price) .. (learnCost.sourceName and (" · " .. learnCost.sourceName) or "") end
-				if learnPrice then detailParts[#detailParts+1] = "AH " .. learnableName .. " · " .. Money(learnPrice) end
-				if not learnCost and not learnPrice then
-					detailParts[#detailParts+1] = "Learn " .. (learnableName or craftName) .. " · trainer/AH learn price not observed"
-				end
 				local note = P.learnNotes and P.learnNotes[professionKey] and P.learnNotes[professionKey][craftName]
+				local chosenPrice = recipeCost
+				if learnPrice and (not learnCost or learnPrice <= learnCost.price) then
+					detailParts[#detailParts+1] = "Buy " .. (learnableName or craftName) .. " at AH · " .. Money(chosenPrice)
+				elseif learnCost and chosenPrice then
+					detailParts[#detailParts+1] = (learnCost.sourceType or "Trainer") .. " · " .. (learnableName or craftName) ..
+						" · " .. Money(chosenPrice) .. (learnCost.sourceName and (" · " .. learnCost.sourceName) or "")
+				else
+					detailParts[#detailParts+1] = "Buy/learn " .. (learnableName or craftName) .. " · price/source not recorded"
+				end
 				if note then detailParts[#detailParts+1] = note end
 			end
 		end
 		local computedMaterials = {}
-		if #materials == 0 and recipe then
+		local hasLiveReagents = recipe and #(recipe.reagents or {}) > 0
+		if hasLiveReagents then
 			for _, reagent in ipairs(recipe.reagents or {}) do
 				local best
 				for _, id in ipairs(reagent.itemIDs or {}) do
@@ -1797,6 +1955,11 @@ local function ProfessionMaterialRows(professionKey)
 			end
 		end
 		local materialText = {}
+		if #computedMaterials == 0 and professionKey == "blacksmithing" and index >= 18 and
+			(not recipe or #(recipe.reagents or {}) == 0) then
+			segmentKnown = false
+			detailParts[#detailParts+1] = "Open Blacksmithing to save recipe reagents; live material inputs are unavailable"
+		end
 		for _, material in ipairs(computedMaterials) do
 			local item = material.item or FindScannedItem(material.name, scanItems)
 			local count = material.total and material.count or material.count * remaining
@@ -1804,36 +1967,82 @@ local function ProfessionMaterialRows(professionKey)
 				local quoteName = item and item.name or material.name
 				local quote = QuoteMaterial(quoteName, count, scanItems, scanByID, smeltIndex, {})
 				if quote then
-					local cost = quote.cost
-					local unitCost = cost / count
-					segmentCost = segmentCost + cost
-					local sourceDetail = quote.source == "Smelt" and (" · " .. QuoteDescription(quote)) or " · AH bars"
-					materialText[#materialText+1] = string.format("%s ×%d @ %s = %s%s",material.name,count,Money(unitCost),Money(cost),sourceDetail)
+					segmentCost = segmentCost + quote.cost
+					local components = {}
+					for name, quantity in pairs(quote.components or {}) do components[#components+1] = {name=name,count=quantity} end
+					table.sort(components, function(a,b) return a.name < b.name end)
+					if #components == 0 then
+						segmentKnown = false
+						materialText[#materialText+1] = material.name .. " ×" .. count .. " · no priced input components"
+					else
+						for _, component in ipairs(components) do
+							local componentItem = FindScannedItem(component.name, scanItems)
+						local unit = componentItem and SafeNumber(componentItem.price)
+						if unit then
+							materialText[#materialText+1] = string.format("%s ×%d @ %s each = %s",
+								component.name, component.count, Money(unit), Money(unit * component.count))
+						else
+							segmentKnown = false
+							materialText[#materialText+1] = component.name .. " ×" .. component.count .. " · no AH price"
+						end
+					end
+					end
 				else
 					segmentKnown = false
 					materialText[#materialText+1] = material.name .. " ×" .. count .. " · no AH price or learned smelt route"
 				end
 			end
 		end
-		for _, part in ipairs(materialText) do detailParts[#detailParts+1] = part end
-		local craftCount = remaining
 		local titleTint = done and GREY or ((active or isNext) and GOLD or WHITE)
 		local costText = segmentKnown and Money(segmentCost) or (Money(segmentCost) .. "+ unpriced")
 		local quality = approximate and " · at least / yellow-green" or (color ~= "" and (" · " .. color) or "")
-		local status = done and "Complete" or (active and "Current" or (isNext and "Next required" or "Upcoming"))
-		local title = string.format("%s%d–%d · %s · %d/%d crafts remaining · %s|r",titleTint,low,high,craftName,craftCount,plannedCrafts,status)
-		local detail = learnText .. " · " .. table.concat(detailParts," · ") ..
-			string.format(" · Segment %s%s",costText,quality)
-		rows[#rows+1] = {title=title,detail=detail,kind="checker",itemID=recipe and recipe.outputItemID,
-			icon=recipe and ItemInfo(recipe.outputItemID) and ItemInfo(recipe.outputItemID).texture,
-			checkerSourceTab="profmet",cost=segmentKnown and segmentCost or nil,recipe=recipe,segmentIndex=index}
+		local title
+		if isHistory then
+			title = string.format("%sCompleted · %d–%d · %s · %d planned crafts · current reference %s|r",
+				titleTint,low,high,craftName,plannedCrafts,costText)
+			detailParts[#detailParts+1] = "Historical plan quantities; current scan values are reference only"
+		else
+			local remainingLabel = segmentKnown and (costText .. " remaining") or (costText .. " remaining subtotal")
+			title = string.format("%s%d–%d · %s · %d/%d crafts remaining · %s%s|r",
+				titleTint,low,high,craftName,remaining,plannedCrafts,remainingLabel,quality)
+		end
+		local detailPartsWithLearn = {learnText}
+		for _, part in ipairs(detailParts) do detailPartsWithLearn[#detailPartsWithLearn+1] = part end
+		if #materialText > 0 then
+			detailPartsWithLearn[#detailPartsWithLearn+1] = (isHistory and "Historical recipe inputs" or "Materials") .. ":\n" .. table.concat(materialText, "\n")
+		end
+		local detail = table.concat(detailPartsWithLearn, " · ")
+		if shouldShow then
+			rows[#rows+1] = {title=title,detail=detail,kind="checker",itemID=recipe and recipe.outputItemID,
+				icon=recipe and ItemInfo(recipe.outputItemID) and ItemInfo(recipe.outputItemID).texture,
+				checkerSourceTab="profmet",cost=segmentKnown and segmentCost or nil,recipe=recipe,segmentIndex=index,
+				segmentLow=low,segmentHigh=high,isHistory=isHistory}
+		end
+		local craftCount = remaining
 		if not done then
 			totalCrafts = totalCrafts + craftCount
 			totalCost = totalCost + segmentCost
 			if not segmentKnown or (learnedState ~= "Learned" and not recipeCost) then totalKnown = false end
 		end
 	end
-	if P.guideTotals and P.guideTotals[professionKey] then
+	if view == "remaining" and professionKey == "blacksmithing" then
+		for _, row in ipairs(WeaponsmithQuestRows(scanItems, scanByID, smeltIndex)) do rows[#rows+1] = row end
+	end
+	if view == "completed" then
+		for _, entry in ipairs((P.historyEntries and P.historyEntries[professionKey]) or {}) do
+			if current >= (tonumber(entry.high) or math.huge) then
+				local recipe = LiveRecipeForCraft(professionKey, entry.craft)
+				local _, learnedState, learnableName = LearnableCost(professionKey, entry.craft, recipe)
+				local learnLabel = learnedState == "Learned" and ("Learned · " .. (learnableName or entry.craft)) or
+					("Learn status not verified · " .. (learnableName or entry.craft))
+				rows[#rows+1] = {title=GREY .. tostring(entry.status or "Completed history") .. " · " ..
+					entry.low .. "–" .. entry.high .. " · " .. entry.craft .. " · " .. entry.crafts .. " historical crafts|r",
+					detail=learnLabel .. " · Already completed and retired from Remaining; no additional materials or gold are recommended.",
+					kind="checker-header",segmentLow=entry.low,segmentHigh=entry.high,isHistory=true}
+			end
+		end
+	end
+	if view == "remaining" and P.guideTotals and P.guideTotals[professionKey] then
 		local guideCosts, guideKnown = 0, true
 		local guideParts = {}
 		for _, material in ipairs(P.guideTotals[professionKey]) do
@@ -1852,14 +2061,14 @@ local function ProfessionMaterialRows(professionKey)
 			" · " .. (P.guideTotalNote or "Quantities are full-route source totals, not skill-adjusted."),kind="checker-header"}
 	end
 	local professionTraining = P.trainingCosts and P.trainingCosts[professionKey] or {}
-	if current <= 0 and cap <= 0 and professionTraining.Apprentice then
+	if view == "remaining" and current <= 0 and cap <= 0 and professionTraining.Apprentice then
 		local apprenticeCost = professionTraining.Apprentice
 		totalCost = totalCost + apprenticeCost
 		rows[#rows+1] = {title=GOLD.."Apprentice training · learn at skill 1|r",detail="Guide-listed trainer fee "..Money(apprenticeCost).." · included in remaining total",kind="checker-header"}
 	end
 	local trainings = P.rankTargets and P.rankTargets[professionKey]
 	if not trainings and targetSkill >= 150 then trainings = P.training end
-	for _, training in ipairs(trainings or {}) do
+	for _, training in ipairs(view == "remaining" and (trainings or {}) or {}) do
 		if cap < training.cap and training.cap <= targetSkill then
 			local trainingCost, trainingName
 			for key, record in pairs(db.trainerCosts or {}) do
@@ -1886,9 +2095,16 @@ local function ProfessionMaterialRows(professionKey)
 			end
 		end
 	end
-	local totalLabel = totalKnown and Money(totalCost) or (Money(totalCost) .. " + unpriced materials/learnables")
-	rows[#rows+1] = {isHeader=true,title=GREEN .. string.format("Remaining to %d · %d crafts · estimated total %s",targetSkill,totalCrafts,totalLabel) .. "|r",kind="checker-header"}
-	rows[#rows+1] = {isHeader=true,title=GREY .. "Skill progress and learned state come from this character. Open each profession window to refresh its live recipe list; prices are from the latest in-addon AH scan.|r",kind="checker-header"}
+	if view == "remaining" then
+		local totalLabel = totalKnown and Money(totalCost) or (Money(totalCost) .. " + unpriced materials/learnables")
+		rows[#rows+1] = {isHeader=true,title=GREEN .. string.format("Remaining to %d · %d crafts · estimated total %s",targetSkill,totalCrafts,totalLabel) .. "|r",kind="checker-header"}
+		rows[#rows+1] = {isHeader=true,title=GREY .. "Skill progress and learned state come from this character. Open each profession window to refresh its live recipe list; prices are from the latest in-addon AH scan.|r",kind="checker-header"}
+	else
+		local completedCount = 0
+		for _, step in ipairs(route) do if current >= step[2] then completedCount = completedCount + 1 end end
+		rows[#rows+1] = {isHeader=true,title=GREEN .. string.format("Completed history · %d route segments through skill %d",completedCount,current) .. "|r",kind="checker-header"}
+		rows[#rows+1] = {isHeader=true,title=GREY .. "Historical quantities are the route's planned craft counts; current AH values are references, not recorded purchase costs.|r",kind="checker-header"}
+	end
 	return rows
 end
 

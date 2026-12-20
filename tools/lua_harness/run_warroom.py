@@ -39,7 +39,7 @@ def main() -> int:
     lua = lupa.LuaRuntime(unpack_returned_tuples=True)
     lua.execute(STUB.read_text(encoding="utf-8"))
     harness = lua.globals().Harness
-    harness.addonVersion = "1.0.5"
+    harness.addonVersion = "1.0.6"
 
     def slot_click(name, button="RightButton"):
         """Click a slot button the way the client does: the mouse event first, then the click.
@@ -70,7 +70,7 @@ def main() -> int:
                       " return chunk(ns, nil) end")
     toc_text = (ADDON / "MavoAddondon.toc").read_text(encoding="utf-8")
     check("addon metadata publishes the Mavo Addondon title", "## Title: Mavo Addondon" in toc_text)
-    check("feature update uses semantic patch version 1.0.5", "## Version: 1.0.5" in toc_text)
+    check("feature update uses semantic patch version 1.0.6", "## Version: 1.0.6" in toc_text)
     check("Checker is bundled in the unified addon load list", "\nChecker.lua\n" in toc_text)
 
     print("Load")
@@ -2149,43 +2149,55 @@ CheckerDB.items = Harness.checkerItemsBefore
         WarRoomDB.planningSubtabs = {ah="alchemy"}
         WarRoom:Refresh()
     """)
+    find_prof_row = lua.eval("function(rows, query) for _,r in ipairs(rows) do if r.title and r.title:find(query,1,true) then return r end end return nil end")
     prof_rows = lua.eval("WarRoomChecker:WarRoomRows('profmet', 'alchemy')")
     prof_button = lua.globals().WarRoomPlanningSubtabahalchemy
-    check("Prof Mats loads the 1–150 route and keeps profession-specific subtabs", len(prof_rows) > 10 and prof_button.IsShown(prof_button) is True)
+    check("Prof Mats loads the Remaining route and keeps profession-specific selectors", len(prof_rows) > 10 and prof_button.IsShown(prof_button) is True)
+    active_alchemy = find_prof_row(prof_rows, "1–9 · Minor Arcane Elixir")
     check("Prof Mats adjusts a nine-craft segment to four remaining crafts at skill 5",
-          "4/9 crafts remaining" in (prof_rows[3].title or ""), str(prof_rows[3].title))
-    check("Prof Mats retains reagents and shows current AH prices for a missing recipe",
-          "Not Learned Yet" in (prof_rows[3].detail or "") and "Peacebloom ×4" in (prof_rows[3].detail or "") and "Segment 6s" in (prof_rows[3].detail or ""),
-          str(prof_rows[3].detail))
-    check("Prof Mats prices learnable recipe items from the AH scan",
-          "Recipe: Minor Mageblood Elixir" in (prof_rows[5].detail or "") and "50s 00c" in (prof_rows[5].detail or ""),
-          str(prof_rows[5].detail))
+          "4/9 crafts remaining" in (active_alchemy.title or ""), str(active_alchemy.title))
+    check("Prof Mats shows each reagent on its own priced line",
+          "Peacebloom ×4 @ 1s 00c each = 4s 00c" in (active_alchemy.detail or "") and
+          "Empty Vial ×4 @ 50c each = 2s 00c" in (active_alchemy.detail or "") and "Materials:\n" in (active_alchemy.detail or ""),
+          str(active_alchemy.detail))
+    mageblood_row = find_prof_row(prof_rows, "25–29 · Minor Mageblood Elixir")
+    check("Prof Mats states the exact learnable item and current scanned AH price",
+          "Recipe: Minor Mageblood Elixir" in (mageblood_row.detail or "") and "AH · 50s 00c" in (mageblood_row.detail or ""),
+          str(mageblood_row.detail))
     check("Prof Mats reports a live skill-based grand total", "Remaining to 150" in (prof_rows[len(prof_rows)-1].title or ""))
     lua.execute("CheckerDB.trainerCosts['journeyman'] = {name='Journeyman',price=10000,trainer='Stormwind trainer'}")
-    rank_rows = lua.eval("WarRoomChecker:WarRoomRows('profmet','alchemy')")
     rank_cost_found = lua.eval("(function(rows) for _,r in ipairs(rows) do if r.title and r.title:find('Rank training',1,true) then return r.detail end end return '' end)(WarRoomChecker:WarRoomRows('profmet','alchemy'))")
     check("Prof Mats includes observed Journeyman trainer cost in the remaining plan", "fee 1g" in (rank_cost_found or "") and "Stormwind trainer" in (rank_cost_found or ""), str(rank_cost_found))
     lua.execute("WarRoomDB.character.professions = {{name='Alchemy',current=9,cap=75}}")
     advanced_rows = lua.eval("WarRoomChecker:WarRoomRows('profmet','alchemy')")
-    check("completed segments grey out and progress advances to the next required segment",
-          "Complete" in (advanced_rows[3].title or "") and "Next required" in (advanced_rows[4].title or "") and "15/15 crafts remaining" in (advanced_rows[4].title or ""),
-          str(advanced_rows[3].title) + " · " + str(advanced_rows[4].title))
-    lua.execute("WarRoomDB.character.professions = {{name='Alchemy',current=5,cap=75}}")
+    next_alchemy = find_prof_row(advanced_rows, "10–24 · Elixir of Minor Defense")
+    check("Remaining automatically drops a finished segment and advances to the next craft",
+          find_prof_row(advanced_rows, "1–9 · Minor Arcane Elixir") is None and
+          "15/15 crafts remaining" in (next_alchemy.title or ""), str(next_alchemy.title))
+    lua.execute("WarRoomDB.professionPlanViews = {alchemy='completed'}")
+    completed_alchemy = lua.eval("WarRoomChecker:WarRoomRows('profmet','alchemy')")
+    history_alchemy = find_prof_row(completed_alchemy, "Completed · 1–9 · Minor Arcane Elixir")
+    check("Completed shows the finished skill 1–9 recipe as history",
+          history_alchemy is not None and "9 planned crafts" in (history_alchemy.title or ""),
+          str(history_alchemy and history_alchemy.title))
+    lua.execute("WarRoomDB.professionPlanViews = {alchemy='remaining'}; WarRoomDB.character.professions = {{name='Alchemy',current=5,cap=75}}")
     lua.execute("""
         WarRoomChecker.liveRecipeSnapshot.recipes = {{name="Minor Mageblood Elixir",outputName="Minor Mageblood Elixir",learned=true}}
     """)
     learned_rows = lua.eval("WarRoomChecker:WarRoomRows('profmet','alchemy')")
-    check("learned recipe items are shown as learned and their acquisition price is excluded",
-          "Learned: Recipe: Minor Mageblood Elixir" in (learned_rows[5].detail or "") and "AH 50s" not in (learned_rows[5].detail or ""),
-          str(learned_rows[5].detail))
+    learned_mageblood = find_prof_row(learned_rows, "25–29 · Minor Mageblood Elixir")
+    check("learned recipe items are shown as Learned and acquisition cost is excluded",
+          "Learned · Recipe: Minor Mageblood Elixir" in (learned_mageblood.detail or "") and "AH ·" not in (learned_mageblood.detail or ""),
+          str(learned_mageblood.detail))
     lua.execute("""
         UnitName = function() return "Alt" end
         WarRoomDB.character.professions = {{name="Alchemy",current=2,cap=75}}
     """)
     alt_rows = lua.eval("WarRoomChecker:WarRoomRows('profmet','alchemy')")
-    check("a different active character does not inherit the previous character's learned recipes or skill",
-          "Not Learned Yet" in (alt_rows[3].detail or "") and "7/9 crafts remaining" in (alt_rows[3].title or ""),
-          str(alt_rows[3].title) + " · " + str(alt_rows[3].detail))
+    alt_first = find_prof_row(alt_rows, "1–9 · Minor Arcane Elixir")
+    check("a different character does not inherit another toon’s learned recipes or skill",
+          "Not learned" in (alt_first.detail or "") and "7/9 crafts remaining" in (alt_first.title or ""),
+          str(alt_first.title) + " · " + str(alt_first.detail))
     lua.execute("""
         UnitName = function() return "Mavo Music" end
         C_TradeSkillUI = {
@@ -2211,53 +2223,118 @@ CheckerDB.items = Harness.checkerItemsBefore
           {itemID=62108,name="Medium Leather",price=200,source="scan",quantity=100,offers={}},
         }
         WarRoomDB.character.professions = {{name="Blacksmithing",current=1,cap=75}}
-        WarRoomDB.planningSubtabs.ah = "blacksmithing"
+        WarRoomDB.professionPlanViews = {blacksmithing='remaining'}
     """)
     blacksmith_rows = lua.eval("WarRoomChecker:WarRoomRows('profmet','blacksmithing')")
-    check("Blacksmithing imports the guide's full starting segment and reagent count",
-          "53/53 crafts remaining" in (blacksmith_rows[3].title or "") and "Rough Stone ×53" in (blacksmith_rows[3].detail or "") and "Segment 53s" in (blacksmith_rows[3].detail or ""),
-          str(blacksmith_rows[3].title) + " · " + str(blacksmith_rows[3].detail))
+    bs_rough = find_prof_row(blacksmith_rows, "1–40 · Rough Sharpening Stone")
+    check("Blacksmithing keeps the guide's full starting segment and prices its inputs",
+          "53/53 crafts remaining" in (bs_rough.title or "") and "Rough Stone ×53 @ 1s 00c each = 53s 00c" in (bs_rough.detail or ""),
+          str(bs_rough.title) + " · " + str(bs_rough.detail))
     rank_fee = lua.eval("(function(rows) for _,r in ipairs(rows) do if r.title and r.title:find('Rank training',1,true) then return r.detail end end return '' end)(WarRoomChecker:WarRoomRows('profmet','blacksmithing'))")
     check("Blacksmithing uses the guide-listed Journeyman fee when no trainer visit is recorded", "5s 00c" in (rank_fee or "") and "Timesaver guide fee" in (rank_fee or ""), str(rank_fee))
     lua.execute("WarRoomDB.character.professions = {{name='Blacksmithing',current=139,cap=150}}")
     blacksmith_139 = lua.eval("WarRoomChecker:WarRoomRows('profmet','blacksmithing')")
-    check("Blacksmithing reads the Plans AH scan price and route vendor learn cost",
-          "Plans: Green Iron Gauntlets" in (blacksmith_139[10].detail or "") and "50s 00c" in (blacksmith_139[10].detail or "") and
-          "Vendor Anvil" in (blacksmith_139[11].detail or "") and "15s 00c" in (blacksmith_139[11].detail or ""),
-          str(blacksmith_139[10].detail) + " · " + str(blacksmith_139[11].detail))
+    gauntlets_row = find_prof_row(blacksmith_139, "Green Iron Gauntlets")
+    anvil_row = find_prof_row(blacksmith_139, "Anvil")
+    check("Blacksmithing reports the Plans AH price and known trainer/vendor learn costs",
+          "Plans: Green Iron Gauntlets" in (gauntlets_row.detail or "") and "50s 00c" in (gauntlets_row.detail or "") and
+          "Vendor · Anvil" in (anvil_row.detail or "") and "15s 00c" in (anvil_row.detail or ""),
+          str(gauntlets_row.detail) + " · " + str(anvil_row.detail))
     lua.execute("""
         CheckerDB.items = {
           {itemID=62201,name="Mithril Bar",price=1200,source="scan",quantity=500,offers={}},
           {itemID=62202,name="Mithril Ore",price=1000,source="scan",quantity=500,offers={}},
           {itemID=62203,name="Solid Grinding Stone",price=200,source="scan",quantity=500,offers={}},
           {itemID=62204,name="Plans: Mithril Spurs",price=80000,source="scan",quantity=1,offers={}},
+          {itemID=62205,name="Thorium Bar",price=1200,source="scan",quantity=1000,offers={}},
+          {itemID=62206,name="Thorium Ore",price=1086,source="scan",quantity=2000,offers={}},
+          {itemID=62207,name="Rugged Leather",price=400,source="scan",quantity=1000,offers={}},
+          {itemID=62214,name="Blue Power Crystal",price=500,source="scan",quantity=1000,offers={}},
+          {itemID=62208,name="Plans: Thorium Bracers",price=90000,source="scan",quantity=1,offers={}},
+          {itemID=62209,name="Plans: Thorium Boots",price=90000,source="scan",quantity=1,offers={}},
+          {itemID=62210,name="Plans: Radiant Boots",price=90000,source="scan",quantity=1,offers={}},
+          {itemID=62211,name="Plans: Radiant Leggings",price=90000,source="scan",quantity=1,offers={}},
+          {itemID=62212,name="Plans: Thorium Leggings",price=120000,source="scan",quantity=1,offers={}},
+          {itemID=62213,name="Plans: Imperial Plate Cuirass",price=30000,source="scan",quantity=1,offers={}},
         }
         CheckerDB.professionRecipeSnapshots['Mavo Music-?'].mining = {recipes={
-          {recipeID=62220,name="Smelt Mithril",outputName="Mithril Bar",outputQuantity=1,learned=true,
-           reagents={{itemIDs={62202},name="Mithril Ore",count=1}}}
+          {recipeID=62220,name="Smelt Thorium",outputName="Thorium Bar",outputQuantity=1,learned=true,
+           reagents={{itemIDs={62206},name="Thorium Ore",count=1}}}
         }}
         CheckerDB.professionRecipeSnapshots['Mavo Music-?'].blacksmithing = {recipes={
-          {recipeID=62221,name="Mithril Spurs",outputName="Mithril Spurs",learned=true,reagents={}}
+          {recipeID=62221,name="Thorium Bracers",outputName="Thorium Bracers",learned=true,reagents={{itemIDs={62205},name="Thorium Bar",count=12},{itemIDs={62214},name="Blue Power Crystal",count=4}}},
+          {recipeID=62222,name="Thorium Boots",outputName="Thorium Boots",learned=true,reagents={{itemIDs={62205},name="Thorium Bar",count=20}}},
+          {recipeID=62223,name="Radiant Boots",outputName="Radiant Boots",learned=true,reagents={{itemIDs={62205},name="Thorium Bar",count=16}}},
+          {recipeID=62224,name="Radiant Leggings",outputName="Radiant Leggings",learned=true,reagents={{itemIDs={62205},name="Thorium Bar",count=20}}},
         }}
         WarRoomDB.character.professions = {{name="Blacksmithing",current=240,cap=300},{name="Mining",current=253,cap=300}}
+        WarRoomDB.professionPlanViews = {blacksmithing='remaining'}
     """)
     blacksmith_240 = lua.eval("WarRoomChecker:WarRoomRows('profmet','blacksmithing')")
-    check("Blacksmithing now advances to 300 and shows the active 235–246 segment",
-          "1–300 leveling plan" in (blacksmith_240[1].title or "") and "14/25 crafts remaining" in (blacksmith_240[20].title or "") and
-          "Remaining to 300" in (blacksmith_240[len(blacksmith_240)-1].title or ""),
-          str(blacksmith_240[20].title))
-    check("known Smelt Mithril prices Blacksmithing bars from ore when cheaper",
-          "Mithril Bar ×56 @ 10s 00c" in (blacksmith_240[20].detail or "") and "Smelt Mithril using Mithril Ore ×56" in (blacksmith_240[20].detail or ""),
-          str(blacksmith_240[20].detail))
+    bracers_row = find_prof_row(blacksmith_240, "240–255 · Thorium Bracers")
+    check("240 onward follows the owned Thorium/Radiant route and excludes more Spurs",
+          "18/23 crafts remaining" in (bracers_row.title or "") and
+          find_prof_row(blacksmith_240, "Mithril Spurs") is None and "Remaining to 300" in (blacksmith_240[len(blacksmith_240)-1].title or ""),
+          str(bracers_row.title))
+    check("learned smelting prints the actual ore inputs as individual price lines",
+          "Learned · Plans: Thorium Bracers" in (bracers_row.detail or "") and
+          "Thorium Ore ×216 @ 10s 86c each = 23g 45s 76c" in (bracers_row.detail or "") and
+          "Blue Power Crystal ×72 @ 5s 00c each = 3g 60s 00c" in (bracers_row.detail or "") and
+          "Thorium Bar ×216" not in (bracers_row.detail or ""), str(bracers_row.detail))
+    for route_label in ("255–265 · Thorium Boots", "265–280 · Radiant Boots", "280–300 · Radiant Leggings"):
+        check("personal route includes " + route_label,
+              find_prof_row(blacksmith_240, route_label) is not None, route_label)
+    quest_prep = find_prof_row(blacksmith_240, "Weaponsmith specialization prep")
+    check("Weaponsmith quest recipes are shown separately from the 300-skill material total",
+          quest_prep is not None and "excluded from Remaining to 300" in (quest_prep.title or "") and
+          find_prof_row(blacksmith_240, "4 × Moonsteel Broadsword") is not None)
+    lua.execute("""
+        Harness.savedBlacksmithSnapshot = CheckerDB.professionRecipeSnapshots['Mavo Music-?'].blacksmithing
+        CheckerDB.professionRecipeSnapshots['Mavo Music-?'].blacksmithing = nil
+        WarRoomChecker.liveRecipeSnapshot = {characterKey='Mavo Music-?',professionKey='alchemy',recipes={}}
+    """)
+    override_rows = lua.eval("WarRoomChecker:WarRoomRows('profmet','blacksmithing')")
+    override_bracers = find_prof_row(override_rows, "240–255 · Thorium Bracers")
+    check("confirmed plan ownership is used as a main-character fallback without a live snapshot",
+          "Learned · Plans: Thorium Bracers" in (override_bracers.detail or ""), str(override_bracers.detail))
+    lua.execute("UnitName = function() return 'Alt' end")
+    alt_blacksmith = lua.eval("WarRoomChecker:WarRoomRows('profmet','blacksmithing')")
+    alt_bracers = find_prof_row(alt_blacksmith, "240–255 · Thorium Bracers")
+    check("the user-owned Blacksmithing fallback is not copied to another character",
+          "Not learned" in (alt_bracers.detail or "") and "Plans: Thorium Bracers" in (alt_bracers.detail or ""), str(alt_bracers.detail))
+    lua.execute("UnitName = function() return 'Mavo Music' end; CheckerDB.professionRecipeSnapshots['Mavo Music-?'].blacksmithing = Harness.savedBlacksmithSnapshot")
     mining_rows = lua.eval("WarRoomChecker:WarRoomRows('profmet','mining')")
-    smelt_status = lua.eval("(function(rows) for _,r in ipairs(rows) do if r.title and r.title:find('Smelt Mithril',1,true) then return r.title .. ' ' .. (r.detail or '') end end return '' end)(WarRoomChecker:WarRoomRows('profmet','mining'))")
-    check("Mining subtab lists this character's learned smelt and live bar-vs-ore price",
-          "Smelt Mithril · Learned" in (smelt_status or "") and "10s 00c per bar" in (smelt_status or ""), str(smelt_status))
-    lua.execute("CheckerDB.professionRecipeSnapshots['Mavo Music-?'].mining.recipes[1].learned = false")
-    blacksmith_no_smelt = lua.eval("WarRoomChecker:WarRoomRows('profmet','blacksmithing')")
-    check("unlearned smelting falls back to the AH bar price in Blacksmithing totals",
-          "Mithril Bar ×56 @ 12s 00c" in (blacksmith_no_smelt[20].detail or "") and "AH bars" in (blacksmith_no_smelt[20].detail or ""),
-          str(blacksmith_no_smelt[20].detail))
+    smelt_status = lua.eval("(function(rows) for _,r in ipairs(rows) do if r.title and r.title:find('Smelt Thorium',1,true) then return r.title .. ' ' .. (r.detail or '') end end return '' end)(WarRoomChecker:WarRoomRows('profmet','mining'))")
+    check("Mining selector lists this character's learned smelt and live ore price", "Smelt Thorium · Learned" in (smelt_status or "") and "10s 86c per bar" in (smelt_status or ""), str(smelt_status))
+    lua.execute("WarRoomDB.professionPlanViews = {blacksmithing='completed'}")
+    blacksmith_history = lua.eval("WarRoomChecker:WarRoomRows('profmet','blacksmithing')")
+    retired_spurs = find_prof_row(blacksmith_history, "Completed · retired at skill 240")
+    check("Completed preserves the user's retired 235–240 Mithril Spurs history", retired_spurs is not None and "11 historical crafts" in (retired_spurs.title or "") and
+          find_prof_row(blacksmith_history, "240–255 · Thorium Bracers") is None, str(retired_spurs and retired_spurs.title))
+    lua.execute("WarRoomDB.professionPlanViews = {blacksmithing='holygrail'}")
+    grail_rows = lua.eval("WarRoomChecker:WarRoomRows('profmet','blacksmithing')")
+    thorium_leggings_plan = find_prof_row(grail_rows, "Thorium Leggings")
+    check("Holy Grail prices unlearned plans from the saved catalog/current scan", thorium_leggings_plan is not None and "AH 12g 00s 00c" in (thorium_leggings_plan.detail or ""),
+          str(thorium_leggings_plan and thorium_leggings_plan.detail))
+    check("Holy Grail excludes Armorsmith-only Imperial Plate progression",
+          find_prof_row(grail_rows, "Imperial Plate Cuirass") is None and "Weaponsmith scope" in (grail_rows[2].title or ""),
+          str(grail_rows[2].title) + " · " + str(find_prof_row(grail_rows, "Imperial Plate Cuirass") and find_prof_row(grail_rows, "Imperial Plate Cuirass").title))
+    lua.execute("WarRoomDB.professionPlanViews = {blacksmithing='remaining'}; WarRoomDB.checkerTab='profmet'; WarRoomDB.planningSubtabs={ah='blacksmithing'}; WarRoom:SetTab('ah'); WarRoom:Refresh()")
+    remaining_button = lua.globals().WarRoomProfMatsViewremaining
+    completed_button = lua.globals().WarRoomProfMatsViewcompleted
+    grail_button = lua.globals().WarRoomProfMatsViewholygrail
+    check("Prof Mats exposes three centered Blacksmithing view buttons",
+          remaining_button.IsShown(remaining_button) is True and completed_button.IsShown(completed_button) is True and grail_button.IsShown(grail_button) is True)
+    centers = [button.x + button.width / 2 for button in (remaining_button, completed_button, grail_button)]
+    check("Blacksmithing view tabs are evenly spaced and centered under the profession selectors",
+          abs((centers[1] - centers[0]) - 128) < 1 and abs((centers[2] - centers[1]) - 128) < 1 and
+          abs(((centers[0] + centers[2]) / 2) - (20 + lua.eval('WarRoom.listWidth') / 2)) < 1,
+          str(centers))
+    completed_button.Click(completed_button)
+    check("Prof Mats view selection persists independently for Blacksmithing", lua.eval("WarRoomDB.professionPlanViews.blacksmithing == 'completed'"))
+    lua.execute("WarRoom:SetPlanningSubtab('ah','alchemy'); WarRoom:Refresh()")
+    check("non-Blacksmithing panes show Remaining/Completed but hide Holy Grail",
+          remaining_button.IsShown(remaining_button) is True and completed_button.IsShown(completed_button) is True and grail_button.IsShown(grail_button) is False)
 
     # closing the AH mid-scan must not leave a dead scan
     lua.execute("Harness.browseResults = {}; Harness.browseFull = false")

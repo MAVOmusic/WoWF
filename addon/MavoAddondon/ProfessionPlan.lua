@@ -66,12 +66,11 @@ P.routes = {
     {207,210,3,'Mithril Plate Bracers',false,{{'Mithril Bar',24},{'Citrine',6}},''},
     {210,225,15,'Mithril Spurs',false,{{'Mithril Bar',60},{'Solid Grinding Stone',45}},''},
     {225,235,17,'Dense Sharpening Stone',false,{{'Dense Stone',17}},''},
-    {235,246,25,'Mithril Spurs',false,{{'Mithril Bar',100},{'Solid Grinding Stone',75}},''},
-    {246,258,17,'Runed Mithril Hammer',false,{{'Mithril Bar',306},{'Core of Earth',34},{'Solid Grinding Stone',17},{'Thick Leather',68}},''},
-    {258,264,8,'Ebon Shiv',false,{{'Mithril Bar',96},{'Truesilver Bar',48},{'Star Ruby',16},{'Solid Grinding Stone',8},{'Thick Leather',16}},''},
-    {264,270,7,'Imperial Plate Bracers',false,{{'Thorium Bar',140},{'Star Ruby',7}},''},
-    {270,290,21,'Girdle of the Dawn',false,{{'Thorium Bar',168},{'Truesilver Bar',126},{'Righteous Orb',21}},''},
-    {290,300,11,'Thorium Leggings',false,{{'Thorium Bar',286},{'Red Power Crystal',44}},''},
+    {240,255,23,'Thorium Bracers',true,{{'Thorium Bar',276},{'Blue Power Crystal',92}},'',235},
+    {255,265,10,'Thorium Boots',true,{{'Thorium Bar',200},{'Rugged Leather',80},{'Green Power Crystal',40}},''},
+    {265,280,15,'Radiant Boots',true,{},''},
+    {280,300,20,'Radiant Leggings',true,{},''},
+
   },
   engineering = {
     {1,19,19,'Rough Blasting Powder',false,{},''},
@@ -87,6 +86,11 @@ P.routes = {
     {130,144,15,'Shadow Goggles',false,{},''},
     {145,149,5,'Minor Recombobulator',false,{},''},
   },
+}
+-- Retired from the personal route at skill 240. The 11 crafts already made are
+-- preserved as history and never appear in Remaining, so no further Spurs are advised.
+P.historyEntries = {
+ blacksmithing = {{low=235, high=240, crafts=11, craft="Mithril Spurs", status="Completed · retired at skill 240"}},
 }
 P.gathering = {
  herbalism = { {1,50,"Peacebloom, Silverleaf; Earthroot from 15","Any starting zone"}, {50,100,"Mageroyal (50), Briarthorn (70), Stranglekelp (85)","Loch Modan, Westfall, Darkshore or Redridge"}, {100,125,"Bruiseweed (100), Wild Steelbloom (115), Grave Moss (120)","Duskwood, Wetlands or Hillsbrad"}, {125,150,"Kingsblood (125), eligible Bruiseweed/Wild Steelbloom","Wetlands, Hillsbrad Foothills, Ashenvale or Stranglethorn Vale"} },
@@ -105,7 +109,32 @@ P.learnables = {
   ["Runed Mithril Hammer"]="Plans: Runed Mithril Hammer",
   ["Imperial Plate Bracers"]="Plans: Imperial Plate Bracers",
   ["Thorium Leggings"]="Plans: Thorium Leggings",
+  ["Thorium Bracers"]="Plans: Thorium Bracers",
+  ["Thorium Boots"]="Plans: Thorium Boots",
+  ["Radiant Boots"]="Plans: Radiant Boots",
+  ["Radiant Leggings"]="Plans: Radiant Leggings",
  },
+}
+-- User-confirmed ownership/history from the Blacksmithing screenshot. This fallback
+-- applies only to Mavo Music and only when there is no live recipe record for the craft.
+P.characterLearnedOverrides = {
+ ["Mavo Music"] = {"Mithril Spurs", "Thorium Bracers", "Thorium Boots", "Radiant Boots", "Radiant Leggings"},
+}
+P.blacksmithingLearnables = {
+ {craft="Thorium Bracers", item="Plans: Thorium Bracers", skill=235},
+ {craft="Thorium Boots", item="Plans: Thorium Boots", skill=235},
+ {craft="Radiant Boots", item="Plans: Radiant Boots", skill=260},
+ {craft="Radiant Leggings", item="Plans: Radiant Leggings", skill=270},
+}
+P.weaponsmithQuest = {
+ {craft="Moonsteel Broadsword", count=4}, {craft="Massive Iron Axe", count=4},
+ {craft="Heavy Mithril Axe", count=2}, {craft="Big Black Mace", count=2},
+}
+P.guideSourceNotes = {
+ ["Thorium Bracers"]="Plan listing/source was not recorded in the saved guide; check the AH or item tooltip.",
+ ["Thorium Boots"]="Plan listing/source was not recorded in the saved guide; check the AH or item tooltip.",
+ ["Radiant Boots"]="Plan listing/source was not recorded in the saved guide; check the AH or item tooltip.",
+ ["Radiant Leggings"]="Plan listing/source was not recorded in the saved guide; check the AH or item tooltip.",
 }
 P.guideTotals = {
  engineering = {
