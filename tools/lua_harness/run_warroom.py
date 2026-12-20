@@ -39,7 +39,7 @@ def main() -> int:
     lua = lupa.LuaRuntime(unpack_returned_tuples=True)
     lua.execute(STUB.read_text(encoding="utf-8"))
     harness = lua.globals().Harness
-    harness.addonVersion = "1.0.4"
+    harness.addonVersion = "1.0.5"
 
     def slot_click(name, button="RightButton"):
         """Click a slot button the way the client does: the mouse event first, then the click.
@@ -70,7 +70,7 @@ def main() -> int:
                       " return chunk(ns, nil) end")
     toc_text = (ADDON / "MavoAddondon.toc").read_text(encoding="utf-8")
     check("addon metadata publishes the Mavo Addondon title", "## Title: Mavo Addondon" in toc_text)
-    check("feature update uses semantic patch version 1.0.4", "## Version: 1.0.4" in toc_text)
+    check("feature update uses semantic patch version 1.0.5", "## Version: 1.0.5" in toc_text)
     check("Checker is bundled in the unified addon load list", "\nChecker.lua\n" in toc_text)
 
     print("Load")
@@ -2164,7 +2164,7 @@ CheckerDB.items = Harness.checkerItemsBefore
     lua.execute("CheckerDB.trainerCosts['journeyman'] = {name='Journeyman',price=10000,trainer='Stormwind trainer'}")
     rank_rows = lua.eval("WarRoomChecker:WarRoomRows('profmet','alchemy')")
     rank_cost_found = lua.eval("(function(rows) for _,r in ipairs(rows) do if r.title and r.title:find('Rank training',1,true) then return r.detail end end return '' end)(WarRoomChecker:WarRoomRows('profmet','alchemy'))")
-    check("Prof Mats includes observed Journeyman trainer cost in the remaining plan", "trainer cost 1g" in (rank_cost_found or "") and "Stormwind trainer" in (rank_cost_found or ""), str(rank_cost_found))
+    check("Prof Mats includes observed Journeyman trainer cost in the remaining plan", "fee 1g" in (rank_cost_found or "") and "Stormwind trainer" in (rank_cost_found or ""), str(rank_cost_found))
     lua.execute("WarRoomDB.character.professions = {{name='Alchemy',current=9,cap=75}}")
     advanced_rows = lua.eval("WarRoomChecker:WarRoomRows('profmet','alchemy')")
     check("completed segments grey out and progress advances to the next required segment",
@@ -2225,6 +2225,39 @@ CheckerDB.items = Harness.checkerItemsBefore
           "Plans: Green Iron Gauntlets" in (blacksmith_139[10].detail or "") and "50s 00c" in (blacksmith_139[10].detail or "") and
           "Vendor Anvil" in (blacksmith_139[11].detail or "") and "15s 00c" in (blacksmith_139[11].detail or ""),
           str(blacksmith_139[10].detail) + " · " + str(blacksmith_139[11].detail))
+    lua.execute("""
+        CheckerDB.items = {
+          {itemID=62201,name="Mithril Bar",price=1200,source="scan",quantity=500,offers={}},
+          {itemID=62202,name="Mithril Ore",price=1000,source="scan",quantity=500,offers={}},
+          {itemID=62203,name="Solid Grinding Stone",price=200,source="scan",quantity=500,offers={}},
+          {itemID=62204,name="Plans: Mithril Spurs",price=80000,source="scan",quantity=1,offers={}},
+        }
+        CheckerDB.professionRecipeSnapshots['Mavo Music-?'].mining = {recipes={
+          {recipeID=62220,name="Smelt Mithril",outputName="Mithril Bar",outputQuantity=1,learned=true,
+           reagents={{itemIDs={62202},name="Mithril Ore",count=1}}}
+        }}
+        CheckerDB.professionRecipeSnapshots['Mavo Music-?'].blacksmithing = {recipes={
+          {recipeID=62221,name="Mithril Spurs",outputName="Mithril Spurs",learned=true,reagents={}}
+        }}
+        WarRoomDB.character.professions = {{name="Blacksmithing",current=240,cap=300},{name="Mining",current=253,cap=300}}
+    """)
+    blacksmith_240 = lua.eval("WarRoomChecker:WarRoomRows('profmet','blacksmithing')")
+    check("Blacksmithing now advances to 300 and shows the active 235–246 segment",
+          "1–300 leveling plan" in (blacksmith_240[1].title or "") and "14/25 crafts remaining" in (blacksmith_240[20].title or "") and
+          "Remaining to 300" in (blacksmith_240[len(blacksmith_240)-1].title or ""),
+          str(blacksmith_240[20].title))
+    check("known Smelt Mithril prices Blacksmithing bars from ore when cheaper",
+          "Mithril Bar ×56 @ 10s 00c" in (blacksmith_240[20].detail or "") and "Smelt Mithril using Mithril Ore ×56" in (blacksmith_240[20].detail or ""),
+          str(blacksmith_240[20].detail))
+    mining_rows = lua.eval("WarRoomChecker:WarRoomRows('profmet','mining')")
+    smelt_status = lua.eval("(function(rows) for _,r in ipairs(rows) do if r.title and r.title:find('Smelt Mithril',1,true) then return r.title .. ' ' .. (r.detail or '') end end return '' end)(WarRoomChecker:WarRoomRows('profmet','mining'))")
+    check("Mining subtab lists this character's learned smelt and live bar-vs-ore price",
+          "Smelt Mithril · Learned" in (smelt_status or "") and "10s 00c per bar" in (smelt_status or ""), str(smelt_status))
+    lua.execute("CheckerDB.professionRecipeSnapshots['Mavo Music-?'].mining.recipes[1].learned = false")
+    blacksmith_no_smelt = lua.eval("WarRoomChecker:WarRoomRows('profmet','blacksmithing')")
+    check("unlearned smelting falls back to the AH bar price in Blacksmithing totals",
+          "Mithril Bar ×56 @ 12s 00c" in (blacksmith_no_smelt[20].detail or "") and "AH bars" in (blacksmith_no_smelt[20].detail or ""),
+          str(blacksmith_no_smelt[20].detail))
 
     # closing the AH mid-scan must not leave a dead scan
     lua.execute("Harness.browseResults = {}; Harness.browseFull = false")

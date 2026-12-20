@@ -59,6 +59,19 @@ P.routes = {
     {139,140,1,'Green Iron Gauntlets',false,{{'Iron Bar',4},{'Small Lustrous Pearl',2},{'Coarse Grinding Stone',2},{'Green Dye',1}},''},
     {140,142,3,'Anvil',false,{{'Bronze Bar',15},{'Coarse Grinding Stone',6},{'Medium Leather',6}},''},
     {142,150,9,'Green Iron Bracers',true,{{'Iron Bar',54},{'Green Dye',9}},''},
+    {150,175,27,'Green Iron Bracers',true,{{'Iron Bar',162},{'Green Dye',27}},''},
+    {175,185,30,'Solid Sharpening Stone',false,{{'Solid Stone',30}},''},
+    {185,190,13,'Truesilver Skeleton Key',false,{{'Truesilver Bar',13},{'Solid Grinding Stone',13}},''},
+    {190,207,19,'Heavy Mithril Gauntlet',false,{{'Mithril Bar',114},{'Mageweave Cloth',76}},''},
+    {207,210,3,'Mithril Plate Bracers',false,{{'Mithril Bar',24},{'Citrine',6}},''},
+    {210,225,15,'Mithril Spurs',false,{{'Mithril Bar',60},{'Solid Grinding Stone',45}},''},
+    {225,235,17,'Dense Sharpening Stone',false,{{'Dense Stone',17}},''},
+    {235,246,25,'Mithril Spurs',false,{{'Mithril Bar',100},{'Solid Grinding Stone',75}},''},
+    {246,258,17,'Runed Mithril Hammer',false,{{'Mithril Bar',306},{'Core of Earth',34},{'Solid Grinding Stone',17},{'Thick Leather',68}},''},
+    {258,264,8,'Ebon Shiv',false,{{'Mithril Bar',96},{'Truesilver Bar',48},{'Star Ruby',16},{'Solid Grinding Stone',8},{'Thick Leather',16}},''},
+    {264,270,7,'Imperial Plate Bracers',false,{{'Thorium Bar',140},{'Star Ruby',7}},''},
+    {270,290,21,'Girdle of the Dawn',false,{{'Thorium Bar',168},{'Truesilver Bar',126},{'Righteous Orb',21}},''},
+    {290,300,11,'Thorium Leggings',false,{{'Thorium Bar',286},{'Red Power Crystal',44}},''},
   },
   engineering = {
     {1,19,19,'Rough Blasting Powder',false,{},''},
@@ -86,7 +99,13 @@ P.learnables = {
  tailoring = { ["Red Linen Vest"]="Pattern: Red Linen Vest", ["Red Linen Bag"]="Pattern: Red Linen Bag", ["Woolen Reagent Bag"]="Pattern: Woolen Reagent Bag", ["Green Woolen Bag"]="Pattern: Green Woolen Bag", ["Heavy Woolen Cloak"]="Pattern: Heavy Woolen Cloak", ["Red Woolen Bag"]="Pattern: Red Woolen Bag", ["Bright Yellow Shirt"]="Pattern: Bright Yellow Shirt", ["Dark Silk Shirt"]="Pattern: Dark Silk Shirt", ["Spider Silk Slippers"]="Pattern: Spider Silk Slippers", ["Shadow Hood"]="Pattern: Shadow Hood" },
  leatherworking = { ["Kodo Hide Bag"]="Pattern: Kodo Hide Bag", ["Cloudy Gustwoven Bracers"]="Pattern: Cloudy Gustwoven Bracers", ["Fine Leather Gloves"]="Pattern: Fine Leather Gloves", ["Hillman's Leather Vest"]="Pattern: Hillman's Leather Vest", ["Dark Leather Gloves"]="Pattern: Dark Leather Gloves", ["Forceful Heavy Armor Kit"]="Pattern: Forceful Heavy Armor Kit" },
  engineering = { ["SAF-T Copper Bomb"]="Schematic: SAF-T Copper Bomb", ["Mechanical Squirrel"]="Schematic: Mechanical Squirrel", ["EZ-Thro Dynamite"]="Schematic: EZ-Thro Dynamite", ["Small Seaforium Charge"]="Schematic: Small Seaforium Charge", ["Shadow Goggles"]="Schematic: Shadow Goggles", ["Minor Recombobulator"]="Schematic: Minor Recombobulator" },
- blacksmithing = { ["Green Iron Gauntlets"]="Plans: Green Iron Gauntlets" },
+ blacksmithing = {
+  ["Green Iron Gauntlets"]="Plans: Green Iron Gauntlets",
+  ["Mithril Spurs"]="Plans: Mithril Spurs",
+  ["Runed Mithril Hammer"]="Plans: Runed Mithril Hammer",
+  ["Imperial Plate Bracers"]="Plans: Imperial Plate Bracers",
+  ["Thorium Leggings"]="Plans: Thorium Leggings",
+ },
 }
 P.guideTotals = {
  engineering = {
@@ -98,7 +117,7 @@ P.guideTotals = {
  },
 }
 P.guideTotalNote = "Engineering totals are minimum full-route quantities from the guide, not allocated to skill segments. Copper Modulator ×40 (or the additional 80 Handful of Copper Bolts to make them) is an either/or AH choice; avoid buying both."
-P.training = { {skill=50, name="Journeyman", requiredLevel=10} }
+P.training = { {skill=50, name="Journeyman", cap=150, requiredLevel=10} }
 -- Copper amounts; these are guide-listed learning fees, not reagent AH prices.
 P.learnCosts = {
  blacksmithing = {
@@ -108,10 +127,27 @@ P.learnCosts = {
   ["Iron Buckle"]={price=250,sourceType="Trainer"},
   ["Anvil"]={price=1500,sourceType="Vendor",sourceName="Happy Camper · Dun Morogh"},
   ["Green Iron Bracers"]={price=1000,sourceType="Trainer"},
+  ["Solid Sharpening Stone"]={price=2500,sourceType="Trainer"},
+  ["Truesilver Skeleton Key"]={price=2500,sourceType="Trainer"},
+  ["Heavy Mithril Gauntlet"]={price=5000,sourceType="Trainer"},
+  ["Mithril Plate Bracers"]={price=6000,sourceType="Vendor",sourceName="Harggan · The Hinterlands"},
+  ["Dense Sharpening Stone"]={price=10000,sourceType="Trainer"},
+  ["Ebon Shiv"]={price=10000,sourceType="Vendor",sourceName="Magnus Frostwake · Western Plaguelands"},
+  ["Girdle of the Dawn"]={price=22000,sourceType="Vendor",sourceName="Quartermaster Miranda Breechlock · Eastern Plaguelands"},
  },
 }
-P.trainingCosts = { blacksmithing = { Apprentice=10, Journeyman=500 } }
+P.trainingCosts = { blacksmithing = { Apprentice=10, Journeyman=500, Expert=5000, Artisan=50000 } }
+P.rankTargets = { blacksmithing = { {name="Journeyman",cap=150,skill=50}, {name="Expert",cap=225,skill=125}, {name="Artisan",cap=300,skill=200} } }
+P.targets = { blacksmithing = 300 }
 P.craftScaling = { blacksmithing = true }
+P.learnNotes = { blacksmithing = { ["Imperial Plate Bracers"]="Quest source: Imperial Plate Bracer" } }
+P.smeltBars = {
+ {bar="Copper Bar",recipe="Smelt Copper"}, {bar="Tin Bar",recipe="Smelt Tin"},
+ {bar="Bronze Bar",recipe="Smelt Bronze"}, {bar="Silver Bar",recipe="Smelt Silver"},
+ {bar="Iron Bar",recipe="Smelt Iron"}, {bar="Gold Bar",recipe="Smelt Gold"},
+ {bar="Steel Bar",recipe="Smelt Steel"}, {bar="Mithril Bar",recipe="Smelt Mithril"},
+ {bar="Truesilver Bar",recipe="Smelt Truesilver"}, {bar="Thorium Bar",recipe="Smelt Thorium"},
+}
 P.blacksmithingNote = "The source route row 142–175 is prorated to an estimated 9 crafts through skill 150. Skill-up results can vary; watch live skill and stop at 150."
 _G.WarRoomProfessionPlan = P
 return P
