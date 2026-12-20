@@ -1,11 +1,11 @@
 # Mavo Addondon
 
-Mavo Addondon 1.0.3 — character planning, Auction House analysis, shopping, and the live Fishing journal/HUD. Checker is included in this addon; the standalone Checker addon is not required and should be disabled while using the bundled copy to avoid duplicate Checker panels. The custom bags/bank pane is dormant; use Bagnon or Blizzard's inventory UI.
+Mavo Addondon 1.0.4 — character planning, Auction House analysis, shopping, and the live Fishing journal/HUD. Checker is included in this addon; the standalone Checker addon is not required and should be disabled while using the bundled copy to avoid duplicate Checker panels. The custom bags/bank pane is dormant; use Bagnon or Blizzard's inventory UI.
 
 ## Install
 
-1. Remove or disable the older `WarRoom` addon folder to avoid loading both copies. Keep the saved variables; Mavo Addondon 1.0.3 reuses them.
-2. Put the `MavoAddondon` folder into `World of Warcraft\_forever_\Interface\AddOns\` (or unzip `release/MavoAddondon-1.0.3.zip` there — it contains that folder).
+1. Remove or disable the older `WarRoom` addon folder to avoid loading both copies. Keep the saved variables; Mavo Addondon 1.0.4 reuses them.
+2. Put the `MavoAddondon` folder into `World of Warcraft\_forever_\Interface\AddOns\` (or unzip `release/MavoAddondon-1.0.4.zip` there — it contains that folder).
 3. **Restart the client** (a renamed addon folder is not picked up by `/reload`).
 4. Type `/wr`; the legacy slash commands and saved data are retained for compatibility.
 
@@ -22,7 +22,7 @@ Mavo Addondon 1.0.3 — character planning, Auction House analysis, shopping, an
 | **Professions** | Live character level/class/spec, legacy talent-tree point totals, and profession ranks/caps; workbook **Roadmap** and **Legacy Points** subtabs are explicitly references. |
 | **Levelling/Gold** | Compact **Gold Farms**, **Trunk Routes**, **Milestones**, and **Perks** subtabs. Farm bands are filtered by the active level; trunk-route suggestions require a live Fishing rank and matching level band. Workbook routes remain estimates. |
 
-On every login/reload, the addon scans the active character's name, class, level, specialization, talent-tree points, equipped items, and profession skill/cap data; **Scan Me** repeats that character scan. New characters show an explicit no-professions-found state rather than inheriting the workbook character's ranks. Opening the Auction House shows War Room on its Auction tab. Use **Scan AH** to page the Auction House with the native browse API; Checker updates when that scan completes. It may take time, and the panel refreshes from the completed scan. Auctionator is optional and is read only when explicitly requested. Prof Mats imports the documented 1–150 craft routes, shows character skill and learned-recipe state, and estimates remaining segment totals from the latest in-addon AH scan plus observed trainer/recipe-item costs. Open each profession window to refresh that character's live recipe list. Gathering routes are shown without AH craft costs; the source guide has no Blacksmithing 1–150 step table, and Engineering's source lists route-wide material totals rather than per-step reagents.
+On every login/reload, the addon scans the active character's name, class, level, specialization, talent-tree points, equipped items, and profession skill/cap data; **Scan Me** repeats that character scan. New characters show an explicit no-professions-found state rather than inheriting the workbook character's ranks. Opening the Auction House shows War Room on its Auction tab. Use **Scan AH** to page the Auction House with the native browse API; Checker updates when that scan completes. It may take time, and the panel refreshes from the completed scan. Auctionator is optional and is read only when explicitly requested. Prof Mats imports the documented 1–150 craft routes, shows character skill and learned-recipe state, and estimates remaining segment totals from the latest in-addon AH scan plus observed trainer/recipe-item costs. Open each profession window to refresh that character's live recipe list. Gathering routes are shown without AH craft costs; Blacksmithing now uses the saved Timesaver 1–150 route; its final 142–175 band is prorated and should be checked against live skill-ups. Engineering's source lists route-wide material totals rather than per-step reagents.
 
 **Left-click a row** = mark it done. **Right-click** = skip it. The action bar does the same for the
 next open milestone, plus `Next`, `Reset` and `Help`. Progress is saved per character in `WarRoomDB`.

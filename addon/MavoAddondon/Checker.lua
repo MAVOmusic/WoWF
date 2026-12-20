@@ -1552,6 +1552,10 @@ local function LearnableCost(professionKey, craftName, recipe)
 			end
 		end
 	end
+	local guideCost = P.learnCosts and P.learnCosts[professionKey] and P.learnCosts[professionKey][craftName]
+	if not source and guideCost then
+		source = {price=guideCost.price, sourceType=guideCost.sourceType, sourceName=guideCost.sourceName or "Timesaver guide fee"}
+	end
 	return source, recipe and recipe.learned == true and "Learned" or "Not Learned Yet", learnableName
 end
 
@@ -1602,6 +1606,9 @@ local function ProfessionMaterialRows(professionKey)
 		local isNext = index == nextRequired
 		local remaining
 		if done then remaining = 0
+		elseif active and P.craftScaling and P.craftScaling[professionKey] then
+			local span = math.max(1, high - low)
+			remaining = math.max(0, math.min(plannedCrafts, math.ceil(plannedCrafts * (high - current) / span)))
 		elseif active then remaining = math.max(0, math.min(plannedCrafts, high - current))
 		else remaining = plannedCrafts end
 		local recipe = LiveRecipeForCraft(professionKey, craftName)
@@ -1621,7 +1628,7 @@ local function ProfessionMaterialRows(professionKey)
 			(learnableName and (": " .. learnableName) or "") .. "|r" or
 			(RED .. "Not Learned Yet" .. "|r" .. (learnableName and (" · " .. learnableName) or ""))
 		if not done and learnedState ~= "Learned" then
-			if learnCost then detailParts[#detailParts+1] = "Trainer " .. (learnableName or craftName) .. " · " .. Money(learnCost.price) .. " (" .. (learnCost.sourceType or "Trainer") .. ")" end
+			if learnCost then detailParts[#detailParts+1] = (learnCost.sourceType or "Trainer") .. " " .. (learnableName or craftName) .. " · " .. Money(learnCost.price) .. (learnCost.sourceName and (" · " .. learnCost.sourceName) or "") end
 			if learnPrice then detailParts[#detailParts+1] = "AH " .. learnableName .. " · " .. Money(learnPrice) end
 			if not learnCost and not learnPrice then
 				detailParts[#detailParts+1] = "Learn " .. (learnableName or craftName) .. " · trainer/AH learn price not observed"
@@ -1696,6 +1703,12 @@ local function ProfessionMaterialRows(professionKey)
 			detail=table.concat(guideParts," · ") .. " · " .. (guideKnown and Money(guideCosts) or (Money(guideCosts).." + unpriced")) ..
 			" · " .. (P.guideTotalNote or "Quantities are full-route source totals, not skill-adjusted."),kind="checker-header"}
 	end
+	local professionTraining = P.trainingCosts and P.trainingCosts[professionKey] or {}
+	if current <= 0 and cap <= 0 and professionTraining.Apprentice then
+		local apprenticeCost = professionTraining.Apprentice
+		totalCost = totalCost + apprenticeCost
+		rows[#rows+1] = {title=GOLD.."Apprentice training · learn at skill 1|r",detail="Guide-listed trainer fee "..Money(apprenticeCost).." · included in remaining total",kind="checker-header"}
+	end
 	local trainingCost, trainingName
 	if cap < 150 then
 		for key, record in pairs(db.trainerCosts or {}) do
@@ -1705,6 +1718,10 @@ local function ProfessionMaterialRows(professionKey)
 				trainingName = type(record)=="table" and (record.trainer or record.sourceName)
 				break
 			end
+		end
+		if not trainingCost then
+			trainingCost = SafeNumber(professionTraining.Journeyman)
+			if trainingCost then trainingName = "Timesaver guide fee" end
 		end
 		if trainingCost then totalCost = totalCost + trainingCost; rows[#rows+1]={title=GOLD.."Rank training · Journeyman at skill 50|r",detail="Character level 10+ · trainer cost "..Money(trainingCost)..(trainingName and (" · "..trainingName) or "").." · included in remaining total",kind="checker-header"}
 		else rows[#rows+1]={title=GOLD.."Rank training · Journeyman at skill 50|r",detail="Character level 10+ · trainer price not observed yet; visit the trainer. Rank cost not included in priced subtotal.",kind="checker-header"}; totalKnown=false end

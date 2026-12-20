@@ -102,6 +102,27 @@ For a pure AH session, buy the cured hides and intermediate Fine Leather Tunics/
 
 ---
 
+## Blacksmithing — Timesaver route, 1–150
+
+This route is read from the saved Timesaver guide link in `docs/timesaver-profession-links.md`, stopping at Journeyman skill 150. The guide’s final row spans 142–175, so this 1–150 plan prorates its 36 Green Iron Bracers to an **estimated 9 crafts** (8 of 33 skill points, rounded up); use the live skill-up results and stop at 150. Do not interpret guide AH market totals as current. Price reagents and the Plans item from the current in-addon AH scan.
+
+| Skill | Craft | Crafts to 150 | Reagents for the step | Learning source / fee listed |
+|---|---|---:|---|---|
+| 1–40 | Rough Sharpening Stone | 53 | Rough Stone ×53 | Trainer; Apprentice training at 1, 10c |
+| 40–85 | Rough Grinding Stone | 177 | Rough Stone ×354 | Trainer, 1s |
+| 85–100 | Rough Bronze Leggings | 15 | Bronze Bar ×90 | Trainer, 3s |
+| 100–111 | Heavy Sharpening Stone | 19 | Heavy Stone ×19 | Trainer, 10s |
+| 111–125 | Rough Bronze Leggings | 15 | Bronze Bar ×90 | Already learned above |
+| 125–129 | Iron Buckle | 7 | Iron Bar ×7 | Trainer, 2s 50c |
+| 129–139 | Rough Bronze Leggings | 19 | Bronze Bar ×114 | Already learned above |
+| 139–140 | Green Iron Gauntlets | 1 | Iron Bar ×4; Small Lustrous Pearl ×2; Coarse Grinding Stone ×2; Green Dye ×1 | Plans: Green Iron Gauntlets · AH listing; guide snapshot 30s 64c |
+| 140–142 | Anvil | 3 | Bronze Bar ×15; Coarse Grinding Stone ×6; Medium Leather ×6 | Happy Camper, Dun Morogh · 15s |
+| 142–150 | Green Iron Bracers | 9 estimated | Iron Bar ×54; Green Dye ×9 | Trainer, 10s; original guide row is 142–175 ×36 |
+
+**Full-route minimum shopping totals to 150:** Rough Stone ×407; Bronze Bar ×309; Heavy Stone ×19; Iron Bar ×65; Small Lustrous Pearl ×2; Coarse Grinding Stone ×8; Green Dye ×10; Medium Leather ×6. Recipe/learning checklist: Rough Sharpening Stone, Rough Grinding Stone, Rough Bronze Leggings, Heavy Sharpening Stone, Iron Buckle, Plans: Green Iron Gauntlets, Anvil, and Green Iron Bracers. Journeyman training at 50 raises the cap to 150; the guide lists 5s. Use current scanned AH prices for the Plans and all reagents; confirm any trainer/vendor fees in-game because the guide’s market snapshot is not an addon quote. At skill 150, stop; Expert is outside this first step.
+
+---
+
 ## Engineering — route warning before spending
 
 The Forever leveling planner's low-input route from build data is **not guaranteed throughout**: it labels the 30–44 Rough Dynamite, 45–51/52–54 Copper Bolts, 55–59 SAF-T Copper Bomb and 60–74 Rough Copper Bomb windows yellow/green. The listed craft counts for these are minimum/best-case counts. If you want every point guaranteed, do not blindly buy this bridge's minimums. Check the recipe color in-game; craft only an orange recipe for guaranteed points, and test alternatives one craft at a time.
