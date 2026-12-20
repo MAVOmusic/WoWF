@@ -1639,6 +1639,98 @@ local function QuoteDescription(quote)
 	return table.concat(smelts," + ") .. (#parts > 0 and (" using " .. table.concat(parts," + ")) or "")
 end
 
+local function MaterialEquivalences(smeltRecipes, scanByID)
+	local P = _G.WarRoomProfessionPlan or {}
+	local family = {}
+	local function AddFamily(barName, oreName)
+		local key = Normalize(barName)
+		if key ~= "" and Normalize(oreName) ~= "" then
+			family[key], family[Normalize(oreName)] = key, key
+		end
+	end
+	for _, bar in ipairs(P.smeltBars or {}) do
+		local recipe = smeltRecipes and smeltRecipes[Normalize(bar.bar)]
+		if recipe and #(recipe.reagents or {}) == 1 then
+			local reagent = recipe.reagents[1]
+			local reagentName = reagent.name
+			if not reagentName then
+				for _, id in ipairs(reagent.itemIDs or {}) do
+					local scanned = scanByID and scanByID[id]
+					local info = not scanned and ItemInfo(id) or nil
+					reagentName = (scanned and scanned.name) or (info and info.name)
+					if reagentName then break end
+				end
+			end
+			local outputCount = SafeNumber(recipe.outputQuantity) or 1
+			local inputCount = SafeNumber(reagent.count) or 1
+			if type(reagentName) == "string" and reagentName:lower():find("ore", 1, true) and
+				outputCount == inputCount then
+				AddFamily(bar.bar, reagentName)
+			end
+		end
+	end
+	-- Thorium smelting is one ore for one bar. Keep this equivalence useful even
+	-- before a Mining recipe snapshot has been captured for this character.
+	AddFamily("Thorium Bar", "Thorium Ore")
+	return family
+end
+
+local function BuildMaterialInventory(smeltRecipes, scanByID)
+	local WR = _G.WarRoom
+	local family = MaterialEquivalences(smeltRecipes, scanByID)
+	local stock, bankIncluded = {}, false
+	local function AddStack(item)
+		if type(item) ~= "table" then return end
+		local itemID = SafeNumber(item.itemID)
+		local info = itemID and ItemInfo(itemID) or nil
+		local name = NameFromLink(item.itemLink or item.hyperlink) or (info and info.name)
+		local count = SafeNumber(item.stackCount) or SafeNumber(item.count) or 1
+		local key = type(name) == "string" and Normalize(name) or ""
+		if key ~= "" and count > 0 then
+			key = family[key] or key
+			stock[key] = (stock[key] or 0) + count
+		end
+	end
+	local function AddContainer(bag, slots)
+		if type(WR) ~= "table" or type(WR.ContainerItem) ~= "function" then return end
+		for slot = 1, math.max(0, tonumber(slots) or 0) do
+			local ok, item = pcall(WR.ContainerItem, bag, slot)
+			if ok then AddStack(item) end
+		end
+	end
+	if type(WR) == "table" and type(WR.ContainerSlots) == "function" then
+		local maxBag = SafeNumber(_G.NUM_BAG_SLOTS) or 4
+		for bag = 0, maxBag do
+			local ok, slots = pcall(WR.ContainerSlots, bag)
+			if ok then AddContainer(bag, slots) end
+		end
+		if type(WR.BankIsOpen) == "function" and type(WR.BankHolders) == "function" then
+			local okOpen, isOpen = pcall(WR.BankIsOpen, WR)
+			if okOpen and isOpen then
+				local okHolders, holders = pcall(WR.BankHolders, WR)
+				if okHolders and type(holders) == "table" then
+					for _, holder in ipairs(holders) do
+						if type(holder) == "table" then
+							AddContainer(holder.bag, holder.slots)
+						bankIncluded = true
+						end
+					end
+				end
+			end
+		end
+	end
+	return stock, family, bankIncluded
+end
+
+local function UseOwnedMaterials(stock, family, name, required)
+	local normalized = Normalize(name)
+	local key = family[normalized] or normalized
+	local held = math.max(0, SafeNumber(stock[key]) or 0)
+	local used = math.min(required, held)
+	stock[key] = held - used
+	return required - used, used
+end
+
 local function MiningSmeltRows(scanItems)
 	local P = _G.WarRoomProfessionPlan or {}
 	local smeltIndex, byID, snapshot = BuildSmeltRecipeIndex(scanItems)
@@ -1841,6 +1933,7 @@ local function ProfessionMaterialRows(professionKey)
 		if item.source == "scan" then scanItems[#scanItems + 1] = item end
 	end
 	local smeltIndex, scanByID = BuildSmeltRecipeIndex(scanItems)
+	local materialStock, materialFamilies, bankMaterialsIncluded = BuildMaterialInventory(smeltIndex, scanByID)
 	local rows = {
 		{isHeader=true,title=GOLD .. display .. " - 1 - " .. targetSkill ..
 			(professionKey == "blacksmithing" and " - Weaponsmith path" or "") .. "|r",kind="checker-header"},
@@ -1966,7 +2059,6 @@ local function ProfessionMaterialRows(professionKey)
 				local quoteName = item and item.name or material.name
 				local quote = QuoteMaterial(quoteName, count, scanItems, scanByID, smeltIndex, {})
 				if quote then
-					segmentCost = segmentCost + quote.cost
 					local components = {}
 					for name, quantity in pairs(quote.components or {}) do components[#components+1] = {name=name,count=quantity} end
 					table.sort(components, function(a,b) return a.name < b.name end)
@@ -1975,14 +2067,22 @@ local function ProfessionMaterialRows(professionKey)
 						materialText[#materialText+1] = material.name .. " ×" .. count .. " · price unavailable"
 					else
 						for _, component in ipairs(components) do
+							local needed, owned = component.count, 0
+						if view == "remaining" and not done then
+							needed, owned = UseOwnedMaterials(materialStock, materialFamilies, component.name, component.count)
+						end
+						if needed > 0 then
 							local componentItem = FindScannedItem(component.name, scanItems)
 						local unit = componentItem and SafeNumber(componentItem.price)
+							local ownedNote = owned > 0 and (" (" .. owned .. " owned" .. (bankMaterialsIncluded and ", bank counted" or "") .. ")") or ""
 						if unit then
-								materialText[#materialText+1] = string.format("%s ×%d - %s",
-								component.name, component.count, Money(unit * component.count))
+							segmentCost = segmentCost + unit * needed
+							materialText[#materialText+1] = string.format("%s ×%d%s - %s",
+								component.name, needed, ownedNote, Money(unit * needed))
 						else
 							segmentKnown = false
-							materialText[#materialText+1] = component.name .. " ×" .. component.count .. " · price unavailable"
+							materialText[#materialText+1] = component.name .. " ×" .. needed .. ownedNote .. " · price unavailable"
+						end
 						end
 					end
 					end
@@ -2572,15 +2672,39 @@ local function QueueAuctionatorBridge()
 	end
 end
 
+local materialRefreshQueued = false
+local function QueueMaterialRefresh()
+	if not EMBEDDED or materialRefreshQueued then return end
+	local warRoomDB = _G.WarRoomDB or {}
+	if warRoomDB.tab ~= "ah" or warRoomDB.checkerTab ~= "profmet" then return end
+	materialRefreshQueued = true
+	local function RefreshMaterials()
+		materialRefreshQueued = false
+		local warRoom = _G.WarRoom
+		if warRoom and type(warRoom.Refresh) == "function" then pcall(warRoom.Refresh, warRoom) end
+	end
+	if _G.C_Timer and type(_G.C_Timer.After) == "function" then
+		_G.C_Timer.After(0.15, RefreshMaterials)
+	else
+		RefreshMaterials()
+	end
+end
+
 for _, event in ipairs({ "ADDON_LOADED", "PLAYER_LOGIN", "GET_ITEM_INFO_RECEIVED",
 	"MERCHANT_SHOW", "MERCHANT_UPDATE", "TRAINER_SHOW", "TRAINER_UPDATE",
 	"TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_DATA_SOURCE_CHANGED",
-	"AUCTION_HOUSE_CLOSED" }) do
+	"BAG_UPDATE", "BAG_UPDATE_DELAYED", "BANKFRAME_OPENED", "BANKFRAME_CLOSED",
+	"PLAYERBANKSLOTS_CHANGED", "AUCTION_HOUSE_CLOSED" }) do
 	pcall(function() events:RegisterEvent(event) end)
 end
 
 events:SetScript("OnEvent", function(_, event, arg1, arg2)
-	if event == "AUCTION_HOUSE_CLOSED" then
+	if event == "BAG_UPDATE" or event == "BAG_UPDATE_DELAYED" or
+		event == "BANKFRAME_OPENED" or event == "BANKFRAME_CLOSED" or
+		event == "PLAYERBANKSLOTS_CHANGED" then
+		QueueMaterialRefresh()
+		return
+	elseif event == "AUCTION_HOUSE_CLOSED" then
 		if C.auctionatorImportPending then
 			C.auctionatorDatabaseChanged = false
 			FinishAuctionatorImport()

@@ -39,7 +39,7 @@ def main() -> int:
     lua = lupa.LuaRuntime(unpack_returned_tuples=True)
     lua.execute(STUB.read_text(encoding="utf-8"))
     harness = lua.globals().Harness
-    harness.addonVersion = "1.0.7"
+    harness.addonVersion = "1.0.8"
 
     def slot_click(name, button="RightButton"):
         """Click a slot button the way the client does: the mouse event first, then the click.
@@ -70,7 +70,7 @@ def main() -> int:
                       " return chunk(ns, nil) end")
     toc_text = (ADDON / "MavoAddondon.toc").read_text(encoding="utf-8")
     check("addon metadata publishes the Mavo Addondon title", "## Title: Mavo Addondon" in toc_text)
-    check("feature update uses semantic patch version 1.0.7", "## Version: 1.0.7" in toc_text)
+    check("feature update uses semantic patch version 1.0.8", "## Version: 1.0.8" in toc_text)
     check("Checker is bundled in the unified addon load list", "\nChecker.lua\n" in toc_text)
 
     print("Load")
@@ -2300,6 +2300,46 @@ CheckerDB.items = Harness.checkerItemsBefore
     for route_label in ("255–265 · Thorium Boots", "265–280 · Radiant Boots", "280–300 · Radiant Leggings"):
         check("personal route includes " + route_label,
               find_prof_row(blacksmith_240, route_label) is not None, route_label)
+    lua.execute("""
+        Harness.savedMaterialBags = Harness.bags
+        Harness.bags = {
+          [0] = {[1]={itemID=62206,count=3}, [2]={itemID=62214,count=56}},
+          [-1] = {[1]={itemID=62205,count=5}},
+        }
+        Harness.items[62205] = {name="Thorium Bar"}
+        Harness.items[62206] = {name="Thorium Ore"}
+        Harness.items[62214] = {name="Blue Power Crystal"}
+        WarRoom.savedBankIsOpen = WarRoom.BankIsOpen
+        WarRoom.savedBankHolders = WarRoom.BankHolders
+        WarRoom.BankIsOpen = function() return true end
+        WarRoom.BankHolders = function() return {{bag=-1,slots=1}} end
+        WarRoomDB.character.professions = {{name="Blacksmithing",current=243,cap=300},{name="Mining",current=253,cap=300}}
+    """)
+    owned_rows = lua.eval("WarRoomChecker:WarRoomRows('profmet','blacksmithing')")
+    owned_bracers = find_prof_row(owned_rows, "240–255 · Thorium Bracers")
+    check("Prof Mats subtracts backpack ore, bank bars, and owned crystals before pricing the bracers",
+          "Thorium Ore ×160 (8 owned, bank counted) - 17g 37s 60c" in (owned_bracers.detail or "") and
+          "Blue Power Crystal" not in (owned_bracers.detail or "") and
+          "17g 37s 60c left" in (owned_bracers.title or ""),
+          str(owned_bracers.title) + " · " + str(owned_bracers.detail))
+    lua.execute("""
+        WarRoomDB.tab = "ah"
+        WarRoomDB.checkerTab = "profmet"
+        WarRoomDB.planningSubtabs = {ah="blacksmithing"}
+        Harness.bags[0][2].count = 55
+    """)
+    harness.FireEventOn(harness, "CheckerEvents", "BAG_UPDATE", 0)
+    changed_rows = lua.eval("WarRoomChecker:WarRoomRows('profmet','blacksmithing')")
+    changed_bracers = find_prof_row(changed_rows, "240–255 · Thorium Bracers")
+    check("BAG_UPDATE refreshes the material remaining count", "Blue Power Crystal ×1 (55 owned, bank counted) - 5s 00c" in
+          (changed_bracers.detail or ""), str(changed_bracers.detail))
+    lua.execute("""
+        Harness.bags = Harness.savedMaterialBags
+        WarRoom.BankIsOpen = WarRoom.savedBankIsOpen
+        WarRoom.BankHolders = WarRoom.savedBankHolders
+        WarRoom.savedBankIsOpen = nil
+        WarRoom.savedBankHolders = nil
+    """)
     quest_prep = find_prof_row(blacksmith_240, "Weaponsmith prep")
     quest_giver = find_prof_row(blacksmith_240, "Quest: Ironus Coldsteel")
     turn_in = find_prof_row(blacksmith_240, "Turn in")
