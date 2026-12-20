@@ -1,0 +1,91 @@
+-- Route data transcribed from docs/profession-leveling-1-150.md.
+-- Format: skill start, skill end, craft count, craft name, approximate flag, reagents, color.
+local P = {}
+P.routes = {
+  alchemy = {
+    {1,9,9,'Minor Arcane Elixir',false,{{'Peacebloom',9}, {'Empty Vial',9}},''},
+    {10,24,15,'Elixir of Minor Defense',false,{{'Silverleaf',15}, {'Peacebloom',15}, {'Empty Vial',15}},''},
+    {25,29,5,'Minor Mageblood Elixir',false,{{'Mageroyal',10}, {'Empty Vial',5}},''},
+    {30,54,25,'Elixir of Minor Defense',false,{{'Silverleaf',25}, {'Peacebloom',25}, {'Empty Vial',25}},''},
+    {55,79,25,'Elixir of Minor Agility',false,{{'Swiftthistle',25}, {'Silverleaf',25}, {'Empty Vial',25}},''},
+    {80,89,10,'Swiftness Potion',false,{{'Swiftthistle',10}, {'Briarthorn',10}, {'Empty Vial',10}},''},
+    {90,119,30,'Elixir of Giant Growth',false,{{'Deviate Fish',30}, {'Earthroot',30}, {'Empty Vial',30}},''},
+    {120,129,10,'Holy Protection Potion',false,{{'Bruiseweed',10}, {'Swiftthistle',10}, {'Empty Vial',10}},''},
+    {130,144,15,'Potion of Poison Cleansing',false,{{'Large Venom Sac',15}, {'Bruiseweed',15}, {'Leaded Vial',15}},''},
+    {145,149,5,'Shadow Protection Potion',false,{{'Grave Moss',5}, {'Kingsblood',5}, {'Leaded Vial',5}},''},
+  },
+  enchanting = {
+    {1,19,19,'Enchant Bracer – Inferior Stamina',false,{{'Mote of Magic',19}},''},
+    {20,79,60,'Enchant Bracer – Minor Deflect',false,{{'Lesser Magic Essence',60}},''},
+    {80,104,25,'Enchant Bracer – Minor Spirit',false,{{'Lesser Magic Essence',25}},''},
+    {105,109,5,'Enchant Bracer – Minor Intellect',false,{{'Lesser Magic Essence',5}},''},
+    {110,134,25,'Enchant Cloak – Minor Agility',false,{{'Lesser Astral Essence',25}},''},
+    {135,144,10,'Enchant Bracer – Lesser Spirit',false,{{'Lesser Astral Essence',10}},''},
+    {145,149,5,'Enchant Bracer – Lesser Strength',false,{{'Soul Dust',5}},''},
+  },
+  tailoring = {
+    {1,24,24,'Bolt of Linen Cloth',false,{{'Linen Cloth',48}},''},
+    {25,34,10,'Linen Cloak',false,{{'Bolt of Linen Cloth',10}, {'Coarse Thread',10}},''},
+    {35,39,5,'Simple Linen Pants',false,{{'Bolt of Linen Cloth',5}, {'Coarse Thread',5}},''},
+    {40,59,20,'Red Linen Vest',false,{{'Bolt of Linen Cloth',60}, {'Coarse Thread',20}, {'Red Dye',20}},''},
+    {60,69,10,'Red Linen Bag',false,{{'Bolt of Linen Cloth',40}, {'Fine Thread',10}, {'Red Dye',10}},''},
+    {70,74,5,'Woolen Reagent Bag',false,{{'Bolt of Woolen Cloth',15}, {'Fine Thread',5}, {'Cerulean Dye',5}},''},
+    {75,99,25,'Green Woolen Bag',false,{{'Bolt of Woolen Cloth',125}, {'Green Dye',25}, {'Fine Thread',25}},''},
+    {100,104,5,'Heavy Woolen Cloak',false,{{'Bolt of Woolen Cloth',15}, {'Fine Thread',10}, {'Small Lustrous Pearl',10}},''},
+    {105,109,5,'Red Woolen Bag',false,{{'Bolt of Woolen Cloth',25}, {'Red Dye',5}, {'Fine Thread',5}},''},
+    {110,119,10,'Bright Yellow Shirt',false,{{'Bolt of Silk Cloth',10}, {'Yellow Dye',10}, {'Fine Thread',10}},''},
+    {120,129,10,'Dark Silk Shirt',false,{{'Bolt of Silk Cloth',20}, {'Gray Dye',20}, {'Fine Thread',10}},''},
+    {130,134,5,'Spider Silk Slippers',false,{{'Bolt of Silk Cloth',15}, {"Spider's Silk",5}, {'Fine Thread',10}},''},
+    {135,149,15,'Shadow Hood',false,{{'Bolt of Silk Cloth',60}, {'Silken Thread',15}, {'Shadow Oil',15}},''},
+  },
+  leatherworking = {
+    {1,29,29,'Light Armor Kit',false,{{'Light Leather',29}},''},
+    {30,39,10,'Handstitched Leather Boots',false,{{'Light Leather',20}, {'Coarse Thread',10}},''},
+    {40,49,10,'Kodo Hide Bag',false,{{'Thin Kodo Leather',30}, {'Light Leather',40}, {'Coarse Thread',10}},''},
+    {50,54,5,'Cloudy Gustwoven Bracers',false,{{'Light Leather',20}, {'Coarse Thread',15}},''},
+    {55,74,20,'Fine Leather Gloves',false,{{'Cured Light Hide',20}, {'Light Leather',80}, {'Coarse Thread',40}},''},
+    {75,94,20,"Hillman's Leather Vest",false,{{'Fine Leather Tunic',20}, {'Cured Light Hide',40}, {'Coarse Thread',40}},''},
+    {95,139,45,'Dark Leather Gloves',false,{{'Fine Leather Gloves',45}, {'Cured Medium Hide',45}, {'Fine Thread',45}, {'Gray Dye',45}},''},
+    {140,149,10,'Forceful Heavy Armor Kit',false,{{'Heavy Armor Kit',10}, {'Soul Dust',20}, {'Elixir of Giant Growth',20}},''},
+  },
+  engineering = {
+    {1,19,19,'Rough Blasting Powder',false,{},''},
+    {20,29,10,'Rough Dynamite',false,{},''},
+    {30,44,15,'Rough Dynamite',true,{},'yellow'},
+    {45,51,7,'Handful of Copper Bolts',true,{},'yellow'},
+    {52,54,3,'Handful of Copper Bolts',true,{},'green'},
+    {55,59,5,'SAF-T Copper Bomb',true,{},'yellow'},
+    {60,74,15,'Rough Copper Bomb',true,{},'yellow'},
+    {75,99,25,'Mechanical Squirrel',false,{},''},
+    {100,114,15,'EZ-Thro Dynamite',false,{},''},
+    {115,129,15,'Small Seaforium Charge',false,{},''},
+    {130,144,15,'Shadow Goggles',false,{},''},
+    {145,149,5,'Minor Recombobulator',false,{},''},
+  },
+}
+P.gathering = {
+ herbalism = { {1,50,"Peacebloom, Silverleaf; Earthroot from 15","Any starting zone"}, {50,100,"Mageroyal (50), Briarthorn (70), Stranglekelp (85)","Loch Modan, Westfall, Darkshore or Redridge"}, {100,125,"Bruiseweed (100), Wild Steelbloom (115), Grave Moss (120)","Duskwood, Wetlands or Hillsbrad"}, {125,150,"Kingsblood (125), eligible Bruiseweed/Wild Steelbloom","Wetlands, Hillsbrad Foothills, Ashenvale or Stranglethorn Vale"} },
+ mining = { {1,65,"Copper; smelt only while orange","Starting zone, then Loch Modan/Redridge"}, {65,125,"Tin and Silver; Copper where orange; Bronze smelting","Loch Modan, Redridge, Ashenvale or Wetlands"}, {125,150,"Iron Deposit; smelt only while orange, then mine orange Iron nodes","Arathi Highlands, Desolace, Stranglethorn Vale or Thousand Needles"} },
+ skinning = { {1,75,"Skin starter-zone beasts","Starter zones"}, {75,130,"Skin beasts appropriate to current skill","Loch Modan and questing zones"}, {130,150,"Use suitable beasts; level-30 animals require 150 skill","Wetlands, Duskwood or Hillsbrad"} },
+}
+P.learnables = {
+ alchemy = { ["Minor Mageblood Elixir"]="Recipe: Minor Mageblood Elixir", ["Elixir of Giant Growth"]="Recipe: Elixir of Giant Growth", ["Holy Protection Potion"]="Recipe: Holy Protection Potion", ["Potion of Poison Cleansing"]="Recipe: Potion of Poison Cleansing", ["Shadow Protection Potion"]="Recipe: Shadow Protection Potion" },
+ enchanting = { ["Enchant Bracer – Minor Spirit"]="Formula: Enchant Bracer - Minor Spirit", ["Enchant Bracer – Minor Intellect"]="Formula: Enchant Bracer - Minor Intellect", ["Enchant Cloak – Minor Agility"]="Formula: Enchant Cloak - Minor Agility", ["Enchant Bracer – Lesser Spirit"]="Formula: Enchant Bracer - Lesser Spirit", ["Enchant Bracer – Lesser Strength"]="Formula: Enchant Bracer - Lesser Strength" },
+ tailoring = { ["Red Linen Vest"]="Pattern: Red Linen Vest", ["Red Linen Bag"]="Pattern: Red Linen Bag", ["Woolen Reagent Bag"]="Pattern: Woolen Reagent Bag", ["Green Woolen Bag"]="Pattern: Green Woolen Bag", ["Heavy Woolen Cloak"]="Pattern: Heavy Woolen Cloak", ["Red Woolen Bag"]="Pattern: Red Woolen Bag", ["Bright Yellow Shirt"]="Pattern: Bright Yellow Shirt", ["Dark Silk Shirt"]="Pattern: Dark Silk Shirt", ["Spider Silk Slippers"]="Pattern: Spider Silk Slippers", ["Shadow Hood"]="Pattern: Shadow Hood" },
+ leatherworking = { ["Kodo Hide Bag"]="Pattern: Kodo Hide Bag", ["Cloudy Gustwoven Bracers"]="Pattern: Cloudy Gustwoven Bracers", ["Fine Leather Gloves"]="Pattern: Fine Leather Gloves", ["Hillman's Leather Vest"]="Pattern: Hillman's Leather Vest", ["Dark Leather Gloves"]="Pattern: Dark Leather Gloves", ["Forceful Heavy Armor Kit"]="Pattern: Forceful Heavy Armor Kit" },
+ engineering = { ["SAF-T Copper Bomb"]="Schematic: SAF-T Copper Bomb", ["Mechanical Squirrel"]="Schematic: Mechanical Squirrel", ["EZ-Thro Dynamite"]="Schematic: EZ-Thro Dynamite", ["Small Seaforium Charge"]="Schematic: Small Seaforium Charge", ["Shadow Goggles"]="Schematic: Shadow Goggles", ["Minor Recombobulator"]="Schematic: Minor Recombobulator" },
+}
+P.guideTotals = {
+ engineering = {
+  {"Rough Stone",19}, {"Rough Blasting Powder",46}, {"Linen Cloth",60}, {"Copper Bar",55},
+  {"Handful of Copper Bolts",45}, {"SAF-T Tabs",10}, {"Malachite",50},
+  {"Coarse Blasting Powder",75}, {"EZ-Thro Wrap",15}, {"Light Leather",15},
+  {"Refreshing Spring Water",15}, {"Medium Leather",70}, {"Shadowgem",30},
+  {"Bronze Tube",5}, {"Whirring Bronze Gizmo",10}, {"Moss Agate",5},
+ },
+}
+P.guideTotalNote = "Engineering totals are minimum full-route quantities from the guide, not allocated to skill segments. Copper Modulator ×40 (or the additional 80 Handful of Copper Bolts to make them) is an either/or AH choice; avoid buying both."
+P.training = { {skill=50, name="Journeyman", requiredLevel=10} }
+P.blacksmithingNote = "The source Markdown includes no Blacksmithing 1–150 step table; do not invent a route. The live skill and rank are still shown."
+_G.WarRoomProfessionPlan = P
+return P

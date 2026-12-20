@@ -191,6 +191,7 @@ local function DefaultDB()
 	db.settings.dealMinProfit = tonumber(db.settings.dealMinProfit) or 20
 	db.items = type(db.items) == "table" and db.items or {}
 	db.recipes = type(db.recipes) == "table" and db.recipes or {}
+	db.professionRecipeSnapshots = type(db.professionRecipeSnapshots) == "table" and db.professionRecipeSnapshots or {}
 	db.vendorCosts = type(db.vendorCosts) == "table" and db.vendorCosts or {}
 	db.trainerCosts = type(db.trainerCosts) == "table" and db.trainerCosts or {}
 	return db
@@ -639,6 +640,8 @@ function C:IndexSavedRecipes()
 	end
 end
 
+local ProfessionCharacterKey
+
 local PROFESSION_BY_ID = {
 	[164] = "Blacksmithing", [171] = "Alchemy", [165] = "Leatherworking",
 	[197] = "Tailoring", [202] = "Engineering", [333] = "Enchanting",
@@ -670,7 +673,7 @@ function C:ScanBlacksmithRecipes()
 	local professionID = base and base.professionID
 	local professionName = (base and base.professionName) or PROFESSION_BY_ID[SafeNumber(professionID)]
 	-- Recipe capture follows whichever crafting profession window the player opens;
-	-- do not hard-code Blacksmithing, since Prof Mets covers every roster profession.
+	-- do not hard-code Blacksmithing, since Prof Mats covers every roster profession.
 	if not professionID and not professionName then return false end
 	local ids
 	if type(api.GetAllRecipeIDs) == "function" then
@@ -683,6 +686,7 @@ function C:ScanBlacksmithRecipes()
 	end
 	if not ids then return false end
 	local captured = 0
+	local liveRecipes = {}
 	for _, id in ipairs(ids) do
 		local info
 		if type(api.GetRecipeInfo) == "function" then
@@ -713,11 +717,24 @@ function C:ScanBlacksmithRecipes()
 				if recipe.name and recipe.name ~= "" then self.recipeByName[Normalize(recipe.name)] = recipe end
 				if recipe.outputName then self.recipeByName[Normalize(recipe.outputName)] = recipe end
 				self.recipeByOutputID[recipe.outputItemID] = recipe
+				liveRecipes[#liveRecipes + 1] = recipe
 				captured = captured + 1
 			end
 		end
 	end
+	self.liveRecipeSnapshot = {
+		characterKey = ProfessionCharacterKey(),
+		professionKey = string.lower(tostring(PROFESSION_BY_ID[SafeNumber(professionID)] or professionName or "")),
+		recipes = liveRecipes,
+	}
+	db.professionRecipeSnapshots[self.liveRecipeSnapshot.characterKey] =
+		type(db.professionRecipeSnapshots[self.liveRecipeSnapshot.characterKey]) == "table" and
+		db.professionRecipeSnapshots[self.liveRecipeSnapshot.characterKey] or {}
+	db.professionRecipeSnapshots[self.liveRecipeSnapshot.characterKey][self.liveRecipeSnapshot.professionKey] = {
+		recipes = liveRecipes, scannedAt = time and time() or 0,
+	}
 	self:Refresh()
+	if _G.WarRoom and _G.WarRoom.Refresh then _G.WarRoom:Refresh() end
 	-- Opening professions repeatedly fires TRADE_SKILL_LIST_UPDATE. Do not emit a chat
 	-- line for this routine refresh; the saved recipe cache and UI are updated quietly.
 	return captured > 0
@@ -1223,8 +1240,9 @@ function C:CaptureTrainer(silent)
 		end
 	end
 	if captured > 0 then
-		if not silent then Print("captured " .. captured .. " trainer services; BS Profit includes matching recipes") end
+		if not silent then Print("captured " .. captured .. " trainer services; Checker recipe and rank costs updated") end
 		if self.Refresh then self:Refresh() end
+		if _G.WarRoom and _G.WarRoom.Refresh then _G.WarRoom:Refresh() end
 	end
 	return captured
 end
@@ -1436,84 +1454,264 @@ local function ShowSnapshotTooltip(button, entry, tab)
 	GameTooltip:Show()
 end
 
-local PROFESSION_NAMES = {
-	blacksmithing = "blacksmith", engineering = "engineering", tailoring = "tailoring",
-	enchanting = "enchanting", alchemy = "alchemy", leatherworking = "leatherworking",
-	mining = "mining", herbalism = "herbalism", skinning = "skinning",
+local PROFESSION_DISPLAY = {
+	blacksmithing = "Blacksmithing", engineering = "Engineering", tailoring = "Tailoring",
+	enchanting = "Enchanting", alchemy = "Alchemy", leatherworking = "Leatherworking",
+	mining = "Mining", herbalism = "Herbalism", skinning = "Skinning",
 }
 
-local function ProfessionMaterialRows(professionKey)
-	local target = PROFESSION_NAMES[professionKey]
-	if not target then return {} end
-	local rows = {
-		{ isHeader = true, title = GOLD .. professionKey:gsub("^%l", string.upper) ..
-			" · observed recipe costs|r", kind = "checker-header" },
-		{ isHeader = true, title = GREY .. "AH prices are from the in-addon Checker scan only. Vendor prices/name appear only after visiting that merchant.|r", kind = "checker-header" },
-	}
-	local recipes = {}
-	for _, recipe in pairs(db.recipes or {}) do
-		local professionName = string.lower(tostring(recipe.professionName or ""))
-		if professionName:find(target, 1, true) and recipe.outputItemID then
-			recipes[#recipes + 1] = recipe
+ProfessionCharacterKey = function()
+	local guid, name, realm
+	if type(_G.UnitGUID) == "function" then local ok, value = pcall(_G.UnitGUID, "player"); if ok then guid = value end end
+	if type(_G.UnitName) == "function" then local ok, value = pcall(_G.UnitName, "player"); if ok then name = value end end
+	if type(_G.GetRealmName) == "function" then local ok, value = pcall(_G.GetRealmName); if ok then realm = value end end
+	return tostring(guid or ((name or "?") .. "-" .. (realm or "?")))
+end
+
+local PROFESSION_ID_FOR_KEY = {
+		blacksmithing=164, alchemy=171, leatherworking=165, tailoring=197,
+		engineering=202, enchanting=333, mining=186, herbalism=182, skinning=393,
+}
+
+local function LiveProfessionSkill(professionKey)
+	local target = Normalize(PROFESSION_DISPLAY[professionKey] or professionKey)
+	local expectedID = PROFESSION_ID_FOR_KEY[professionKey]
+	local current, cap, rank
+	if type(_G.GetProfessions) == "function" and type(_G.GetProfessionInfo) == "function" then
+		local ok, a, b, c, d, e, f, g, h, i = pcall(_G.GetProfessions)
+		if ok then
+			for _, index in pairs({a,b,c,d,e,f,g,h,i}) do
+				if index then
+					local values = { pcall(_G.GetProfessionInfo, index) }
+					local professionID = SafeNumber(values[11]) or SafeNumber(values[8])
+					if values[1] and (Normalize(values[2]) == target or
+						(expectedID and professionID == expectedID)) then
+						current, cap = SafeNumber(values[4]), SafeNumber(values[5])
+						rank = type(values[9]) == "string" and values[9] or nil
+						break
+					end
+				end
+			end
 		end
 	end
-	table.sort(recipes, function(a, b)
-			return tostring(a.name or a.outputName or "") < tostring(b.name or b.outputName or "")
-		end)
-	if #recipes == 0 then
-		rows[#rows + 1] = { title = GOLD .. "No recipe scan saved for " ..
-			professionKey:gsub("^%l", string.upper) .. "|r",
-			detail = "Open this profession's own recipe window, then return here. Routes for gathering skills must be followed in the world; AH prices do not level Mining, Herbalism or Skinning.", kind = "info" }
-		return rows
+	if current == nil then
+		local character = _G.WarRoomDB and _G.WarRoomDB.character
+		for _, profession in ipairs(character and character.professions or {}) do
+			if Normalize(profession.name) == target then current, cap = SafeNumber(profession.current), SafeNumber(profession.cap); break end
+		end
 	end
+	if not rank and cap then
+		if cap >= 300 then rank = "Artisan" elseif cap >= 225 then rank = "Expert"
+		elseif cap >= 150 then rank = "Journeyman" elseif cap > 0 then rank = "Apprentice" end
+	end
+	return current or 0, cap or 0, rank
+end
+
+local function RecipeMatchesCraft(recipe, craftName)
+	if not recipe then return false end
+	local expected = Normalize(craftName)
+	return expected ~= "" and (Normalize(recipe.name) == expected or Normalize(recipe.outputName) == expected)
+end
+
+local function LiveRecipeForCraft(professionKey, craftName)
+	local characterKey = ProfessionCharacterKey()
+	local snapshot = C.liveRecipeSnapshot
+	if not snapshot or snapshot.characterKey ~= characterKey or snapshot.professionKey ~= professionKey then
+		local byCharacter = db.professionRecipeSnapshots and db.professionRecipeSnapshots[characterKey]
+		snapshot = byCharacter and byCharacter[professionKey] or nil
+	end
+	if not snapshot then return nil end
+	for _, recipe in ipairs(snapshot.recipes or {}) do
+		if RecipeMatchesCraft(recipe, craftName) then return recipe end
+	end
+	return nil
+end
+
+local function FindScannedItem(name, scanItems)
+	local expected = Normalize(name)
+	local best
+	for _, item in pairs(scanItems or {}) do
+		if Normalize(item.name) == expected and (not best or (item.price or math.huge) < (best.price or math.huge)) then best = item end
+	end
+	return best
+end
+
+local function LearnableCost(professionKey, craftName, recipe)
+	local P = _G.WarRoomProfessionPlan or {}
+	local learnableName = P.learnables and P.learnables[professionKey] and P.learnables[professionKey][craftName]
+	local source
+	if recipe and recipe.learned == true then return nil, "Learned", learnableName end
+	if recipe then source = TrainerCostForRecipe(recipe) end
+	if not source then
+		for key, record in pairs(db.trainerCosts or {}) do
+			local recordName = type(record) == "table" and record.name or key
+			if RecipeNameKey(recordName) == RecipeNameKey(craftName) or
+				(learnableName and RecipeNameKey(recordName) == RecipeNameKey(learnableName)) then
+					local price = type(record) == "table" and SafeNumber(record.price) or SafeNumber(record)
+					if price then source = {price=price, sourceType=(type(record)=="table" and record.sourceType) or "Trainer", sourceName=type(record)=="table" and (record.trainer or record.sourceName)}; break end
+			end
+		end
+	end
+	return source, recipe and recipe.learned == true and "Learned" or "Not Learned Yet", learnableName
+end
+
+local function ProfessionMaterialRows(professionKey)
+	local P = _G.WarRoomProfessionPlan or {}
+	local display = PROFESSION_DISPLAY[professionKey] or professionKey:gsub("^%l", string.upper)
+	local current, cap, rank = LiveProfessionSkill(professionKey)
 	local scanItems = {}
 	for _, item in ipairs(db.items or {}) do
-		if item.source == "scan" then scanItems[item.itemID] = item end
+		if item.source == "scan" then scanItems[#scanItems + 1] = item end
 	end
-	for _, recipe in ipairs(recipes) do
-		local ingredients, craftCost, missing = {}, 0, false
-		for _, reagent in ipairs(recipe.reagents or {}) do
-			local bestAH, bestVendor
-			for _, itemID in ipairs(reagent.itemIDs or {}) do
-				local item = scanItems[itemID]
-				if item and item.price and (not bestAH or item.price < bestAH.price) then bestAH = item end
-				local vendor = db.vendorCosts[itemID]
-				if vendor and vendor.unitPrice and (not vendor.available or vendor.available > 0) and
-					(not bestVendor or vendor.unitPrice < bestVendor.unitPrice) then
-					bestVendor = vendor
-				end
-			end
-			local chosenCost, source = nil, nil
-			if bestAH then chosenCost, source = bestAH.price, "AH scan"
-				if bestVendor and bestVendor.unitPrice < chosenCost then
-					chosenCost, source = bestVendor.unitPrice, "vendor " .. tostring(bestVendor.merchant or "observed") ..
-						(bestVendor.zone and (" · " .. bestVendor.zone) or "")
-				end
-			elseif bestVendor then
-				chosenCost, source = bestVendor.unitPrice, "vendor " .. tostring(bestVendor.merchant or "observed") ..
-					(bestVendor.zone and (" · " .. bestVendor.zone) or "")
-			end
-			local label = reagent.name or "Required reagent"
-			if chosenCost then
-				craftCost = craftCost + chosenCost * (reagent.count or 1)
-				ingredients[#ingredients + 1] = string.format("%s ×%d · %s each (%s)", label,
-					reagent.count or 1, Money(chosenCost), source)
-			else
-				missing = true
-				ingredients[#ingredients + 1] = label .. " ×" .. tostring(reagent.count or 1) .. " · no observed price"
+	local rows = {
+		{isHeader=true,title=GOLD .. display .. " · live 1–150 leveling plan|r",kind="checker-header"},
+		{isHeader=true,title=GREY .. string.format("Character skill %d/%d · %s · AH unit prices use the latest saved in-addon scan",current,cap,rank or "rank unknown") .. "|r",kind="checker-header"},
+	}
+	local route = P.routes and P.routes[professionKey]
+	local gathering = P.gathering and P.gathering[professionKey]
+	if gathering then
+		for _, segment in ipairs(gathering) do
+			local low, high, focus, zones = segment[1], segment[2], segment[3], segment[4]
+			local complete = current >= high
+			local active = current >= low and current < high
+			local tint = complete and GREY or (active and GOLD or WHITE)
+			local status = complete and "Complete" or (active and "Current segment" or "Next segment")
+			rows[#rows+1] = {title=tint .. low .. "–" .. high .. " · " .. status .. "|r",
+				detail=focus .. " · " .. zones .. " · Gathering route; no AH material cost",kind="checker-header"}
+		end
+		rows[#rows+1] = {isHeader=true,title=GREEN .. string.format("Progress: %d/150 · gathering has no fixed AH material total",math.min(current,150)) .. "|r",kind="checker-header"}
+		return rows
+	end
+	if not route then
+		rows[#rows+1] = {title=GOLD .. "No 1–150 craft route in the source plan|r",detail=professionKey == "blacksmithing" and P.blacksmithingNote or "No static route is available for this profession.",kind="info"}
+		return rows
+	end
+	if current <= 0 then
+		rows[#rows+1] = {title=RED .. "No live profession skill found|r",detail="Open this character's profession and refresh. The plan does not use another character's saved skill.",kind="info"}
+	end
+	local totalCost, totalKnown = 0, true
+	local totalCrafts = 0
+	local nextRequired
+	for index, step in ipairs(route) do
+		if current < step[2] then nextRequired = index; break end
+	end
+	for index, step in ipairs(route) do
+		local low, high, plannedCrafts, craftName, approximate, materials, color = step[1], step[2], step[3], step[4], step[5], step[6], step[7]
+		local done = current >= high
+		local active = current >= low and current < high
+		local isNext = index == nextRequired
+		local remaining
+		if done then remaining = 0
+		elseif active then remaining = math.max(0, math.min(plannedCrafts, high - current))
+		else remaining = plannedCrafts end
+		local recipe = LiveRecipeForCraft(professionKey, craftName)
+		local learnCost, learnedState, learnableName = LearnableCost(professionKey, craftName, recipe)
+		local learnPrice = nil
+		if learnedState ~= "Learned" and learnableName then
+			local learnItem = FindScannedItem(learnableName, scanItems)
+			if learnItem then learnPrice = SafeNumber(learnItem.price) end
+		end
+		local recipeCost
+		if done or learnedState == "Learned" then recipeCost = 0
+		elseif learnCost and learnPrice then recipeCost = math.min(learnCost.price, learnPrice)
+		else recipeCost = (learnCost and learnCost.price) or learnPrice end
+		local segmentCost, segmentKnown, detailParts = recipeCost or 0, true, {}
+		if not done and learnedState ~= "Learned" and not recipeCost then segmentKnown = false end
+		local learnText = learnedState == "Learned" and GREEN .. "Learned" ..
+			(learnableName and (": " .. learnableName) or "") .. "|r" or
+			(RED .. "Not Learned Yet" .. "|r" .. (learnableName and (" · " .. learnableName) or ""))
+		if not done and learnedState ~= "Learned" then
+			if learnCost then detailParts[#detailParts+1] = "Trainer " .. (learnableName or craftName) .. " · " .. Money(learnCost.price) .. " (" .. (learnCost.sourceType or "Trainer") .. ")" end
+			if learnPrice then detailParts[#detailParts+1] = "AH " .. learnableName .. " · " .. Money(learnPrice) end
+			if not learnCost and not learnPrice then
+				detailParts[#detailParts+1] = "Learn " .. (learnableName or craftName) .. " · trainer/AH learn price not observed"
 			end
 		end
-		local outputInfo = ItemInfo(recipe.outputItemID)
-		local outputName = recipe.outputName or (outputInfo and outputInfo.name) or recipe.name or "Recipe"
-		local title = ItemLink({ itemID = recipe.outputItemID, name = outputName }) ..
-			"  " .. WHITE .. tostring(recipe.name or outputName) .. "|r"
-		local detail = "Per craft: " .. table.concat(ingredients, " · ") ..
-			(missing and (" · " .. RED .. "partial estimate" .. "|r") or
-				(" · " .. ORANGE .. "Total " .. Money(craftCost) .. "|r"))
-		rows[#rows + 1] = { title = title, detail = detail, kind = "checker", itemID = recipe.outputItemID,
-			icon = outputInfo and outputInfo.texture, link = outputInfo and outputInfo.link,
-			checkerSourceTab = "profmet", cost = not missing and craftCost or nil, recipe = recipe }
+		local computedMaterials = {}
+		if #materials == 0 and recipe then
+			for _, reagent in ipairs(recipe.reagents or {}) do
+				local best
+				for _, id in ipairs(reagent.itemIDs or {}) do
+					local item
+					for _, candidate in ipairs(scanItems) do if candidate.itemID == id then item=candidate; break end end
+					if item and (not best or (item.price or math.huge) < (best.price or math.huge)) then best=item end
+				end
+				local info = reagent.name or "Required reagent"
+				computedMaterials[#computedMaterials+1] = {name=info,count=reagent.count or 1,item=best}
+			end
+		else
+			for _, material in ipairs(materials) do
+				local quantity = plannedCrafts > 0 and math.floor((material[2] * remaining / plannedCrafts) + 0.5) or 0
+				computedMaterials[#computedMaterials+1] = {name=material[1],count=quantity,total=true}
+			end
+		end
+		local materialText = {}
+		for _, material in ipairs(computedMaterials) do
+			local item = material.item or FindScannedItem(material.name, scanItems)
+			local count = material.total and material.count or material.count * remaining
+			if count > 0 then
+				if item and SafeNumber(item.price) then
+					local cost = item.price * count
+					segmentCost = segmentCost + cost
+					materialText[#materialText+1] = string.format("%s ×%d @ %s = %s",material.name,count,Money(item.price),Money(cost))
+				else
+					segmentKnown = false
+					materialText[#materialText+1] = material.name .. " ×" .. count .. " · no AH price"
+				end
+			end
+		end
+		for _, part in ipairs(materialText) do detailParts[#detailParts+1] = part end
+		local craftCount = remaining
+		local titleTint = done and GREY or ((active or isNext) and GOLD or WHITE)
+		local costText = segmentKnown and Money(segmentCost) or (Money(segmentCost) .. "+ unpriced")
+		local quality = approximate and " · at least / yellow-green" or (color ~= "" and (" · " .. color) or "")
+		local status = done and "Complete" or (active and "Current" or (isNext and "Next required" or "Upcoming"))
+		local title = string.format("%s%d–%d · %s · %d/%d crafts remaining · %s|r",titleTint,low,high,craftName,craftCount,plannedCrafts,status)
+		local detail = learnText .. " · " .. table.concat(detailParts," · ") ..
+			string.format(" · Segment %s%s",costText,quality)
+		rows[#rows+1] = {title=title,detail=detail,kind="checker",itemID=recipe and recipe.outputItemID,
+			icon=recipe and ItemInfo(recipe.outputItemID) and ItemInfo(recipe.outputItemID).texture,
+			checkerSourceTab="profmet",cost=segmentKnown and segmentCost or nil,recipe=recipe,segmentIndex=index}
+		if not done then
+			totalCrafts = totalCrafts + craftCount
+			totalCost = totalCost + segmentCost
+			if not segmentKnown or (learnedState ~= "Learned" and not recipeCost) then totalKnown = false end
+		end
 	end
+	if P.guideTotals and P.guideTotals[professionKey] then
+		local guideCosts, guideKnown = 0, true
+		local guideParts = {}
+		for _, material in ipairs(P.guideTotals[professionKey]) do
+			local item = FindScannedItem(material[1], scanItems)
+			if item and SafeNumber(item.price) then
+				local cost = item.price * material[2]
+				guideCosts = guideCosts + cost
+				guideParts[#guideParts+1] = string.format("%s ×%d @ %s = %s",material[1],material[2],Money(item.price),Money(cost))
+			else
+				guideKnown = false
+				guideParts[#guideParts+1] = material[1] .. " ×" .. material[2] .. " · no AH price"
+			end
+		end
+		rows[#rows+1] = {title=GOLD .. "Guide-reported full-route minimum materials · not allocated by segment|r",
+			detail=table.concat(guideParts," · ") .. " · " .. (guideKnown and Money(guideCosts) or (Money(guideCosts).." + unpriced")) ..
+			" · " .. (P.guideTotalNote or "Quantities are full-route source totals, not skill-adjusted."),kind="checker-header"}
+	end
+	local trainingCost, trainingName
+	if cap < 150 then
+		for key, record in pairs(db.trainerCosts or {}) do
+			local name = type(record)=="table" and record.name or key
+			if RecipeNameKey(name)==RecipeNameKey("Journeyman") then
+				trainingCost = type(record)=="table" and SafeNumber(record.price) or SafeNumber(record)
+				trainingName = type(record)=="table" and (record.trainer or record.sourceName)
+				break
+			end
+		end
+		if trainingCost then totalCost = totalCost + trainingCost; rows[#rows+1]={title=GOLD.."Rank training · Journeyman at skill 50|r",detail="Character level 10+ · trainer cost "..Money(trainingCost)..(trainingName and (" · "..trainingName) or "").." · included in remaining total",kind="checker-header"}
+		else rows[#rows+1]={title=GOLD.."Rank training · Journeyman at skill 50|r",detail="Character level 10+ · trainer price not observed yet; visit the trainer. Rank cost not included in priced subtotal.",kind="checker-header"}; totalKnown=false end
+	end
+	local totalLabel = totalKnown and Money(totalCost) or (Money(totalCost) .. " + unpriced materials/learnables")
+	rows[#rows+1] = {isHeader=true,title=GREEN .. string.format("Remaining to 150 · %d crafts · estimated total %s",totalCrafts,totalLabel) .. "|r",kind="checker-header"}
+	rows[#rows+1] = {isHeader=true,title=GREY .. "Skill progress and learned state come from this character. Open each profession window to refresh its live recipe list; prices are from the latest in-addon AH scan.|r",kind="checker-header"}
 	return rows
 end
 
