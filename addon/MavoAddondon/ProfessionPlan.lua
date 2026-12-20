@@ -126,6 +126,7 @@ P.blacksmithingLearnables = {
  {craft="Radiant Boots", item="Plans: Radiant Boots", skill=260},
  {craft="Radiant Leggings", item="Plans: Radiant Leggings", skill=270},
 }
+P.weaponsmithQuestSource = "Ironus Coldsteel · level 40 · Ironforge"
 P.weaponsmithQuest = {
  {craft="Moonsteel Broadsword", count=4}, {craft="Massive Iron Axe", count=4},
  {craft="Heavy Mithril Axe", count=2}, {craft="Big Black Mace", count=2},

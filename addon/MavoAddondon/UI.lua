@@ -601,7 +601,11 @@ end
 
 local function EstimateLines(text, width, fontSize)
 	local chars = math.max(8, math.floor((tonumber(width) or 200) / (fontSize * 0.55)))
-	return math.max(1, math.ceil(PlainFontString(text) / chars))
+	local lines = 0
+	for segment in (tostring(text or "") .. "\n"):gmatch("(.-)\n") do
+		lines = lines + math.max(1, math.ceil(PlainFontString(segment) / chars))
+	end
+	return math.max(1, lines)
 end
 
 local function BuildRowMetrics(self, list)
@@ -611,14 +615,15 @@ local function BuildRowMetrics(self, list)
 		local hasIcon = entry.icon ~= nil or entry.itemID ~= nil
 		local titleWidth = math.max(70, width - (hasIcon and 44 or 8))
 		local detailWidth = math.max(60, width - (hasIcon and 44 or 26))
+		local detailFontSize = tonumber(entry.detailFontSize) or 14
 		local titleLines = entry.isHeader and 1 or EstimateLines(entry.title, titleWidth, 16)
-		local detailLines = entry.isHeader and 0 or EstimateLines(entry.detail, detailWidth, 14)
+		local detailLines = entry.isHeader and 0 or EstimateLines(entry.detail, detailWidth, detailFontSize)
 		local titleHeight = math.max(16, titleLines * 16)
-		local detailHeight = detailLines * 14
+		local detailHeight = detailLines * detailFontSize
 		local height = math.max(ROW_HEIGHT, titleHeight + (detailLines > 0 and 4 or 0) + detailHeight + 6)
 		heights[index], offsets[index] = height, cursor
 		metrics[index] = { titleHeight = titleHeight, detailHeight = detailHeight,
-			titleWidth = titleWidth, detailWidth = detailWidth }
+			titleWidth = titleWidth, detailWidth = detailWidth, detailFontSize = detailFontSize }
 		cursor = cursor + height
 	end
 	self.rowHeights, self.rowOffsets, self.rowMetrics = heights, offsets, metrics
@@ -641,6 +646,9 @@ local function RenderRows(self, list, firstIndex)
 			row.entry = entry
 			row.title:SetText(entry.title or "")
 			row.detail:SetText(entry.isHeader and "" or (entry.detail or ""))
+			if row.title.SetWordWrap then row.title:SetWordWrap(true) end
+			if row.detail.SetWordWrap then row.detail:SetWordWrap(true) end
+			if row.detail.SetNonSpaceWrap then row.detail:SetNonSpaceWrap(true) end
 			if entry.isHeader then
 				row.title:ClearAllPoints()
 					row.title:SetPoint("TOPLEFT", row, "TOPLEFT", 4, -1)
@@ -1439,7 +1447,8 @@ function WR:Layout()
 			end
 			if row.detail then
 				row.detail:SetWidth(listWidth - 26)
-				if row.detail.SetFont then row.detail:SetFont(_G.STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", math.max(9, 14 * rowScale), "OUTLINE") end
+				local detailSize = row.entry and tonumber(row.entry.detailFontSize) or 14
+				if row.detail.SetFont then row.detail:SetFont(_G.STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", math.max(9, detailSize * rowScale), "OUTLINE") end
 			end
 		end)
 	end
