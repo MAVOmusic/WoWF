@@ -9,6 +9,14 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — Refresh Mavo Music Armory snapshot
+
+- `[data]` Update Mavo Music to the latest observed Armory profile: level 38 / item level 37, 29 Fury points, Mining 253, Blacksmithing 240, Cooking 237, Fishing 236, and First Aid 225; capture all current gear including ranged weapon and ammunition.
+- `[catalog]` Add 17 equipped-item catalog records, synchronize all five profession roadmaps with their live Armory ranks, and close level-27 gear recommendations superseded by this snapshot. Remove completed weapon-swap/profession-training milestones and revise obsolete level-27 advice.
+- `[pipeline]` Teach the capture parser to normalize ranged and ammo slots while keeping the addon gear panel's established 18 worn slots; derive `fetched_at` and addon generated dates from the raw capture date. Rebuild SQLite, workbook, both addon snapshots and their zip packages.
+- `[test]` Checker 57/57, Forever Companion 52/52, Level XP 6/6, and Mavo Addondon 662/662 simulated checks pass; database integrity is `ok`. No live-client validation is implied.
+- `[note]` Armory labels last online as Dec 19, 2026, 02:23 PM EST and “8 hours ago”, anomalous relative to the Dec 3 capture date; preserve as source-reported and potentially anomalous.
+
 ## 2026-12-03 — Checker-first AH refresh and Prof Mets groundwork
 
 - `[checker]` Make the bundled Checker scan use the addon’s native browse scanner; copy completed scan prices and quantities into Checker, refresh its rows on completion, and retain Auctionator only as an explicit optional import. Opening the AH/login no longer imports Auctionator automatically.

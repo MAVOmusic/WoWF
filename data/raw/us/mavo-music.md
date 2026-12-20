@@ -1,11 +1,9 @@
 # Armory capture — us / mavo-music
 
 - **Source:** https://wowarmory.gg/?region=us&forever=mavo-music
-- **Captured:** 2026-12-02 (agent text extraction of the server-rendered profile)
-- **Armory "last online":** Nov 30, 2026, 10:19 PM EST
-- **Note:** Profile portion is verbatim. Site chrome (search box, partner ads, article
-  teasers, footer) has been trimmed. Re-capture on each refresh and keep this file's
-  structure identical so `scripts/parse_armory.py` keeps working.
+- **Captured:** 2026-12-03 (agent read of the server-rendered armory profile)
+- **Armory “last online”:** Dec 19, 2026, 02:23 PM EST (the page also said “8 hours ago”; the timestamp is future-dated relative to this capture date, so treat it as source-reported and potentially anomalous)
+- **Note:** Profile details are transcribed from the current server-rendered page. Site chrome is omitted. Keep this file's structure compatible with `scripts/parse_armory.py`.
 
 ---
 
@@ -15,66 +13,74 @@ US
 
 **Mavo Music**
 
-Alliance · Warrior · 27 Human Warrior, Normal (US) · <Mustard Network>
+Alliance · Warrior · 38 Human Warrior, Normal (US) · <Mustard Network>
 (guild slug: mustard-network)
 
-Last online: Nov 30, 2026, 10:19 PM EST
+Last online: Dec 19, 2026, 02:23 PM EST
 
-Item level: 0
-Level: 27
+Item level: 37
+Level: 38
 
 ## Equipment
 
 ### Head
-Banded Helm of the Beast
+Enduring Circlet
 Binds when equipped
 Head
 Mail
-166 Armor
-+5 Agility
-+4 Strength
-+9 Stamina
-Durability 60 / 60
-Requires Level 27
-Sell Price: 23s90c
+181 Armor
++3 Agility
++6 Strength
++12 Stamina
+Durability 57 / 60
+Requires Level 33
+Sell Price: 44s27c
 
 ### Neck
-Empty
+Thallium Choker of Stamina
+Binds when equipped
+Neck
++8 Stamina
+Requires Level 31
+Sell Price: 39s69c
 
 ### Shoulder
-Sterling Silver Shoulders
+Knight's Pauldrons of the Beast
 Binds when equipped
 Shoulder
 Mail
-142 Armor
+167 Armor
++5 Agility
 +4 Strength
-+4 Stamina
-+4 Spell Power
-Durability 55 / 55
-Requires Level 22
-Sell Price: 4s90c
++8 Stamina
+Durability 60 / 60
+Requires Level 33
+Sell Price: 43s17c
 
 ### Back
-Catacomb Cloak
-Binds when picked up
+Sorcerer Cloak of the Beast
+Binds when equipped
 Back
-15 Armor
-+2 Stamina
-+3 Attack Power
-+4 Attack Power Vs Humanoids
-Sell Price: 2s88c
+25 Armor
++3 Agility
++3 Strength
++6 Stamina
+Requires Level 33
+Sell Price: 27s8c
 
 ### Chest
-Shining Silver Breastplate
+Renegade Chestguard of the Beast
 Binds when equipped
 Chest
 Mail
-214 Armor
-+14 Strength
-+6 Stamina
-Durability 120 / 120
-Requires Level 24
-Sell Price: 29s35c
+223 Armor
++6 Agility
++5 Strength
++11 Stamina
+Enchanted: Stamina +4 and Armor +32
+Durability 100 / 100
+Requires Level 33
+Sell Price: 56s5c
 
 ### Shirt
 Recruit's Shirt
@@ -82,79 +88,87 @@ Shirt
 Sell Price: 1c
 
 ### Tabard
-Empty
+Guild Tabard
+Binds when equipped
+Tabard
+Sell Price: 25s
 
 ### Wrist
-Battleforge Wristguards of the Owl
+Scarlet Wristguards
 Binds when equipped
 Wrist
 Mail
-83 Armor
-+3 Intellect
-+3 Spirit
-Durability 35 / 35
-Requires Level 22
-Sell Price: 10s7c
+104 Armor
++11 Stamina
+Durability 40 / 40
+Requires Level 31
+Sell Price: 28s64c
 
 ### Hands
-Lambent Scale Gloves
+Scarlet Gauntlets
 Binds when equipped
 Hands
 Mail
-118 Armor
-+3 Agility
-+6 Strength
-Durability 35 / 35
-Requires Level 22
-Sell Price: 10s52c
+153 Armor
++10 Agility
++12 Strength
+Durability 38 / 40
+Requires Level 33
+Sell Price: 34s3c
 
 ### Waist
-Lambent Scale Girdle
+Scarlet Belt
 Binds when equipped
 Waist
 Mail
-105 Armor
-+5 Strength
-+4 Stamina
-Durability 35 / 35
-Requires Level 21
-Sell Price: 8s81c
+136 Armor
++12 Strength
++10 Stamina
+Durability 40 / 40
+Requires Level 32
+Sell Price: 31s51c
 
 ### Legs
-Malleable Chain Leggings
-Binds when picked up
+Enduring Breeches
+Binds when equipped
 Legs
 Mail
-163 Armor
-+3 Agility
-+7 Strength
-+3 Stamina
-Durability 70 / 70
-Sell Price: 17s96c
+192 Armor
++8 Agility
++8 Strength
++6 Stamina
+Durability 75 / 75
+Requires Level 32
+Sell Price: 54s86c
 
 ### Feet
-Silvered Bronze Boots
+Renegade Boots of the Bear
 Binds when equipped
 Feet
 Mail
-128 Armor
-+4 Strength
-+4 Stamina
-+3 Spirit
-Durability 45 / 45
-Requires Level 21
-Sell Price: 9s18c
+149 Armor
++7 Strength
++7 Stamina
+Durability 50 / 50
+Requires Level 31
+Sell Price: 35s27c
 
 ### Ring 1
-Ring of Iron Will
-Binds when picked up
+Greenstone Circle of the Bear
+Binds when equipped
 Finger
-+4 Stamina
-+2 Spirit
-Sell Price: 4s62c
++5 Strength
++5 Stamina
+Requires Level 33
+Sell Price: 64s69c
 
 ### Ring 2
-Empty
+Greenstone Circle of Strength
+Binds when equipped
+Finger
++8 Strength
+Requires Level 33
+Sell Price: 64s69c
 
 ### Trinket 1
 Empty
@@ -163,41 +177,73 @@ Empty
 Empty
 
 ### Main Hand
-Strong Fishing Pole
+Excavator's Brand
 Binds when equipped
-Two-Hand
-Fishing Pole
-13 - 21 Damage
-Speed 3.00
-(5.7 damage per second)
-+5 Fishing Skill
-Fishing Lure +75
-Durability 25 / 25
-Requires Level 5
-Requires Fishing (10)
-Sell Price: 1s80c
+Main Hand
+One-Hand
+Mace
+43 - 82 Damage
+Speed 2.60
+(24.0 damage per second)
+Durability 90 / 90
+Requires Level 31
+Chance on hit: Hurls a fiery ball that causes 51 Fire damage and an additional 12 damage over 6 sec.
+Sell Price: 95s49c
 
 ### Off Hand
-Empty
+Gloom Reaper of the Champion
+Binds when equipped
+Off Hand
+One-Hand
+Axe
+37 - 69 Damage
+Speed 2.70
+(19.6 damage per second)
++2 Strength
++4 Stamina
++1 Defense
+Durability 73 / 75
+Requires Level 32
+Sell Price: 89s64c
+
+### Ranged
+Concealed Hand Crossbow
+Binds when picked up
+Ranged
+Crossbow
+24 - 37 Damage
+Speed 2.00
+(15.3 damage per second)
++12 Ranged Attack Power
+Durability 75 / 75
+Requires Level 26
+Sell Price: 46s56c
+
+### Ammo
+Razor Arrow
+Ammo
+Arrow
+Adds 7.5 damage per second
+Requires Level 25
 
 ## Stats
 
-- Health: 1019
+- Health: 2716
 - Rage: 100
-- Strength: 101
-- Agility: 52
-- Stamina: 89
-- Intellect: 26
-- Spirit: 40
-- Armor: 1238
-- Attack power: 266
-- Spell power: 4
-- Melee crit: 13.3%
-- Ranged crit: 4.5%
+- Strength: 147
+- Agility: 87
+- Stamina: 161
+- Intellect: 25
+- Spirit: 36
+- Armor: 1536
+- Attack power: 388
+- Spell power: 0
+- Melee crit: 12.9%
+- Ranged crit: 7.0%
 - Spell crit: 1.0%
-- Dodge: 5.4%
-- Parry: 4.9%
-- Block: 4.9%
+- Dodge: 6.9%
+- Parry: 5.0%
+- Block: 5.0%
 
 ## Specializations & talents
 
@@ -220,24 +266,24 @@ Improved Slam — Rank 0 of 2  (talent id 12862)
 Improved Hamstring — Rank 0 of 3  (talent id 12289)
 Mortal Strike — Rank 0 of 1  (talent id 12294)
 
-### Fury 18
+### Fury 29
 Booming Voice — Rank 0 of 5  (talent id 12321)
 Cruelty — Rank 5 of 5  (talent id 12320)
 Lingering Rage — Rank 0 of 5  (talent id 1323964)  (Forever custom)
 Unbridled Wrath — Rank 5 of 5  (talent id 12322)
 Furious Precision — Rank 3 of 3  (talent id 1323963)  (Forever custom)
 Piercing Howl — Rank 0 of 1  (talent id 12323)
-Blood Craze — Rank 2 of 3  (talent id 16487)
+Blood Craze — Rank 3 of 3  (talent id 16487)
 Enrage — Rank 0 of 5  (talent id 12317)
-Dual Wield Specialization — Rank 2 of 5  (talent id 23584)
-Reckless Swings — Rank 0 of 1  (talent id 1329555)  (Forever custom)
-Improved Execute — Rank 1 of 2  (talent id 20502)
+Dual Wield Specialization — Rank 5 of 5  (talent id 23584)
+Reckless Swings — Rank 1 of 1  (talent id 1329555)  (Forever custom)
+Improved Execute — Rank 0 of 2  (talent id 20502)
 Improved Berserker Rage — Rank 0 of 2  (talent id 20500)
-Death Wish — Rank 0 of 1  (talent id 12328)
-Gore Drinker — Rank 0 of 2  (talent id 1323967)  (Forever custom)
+Death Wish — Rank 1 of 1  (talent id 12328)
+Gore Drinker — Rank 2 of 2  (talent id 1323967)  (Forever custom)
 Improved Intercept — Rank 0 of 2  (talent id 20504)
-Improved Whirlwind — Rank 0 of 2  (talent id 1310315)  (Forever custom)
-Flurry — Rank 0 of 3  (talent id 12319)
+Improved Whirlwind — Rank 2 of 2  (talent id 1310315)  (Forever custom)
+Flurry — Rank 2 of 3  (talent id 12319)
 Bloodthirst — Rank 0 of 1  (talent id 23881)
 
 ### Protection 0
@@ -260,10 +306,11 @@ Focused Rage — Rank 0 of 3  (talent id 29787)
 Bastion — Rank 0 of 5  (talent id 16538)
 Shield Slam — Rank 0 of 1  (talent id 23922)
 
+
 ## Professions
 
-- Mining 156 / 225
-- Blacksmithing 132 / 150
-- Cooking 225 / 225
-- Fishing 225 / 225
-- First Aid 140 / 150
+- Mining 253 / 300
+- Blacksmithing 240 / 300
+- Cooking 237 / 300
+- Fishing 236 / 300
+- First Aid 225 / 300

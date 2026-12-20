@@ -1,66 +1,66 @@
 {
   "schema_version": 1,
-  "_note": "Updated for the 2026-12-02 snapshot. Values must match data/characters/us/mavo-music.json professions.",
+  "_note": "Updated for the 2026-12-03 Armory snapshot. Current values must match data/characters/us/mavo-music.json; next actions are general guidance, not confirmed WoWF recipes.",
   "professions": [
     {
       "profession": "Mining",
-      "current": 156,
-      "cap": 225,
-      "band": "Iron (125-175) → Mithril (175-245)",
-      "next_action": "Finish Iron to 175 in Wetlands or Arathi Highlands, then switch to Mithril in Stranglethorn Vale / Badlands.",
-      "materials": "Iron Ore, then Mithril Ore",
-      "zone": "Wetlands / Arathi Highlands → Stranglethorn Vale",
+      "current": 253,
+      "cap": 300,
+      "band": "Artisan (225-300)",
+      "next_action": "Continue toward 300; current skill is 253/300. Choose nodes and recipes by the skill range shown in game.",
+      "materials": "Ore for currently learnable recipes",
+      "zone": "Choose zones with nodes suited to Mining 253/300; confirm node requirements in game.",
       "priority": 1,
       "verification": "classic",
-      "notes": "Iron feeds the Blacksmithing 150-225 band, including your missing shoulder and bracer."
+      "notes": "Current skill and cap read from the Armory; route notes are general Classic-era guidance."
     },
     {
       "profession": "Blacksmithing",
-      "current": 132,
-      "cap": 150,
-      "band": "Capped at 150 with 18 points unused",
-      "next_action": "Train Expert Blacksmithing (cap 225) — it costs gold and unlocks every iron/steel upgrade in the plan.",
-      "materials": "Gold for training",
+      "current": 240,
+      "cap": 300,
+      "band": "Artisan (225-300)",
+      "next_action": "Continue Artisan Blacksmithing toward 300; select recipes by their listed skill range and available materials.",
+      "materials": "Materials for currently learnable recipes",
       "zone": "Any Blacksmithing trainer (Stormwind / Ironforge)",
       "priority": 1,
       "verification": "classic",
-      "notes": "This is the blocker for Green Iron shoulders and bracers. 132/150 means points are being wasted on every craft."
+      "notes": "Current skill and cap read from the Armory; no specific recipe is asserted by this refresh."
     },
     {
       "profession": "Cooking",
-      "current": 225,
-      "cap": 225,
-      "band": "Expert cap reached",
-      "next_action": "Train Artisan Cooking (300) at level 35.",
-      "materials": "—",
+      "current": 237,
+      "cap": 300,
+      "band": "Artisan (225-300)",
+      "next_action": "Continue Artisan Cooking toward 300 using recipes that currently grant skill-ups.",
+      "materials": "Ingredients for currently learnable recipes",
       "zone": "Any cooking trainer",
       "priority": 3,
       "verification": "classic",
-      "notes": "Capped. Nothing to gain until 35."
+      "notes": "Current skill and cap read from the Armory."
     },
     {
       "profession": "Fishing",
-      "current": 225,
-      "cap": 225,
-      "band": "Expert cap reached",
-      "next_action": "Train Artisan Fishing (300) at level 35; until then keep farming pools — pool catches do not check your skill.",
-      "materials": "Oily Blackmouth, Firefin Snapper, Stranglekelp",
-      "zone": "Darkshore / Wetlands coast (see docs/FISHING.md)",
+      "current": 236,
+      "cap": 300,
+      "band": "Artisan (225-300)",
+      "next_action": "Continue Artisan Fishing toward 300; use waters and pools appropriate to current skill.",
+      "materials": "Bait and catches appropriate to current waters",
+      "zone": "See docs/FISHING.md; choose waters appropriate to current character and skill.",
       "priority": 2,
       "verification": "classic",
-      "notes": "Pool fishing works at any skill level, so the cap does not block gold-making."
+      "notes": "Current skill and cap read from the Armory; pool availability is independent of skill."
     },
     {
       "profession": "First Aid",
-      "current": 140,
-      "cap": 150,
-      "band": "Wool → Silk",
-      "next_action": "Train Expert First Aid (225) and switch to Silk Bandages once silk starts dropping.",
-      "materials": "Wool Cloth, then Silk Cloth",
-      "zone": "Duskwood / Redridge Mountains",
+      "current": 225,
+      "cap": 300,
+      "band": "Artisan (225-300)",
+      "next_action": "Continue First Aid toward 300 using bandage recipes that currently grant skill-ups.",
+      "materials": "Cloth for currently learnable bandages",
+      "zone": "Humanoids with cloth appropriate to the current band; confirm in game.",
       "priority": 3,
       "verification": "classic",
-      "notes": "Free self-healing for a warrior with no heal."
+      "notes": "Current skill and cap read from the Armory."
     }
   ]
 }

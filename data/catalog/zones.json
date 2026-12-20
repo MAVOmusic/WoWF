@@ -39,7 +39,7 @@
       "herbs": "Peacebloom, Silverleaf, Briarthorn",
       "best_for": "Mining 65-125, silver detours, sagefish",
       "verification": "classic",
-      "notes": "Best tin+silver density for the current 112 mining band."
+      "notes": "Good early tin/silver density; Mining 253/300 is beyond this usual skill band."
     },
     {
       "zone_key": "redridge-mountains",
@@ -207,7 +207,7 @@
       "mining_nodes": "Copper, Tin, Silver",
       "herbs": "Peacebloom, Silverleaf, Briarthorn",
       "best_for": "Quiet coastal fishing — long empty shoreline north and south of Auberdine",
-      "notes": "Boat from Menethil. Most Alliance players level in the Eastern Kingdoms, so the coast is usually empty. Mobs 10-20: safe at 27.",
+      "notes": "Boat from Menethil. Most Alliance players level in the Eastern Kingdoms, so the coast is often quiet. Coastal mobs are low level.",
       "verification": "classic"
     },
     {
@@ -233,7 +233,7 @@
       "mining_nodes": "Iron, Mithril",
       "herbs": "Fadeleaf, Khadgar's Whisker",
       "best_for": "Quiet west coast away from Theramore",
-      "notes": "Mobs 35-40, so a level 27 warrior is bait. Revisit at 35+.",
+      "notes": "Mobs are around levels 35-40; choose based on current gear and comfort.",
       "verification": "classic"
     },
     {

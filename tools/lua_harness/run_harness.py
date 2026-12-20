@@ -201,12 +201,12 @@ def main() -> int:
     check("reset restores the step", len(fc.OpenPlan(fc, 3)) == open_before)
 
     print("\nLevel drift")
-    harness.unitLevel = 30
+    harness.unitLevel = 40
     harness.ResetChat(harness)
     harness.FireEvent(harness, "PLAYER_LOGIN")
     text = harness.GetChatText(harness)
     check("warns when the snapshot is behind your level",
-          "snapshot" in text and "30" in text, text[:120].replace("\n", " / "))
+          "snapshot" in text and "40" in text, text[:120].replace("\n", " / "))
     harness.unitLevel = 23
 
     print("\nLive vs snapshot gear")

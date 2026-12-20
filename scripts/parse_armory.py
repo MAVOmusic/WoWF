@@ -37,13 +37,14 @@ SLOTS = {
     "hands": "hands", "waist": "waist", "legs": "legs", "feet": "feet",
     "ring 1": "ring1", "ring 2": "ring2", "trinket 1": "trinket1",
     "trinket 2": "trinket2", "main hand": "main_hand", "off hand": "off_hand",
+    "ranged": "ranged", "ammo": "ammo",
 }
 
 STAT_NAMES = {
     "strength": "strength", "agility": "agility", "stamina": "stamina",
     "intellect": "intellect", "spirit": "spirit", "armor": "armor",
     "attack power": "attack_power", "spell power": "spell_power",
-    "attack power vs humanoids": "ap_vs_humanoids",
+    "attack power vs humanoids": "ap_vs_humanoids", "ranged attack power": "ranged_attack_power",
     "fishing skill": "fishing",
     "spell power": "spell_power",
 }
@@ -129,7 +130,7 @@ def parse_items_section(text: str) -> list[dict]:
             elif ln in ("One-Hand", "Two-Hand", "Off Hand", "Main Hand"):
                 item["hand"] = ln
             elif ln in ("Dagger", "Axe", "One-Handed Axe", "One-Handed Sword", "Sword",
-                        "Mace", "One-Handed Mace", "Staff", "Polearm", "Fist Weapon"):
+                        "Mace", "One-Handed Mace", "Staff", "Polearm", "Fist Weapon", "Crossbow", "Bow", "Gun", "Arrow", "Bullet"):
                 item["subclass"] = ln
             elif ln in ("Mail", "Leather", "Cloth", "Plate"):
                 item["subclass"] = ln
@@ -140,6 +141,10 @@ def parse_items_section(text: str) -> list[dict]:
         if stats:
             item["stats"] = stats
         if "weapon_min" in item:
+            item["item_type"] = "Weapon"
+        elif slot == "ammo":
+            item["item_type"] = "Ammo"
+        elif slot == "ranged":
             item["item_type"] = "Weapon"
         elif "armor" in item and "item_type" not in item:
             item["item_type"] = "Armor"
@@ -255,7 +260,9 @@ def parse_character(text: str, previous: dict, capture_hash: str) -> dict:
     if same_capture and previous_char.get("fetched_at"):
         char["fetched_at"] = previous_char["fetched_at"]
     else:
-        char["fetched_at"] = datetime.now().strftime("%Y-%m-%dT00:00:00Z")
+        captured = re.search(r"^- \*\*Captured:\*\* (\d{4}-\d{2}-\d{2})", text, re.M)
+        fetched_date = captured.group(1) if captured else datetime.now().strftime("%Y-%m-%d")
+        char["fetched_at"] = f"{fetched_date}T00:00:00Z"
     return char
 
 

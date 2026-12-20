@@ -134,7 +134,7 @@ def build() -> str:
                             "priority", "verification")})
     milestones.sort(key=lambda m: (m.get("priority") or 99))
 
-    generated = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    generated = (char.get("fetched_at") or datetime.now(timezone.utc).strftime("%Y-%m-%d"))[:10]
     blocks = [
         "-- Data.lua — GENERATED FILE, do not edit by hand.",
         "-- Source: data/characters + data/catalog  ->  scripts/build_warroom.py",
