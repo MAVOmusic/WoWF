@@ -39,7 +39,7 @@ def main() -> int:
     lua = lupa.LuaRuntime(unpack_returned_tuples=True)
     lua.execute(STUB.read_text(encoding="utf-8"))
     harness = lua.globals().Harness
-    harness.addonVersion = "1.0.8"
+    harness.addonVersion = "1.0.9"
 
     def slot_click(name, button="RightButton"):
         """Click a slot button the way the client does: the mouse event first, then the click.
@@ -70,7 +70,7 @@ def main() -> int:
                       " return chunk(ns, nil) end")
     toc_text = (ADDON / "MavoAddondon.toc").read_text(encoding="utf-8")
     check("addon metadata publishes the Mavo Addondon title", "## Title: Mavo Addondon" in toc_text)
-    check("feature update uses semantic patch version 1.0.8", "## Version: 1.0.8" in toc_text)
+    check("feature update uses semantic patch version 1.0.9", "## Version: 1.0.9" in toc_text)
     check("Checker is bundled in the unified addon load list", "\nChecker.lua\n" in toc_text)
 
     print("Load")
@@ -2326,19 +2326,33 @@ CheckerDB.items = Harness.checkerItemsBefore
         WarRoomDB.tab = "ah"
         WarRoomDB.checkerTab = "profmet"
         WarRoomDB.planningSubtabs = {ah="blacksmithing"}
+        WarRoom.inventoryRefreshCalls = 0
+        WarRoom.savedMatRefresh = WarRoom.RefreshProfMatsInventory
+        WarRoom.RefreshProfMatsInventory = function(self) self.inventoryRefreshCalls = self.inventoryRefreshCalls + 1 end
         Harness.bags[0][2].count = 55
     """)
     harness.FireEventOn(harness, "CheckerEvents", "BAG_UPDATE", 0)
+    check("BAG_UPDATE schedules the lightweight Prof Mats renderer",
+          lua.eval("WarRoom.inventoryRefreshCalls == 1 and WarRoom.RefreshProfMatsInventory ~= nil"))
     changed_rows = lua.eval("WarRoomChecker:WarRoomRows('profmet','blacksmithing')")
     changed_bracers = find_prof_row(changed_rows, "240–255 · Thorium Bracers")
     check("BAG_UPDATE refreshes the material remaining count", "Blue Power Crystal ×1 (55 owned, bank counted) - 5s 00c" in
           (changed_bracers.detail or ""), str(changed_bracers.detail))
     lua.execute("""
+        Harness.items[62215] = {name="Test Weapon"}
+        Harness.bags[0][3] = {itemID=62215,count=1}
+    """)
+    harness.FireEventOn(harness, "CheckerEvents", "BAG_UPDATE", 0)
+    check("unrelated bag changes do not trigger another Prof Mats redraw", lua.eval("WarRoom.inventoryRefreshCalls == 1"))
+    lua.execute("""
         Harness.bags = Harness.savedMaterialBags
         WarRoom.BankIsOpen = WarRoom.savedBankIsOpen
         WarRoom.BankHolders = WarRoom.savedBankHolders
+        WarRoom.RefreshProfMatsInventory = WarRoom.savedMatRefresh
         WarRoom.savedBankIsOpen = nil
         WarRoom.savedBankHolders = nil
+        WarRoom.savedMatRefresh = nil
+        WarRoom.inventoryRefreshCalls = nil
     """)
     quest_prep = find_prof_row(blacksmith_240, "Weaponsmith prep")
     quest_giver = find_prof_row(blacksmith_240, "Quest: Ironus Coldsteel")

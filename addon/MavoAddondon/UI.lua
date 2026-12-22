@@ -702,6 +702,23 @@ local function RenderRows(self, list, firstIndex)
 	end
 end
 
+function WR:RefreshProfMatsInventory()
+	if not frame or self:ActiveTab() ~= "ah" then return false end
+	local db = self:DB()
+	if (db.checkerTab or "bsprofit") ~= "profmet" then return false end
+	if type(frame.IsShown) == "function" then
+		local okShown, shown = pcall(frame.IsShown, frame)
+		if okShown and not shown then return false end
+	end
+	local list = RowsForTab("ah")
+	if type(list) ~= "table" then return false end
+	self.rowCount = #list
+	self.renderList = list
+	BuildRowMetrics(self, list)
+	self:UpdateScrollRange()
+	return true
+end
+
 function WR:Refresh()
 	-- A half-built panel (one stage failed) must never throw here: rebuild instead.
 	if not frame or not tabs or not rows then

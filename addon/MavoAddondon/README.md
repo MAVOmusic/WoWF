@@ -1,11 +1,11 @@
 # Mavo Addondon
 
-Mavo Addondon 1.0.8 — character planning, Auction House analysis, shopping, and the live Fishing journal/HUD. Checker is included in this addon; the standalone Checker addon is not required and should be disabled while using the bundled copy to avoid duplicate Checker panels. The custom bags/bank pane is dormant; use Bagnon or Blizzard's inventory UI.
+Mavo Addondon 1.0.9 — character planning, Auction House analysis, shopping, and the live Fishing journal/HUD. Checker is included in this addon; the standalone Checker addon is not required and should be disabled while using the bundled copy to avoid duplicate Checker panels. The custom bags/bank pane is dormant; use Bagnon or Blizzard's inventory UI.
 
 ## Install
 
-1. Remove or disable the older `WarRoom` addon folder to avoid loading both copies. Keep the saved variables; Mavo Addondon 1.0.8 reuses them.
-2. Put the `MavoAddondon` folder into `World of Warcraft\_forever_\Interface\AddOns\` (or unzip `release/MavoAddondon-1.0.8.zip` there — it contains that folder).
+1. Remove or disable the older `WarRoom` addon folder to avoid loading both copies. Keep the saved variables; Mavo Addondon 1.0.9 reuses them.
+2. Put the `MavoAddondon` folder into `World of Warcraft\_forever_\Interface\AddOns\` (or unzip `release/MavoAddondon-1.0.9.zip` there — it contains that folder).
 3. **Restart the client** (a renamed addon folder is not picked up by `/reload`).
 4. Type `/wr`; the legacy slash commands and saved data are retained for compatibility.
 
