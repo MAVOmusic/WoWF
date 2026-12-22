@@ -1682,8 +1682,12 @@ local function BuildMaterialInventory(smeltRecipes, scanByID)
 	local function AddStack(item)
 		if type(item) ~= "table" then return end
 		local itemID = SafeNumber(item.itemID)
-		local info = itemID and ItemInfo(itemID) or nil
-		local name = NameFromLink(item.itemLink or item.hyperlink) or (info and info.name)
+		local link = item.itemLink or item.hyperlink
+		local name = NameFromLink(link)
+		if not name and itemID then
+			local info = ItemInfo(itemID)
+			name = info and info.name
+		end
 		local count = SafeNumber(item.stackCount) or SafeNumber(item.count) or 1
 		local key = type(name) == "string" and Normalize(name) or ""
 		if key ~= "" and count > 0 then
@@ -1729,6 +1733,25 @@ local function UseOwnedMaterials(stock, family, name, required)
 	local used = math.min(required, held)
 	stock[key] = held - used
 	return required - used, used
+end
+
+local function MaterialInventorySignature(stock, bankIncluded, professionKey, family)
+	local P = _G.WarRoomProfessionPlan or {}
+	local relevant, keys, parts = {}, {}, {}
+	for _, step in ipairs((P.routes and P.routes[professionKey]) or {}) do
+		for _, material in ipairs(step[6] or {}) do
+			local normalized = type(material) == "table" and Normalize(material[1]) or ""
+			if normalized ~= "" then relevant[(family and family[normalized]) or normalized] = true end
+		end
+	end
+	for key in pairs(relevant) do keys[#keys+1] = key end
+	table.sort(keys)
+	for _, key in ipairs(keys) do
+		local count = SafeNumber(stock and stock[key]) or 0
+		if count > 0 then parts[#parts+1] = key .. ":" .. count end
+	end
+	parts[#parts+1] = bankIncluded and "bank:1" or "bank:0"
+	return table.concat(parts, "|")
 end
 
 local function MiningSmeltRows(scanItems)
@@ -1933,7 +1956,10 @@ local function ProfessionMaterialRows(professionKey)
 		if item.source == "scan" then scanItems[#scanItems + 1] = item end
 	end
 	local smeltIndex, scanByID = BuildSmeltRecipeIndex(scanItems)
+	C.materialInventoryContext = {smeltIndex=smeltIndex, scanByID=scanByID,
+		professionKey=professionKey, characterKey=ProfessionCharacterKey()}
 	local materialStock, materialFamilies, bankMaterialsIncluded = BuildMaterialInventory(smeltIndex, scanByID)
+	C.lastMaterialInventorySignature = MaterialInventorySignature(materialStock, bankMaterialsIncluded, professionKey, materialFamilies)
 	local rows = {
 		{isHeader=true,title=GOLD .. display .. " - 1 - " .. targetSkill ..
 			(professionKey == "blacksmithing" and " - Weaponsmith path" or "") .. "|r",kind="checker-header"},
@@ -2672,6 +2698,15 @@ local function QueueAuctionatorBridge()
 	end
 end
 
+local function CurrentMaterialInventorySignature()
+	local context = C.materialInventoryContext
+	if type(context) ~= "table" or context.characterKey ~= ProfessionCharacterKey() then return nil end
+	local profession = ((_G.WarRoomDB or {}).planningSubtabs or {}).ah or "blacksmithing"
+	if profession ~= context.professionKey then return nil end
+	local stock, family, bankIncluded = BuildMaterialInventory(context.smeltIndex, context.scanByID)
+	return MaterialInventorySignature(stock, bankIncluded, profession, family)
+end
+
 local materialRefreshQueued = false
 local function QueueMaterialRefresh()
 	if not EMBEDDED or materialRefreshQueued then return end
@@ -2680,11 +2715,15 @@ local function QueueMaterialRefresh()
 	materialRefreshQueued = true
 	local function RefreshMaterials()
 		materialRefreshQueued = false
+		local okSignature, signature = pcall(CurrentMaterialInventorySignature)
+		if not okSignature or signature == C.lastMaterialInventorySignature then return end
 		local warRoom = _G.WarRoom
-		if warRoom and type(warRoom.Refresh) == "function" then pcall(warRoom.Refresh, warRoom) end
+		if warRoom and type(warRoom.RefreshProfMatsInventory) == "function" then
+			pcall(warRoom.RefreshProfMatsInventory, warRoom)
+		end
 	end
 	if _G.C_Timer and type(_G.C_Timer.After) == "function" then
-		_G.C_Timer.After(0.15, RefreshMaterials)
+		_G.C_Timer.After(0.4, RefreshMaterials)
 	else
 		RefreshMaterials()
 	end
