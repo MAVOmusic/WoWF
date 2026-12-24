@@ -11,8 +11,17 @@ MOCK_CLIENT = r'''
 MockFrames = {}
 MockFrameList = {}
 WarRoomXPDB = { hidden = true, width = 390, height = 54 }
-UnitXP = function() return 12345 end
+mockXP = 12345
+mockPlayerLevel = 39
+mockTargetLevel = 39
+UnitXP = function() return mockXP end
 UnitXPMax = function() return 20000 end
+UnitLevel = function(unit) if unit == "player" then return mockPlayerLevel elseif unit == "target" then return mockTargetLevel end end
+UnitExists = function(unit) return unit == "target" end
+UnitName = function(unit) if unit == "player" then return "Testchar" elseif unit == "target" then return "Test mob" end end
+GetRealmName = function() return "Testrealm" end
+GetTime = function() return 100 end
+CombatLogGetCurrentEventInfo = function() return 100, "UNIT_DIED", false, "src", "Monster", 0, 0, "dst", "Test mob", 0, 0 end
 STANDARD_TEXT_FONT = "mock-font"
 SlashCmdList = {}
 
@@ -63,6 +72,12 @@ function CreateFrame(kind, name, parent, template)
     function frame:SetSize(width, height) end
     function frame:SetWidth(width) self.width = width end
     function frame:SetHeight(height) self.height = height end
+    function frame:SetText(value) self.value = value end
+    function frame:GetText() return self.value or "" end
+    function frame:SetAutoFocus(...) end
+    function frame:SetNumeric(...) end
+    function frame:SetMaxLetters(...) end
+    function frame:ClearFocus() self.focused = false end
     function frame:GetWidth() return self.width end
     function frame:GetHeight() return self.height end
     function frame:SetPoint(point, relative, relativePoint, x, y)
@@ -133,14 +148,14 @@ def main() -> None:
     events.scripts.OnEvent(events, "PLAYER_LOGIN")
     hud = lua.globals().LevelXP.frame
     assert hud.shown, "HUD should initialize visible by default after login"
-    assert hud.width == 136 and hud.height == 48, "HUD should match the rage-bar width"
+    assert hud.width == 136 and hud.height == 112, "HUD should fit five estimate rows under the rage bar"
     assert hud.strata == "HIGH", "HUD should use the working Fishing HUD strata"
     assert hud.point[1] == "TOP" and hud.point[3] == "BOTTOM" and hud.point[2].width == 136, "HUD should center beneath the power bar"
     assert hud.scale == 1.0, "default whole-HUD size should exactly match the rage bar"
     resize_grip = lua.globals().LevelXP.resizeGrip
     resize_grip.scripts.OnMouseDown(resize_grip, "LeftButton")
     assert hud.sizing and lua.globals().WarRoomXPDB.anchorToPowerBar is False, "grip should detach and resize the full HUD"
-    assert hud.resizeBounds[1] == 72 and hud.resizeBounds[2] == 30, "resize minimum should be small enough to fit under the power bar"
+    assert hud.resizeBounds[1] == 96 and hud.resizeBounds[2] == 100, "resize minimum should preserve the five-row estimate layout"
     resize_grip.scripts.OnMouseUp(resize_grip)
     lua.globals().SlashCmdList["LEVELXP"]("scale 10")
     assert hud.scale == 0.3, "scale command should clamp at 30%"
@@ -162,7 +177,37 @@ def main() -> None:
     assert hud.fontStrings[2].value == "62% -"
     assert hud.fontStrings[3].value == "(7,655 XP to level up)"
 
-    print(f"LevelXP: {len(cases)}/{len(cases)} formatting checks + power-bar scale/resize HUD smoke test passed (simulation only)")
+    xp = lua.globals().LevelXP
+    window = xp.LevelWindow(39)
+    assert [window[i] for i in range(1, 6)] == [37, 38, 39, 40, 41]
+    window40 = xp.LevelWindow(40)
+    assert [window40[i] for i in range(1, 6)] == [38, 39, 40, 41, 42]
+    assert xp.KillsNeeded(101, 50, False) == 3, "fractional mob counts must round up"
+    assert xp.KillsNeeded(105, 100, True) == 1, "5% food must apply to XP per mob"
+    assert xp.KillsNeeded(100, 0, False) is None, "unknown XP should not make an estimate"
+
+    hud.scripts.OnSizeChanged(hud)
+    xp.settingsButton.scripts.OnClick(xp.settingsButton)
+    panel = xp.settingsFrame
+    assert panel.shown, "settings gear should open the editable panel"
+    level37 = xp.settingsRows[1]
+    level37.input.SetText(level37.input, "125")
+    level37.input.scripts.OnEnterPressed(level37.input)
+    assert xp.GetMobXP(37, 39) == 125, "Enter should save XP per mob level"
+    assert xp.forecastRows[1].value == "Level 37: 62 mobs", "forecast should show a rounded-up count"
+    xp.foodBonusButton.scripts.OnClick(xp.foodBonusButton)
+    assert xp.forecastRows[1].value == "Level 37: 59 mobs", "food bonus should lower the required mob count"
+
+    events.scripts.OnEvent(events, "PLAYER_TARGET_CHANGED")
+    events.scripts.OnEvent(events, "COMBAT_LOG_EVENT_UNFILTERED")
+    lua.globals().mockXP = 12432
+    events.scripts.OnEvent(events, "PLAYER_XP_UPDATE")
+    assert xp.GetMobXP(39, 39) == 83, "XP gain should auto-learn base XP after normalizing the active food bonus"
+    lua.globals().mockPlayerLevel = 40
+    xp.Refresh(xp)
+    assert str(xp.forecastRows[1].value).startswith("Level 38:"), "forecasts should recenter after leveling"
+
+    print(f"LevelXP: {len(cases)}/{len(cases)} formatting checks + estimate math, settings, auto-learn, food bonus, and resizable HUD passed (simulation only)")
 
 
 if __name__ == "__main__":

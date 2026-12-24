@@ -4,15 +4,16 @@
 > It is not a summary of the code — it is the memory of *why* the repo exists.
 > Never delete entries. Append, then correct.
 
-Last updated: **2026-12-03** · Repo version: **v0.7.60 candidate** · Mavo Addondon **1.0.0** is the renamed, unified package. Checker is bundled inside; the standalone Checker addon is optional. Legacy WarRoom saved variables and `/wr` commands remain compatible.
+Last updated: **2026-12-03** · Repo version: **v0.7.62 candidate** · Mavo Addondon **1.0.10** is the current renamed, unified package. Checker is bundled inside; the standalone Checker addon is optional. Legacy WarRoom saved variables and `/wr` commands remain compatible.
 
-### Current Mavo Addondon acceptance state (1.0.0 candidate)
+### Current Mavo Addondon acceptance state (1.0.10 candidate)
 
 - The `MavoAddondon` folder/package replaces the old `WarRoom` install. Remove or disable the old folder before installing the renamed package to avoid loading both copies; saved settings are retained.
 - Personal Bank layout is compact: bank slots and footer, divider, backpack slots, then the original money-left/backpack-free-right footer; slot buttons resize to fit.
 - Guild Bank opens the shared pane with accessible tabs and secure native-handler right-click deposits/withdrawals. Auctionator completion refreshes Checker immediately with a `Finished processing … items` chat fallback.
-- Verification: Mavo Addondon **639/639**, standalone Checker **57/57**, Level XP **6/6**, Forever Companion **52/52** in headless simulations. Guild Bank interaction/layout and Auctionator live behavior still require in-game validation.
-- Current archive: `release/MavoAddondon-1.0.0.zip` · SHA-256 `61812627e36534df45fd2e6ea8db7ce2f7d008a67687f419d9939e0a05995079`; `release/WarRoom-0.6.3.zip` is historical, while `release/Checker-0.2.5.zip` is the optional standalone Checker package.
+- Verification: WarRoom **697/697**, standalone Checker **57/57**, Level XP **6/6**, Forever Companion **52/52** in headless simulations. Guild Bank interaction/layout, Auctionator live behavior, and the new Level XP visual/kill-attribution behavior still require in-game validation.
+- Level XP HUD forecasts rounded-up kill counts for five levels centered on the player; `/wr xp settings` opens editable base XP values, kill auto-learning, and a 5% food-bonus toggle. Resizable five-row layout; simulation coverage passes, but live visual layout and kill attribution still require in-game validation.
+- Current archive: `release/MavoAddondon-1.0.10.zip` · SHA-256 `fdb254f4fd94052a9c69adeda34c821dd048c72c0a4a61a9d17171286d8d5ce1`; `release/WarRoom-0.6.3.zip` is historical, while `release/Checker-0.2.5.zip` is the optional standalone Checker package.
 
 ### Historical WarRoom acceptance state (0.5.34)
 
