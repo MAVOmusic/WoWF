@@ -628,10 +628,8 @@ local function LearnXPFromGain(gained, restedUsed)
     if not db.autoLearnMobXP then return end
     if (Now() - pending.at) > 8 then return end
     local playerLevel = pending.playerLevel or PlayerLevel()
-    local existingXP = XP.GetMobXP(pending.level, playerLevel)
-    -- A measured gain can be zero or incomplete when rested XP changes. Never
-    -- let auto-learn erase or replace a positive value entered by the player.
-    if existingXP and existingXP > 0 then return end
+    -- A positive gain attributed to this dead target is the live measurement;
+    -- use it to refresh the estimate even when a manual value already exists.
     local foodFactor = pending.foodBonusActive and 1.05 or 1
     local baseXP
     if restedUsed ~= nil and restedUsed > 0 then
@@ -655,7 +653,12 @@ local function LearnXPFromGain(gained, restedUsed)
             return
         end
     end
-    if XP.SetMobXP(pending.level, baseXP, playerLevel) then XP.lastTargetLevel = nil end
+    if XP.SetMobXP(pending.level, baseXP, playerLevel) then
+        XP.lastTargetLevel = nil
+        if XP.settingsFrame and XP.settingsFrame.IsShown and XP.settingsFrame:IsShown() then
+            UpdateSettingsRows()
+        end
+    end
 end
 
 local function SetPercentDisplay(value)

@@ -9,6 +9,13 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — Mavo Addondon 1.0.17: let live kill XP replace manual estimates
+
+- `[learning]` Remove the positive manual-value guard. A successfully attributed dead-target XP gain overwrites the saved base XP estimate after rested/food normalization.
+- `[display]` The XP refresh recalculates forecasts immediately after the estimate is learned, so mob counts use the new measurement.
+- `[test]` Seed Level 40/41 with incorrect manual XP 4/5, then verify the measured kills replace them with 530/554 and the forecast updates. LevelXP 6/6 plus all full harnesses are simulation-only; live client attribution remains unverified.
+- `[release]` `release/MavoAddondon-1.0.17.zip` · SHA-256 `d79710408a913ded32e1d1d27f85654cdc8e6a87e0f1e919a23ec087960b6bf9`.
+
 ## 2026-12-03 — Mavo Addondon 1.0.16: normalize kill XP auto-learning
 
 - `[level-xp]` Pair XP gains with the dead target's level and player level; include same-level progress and level-up rollover gains.

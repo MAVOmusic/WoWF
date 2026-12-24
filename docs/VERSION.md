@@ -5,6 +5,21 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.69 — 2026-12-03 — "Mavo Addondon 1.0.17: replace manual XP with live kill measurement"
+
+**Status:** simulation checks pass; live target attribution still needs confirmation · **Addon:** Mavo Addondon 1.0.17
+**Package:** `release/MavoAddondon-1.0.17.zip` · SHA-256 `d79710408a913ded32e1d1d27f85654cdc8e6a87e0f1e919a23ec087960b6bf9`
+
+### Changed
+- Let a successfully attributed, normalized kill XP measurement replace any existing manual estimate for that mob/player-level pair.
+- Refresh the displayed forecast immediately so updated XP-per-mob values are reflected in mob counts.
+- Add scenarios that seed manual Level 40/41 values of 4 and 5, then learn 530/554 from XP progression with rested XP and Well Fed active.
+
+### Verification
+- LevelXP 6/6, WarRoom 706/706, Checker 57/57, Forever Companion 52/52 simulations pass; the 16-file ZIP passes integrity validation and `git diff --check` passes. Live-client behavior is not claimed.
+
+---
+
 ## v0.7.68 — 2026-12-03 — "Mavo Addondon 1.0.16: normalize kill XP auto-learning"
 
 **Status:** harness and package checks pass; actual rested-pool semantics and kill attribution require live-client confirmation · **Addon:** Mavo Addondon 1.0.16
