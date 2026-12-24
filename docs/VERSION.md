@@ -5,6 +5,22 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.73 — 2026-12-03 — "Mavo Addondon 1.0.21: clean XP learning band and compact HUD markers"
+
+**Status:** simulations and package checks pass; live appearance/taint log remain unverified · **Addon:** Mavo Addondon 1.0.21
+**Package:** `release/MavoAddondon-1.0.21.zip` · SHA-256 `b257e523aa0aa4e5d5bcdccd2dca5b969a8e67359766e405081408c11ed8effd`
+
+### Changed
+- Use seven consecutive forecast levels, compact their vertical spacing under the XP summary, and keep the final row clear of the HUD border.
+- Clear saved mob XP estimates once on upgrade; show unknown settings as `0`, and retain values entered or learned afterward.
+- Replace text glyph outlines with a tightly sized one-pixel yellow percentage box while Well Fed is active.
+- Audit LevelXP for protected-action API calls; none found. The popup source remains unknown without client error/taint output.
+
+### Verification
+- LevelXP 6/6, WarRoom 706/706, Checker 57/57, Forever Companion 52/52 simulations; live client behavior and appearance are not claimed.
+
+---
+
 ## v0.7.72 — 2026-12-03 — "Mavo Addondon 1.0.20: more reliable XP attribution and forecast test rows"
 
 **Status:** simulations and package checks pass; live kill timing and visual confirmation remain pending · **Addon:** Mavo Addondon 1.0.20
