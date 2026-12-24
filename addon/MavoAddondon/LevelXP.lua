@@ -27,7 +27,6 @@ local XP = {
     lastXPState = nil,
     pendingCombatXP = nil,
     lastTargetLevel = nil,
-    ticker = 0,
 }
 _G.LevelXP = XP
 _G.WarRoomXP = XP
@@ -260,17 +259,34 @@ end
 local function SetFontSize()
     if not XP.frame or not XP.percentText or not XP.remainingText then return end
     local width, height = XP.frame:GetWidth(), XP.frame:GetHeight()
-    local percentSize = math.max(5, math.min(24, math.min(width / 10, height * 0.25)))
-    local remainingSize = math.max(4, math.min(20, math.min(width / 15, height * 0.16)))
-    local titleSize = math.max(4, math.min(14, height * 0.12))
+    local leftWidth = math.max(1, (width * 0.44) - 12)
+    local rowWidth = math.max(1, width - leftWidth - 24)
+    local percentSize = math.max(6, math.min(18, math.min(leftWidth / 5, height * 0.18)))
+    local remainingSize = math.max(5, math.min(10, math.min(leftWidth / 9, height * 0.10)))
+    local titleSize = math.max(5, math.min(12, math.min(width * 0.06, height * 0.12)))
     local font = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
     XP.percentText:SetFont(font, percentSize, "")
     XP.remainingText:SetFont(font, remainingSize, "")
     if XP.titleText then XP.titleText:SetFont(font, titleSize, "") end
-    XP.percentText:SetWidth(math.max(1, width - 8))
-    XP.remainingText:SetWidth(math.max(1, width - 8))
-    for _, row in ipairs(XP.forecastRows or {}) do
-        row:SetWidth(math.max(1, width - 8))
+    XP.percentText:SetWidth(leftWidth)
+    XP.remainingText:SetWidth(leftWidth)
+
+    -- Keep the five mob estimates in a right-side column. Reflow them whenever
+    -- the user resizes the HUD instead of pinning all five to a fixed bottom area.
+    local rows = XP.forecastRows or {}
+    local count = #rows
+    if count > 0 then
+        local firstY = 20
+        local lastY = math.max(firstY + ((count - 1) * 9), height - 18)
+        local rowGap = (lastY - firstY) / math.max(1, count - 1)
+        local rowSize = math.max(6, math.min(13, math.min(rowWidth / 8, rowGap * 0.68)))
+        for index, row in ipairs(rows) do
+            row:ClearAllPoints()
+            row:SetPoint("TOPRIGHT", XP.frame, "TOPRIGHT", -8, -firstY - ((index - 1) * rowGap))
+            row:SetWidth(rowWidth)
+            row:SetFont(font, rowSize, "")
+            row:SetJustifyH("RIGHT")
+        end
     end
 end
 
@@ -308,8 +324,8 @@ local function RefreshForecast(remainingXP)
         if row then
             local mobXP = XP.GetMobXP(mobLevel, level)
             local estimate = mobXP and XP.KillsNeeded(remainingXP, mobXP, db.xpFoodBonus5)
-            row:SetText(string.format("Level %d: %s", mobLevel,
-                estimate and (tostring(estimate) .. " mobs") or "set XP per mob"))
+            row:SetText(string.format("%d: %s", mobLevel,
+                estimate and (tostring(estimate) .. " mobs") or "set XP"))
         end
     end
 end
@@ -431,7 +447,6 @@ end
 
 function XP:Refresh()
     if not self.percentText or not self.remainingText then return end
-    CaptureTargetLevel()
     local current, maximum
     local ok = pcall(function()
         current = UnitXP("player")
@@ -461,7 +476,7 @@ function XP:Refresh()
     local remaining = math.max(0, maximum - current)
     local percent = math.floor((current / maximum * 100) + 0.5)
     self.percentText:SetText(string.format("%d%% -", percent))
-    self.remainingText:SetText("(" .. FormatInteger(remaining) .. " XP to level up)")
+    self.remainingText:SetText(FormatInteger(remaining) .. " XP left")
     RefreshForecast(remaining)
     UpdateSettingsLabels()
     if self.progressFill and self.frame then
@@ -511,25 +526,25 @@ local function BuildFrame()
     background:SetColorTexture(0.035, 0.045, 0.055, 0.97)
     AddBorder(frame, { 0.20, 0.78, 1.0 })
 
-    local title = MakeText(frame, 9, "TOP", 0, -4, "CENTER")
+    local title = MakeText(frame, 9, "TOPLEFT", 8, -4, "LEFT")
     title:SetTextColor(0.45, 0.86, 1, 1)
     title:SetText("LEVEL XP")
     XP.titleText = title
 
-    local percentText = MakeText(frame, 13, "TOP", 0, -17, "CENTER")
+    local percentText = MakeText(frame, 13, "TOPLEFT", 8, -20, "LEFT")
     percentText:SetTextColor(0.22, 1, 0.08, 1)
     percentText:SetWidth(db.width - 8)
     percentText:SetText("--% -")
     XP.percentText = percentText
 
-    local remainingText = MakeText(frame, 8, "TOP", 0, -33, "CENTER")
+    local remainingText = MakeText(frame, 8, "TOPLEFT", 8, -43, "LEFT")
     remainingText:SetWidth(db.width - 8)
     if remainingText.SetWordWrap then remainingText:SetWordWrap(false) end
     XP.remainingText = remainingText
 
     XP.forecastRows = {}
     for i = 1, 5 do
-        local row = MakeText(frame, 8, "TOP", 0, -45 - ((i - 1) * 11), "CENTER")
+        local row = MakeText(frame, 8, "TOPRIGHT", -8, -20 - ((i - 1) * 12), "RIGHT")
         row:SetWidth(db.width - 8)
         XP.forecastRows[i] = row
     end
@@ -723,16 +738,6 @@ events:SetScript("OnEvent", function(_, event, arg1, ...)
         XP:Refresh()
     end
 end)
-events:SetScript("OnUpdate", function(_, elapsed)
-    XP.ticker = XP.ticker + elapsed
-    if XP.ticker >= 1 then
-        XP.ticker = 0
-        local db = DB()
-        if XP.frame and db.anchorToPowerBar then PositionHUD(XP.frame, db) end
-        XP:Refresh()
-    end
-end)
-
 SLASH_LEVELXP1 = "/xp"
 SLASH_LEVELXP2 = "/levelxp"
 SlashCmdList["LEVELXP"] = HandleCommand
