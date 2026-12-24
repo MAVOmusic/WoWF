@@ -281,11 +281,15 @@ def main() -> None:
 
     lua.globals().mockXPFoodActive = True
     events.scripts.OnEvent(events, "UNIT_AURA", "player")
+    lua.globals().mockRestedXP = 0
+    xp.Refresh(xp)
     lua.globals().mockTargetDead = True
     lua.globals().mockXP = 12432
     events.scripts.OnEvent(events, "PLAYER_XP_UPDATE")
     assert xp.GetMobXP(39, 39) == 83, "XP gain on a dead target should auto-learn base XP after normalizing the detected food bonus"
     lua.globals().mockTargetLevel = 40
+    lua.globals().mockRestedXP = 5000
+    xp.Refresh(xp)
     lua.globals().mockXP = 12450
     lua.globals().mockRestedXP = 0
     events.scripts.OnEvent(events, "PLAYER_XP_UPDATE")
@@ -295,6 +299,30 @@ def main() -> None:
     lua.globals().mockPlayerLevel = 40
     xp.Refresh(xp)
     assert xp.forecastRows[1].label.value == "Level 38", "forecasts should recenter after leveling"
+    lua.globals().mockXP = 12345
+    lua.globals().mockRestedXP = 5000
+    xp.Refresh(xp)
+    lua.globals().mockTargetLevel = 40
+    lua.globals().mockXP = 13458  # 530 base XP, doubled by rested XP, plus 5% food
+    lua.globals().mockRestedXP = 4470
+    events.scripts.OnEvent(events, "PLAYER_XP_UPDATE")
+    assert xp.GetMobXP(40, 40) == 530, "auto-learn should remove rested XP and the 5% food bonus"
+    lua.globals().mockTargetLevel = 41
+    lua.globals().mockXP = 14621  # 554 base XP, doubled by rested XP, plus 5% food
+    lua.globals().mockRestedXP = 3307  # Some clients report the full rested award as pool spent.
+    events.scripts.OnEvent(events, "PLAYER_XP_UPDATE")
+    assert xp.GetMobXP(41, 40) == 554, "auto-learn should learn Level 41 as 554 base XP with both bonuses active"
+    lua.globals().mockXPFoodActive = False
+    events.scripts.OnEvent(events, "UNIT_AURA", "player")
+    lua.globals().mockXP = 15000
+    lua.globals().mockRestedXP = 200
+    xp.Refresh(xp)
+    lua.globals().mockTargetLevel = 42
+    lua.globals().mockTargetDead = True
+    lua.globals().mockXP = 15800  # 600 base XP plus 200 rested XP, without food
+    lua.globals().mockRestedXP = 0
+    events.scripts.OnEvent(events, "PLAYER_XP_UPDATE")
+    assert xp.GetMobXP(42, 40) == 600, "auto-learn should subtract a partial rested award without assuming the pool doubles the whole kill"
 
     print(f"LevelXP: {len(cases)}/{len(cases)} formatting checks + estimate math, settings, auto-learn, food bonus, and resizable HUD passed (simulation only)")
 
