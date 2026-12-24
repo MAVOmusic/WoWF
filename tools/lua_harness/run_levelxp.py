@@ -22,6 +22,13 @@ UnitName = function(unit) if unit == "player" then return "Testchar" elseif unit
 GetRealmName = function() return "Testrealm" end
 GetTime = function() return 100 end
 CombatLogGetCurrentEventInfo = function() return 100, "UNIT_DIED", false, "src", "Monster", 0, 0, "dst", "Test mob", 0, 0 end
+mockXPFoodActive = false
+C_TooltipInfo = { GetUnitBuff = function(unit, index)
+    if mockXPFoodActive and index == 1 then
+        return { lines = { { leftText = "Well Fed" }, { leftText = "Increases Stamina and Spirit." } } }
+    end
+    return nil
+end }
 STANDARD_TEXT_FONT = "mock-font"
 SlashCmdList = {}
 
@@ -113,7 +120,7 @@ function CreateFrame(kind, name, parent, template)
     function frame:Show() self.shown = true end
     function frame:Hide() self.shown = false end
     function frame:IsShown() return self.shown end
-    function frame:StartMoving() end
+    function frame:StartMoving() self.moving = true end
     function frame:StartSizing(...) self.sizing = true end
     function frame:StopMovingOrSizing() end
     if name then MockFrames[name] = frame end
@@ -164,25 +171,25 @@ def main() -> None:
     assert hud.scale == 0.3, "scale command should clamp at 30%"
     lua.globals().SlashCmdList["LEVELXP"]("scale 250")
     assert hud.scale == 2.0, "scale command should clamp at 200%"
-    initial_percent_size = hud.fontStrings[2].fontSize
+    xp = lua.globals().LevelXP
+    initial_percent_size = xp.percentText.fontSize
+    old_forecast_height = xp.forecastFrame.height
     hud.SetWidth(hud, 72)
     hud.SetHeight(hud, 30)
     hud.scripts.OnSizeChanged(hud)
-    assert hud.fontStrings[2].fontSize < initial_percent_size, "percentage text should shrink with the frame"
-    assert hud.fontStrings[3].fontSize < initial_percent_size, "remaining XP text should shrink with the frame"
-    assert hud.fontStrings[3].width <= 64, "text region must stay inside a narrower frame"
-    assert hud.fontStrings[2].color[2] == 1, "percentage text should be neon green"
+    assert xp.percentText.fontSize < initial_percent_size, "percentage text should shrink with the frame"
+    assert xp.remainingText.fontSize < initial_percent_size, "remaining XP text should shrink with the frame"
+    assert xp.remainingText.width <= 64, "text region must stay inside a narrower frame"
+    assert xp.percentText.color[2] == 1, "percentage text should be neon green"
     assert hud.textureCount >= 7, "HUD frame should own its background, border, and progress textures"
-    assert hud.fontStringCount >= 3, "HUD frame should own title, percentage, and exact remaining XP text"
-    assert hud.fontStrings[2].shown, "frame-local XP text should be shown at login"
+    assert hud.fontStringCount == 2, "main XP bar should omit the redundant title and XP button labels"
+    assert xp.forecastFrame.height < old_forecast_height, "the separate forecast bar should resize with the XP bar"
+    assert xp.forecastFrame.point[1] == "LEFT", "forecast panel should sit immediately to the XP bar's right"
+    assert xp.forecastTitle.value == "MOBS TO LEVEL"
     assert lua.globals().WarRoomXPDB.hidden is False, "the HUD should be visible after the visibility migration"
     assert lua.globals().WarRoomXPDB.hudVersion == 13, "HUD migration should be marked complete"
-    assert hud.fontStrings[2].value == "62% -"
-    assert hud.fontStrings[3].value == "7,655 XP left"
-
-    xp = lua.globals().LevelXP
-    assert xp.forecastRows[1].justifyH == "RIGHT", "per-level estimates should align in the right-hand column"
-    assert xp.forecastRows[1].point[1] == "TOPRIGHT", "estimate rows should anchor on the HUD's right edge"
+    assert xp.percentText.value == "62%"
+    assert xp.remainingText.value == "7,655 XP left"
     window = xp.LevelWindow(39)
     assert [window[i] for i in range(1, 6)] == [37, 38, 39, 40, 41]
     window40 = xp.LevelWindow(40)
@@ -192,31 +199,42 @@ def main() -> None:
     assert xp.KillsNeeded(100, 0, False) is None, "unknown XP should not make an estimate"
 
     hud.scripts.OnSizeChanged(hud)
-    old_last_row_y = xp.forecastRows[5].point[5]
+    old_last_row_y = xp.forecastRows[5].frame.point[5]
     hud.SetHeight(hud, 150)
     hud.scripts.OnSizeChanged(hud)
-    assert xp.forecastRows[5].point[5] < old_last_row_y, "taller HUD should expand the right-column estimate spacing"
+    assert xp.forecastFrame.height == 150, "companion forecast bar should resize with the HUD"
+    assert xp.forecastRows[5].frame.point[5] < old_last_row_y, "taller HUD should spread the five styled forecast rows"
     hud.SetHeight(hud, 112)
     hud.scripts.OnSizeChanged(hud)
-    xp.settingsButton.scripts.OnClick(xp.settingsButton)
+    assert xp.settingsButton is None, "the redundant XP button should be removed from the HUD"
+    lua.globals().SlashCmdList["LEVELXP"]("settings")
     panel = xp.settingsFrame
-    assert panel.shown, "settings gear should open the editable panel"
+    assert panel.shown, "/xp settings should open the editable panel"
+    panel.scripts.OnDragStart(panel)
+    assert panel.moving, "settings panel should be draggable"
+    panel.scripts.OnDragStop(panel)
     level37 = xp.settingsRows[1]
     level37.input.SetText(level37.input, "125")
     level37.input.scripts.OnEnterPressed(level37.input)
     assert xp.GetMobXP(37, 39) == 125, "Enter should save XP per mob level"
-    assert xp.forecastRows[1].value == "37: 62 mobs", "forecast should show a rounded-up count in the right column"
-    xp.foodBonusButton.scripts.OnClick(xp.foodBonusButton)
-    assert xp.forecastRows[1].value == "37: 59 mobs", "food bonus should lower the required mob count"
+    assert xp.forecastRows[1].count.value == "62 mobs", "forecast should show a rounded-up count"
+
+    lua.globals().mockXPFoodActive = True
+    events.scripts.OnEvent(events, "UNIT_AURA", "player")
+    assert xp.foodBonusActive is True, "XP food bonus should be detected from the active buff tooltip"
+    assert xp.forecastRows[1].count.value == "59 mobs", "detected food bonus should lower the required mob count"
+    assert "detected" in xp.foodBonusLabel.value, "settings should report the detected buff, without a manual toggle"
 
     events.scripts.OnEvent(events, "PLAYER_TARGET_CHANGED")
     events.scripts.OnEvent(events, "COMBAT_LOG_EVENT_UNFILTERED")
     lua.globals().mockXP = 12432
     events.scripts.OnEvent(events, "PLAYER_XP_UPDATE")
-    assert xp.GetMobXP(39, 39) == 83, "XP gain should auto-learn base XP after normalizing the active food bonus"
+    assert xp.GetMobXP(39, 39) == 83, "XP gain should auto-learn base XP after normalizing the detected food bonus"
+    xp.settingsCloseButton.scripts.OnClick(xp.settingsCloseButton)
+    assert not panel.shown, "settings panel close button should hide the panel"
     lua.globals().mockPlayerLevel = 40
     xp.Refresh(xp)
-    assert str(xp.forecastRows[1].value).startswith("38:"), "forecasts should recenter after leveling"
+    assert xp.forecastRows[1].label.value == "Level 38", "forecasts should recenter after leveling"
 
     print(f"LevelXP: {len(cases)}/{len(cases)} formatting checks + estimate math, settings, auto-learn, food bonus, and resizable HUD passed (simulation only)")
 

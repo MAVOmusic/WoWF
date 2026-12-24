@@ -9,6 +9,15 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — Mavo Addondon 1.0.12: XP UI, branding, and blocked-event fix
+
+- `[security]` Stop registering `ADDON_ACTION_BLOCKED` and `ADDON_ACTION_FORBIDDEN`; this client's `Frame:RegisterEvent` protection caused the startup popup. Keep the compatibility method as a no-op and report the limitation in `/wr diag`.
+- `[branding]` Replace the visible WAR ROOM header with red MAVO, white 's, and green Addondon; add an XP Settings button to the main panel.
+- `[level-xp]` Remove the redundant HUD title and XP button; add a styled, resizable sidecar with five mob estimates. Make the settings panel draggable and closable. Detect +5% XP from active buff tooltip text rather than requiring a toggle.
+- `[gold]` Use the live character level to rank available farm bands nearest-first and label the mob-level gap; disclose that the bundled farm references are limited.
+- `[test]` WarRoom 703/703, Checker 57/57, Forever Companion 52/52, Level XP 6/6 simulation checks pass; package integrity and `git diff --check` pass. No live-client validation is claimed.
+- `[release]` `release/MavoAddondon-1.0.12.zip` · SHA-256 `44a77c0e60ac5c124bcf9e8269fde278a456ecec77a283cc8e062b776d4f6589`.
+
 ## 2026-12-03 — Mavo Addondon 1.0.11: right-column Level XP layout
 
 - `[level-xp]` Move the five mob-level forecasts into a right-side column and keep remaining XP on the left. Reflow estimate rows and text sizes when the HUD is resized.

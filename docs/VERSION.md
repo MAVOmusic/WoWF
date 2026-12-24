@@ -5,6 +5,21 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.64 — 2026-12-03 — "Mavo Addondon 1.0.12: XP UI and blocked-event fix"
+
+**Status:** code and simulations pass; live-client popup/layout/farm ranking validation pending · **Addon:** Mavo Addondon 1.0.12
+**Package:** `release/MavoAddondon-1.0.12.zip` · SHA-256 `44a77c0e60ac5c124bcf9e8269fde278a456ecec77a283cc8e062b776d4f6589`
+
+### Changed
+- Remove the forbidden blocked-action event subscription that caused the popup at startup.
+- Rebrand the visible main panel; add XP Settings entry, a draggable/closable settings panel, and a separate styled mob-estimate sidecar.
+- Detect a +5% XP food buff from its tooltip; rank available farm bands using the live player level.
+
+### Verification
+- WarRoom 703/703, Checker 57/57, Forever Companion 52/52, and Level XP 6/6 simulated checks pass; package integrity and `git diff --check` pass. No live-client validation is claimed.
+
+---
+
 ## v0.7.63 — 2026-12-03 — "Mavo Addondon 1.0.11: right-column Level XP layout"
 
 **Status:** responsive HUD and polling changes pass simulation; live-client verification still pending · **Addon:** Mavo Addondon 1.0.11

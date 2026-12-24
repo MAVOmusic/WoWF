@@ -9,6 +9,7 @@ panel actually renders. Catches nil calls, bad API usage and plan-logic bugs.
 """
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
@@ -39,7 +40,7 @@ def main() -> int:
     lua = lupa.LuaRuntime(unpack_returned_tuples=True)
     lua.execute(STUB.read_text(encoding="utf-8"))
     harness = lua.globals().Harness
-    harness.addonVersion = "1.0.11"
+    harness.addonVersion = "1.0.12"
 
     def slot_click(name, button="RightButton"):
         """Click a slot button the way the client does: the mouse event first, then the click.
@@ -70,7 +71,7 @@ def main() -> int:
                       " return chunk(ns, nil) end")
     toc_text = (ADDON / "MavoAddondon.toc").read_text(encoding="utf-8")
     check("addon metadata publishes the Mavo Addondon title", "## Title: Mavo Addondon" in toc_text)
-    check("feature update uses semantic patch version 1.0.11", "## Version: 1.0.11" in toc_text)
+    check("feature update uses semantic patch version 1.0.12", "## Version: 1.0.12" in toc_text)
     check("Checker is bundled in the unified addon load list", "\nChecker.lua\n" in toc_text)
 
     print("Load")
@@ -152,9 +153,13 @@ def main() -> int:
     lua.execute('SlashCmdList["WARROOM"]("xp show")')
     xp_hud = lua.globals().WarRoomXP.frame
     check("merged XP HUD can be explicitly opted in", xp_hud is not None and xp_hud.IsShown(xp_hud) is True)
+    xp_forecast = lua.globals().WarRoomXP.forecastFrame
+    check("XP estimate sidecar appears with the XP bar",
+          xp_forecast is not None and xp_forecast.IsShown(xp_forecast) is True)
     check("XP HUD remembers explicit opt-in", lua.eval("WarRoomXPDB.hidden == false"))
     lua.execute('SlashCmdList["WARROOM"]("xp hide")')
     check("merged XP HUD can be toggled off", xp_hud.IsShown(xp_hud) is False and lua.eval("WarRoomXPDB.hidden == true"))
+    check("XP estimate sidecar hides with the XP bar", xp_forecast.IsShown(xp_forecast) is False)
     lua.execute('SlashCmdList["WARROOM"]("fishing hide")')
     check("/wr fishing hide hides the HUD",
           compact_hud.IsShown(compact_hud) is False)
@@ -268,6 +273,20 @@ CheckerDB.items = Harness.checkerItemsBefore
     check("panel renders its header text",
           lua.globals().WarRoomHeader.GetText(lua.globals().WarRoomHeader) not in (None, ""),
           str(lua.globals().WarRoomHeader.GetText(lua.globals().WarRoomHeader)))
+    header_value = str(lua.globals().WarRoomHeader.GetText(lua.globals().WarRoomHeader))
+    check("panel is branded MAVO's Addondon with the requested colors",
+          "|cffff4040MAVO|r|cffffffff's |r|cff20ff20Addondon|r" in header_value and "WAR ROOM" not in header_value,
+          header_value)
+    check("main panel exposes XP settings in its header",
+          lua.globals().WarRoomXPSettings is not None and
+          lua.globals().WarRoomXPSettings.scripts.OnClick is not None)
+
+    xp_settings_button = lua.globals().WarRoomXPSettings
+    xp_settings_button.scripts.OnClick(xp_settings_button)
+    check("main-panel XP Settings button opens the movable settings panel",
+          lua.globals().LevelXP.settingsFrame is not None and
+          lua.globals().LevelXP.settingsFrame.shown is True)
+    lua.globals().LevelXP.settingsCloseButton.scripts.OnClick(lua.globals().LevelXP.settingsCloseButton)
 
     frame = lua.globals().WarRoomFrame
     check("the panel is wide like the auction window",
@@ -377,7 +396,7 @@ CheckerDB.items = Harness.checkerItemsBefore
           "tooltip: ruler" in text.lower() and "box" in text.lower(), text[-500:])
     check("/wr diag compares the bank's claim with what it can hold",
           "bank slots:" in text.lower(), text[-500:])
-    check("/wr diag lists what the client blocked", "blocked by client:" in text.lower(),
+    check("/wr diag explains the blocked-event watcher is disabled", "blocked-action watcher:" in text.lower(),
           text[-400:])
     check("/wr diag names the secure edge and both attribute pairs",
           "use item:" in text.lower() and "rightbuttondown+up" in text.lower() and
@@ -522,8 +541,32 @@ CheckerDB.items = Harness.checkerItemsBefore
           str(gear_title.GetText(gear_title))[:60])
     harness.FireScript(harness, "WarRoomTab8", "OnClick")
     money_title = lua.globals().WarRoomRow1Title
-    check("Levelling/Gold defaults to the workbook's Gold Farms section", "level-35 farms" in (money_title.GetText(money_title) or "").lower(),
-          str(money_title.GetText(money_title))[:60])
+    live_level = int(lua.eval("WarRoom:Level()") or 0)
+    farm_title_text = str(money_title.GetText(money_title) or "")
+    check("Levelling/Gold farms are ranked against the live character level",
+          "ranked for character level " + str(live_level) in farm_title_text.lower(), farm_title_text[:80])
+    first_farm = str(lua.globals().WarRoomRow2Title.GetText(lua.globals().WarRoomRow2Title) or "")
+    first_farm_detail = str(lua.globals().WarRoomRow2Detail.GetText(lua.globals().WarRoomRow2Detail) or "")
+    farm_records = lua.globals().WarRoomWorkbookData.level35GoldFarms
+    target_mob_level = max(1, live_level - 2)
+    def band_distance(record):
+        match = re.search(r"(\d+)[–—-](\d+)", str(record.title or ""))
+        if not match:
+            return float("inf")
+        low, high = map(int, match.groups())
+        return low - target_mob_level if target_mob_level < low else target_mob_level - high if target_mob_level > high else 0
+    nearest_record = min((farm_records[i] for i in range(1, len(farm_records) + 1)), key=band_distance)
+    check("closest documented mob band is listed first for the current level",
+          str(nearest_record.title) in first_farm and "mob level" in first_farm_detail.lower(),
+          first_farm + " · " + first_farm_detail[:100])
+    old_live_level = int(lua.eval("Harness.unitLevel"))
+    lua.execute(f"Harness.unitLevel = {old_live_level + 1}")
+    harness.FireEvent(harness, "PLAYER_LEVEL_UP")
+    updated_farm_title = str(lua.globals().WarRoomRow1Title.GetText(lua.globals().WarRoomRow1Title) or "")
+    check("level-up refreshes the Gold Farms character-level heading",
+          "character level " + str(old_live_level + 1) in updated_farm_title.lower(), updated_farm_title)
+    lua.execute(f"Harness.unitLevel = {old_live_level}")
+    harness.FireEvent(harness, "PLAYER_LEVEL_UP")
     check("Levelling/Gold tab exposes its compact subtabs",
           lua.globals().WarRoomPlanningSubtabmoneyroutes.IsShown(lua.globals().WarRoomPlanningSubtabmoneyroutes) is True and
           lua.globals().WarRoomPlanningSubtabmoneyfarms.IsShown(lua.globals().WarRoomPlanningSubtabmoneyfarms) is True,
@@ -3663,28 +3706,14 @@ CheckerDB.items = Harness.checkerItemsBefore
           "/click warroomclickbag" in quiet.lower() and "rightbutton" in quiet.lower(), quiet[-400:])
     lua.execute("WarRoom:ResetUseMemory()")
 
-    # ---- a mechanism the client has already popped a block over is not tried again: asking
-    # twice raises the same window on the player's screen, and `/wr use` is a report
-    lua.execute("""
-        WarRoom.useWinner = nil
-        Harness.bags[0][1] = { itemID = 777001, count = 2 }
-        WarRoom:ResetUseMemory()
-        WarRoom:TakeOverBlockedActions()
-        WarRoom.currentMechanism = "namespace"
-        Harness:FireBlocked("UseContainerItem()")
-        WarRoom.currentMechanism = nil
-        WarRoom.currentMechanism = "global"
-        Harness:FireBlocked("fn()")
-        WarRoom.currentMechanism = nil
-        Harness.ResetChat(Harness)
-    """)
-    lua.execute('SlashCmdList["WARROOM"]("use force")')
-    trial_chat = harness.GetChatText(harness)
-    check("a mechanism the client already blocked is reported, not re-tried",
-          "already blocked" in trial_chat.lower(), trial_chat[-1500:])
-    check("and the trial raises no second block for it",
-          trial_chat.lower().count("this client protects") == 0, trial_chat[-400:])
-    lua.execute("WarRoom:ResetUseMemory() WarRoom.actionBlocked = nil")
+    # The client blocks registration for ADDON_ACTION_BLOCKED. Do not install a
+    # watcher for those events: it would trigger the protected-action popup itself.
+    watcher_supported = lua.eval("WarRoom:TakeOverBlockedActions()")
+    check("blocked-action watcher is disabled on this protected client",
+          watcher_supported is False and lua.globals().WarRoomBlockWatch is None)
+    check("no action-blocked event frame is created at addon load",
+          lua.globals().WarRoom.blockWatcher is None and
+          lua.globals().WarRoom.blockWatcherUnsupported is True)
 
     # ---- leaving the client's own bag window alone (`/wr bags client`)
     lua.execute("""
@@ -4314,16 +4343,15 @@ CheckerDB.items = Harness.checkerItemsBefore
           "make a deposit" in gossip_chat.lower() and "click it" in gossip_chat.lower(),
           gossip_chat[-200:])
 
-    # and if the client does block something, WarRoom stops trying and says so
+    # This client protects registration for blocked-action diagnostic events; do not
+    # try to install a listener that would trigger the popup at login.
     harness.ResetChat(harness)
     lua.execute("WarRoom.gossipBlocked = nil WarRoomDB.gossipBlocked = nil WarRoom.gossipHinted = nil")
     lua.execute("Harness:FireBlocked('C_GossipInfo.SelectOption')")
-    check("a blocked action is recorded, not repeated",
-          lua.eval("WarRoom.gossipBlocked") is True and
-          lua.eval("WarRoomDB.gossipBlocked") is True)
-    block_chat = harness.GetChatText(harness).lower()
-    check("and explained once in words, not with a pop-up every click",
-          "protects" in block_chat and "selectoption" in block_chat, block_chat[-160:])
+    check("blocked-action event is not subscribed to or handled",
+          lua.globals().WarRoom.blockWatcher is None and
+          lua.eval("WarRoom.gossipBlocked") is None and
+          "this client protects" not in harness.GetChatText(harness).lower())
     lua.execute("Harness.SetModernGossip(false) Harness.gossipPicked = nil")
     lua.execute("Harness.gossipOptions = { 'Train me in the ways of war.' } Harness.gossipPicked = nil")
     harness.FireEventOn("WarRoomBankerWatch", "GOSSIP_SHOW")

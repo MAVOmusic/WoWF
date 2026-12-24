@@ -2530,40 +2530,17 @@ function WR:CheckPendingUse(now)
 	return false
 end
 
--- When the client says we are blocked, believe it: remember which action, stop trying it,
--- and say so once in words instead of letting the pop-up do the talking every click.
+-- Do not subscribe to ADDON_ACTION_BLOCKED / ADDON_ACTION_FORBIDDEN. WoW Forever
+-- protects Frame:RegisterEvent for these diagnostic events; trying to listen to them
+-- causes the very blocking popup this watcher was meant to silence.
 function WR:TakeOverBlockedActions()
-	if self.blockWatcher then return true end
-	local watcher = CreateFrame("Frame", "WarRoomBlockWatch", UIParent)
-	if not watcher then return false end
-	local function record(action)
-		action = tostring(action or "?")
-		self.actionBlocked = self.actionBlocked or {}
-		local first = not self.actionBlocked[action]
-		self.actionBlocked[action] = true
-		-- the mechanism that was running when the block arrived is not tried again, by a click
-		-- or by `/wr use`
-		if self.currentMechanism then useBlocked[self.currentMechanism] = action end
-		if string.find(action, "Gossip") or string.find(action, "gossip") then
-			self.gossipBlocked = true
-			local db = self.DB and self:DB()
-			if db then db.gossipBlocked = true end
-		end
-		if first then
-			self:Print(GREY .. "this client protects " .. action ..
-				": WarRoom stops trying it (that is what the pop-up was)|r")
-			self:Config("/wr diag records it · nothing to fix on your side")
-		end
-	end
-	watcher:RegisterEvent("ADDON_ACTION_BLOCKED")
-	watcher:RegisterEvent("ADDON_ACTION_FORBIDDEN")
-	watcher:SetScript("OnEvent", function(_, event, addon, action)
-		record(action or event)
-	end)
-	self.blockWatcher = watcher
-	return true
+	-- Kept as a compatibility no-op for old callers and tests.
+	self.blockWatcher = nil
+	self.blockWatcherUnsupported = true
+	return false
 end
 
+-- Mark diagnostics honestly without trying to register the forbidden events.
 WR:TakeOverBlockedActions()
 
 -- ---------------------------------------------------------------- the frame

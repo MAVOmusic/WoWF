@@ -1,11 +1,11 @@
 # Mavo Addondon
 
-Mavo Addondon 1.0.11 — character planning, Auction House analysis, shopping, Fishing tools, and a resizable Level XP forecast HUD. Checker is included in this addon; the standalone Checker addon is not required and should be disabled while using the bundled copy to avoid duplicate Checker panels. The custom bags/bank pane is dormant; use Bagnon or Blizzard's inventory UI.
+Mavo Addondon 1.0.12 — character planning, Auction House analysis, shopping, Fishing tools, and a resizable Level XP forecast panel. Checker is included in this addon; the standalone Checker addon is not required and should be disabled while using the bundled copy to avoid duplicate Checker panels. The custom bags/bank pane is dormant; use Bagnon or Blizzard's inventory UI.
 
 ## Install
 
-1. Remove or disable the older `WarRoom` addon folder to avoid loading both copies. Keep the saved variables; Mavo Addondon 1.0.11 reuses them.
-2. Put the `MavoAddondon` folder into `World of Warcraft\_forever_\Interface\AddOns\` (or unzip `release/MavoAddondon-1.0.11.zip` there — it contains that folder).
+1. Remove or disable the older `WarRoom` addon folder to avoid loading both copies. Keep the saved variables; Mavo Addondon 1.0.12 reuses them.
+2. Put the `MavoAddondon` folder into `World of Warcraft\_forever_\Interface\AddOns\` (or unzip `release/MavoAddondon-1.0.12.zip` there — it contains that folder).
 3. **Restart the client** (a renamed addon folder is not picked up by `/reload`).
 4. Type `/wr`; the legacy slash commands and saved data are retained for compatibility.
 
@@ -55,8 +55,8 @@ The Fishing journal recognizes player Fishing cast events (`SENT`, `START`, `CHA
 | `/wr ah` | open the Auction tab with the five Checker analysis views |
 | `/wr import now` · `/wr ah import` | optional secondary Auctionator price import; neither login nor AH open triggers it |
 | `/wr xp show` · `xp hide` · `xp toggle` | show/hide the merged Level XP HUD (shown by default; `/wr xp hide` persists) |
-| `/wr xp settings` | open mob XP inputs; enter base XP per mob level and press Enter, toggle kill auto-learning or the active +5% food bonus |
-| HUD **XP** button | open the same settings panel; forecasts show ceiling-rounded mob counts for levels `player -2` through `player +2` |
+| `/wr xp settings` · main-panel **XP Settings** | open a draggable, closable panel to enter base XP per mob level and toggle kill auto-learning; active Well Fed food buffs are detected from their aura tooltip (independent of the stat bonus shown), and apply the fixed +5% kill-XP adjustment |
+| XP forecast sidecar | separate styled bar to the right of the XP progress bar; shows ceiling-rounded mob counts for levels `player -2` through `player +2` and resizes with the main bar |
 | `/wr bags` | reports that the custom inventory is disabled; use Bagnon or Blizzard's bags/bank |
 | `/wr tabs` | list the tabs (auction, shopping, …) · `tabs <name> on\|off` · `tabs all` · `tabs reset` |
 | `/wr size` | print the size · `size <width> <height>` · `size reset` (or drag the corner) |
