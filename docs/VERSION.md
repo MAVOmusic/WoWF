@@ -5,6 +5,21 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.72 — 2026-12-03 — "Mavo Addondon 1.0.20: more reliable XP attribution and forecast test rows"
+
+**Status:** simulations and package checks pass; live kill timing and visual confirmation remain pending · **Addon:** Mavo Addondon 1.0.20
+**Package:** `release/MavoAddondon-1.0.20.zip` · SHA-256 `495f987010f4eb64ad58ac478b069379e2f45798800b2f1fe85e07e8711d3318`
+
+### Changed
+- Keep XP update context briefly so a later matching death event can complete attribution; cache target levels by GUID through combat to support off-target deaths after a mob runs away.
+- Add silver duplicate and orange higher-level test rows while retaining the five editable settings levels.
+- Remove the clipping settings note and align percentage outline copies to the colored fill's font size.
+
+### Verification
+- LevelXP 6/6, WarRoom 706/706, Checker 57/57, Forever Companion 52/52 simulations. Live client behavior remains unverified.
+
+---
+
 ## v0.7.71 — 2026-12-03 — "Mavo Addondon 1.0.19: improve XP rows and kill capture"
 
 **Status:** simulations and package checks pass; live kill timing and visual confirmation remain pending · **Addon:** Mavo Addondon 1.0.19
