@@ -21,9 +21,14 @@ local XP = {
     titleText = nil,
     powerBar = nil,
     resizeGrip = nil,
+    forecastFrame = nil,
+    forecastTitle = nil,
     forecastRows = {},
+    foodTooltip = nil,
+    foodBonusActive = false,
     settingsFrame = nil,
     settingsRows = {},
+    settingsCloseButton = nil,
     lastXPState = nil,
     pendingCombatXP = nil,
     lastTargetLevel = nil,
@@ -148,7 +153,6 @@ DB = function()
     end
     if type(WarRoomXPDB.mobXPByCharacter) ~= "table" then WarRoomXPDB.mobXPByCharacter = {} end
     if WarRoomXPDB.autoLearnMobXP == nil then WarRoomXPDB.autoLearnMobXP = true end
-    if WarRoomXPDB.xpFoodBonus5 == nil then WarRoomXPDB.xpFoodBonus5 = false end
     return WarRoomXPDB
 end
 
@@ -256,11 +260,12 @@ local function PositionHUD(frame, db)
     if frame.SetScale then frame:SetScale(db.scale or DEFAULTS.scale) end
 end
 
+local LayoutForecastFrame
+
 local function SetFontSize()
     if not XP.frame or not XP.percentText or not XP.remainingText then return end
     local width, height = XP.frame:GetWidth(), XP.frame:GetHeight()
-    local leftWidth = math.max(1, (width * 0.44) - 12)
-    local rowWidth = math.max(1, width - leftWidth - 24)
+    local leftWidth = math.max(1, width - 16)
     local percentSize = math.max(6, math.min(18, math.min(leftWidth / 5, height * 0.18)))
     local remainingSize = math.max(5, math.min(10, math.min(leftWidth / 9, height * 0.10)))
     local titleSize = math.max(5, math.min(12, math.min(width * 0.06, height * 0.12)))
@@ -271,23 +276,7 @@ local function SetFontSize()
     XP.percentText:SetWidth(leftWidth)
     XP.remainingText:SetWidth(leftWidth)
 
-    -- Keep the five mob estimates in a right-side column. Reflow them whenever
-    -- the user resizes the HUD instead of pinning all five to a fixed bottom area.
-    local rows = XP.forecastRows or {}
-    local count = #rows
-    if count > 0 then
-        local firstY = 20
-        local lastY = math.max(firstY + ((count - 1) * 9), height - 18)
-        local rowGap = (lastY - firstY) / math.max(1, count - 1)
-        local rowSize = math.max(6, math.min(13, math.min(rowWidth / 8, rowGap * 0.68)))
-        for index, row in ipairs(rows) do
-            row:ClearAllPoints()
-            row:SetPoint("TOPRIGHT", XP.frame, "TOPRIGHT", -8, -firstY - ((index - 1) * rowGap))
-            row:SetWidth(rowWidth)
-            row:SetFont(font, rowSize, "")
-            row:SetJustifyH("RIGHT")
-        end
-    end
+    if LayoutForecastFrame then LayoutForecastFrame() end
 end
 
 local function MakeText(parent, size, point, x, y, justify)
@@ -313,19 +302,76 @@ local function AddBorder(frame, color)
     Edge({ "TOPRIGHT", "BOTTOMRIGHT" }, "width", 3)
 end
 
+local function BuildForecastFrame()
+    if XP.forecastFrame then return XP.forecastFrame end
+    local panel = CreateFrame("Frame", nil, UIParent)
+    XP.forecastFrame = panel
+    panel:SetFrameStrata("HIGH")
+    panel:SetClampedToScreen(true)
+    panel:EnableMouse(false)
+    local background = panel:CreateTexture(nil, "BACKGROUND")
+    background:SetAllPoints(panel)
+    background:SetColorTexture(0.025, 0.04, 0.055, 0.96)
+    AddBorder(panel, { 0.20, 0.78, 1.0 })
+
+    local heading = MakeText(panel, 9, "TOPLEFT", 9, -6, "LEFT")
+    heading:SetTextColor(0.45, 0.86, 1, 1)
+    heading:SetText("MOBS TO LEVEL")
+    XP.forecastTitle = heading
+    XP.forecastRows = {}
+    for i = 1, 5 do
+        local row = CreateFrame("Frame", nil, panel)
+        local rowBackground = row:CreateTexture(nil, "BACKGROUND")
+        rowBackground:SetAllPoints(row)
+        rowBackground:SetColorTexture(0.08, 0.12, 0.16, i % 2 == 0 and 0.7 or 0.42)
+        local levelText = MakeText(row, 9, "LEFT", 6, 0, "LEFT")
+        levelText:SetTextColor(0.78, 0.84, 0.9, 1)
+        local countText = MakeText(row, 9, "RIGHT", -6, 0, "RIGHT")
+        countText:SetTextColor(0.92, 0.94, 0.98, 1)
+        XP.forecastRows[i] = { frame = row, label = levelText, count = countText }
+    end
+    LayoutForecastFrame = function()
+        if not XP.frame or not XP.forecastFrame then return end
+        local width = math.max(124, math.min(180, XP.frame:GetWidth() * 0.9))
+        local height = math.max(100, XP.frame:GetHeight())
+        SetFrameSize(XP.forecastFrame, width, height)
+        XP.forecastFrame:ClearAllPoints()
+        XP.forecastFrame:SetPoint("LEFT", XP.frame, "RIGHT", 4, 0)
+        local topPadding, bottomPadding = 24, 8
+        local rowGap = math.max(13, (height - topPadding - bottomPadding) / #XP.forecastRows)
+        local rowHeight = math.max(12, rowGap - 2)
+        local rowFont = math.max(7, math.min(11, rowHeight * 0.58))
+        for i, row in ipairs(XP.forecastRows) do
+            row.frame:ClearAllPoints()
+            row.frame:SetSize(width - 16, rowHeight)
+            row.frame:SetPoint("TOPLEFT", XP.forecastFrame, "TOPLEFT", 8, -topPadding - ((i - 1) * rowGap))
+            row.label:ClearAllPoints()
+            row.label:SetPoint("LEFT", row.frame, "LEFT", 6, 0)
+            row.label:SetWidth((width - 24) * 0.34)
+            row.label:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", rowFont, "")
+            row.count:ClearAllPoints()
+            row.count:SetPoint("RIGHT", row.frame, "RIGHT", -6, 0)
+            row.count:SetWidth((width - 24) * 0.62)
+            row.count:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", rowFont, "")
+        end
+        if XP.frame.IsShown and XP.frame:IsShown() then XP.forecastFrame:Show() else XP.forecastFrame:Hide() end
+    end
+    LayoutForecastFrame()
+    return panel
+end
+
 local function RefreshForecast(remainingXP)
     if not XP.forecastRows then return end
     local level = PlayerLevel()
     local levels = XP.LevelWindow(level)
     if not levels then return end
-    local db = DB()
     for i, mobLevel in ipairs(levels) do
         local row = XP.forecastRows[i]
         if row then
             local mobXP = XP.GetMobXP(mobLevel, level)
-            local estimate = mobXP and XP.KillsNeeded(remainingXP, mobXP, db.xpFoodBonus5)
-            row:SetText(string.format("%d: %s", mobLevel,
-                estimate and (tostring(estimate) .. " mobs") or "set XP"))
+            local estimate = mobXP and XP.KillsNeeded(remainingXP, mobXP, XP.foodBonusActive)
+            row.label:SetText("Level " .. tostring(mobLevel))
+            row.count:SetText(estimate and (tostring(estimate) .. " mobs") or "Set XP")
         end
     end
 end
@@ -352,14 +398,27 @@ local function BuildSettingsPanel()
     panel:SetSize(250, 230)
     panel:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -24, -110)
     panel:SetFrameStrata("DIALOG")
+    panel:SetClampedToScreen(true)
+    panel:SetMovable(true)
+    panel:EnableMouse(true)
+    panel:RegisterForDrag("LeftButton")
+    panel:SetScript("OnDragStart", function(self) self:StartMoving() end)
+    panel:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
     local bg = panel:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints(panel)
     bg:SetColorTexture(0.035, 0.045, 0.055, 0.98)
     AddBorder(panel, { 0.20, 0.78, 1.0 })
     local heading = MakeText(panel, 12, "TOPLEFT", 12, -10, "LEFT")
     heading:SetText("XP per mob level")
+    local close = CreateFrame("Button", nil, panel)
+    close:SetSize(20, 20)
+    close:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -6, -5)
+    local closeText = MakeText(close, 12, "CENTER", 0, 0, "CENTER")
+    closeText:SetText("x")
+    close:SetScript("OnClick", function() panel:Hide() end)
+    XP.settingsCloseButton = close
     local note = MakeText(panel, 9, "TOPLEFT", 12, -30, "LEFT")
-    note:SetText("Enter base XP and press Enter to save")
+    note:SetText("Enter base XP; auto-detects a +5% XP food buff")
     for i = 1, 5 do
         local label = MakeText(panel, 10, "TOPLEFT", 14, -54 - (i - 1) * 26, "LEFT")
         local input = CreateFrame("EditBox", nil, panel, "InputBoxTemplate")
@@ -393,25 +452,91 @@ local function BuildSettingsPanel()
         UpdateSettingsRows()
         XP:Refresh()
     end)
-    local foodButton = CreateFrame("Button", nil, panel)
-    foodButton:SetSize(220, 20)
-    foodButton:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", 12, 10)
-    local foodLabel = MakeText(foodButton, 9, "LEFT", 0, 0, "LEFT")
+    local foodLabel = MakeText(panel, 9, "BOTTOMLEFT", 12, 11, "LEFT")
     XP.foodBonusLabel = foodLabel
-    XP.foodBonusButton = foodButton
-    foodButton:SetScript("OnClick", function()
-        DB().xpFoodBonus5 = not DB().xpFoodBonus5
-        XP:Refresh()
-    end)
     panel:SetScript("OnShow", UpdateSettingsRows)
     if panel.Hide then panel:Hide() end
     return panel
 end
 
+local function HasFoodEffectText(value)
+    if type(value) ~= "string" then return false end
+    local text = string.lower(value)
+    -- Food buffs can be titled "Well Fed" while the remaining tooltip lines
+    -- describe stamina, spirit, or another stat. Identify the aura itself,
+    -- not its stat payload; the addon applies its fixed +5% kill-XP adjustment.
+    if string.find(text, "well fed", 1, true) or string.find(text, "well%-fed") then return true end
+    local hasExperience = string.find(text, "experience", 1, true) or string.find(text, "xp", 1, true)
+    local hasFivePercent = string.find(text, "5%%") or string.find(text, "5 percent", 1, true) or
+        string.find(text, "five percent", 1, true)
+    return hasExperience and hasFivePercent and true or false
+end
+
+local function TooltipInfoText(info)
+    if type(info) ~= "table" or type(info.lines) ~= "table" then return "" end
+    local chunks = {}
+    for _, line in ipairs(info.lines) do
+        if type(line) == "table" then
+            if type(line.leftText) == "string" then chunks[#chunks + 1] = line.leftText end
+            if type(line.rightText) == "string" then chunks[#chunks + 1] = line.rightText end
+        end
+    end
+    return table.concat(chunks, " ")
+end
+
+local function LegacyBuffTooltipText(index)
+    if type(UnitBuff) ~= "function" then return nil end
+    local okName, name = pcall(UnitBuff, "player", index)
+    if not okName or not name then return nil end
+    if not XP.foodTooltip then
+        local ok, tooltip = pcall(CreateFrame, "GameTooltip", "MavoXPFoodScanTooltip", UIParent, "GameTooltipTemplate")
+        if ok and tooltip then XP.foodTooltip = tooltip end
+    end
+    local tooltip = XP.foodTooltip
+    if not tooltip or type(tooltip.SetUnitBuff) ~= "function" then return tostring(name) end
+    pcall(function() tooltip:SetOwner(UIParent, "ANCHOR_NONE") end)
+    pcall(function() tooltip:ClearLines() end)
+    local ok = pcall(function() tooltip:SetUnitBuff("player", index) end)
+    if not ok then return tostring(name) end
+    local lineCount = 0
+    pcall(function() lineCount = tooltip:NumLines() or 0 end)
+    local chunks = { tostring(name) }
+    for line = 1, math.min(30, lineCount) do
+        local left = _G["MavoXPFoodScanTooltipTextLeft" .. tostring(line)]
+        local right = _G["MavoXPFoodScanTooltipTextRight" .. tostring(line)]
+        if left and left.GetText then
+            local text = left:GetText()
+            if type(text) == "string" then chunks[#chunks + 1] = text end
+        end
+        if right and right.GetText then
+            local text = right:GetText()
+            if type(text) == "string" then chunks[#chunks + 1] = text end
+        end
+    end
+    pcall(function() tooltip:Hide() end)
+    return table.concat(chunks, " ")
+end
+
+local function DetectXPFoodBonus()
+    for index = 1, 40 do
+        local text
+        if C_TooltipInfo and type(C_TooltipInfo.GetUnitBuff) == "function" then
+            local ok, info = pcall(C_TooltipInfo.GetUnitBuff, "player", index)
+            if ok and info then text = TooltipInfoText(info) end
+        end
+        if not text or text == "" then text = LegacyBuffTooltipText(index) end
+        if not text then break end
+        if HasFoodEffectText(text) then return true end
+    end
+    return false
+end
+
+XP.DetectXPFoodBonus = DetectXPFoodBonus
+
 local function UpdateSettingsLabels()
     local db = DB()
     if XP.autoLearnLabel then XP.autoLearnLabel:SetText("Auto-learn from kills: " .. (db.autoLearnMobXP and "ON" or "OFF")) end
-    if XP.foodBonusLabel then XP.foodBonusLabel:SetText("5% XP food bonus active: " .. (db.xpFoodBonus5 and "ON" or "OFF")) end
+    if XP.foodBonusLabel then XP.foodBonusLabel:SetText("5% XP food bonus: " .. (XP.foodBonusActive and "detected" or "not detected")) end
 end
 
 function XP:ShowSettings()
@@ -440,13 +565,14 @@ local function LearnXPFromGain(gained, restedUsed)
     XP.pendingCombatXP = nil
     if not db.autoLearnMobXP then return end
     if (Now() - pending.at) > 8 then return end
-    local baseXP = math.max(0, gained - (restedUsed or 0)) / (db.xpFoodBonus5 and 1.05 or 1)
+    local baseXP = math.max(0, gained - (restedUsed or 0)) / (XP.foodBonusActive and 1.05 or 1)
     XP.SetMobXP(pending.level, baseXP, PlayerLevel())
     XP.lastTargetLevel = nil
 end
 
 function XP:Refresh()
     if not self.percentText or not self.remainingText then return end
+    self.foodBonusActive = DetectXPFoodBonus()
     local current, maximum
     local ok = pcall(function()
         current = UnitXP("player")
@@ -475,7 +601,7 @@ function XP:Refresh()
     self.lastXPState = { current = current, maximum = maximum, rested = rested }
     local remaining = math.max(0, maximum - current)
     local percent = math.floor((current / maximum * 100) + 0.5)
-    self.percentText:SetText(string.format("%d%% -", percent))
+    self.percentText:SetText(string.format("%d%%", percent))
     self.remainingText:SetText(FormatInteger(remaining) .. " XP left")
     RefreshForecast(remaining)
     UpdateSettingsLabels()
@@ -500,6 +626,9 @@ end
 
 local function SetHUDVisible(frame, shown)
     if shown then frame:Show() else frame:Hide() end
+    if XP.forecastFrame then
+        if shown then XP.forecastFrame:Show() else XP.forecastFrame:Hide() end
+    end
 end
 
 local function BuildFrame()
@@ -526,41 +655,20 @@ local function BuildFrame()
     background:SetColorTexture(0.035, 0.045, 0.055, 0.97)
     AddBorder(frame, { 0.20, 0.78, 1.0 })
 
-    local title = MakeText(frame, 9, "TOPLEFT", 8, -4, "LEFT")
-    title:SetTextColor(0.45, 0.86, 1, 1)
-    title:SetText("LEVEL XP")
-    XP.titleText = title
+    XP.titleText = nil
 
-    local percentText = MakeText(frame, 13, "TOPLEFT", 8, -20, "LEFT")
+    local percentText = MakeText(frame, 13, "TOPLEFT", 8, -16, "LEFT")
     percentText:SetTextColor(0.22, 1, 0.08, 1)
     percentText:SetWidth(db.width - 8)
-    percentText:SetText("--% -")
+    percentText:SetText("--%")
     XP.percentText = percentText
 
-    local remainingText = MakeText(frame, 8, "TOPLEFT", 8, -43, "LEFT")
+    local remainingText = MakeText(frame, 8, "TOPLEFT", 8, -38, "LEFT")
     remainingText:SetWidth(db.width - 8)
     if remainingText.SetWordWrap then remainingText:SetWordWrap(false) end
     XP.remainingText = remainingText
 
-    XP.forecastRows = {}
-    for i = 1, 5 do
-        local row = MakeText(frame, 8, "TOPRIGHT", -8, -20 - ((i - 1) * 12), "RIGHT")
-        row:SetWidth(db.width - 8)
-        XP.forecastRows[i] = row
-    end
-
-    local settingsButton = CreateFrame("Button", nil, frame)
-    settingsButton:SetSize(24, 16)
-    settingsButton:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -3, -2)
-    local settingsButtonText = MakeText(settingsButton, 7, "CENTER", 0, 0, "CENTER")
-    settingsButtonText:SetText("XP")
-    settingsButton:SetScript("OnClick", function()
-        local panel = BuildSettingsPanel()
-        UpdateSettingsRows()
-        UpdateSettingsLabels()
-        if panel:IsShown() then panel:Hide() else panel:Show() end
-    end)
-    XP.settingsButton = settingsButton
+    BuildForecastFrame()
 
     local track = frame:CreateTexture(nil, "ARTWORK")
     track:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 8, 5)
@@ -613,7 +721,7 @@ local function BuildFrame()
         GameTooltip:SetOwner(frame, "ANCHOR_TOP")
         GameTooltip:SetText("Level XP")
         GameTooltip:AddLine("Drag to move · drag the bottom-right corner to resize", 0.8, 0.85, 0.9, true)
-        GameTooltip:AddLine("XP button or /xp settings to edit mob XP values", 0.8, 0.85, 0.9, true)
+        GameTooltip:AddLine("Use the Addondon XP Settings button or /xp settings to edit values", 0.8, 0.85, 0.9, true)
         GameTooltip:AddLine("/xp scale 30-200 · /xp reset", 0.8, 0.85, 0.9, true)
         GameTooltip:Show()
     end)
@@ -629,6 +737,13 @@ local function BuildFrame()
 end
 
 XP.BuildFrame = BuildFrame
+
+function XP:SetVisible(shown)
+    local frame = BuildFrame()
+    SetHUDVisible(frame, shown)
+    DB().hidden = not shown
+    if shown then self:Refresh() end
+end
 
 local function Reset()
     local db = DB()
@@ -710,6 +825,7 @@ events:RegisterEvent("PLAYER_LEVEL_UP")
 events:RegisterEvent("UPDATE_EXHAUSTION")
 events:RegisterEvent("PLAYER_TARGET_CHANGED")
 events:RegisterEvent("COMBAT_LOG_EVENT_UNFILTERED")
+events:RegisterEvent("UNIT_AURA")
 events:SetScript("OnEvent", function(_, event, arg1, ...)
     if event == "ADDON_LOADED" then
         if arg1 == ADDON_NAME then DB() end
@@ -734,7 +850,12 @@ events:SetScript("OnEvent", function(_, event, arg1, ...)
                 if XP.lastTargetLevel then XP.pendingCombatXP = { level = XP.lastTargetLevel, at = Now() } end
             end
         end
-    elseif event == "PLAYER_XP_UPDATE" or event == "PLAYER_LEVEL_UP" or event == "UPDATE_EXHAUSTION" then
+    elseif event == "UNIT_AURA" and arg1 == "player" then
+        XP:Refresh()
+    elseif event == "PLAYER_LEVEL_UP" then
+        UpdateSettingsRows()
+        XP:Refresh()
+    elseif event == "PLAYER_XP_UPDATE" or event == "UPDATE_EXHAUSTION" then
         XP:Refresh()
     end
 end)

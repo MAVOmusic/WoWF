@@ -407,6 +407,7 @@ local function NewFrame(frameType, name, parent)
 	end
 	function frame:UnregisterEvent(event) self.events[event] = nil end
 	function frame:SetAutoFocus(value) self.autoFocus = value end
+	function frame:SetNumeric(value) self.numeric = value end
 	function frame:SetTextInsets() end
 	function frame:SetMaxLetters() end
 	function frame:SetFocus() self.focused = true end

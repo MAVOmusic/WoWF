@@ -29,6 +29,7 @@ local WHITE = "|cffffffff"
 local GREY = "|cffb8b8b8"
 local GREEN = "|cff20ff20"
 local RED = "|cffff4040"
+local BRAND = "|cffff4040MAVO|r|cffffffff's |r|cff20ff20Addondon|r"
 
 -- Defaults mirror Core.lua: the trading and planning tabs are visible on fresh profiles.
 local DEFAULT_TABS = { ah = true, shopping = true, fishing = true, profs = true, money = true }
@@ -441,20 +442,55 @@ end
 local function GoldFarmRows()
 	local wb = _G.WarRoomWorkbookData or {}
 	local level = WR:Level() or 0
-	local list = { InfoRow(GOLD .. "Gold Farms · level-35 farms workbook · character level " .. tostring(level) .. "|r",
-		"Workbook routes are estimates, not live-market promises; matching normal-mob level bands are shown.") }
-	local shown = 0
+	local targetMobLevel = level > 0 and math.max(1, level - 2) or nil
+	local list = { InfoRow(GOLD .. "Gold Farms · ranked for character level " .. tostring(level) .. "|r",
+		"Closest documented normal-mob bands are ranked first; compare local Auction House prices. " ..
+		"The available workbook farm notes are a limited reference, not a complete leveling guide.") }
+	local candidates = {}
 	for _, row in ipairs(wb.level35GoldFarms or {}) do
-		local low, high = tostring(row.title or ""):match("(%d+)[%-%–](%d+)")
+		local title = tostring(row.title or "")
+		local low, high = title:match("(%d+)%s*%-%s*(%d+)")
+		if not low then low, high = title:match("(%d+)%s*–%s*(%d+)") end
+		if not low then low, high = title:match("(%d+)%s*—%s*(%d+)") end
 		low, high = tonumber(low), tonumber(high)
-		if not low or not high or level == 0 or (level >= low - 5 and level <= high + 5) then
-			table.insert(list, InfoRow(WHITE .. row.title .. "|r", row.detail))
-			shown = shown + 1
+		local distance = 0
+		if low and high and targetMobLevel then
+			if targetMobLevel < low then distance = low - targetMobLevel
+			elseif targetMobLevel > high then distance = targetMobLevel - high end
 		end
+		candidates[#candidates + 1] = { row = row, low = low, high = high, distance = distance }
+	end
+	table.sort(candidates, function(a, b)
+		if a.distance ~= b.distance then return a.distance < b.distance end
+		if a.high ~= b.high then return (a.high or 0) > (b.high or 0) end
+		return tostring(a.row.title or "") < tostring(b.row.title or "")
+	end)
+	local shown = 0
+	for _, candidate in ipairs(candidates) do
+		local row = candidate.row
+		local detail = tostring(row.detail or "")
+		if candidate.low and candidate.high and level > 0 then
+			local gapText
+			if level < candidate.low then
+				local lowGap, highGap = candidate.low - level, candidate.high - level
+				gapText = lowGap == highGap and (tostring(lowGap) .. " above you") or
+					tostring(lowGap) .. "–" .. tostring(highGap) .. " above you"
+			elseif level > candidate.high then
+				local lowGap, highGap = level - candidate.high, level - candidate.low
+				gapText = lowGap == highGap and (tostring(lowGap) .. " below you") or
+					tostring(lowGap) .. "–" .. tostring(highGap) .. " below you"
+			else
+				gapText = "around your level"
+			end
+			detail = "Mob level " .. tostring(candidate.low) .. "–" .. tostring(candidate.high) ..
+				" (" .. gapText .. "). " .. detail
+		end
+		table.insert(list, InfoRow(WHITE .. row.title .. "|r", detail))
+		shown = shown + 1
 	end
 	if shown == 0 then
-		table.insert(list, InfoRow(GOLD .. "No workbook farm matches this level band|r",
-			"Use the character level and local Auction House prices to choose a safer target."))
+		table.insert(list, InfoRow(GOLD .. "No farm references are available|r",
+			"No farm-level source data is bundled yet for this character. Use local Auction House prices and a suitable mob band."))
 	end
 	return list
 end
@@ -729,7 +765,7 @@ function WR:Refresh()
 		local tabKey = self:ActiveTab()
 		local character = Data and Data.character or {}
 		if headerText then
-			headerText:SetText(GOLD .. "WAR ROOM|r  " .. GREY .. tostring(character.name or "?") .. " · " ..
+			headerText:SetText(BRAND .. "  " .. GREY .. tostring(character.name or "?") .. " · " ..
 				tostring(character.level or "?") .. (character.spec and (" " .. tostring(character.spec)) or "") .. "|r")
 		end
 		local list = RowsForTab(tabKey)
@@ -1674,7 +1710,7 @@ function WR:Build(force)
 		local name = Data and Data.character and Data.character.name or "?"
 		local level = Data and Data.character and Data.character.level or "?"
 		local spec = Data and Data.character and Data.character.spec or "?"
-		headerText:SetText(GOLD .. "WAR ROOM|r  " .. GREY .. tostring(name) .. " · " ..
+		headerText:SetText(BRAND .. "  " .. GREY .. tostring(name) .. " · " ..
 			tostring(level) .. " " .. tostring(spec) .. "|r")
 		if headerText.SetTextHeight then headerText:SetTextHeight(20) end
 
@@ -1733,6 +1769,28 @@ function WR:Build(force)
 		scanAH:SetScript("OnClick", function()
 			if WR.StartScan then WR:StartScan() end
 			if WR.Refresh then WR:Refresh() end
+		end)
+
+		local xpSettings = MakeButton("WarRoomXPSettings", frame, 82, 22, "XP Settings", 12)
+		xpSettings:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -190, -11)
+		xpSettings:SetScript("OnClick", function()
+			local xp = _G.WarRoomXP or _G.LevelXP
+			if xp and xp.ShowSettings then
+				xp:ShowSettings()
+			elseif SlashCmdList and SlashCmdList["LEVELXP"] then
+				SlashCmdList["LEVELXP"]("settings")
+			end
+		end)
+		xpSettings:SetScript("OnEnter", function()
+			if _G.GameTooltip and GameTooltip.SetOwner then
+				GameTooltip:SetOwner(xpSettings, "ANCHOR_TOP")
+				GameTooltip:AddLine("Level XP settings", 1, 0.82, 0)
+				GameTooltip:AddLine("Edit saved XP-per-mob values and automatic learning.", 1, 1, 1)
+				GameTooltip:Show()
+			end
+		end)
+		xpSettings:SetScript("OnLeave", function()
+			if _G.GameTooltip and GameTooltip.Hide then GameTooltip:Hide() end
 		end)
 
 		local close = CreateFrame("Button", "WarRoomClose", frame)

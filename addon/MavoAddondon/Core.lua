@@ -787,6 +787,8 @@ function WR:Diag()
 		for name in pairs(self.actionBlocked) do names[#names + 1] = tostring(name) end
 		table.sort(names)
 		self:Config("blocked by client: " .. (#names > 0 and table.concat(names, " · ") or "none"))
+	elseif self.blockWatcherUnsupported then
+		self:Config("blocked-action watcher: disabled; this client protects ADDON_ACTION_BLOCKED event registration")
 	end
 	self:Config("shopping filter: " .. self:ShopFilterSummary() .. " · " ..
 		(#(self.QUALITY_FILTERS or {}) + #(self.CATEGORY_FILTERS or {})) .. " chips")
@@ -893,9 +895,12 @@ local COMMANDS = {
 		local action = tostring(rest or "toggle"):lower()
 		if action == "settings" and xp.ShowSettings then
 			xp:ShowSettings()
-		elseif action == "show" or (action == "toggle" and not f:IsShown()) then
-			f:Show(); WarRoomXPDB.hidden = false; xp:Refresh()
-		elseif action == "hide" or action == "toggle" then f:Hide(); WarRoomXPDB.hidden = true
+		elseif action == "show" and xp.SetVisible then
+			xp:SetVisible(true)
+		elseif action == "hide" and xp.SetVisible then
+			xp:SetVisible(false)
+		elseif action == "toggle" and xp.SetVisible then
+			xp:SetVisible(not f:IsShown())
 		else self:Print("usage: /wr xp [show|hide|toggle|settings]") end
 	end,
 	next = function(self) self:ChatNext() end,
@@ -1034,6 +1039,7 @@ SlashCmdList["WARROOM"] = OnCommand
 local events = CreateFrame("Frame", "WarRoomEvents")
 events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("PLAYER_LOGIN")
+events:RegisterEvent("PLAYER_LEVEL_UP")
 events:RegisterEvent("BAG_UPDATE")
 
 events:SetScript("OnEvent", function(_, event, arg1)
@@ -1043,6 +1049,9 @@ events:SetScript("OnEvent", function(_, event, arg1)
 		elseif event == "BAG_UPDATE" then
 			-- something was looted or sold: the bag sheet must not stay stale
 			WarRoom.lastBagScan = nil
+		elseif event == "PLAYER_LEVEL_UP" then
+			if WarRoom.ScanCharacter then WarRoom:ScanCharacter() end
+			if _G.WarRoomFrame and _G.WarRoomFrame:IsShown() and WarRoom.Refresh then WarRoom:Refresh() end
 		elseif event == "PLAYER_LOGIN" then
 			WarRoom:InitDB()
 			if WarRoom.Build then
@@ -1051,6 +1060,7 @@ events:SetScript("OnEvent", function(_, event, arg1)
 			-- Treat the live character as authoritative on every login/reload; saved
 			-- workbook-era level and profession snapshots are only fallbacks.
 			if WarRoom.ScanCharacter then WarRoom:ScanCharacter() end
+			if WarRoom.Refresh then WarRoom:Refresh() end
 			if WarRoom.MinimapButton then
 				WarRoom:MinimapButton(WarRoom:DB().minimap ~= false)
 			end
