@@ -10,7 +10,7 @@ ADDON = ROOT / "addon" / "MavoAddondon" / "LevelXP.lua"
 MOCK_CLIENT = r'''
 MockFrames = {}
 MockFrameList = {}
-WarRoomXPDB = { hidden = false, width = 390, height = 54, point = "BOTTOMLEFT", relativePoint = "BOTTOMLEFT", x = 74, y = 690, scale = 1.0, anchorToPowerBar = false }
+WarRoomXPDB = { hidden = false, width = 320, height = 160, point = "BOTTOMLEFT", relativePoint = "BOTTOMLEFT", x = 74, y = 690, scale = 1.0, anchorToPowerBar = false, hudVersion = 14, mobXPByCharacter = { ["Testrealm-Testchar"] = { ["39"] = { ["40"] = 0 } } } }
 mockXP = 12345
 mockRestedXP = 0
 GetXPExhaustion = function() return mockRestedXP end
@@ -164,17 +164,19 @@ def main() -> None:
     assert events.registeredEvents["COMBAT_LOG_EVENT_UNFILTERED"] is None, "Level XP must avoid the 1.0.10 combat-log subscription"
     assert events.registeredEvents["PLAYER_TARGET_CHANGED"] is None, "Level XP must avoid the 1.0.10 target-change subscription"
     events.scripts.OnEvent(events, "ADDON_LOADED", "MavoAddondon")
+    assert lua.globals().LevelXP.GetMobXP(40, 39) is None, "zero-valued legacy mob XP must be cleaned up as unknown"
+    assert lua.globals().WarRoomXPDB.mobXPDataVersion == 1, "mob XP cleanup migration should run once"
     events.scripts.OnEvent(events, "PLAYER_LOGIN")
     hud = lua.globals().LevelXP.frame
     assert hud.shown, "HUD should initialize visible by default after login"
-    assert hud.width == 320 and hud.height == 190, "combined HUD should fit the XP summary and five estimate rows"
+    assert hud.width == 320 and hud.height == 155, "compact HUD should fit the XP summary and five estimate rows"
     assert hud.strata == "HIGH", "HUD should use the working Fishing HUD strata"
     assert hud.point[1] == "BOTTOMLEFT" and hud.point[4] == 74 and hud.point[5] == 690, "HUD migration should preserve its saved location"
     assert hud.scale == 1.0, "default whole-HUD size should exactly match the rage bar"
     resize_grip = lua.globals().LevelXP.resizeGrip
     resize_grip.scripts.OnMouseDown(resize_grip, "LeftButton")
     assert hud.sizing and lua.globals().WarRoomXPDB.anchorToPowerBar is False, "grip should detach and resize the full HUD"
-    assert hud.resizeBounds[1] == 260 and hud.resizeBounds[2] == 160, "resize minimum should preserve the unified panel layout"
+    assert hud.resizeBounds[1] == 220 and hud.resizeBounds[2] == 140, "resize minimum should let the compact unified panel shrink"
     resize_grip.scripts.OnMouseUp(resize_grip)
     lua.globals().SlashCmdList["LEVELXP"]("scale 10")
     assert hud.scale == 0.3, "scale command should clamp at 30%"
@@ -183,12 +185,12 @@ def main() -> None:
     xp = lua.globals().LevelXP
     initial_percent_size = xp.percentText.fontSize
     old_forecast_height = xp.forecastFrame.height
-    hud.SetWidth(hud, 280)
-    hud.SetHeight(hud, 160)
+    hud.SetWidth(hud, 260)
+    hud.SetHeight(hud, 145)
     hud.scripts.OnSizeChanged(hud)
     assert xp.percentText.fontSize < initial_percent_size, "percentage text should shrink with the frame"
     assert xp.remainingText.fontSize < initial_percent_size, "remaining XP text should shrink with the frame"
-    assert xp.remainingText.width <= 260, "summary text must stay inside the combined frame"
+    assert xp.remainingText.width <= 232, "summary text must stay inside the narrower frame"
     assert xp.percentText.fontFlags == "", "percentage glyphs should have no outline unless Well Fed is active"
     assert xp.remainingText.fontFlags == "OUTLINE", "remaining XP text should be bold"
     assert xp.percentText.justifyH == "LEFT" and xp.remainingText.justifyH == "RIGHT", "summary values should share one line with aligned edges"
@@ -212,8 +214,9 @@ def main() -> None:
     for index, expected_color in enumerate(expected_level_colors, 1):
         assert [xp.forecastRows[index].label.color[i] for i in range(1, 5)] == expected_color, f"row {index} level color should match the requested gradient"
         assert xp.forecastRows[index].count.fontFlags == "OUTLINE", f"row {index} mob count should be bold silver"
+        assert xp.forecastRows[index].count.fontSize >= 12, f"row {index} text should be more legible"
     assert lua.globals().WarRoomXPDB.hidden is False, "the HUD should preserve its saved visibility"
-    assert lua.globals().WarRoomXPDB.hudVersion == 14, "HUD migration should be marked complete"
+    assert lua.globals().WarRoomXPDB.hudVersion == 15, "HUD migration should be marked complete"
     assert xp.percentText.value == "62%"
     assert xp.remainingText.value == "7,655 XP left"
     window = xp.LevelWindow(39)
@@ -228,9 +231,9 @@ def main() -> None:
     old_last_row_y = xp.forecastRows[5].frame.point[5]
     hud.SetHeight(hud, 250)
     hud.scripts.OnSizeChanged(hud)
-    assert xp.forecastFrame.height == 172, "forecast area should resize inside the combined panel"
+    assert xp.forecastFrame.height == 197, "forecast area should resize inside the combined panel"
     assert xp.forecastRows[5].frame.point[5] < old_last_row_y, "taller HUD should spread the five styled forecast rows"
-    hud.SetHeight(hud, 190)
+    hud.SetHeight(hud, 155)
     hud.scripts.OnSizeChanged(hud)
     assert xp.settingsButton is None, "the redundant XP button should be removed from the HUD"
     lua.globals().SlashCmdList["LEVELXP"]("settings")
@@ -244,6 +247,13 @@ def main() -> None:
     level37.input.scripts.OnEnterPressed(level37.input)
     assert xp.GetMobXP(37, 39) == 125, "Enter should save XP per mob level"
     assert xp.forecastRows[1].count.value == "62 mobs", "forecast should show a rounded-up count"
+    level40 = xp.settingsRows[4]
+    level40.input.SetText(level40.input, "530")
+    level40.input.scripts.OnEnterPressed(level40.input)
+    assert xp.GetMobXP(40, 39) == 530, "positive manually entered mob XP should be stored"
+    level40.input.SetText(level40.input, "0")
+    level40.input.scripts.OnEnterPressed(level40.input)
+    assert xp.GetMobXP(40, 39) == 530 and level40.input.GetText(level40.input) == "530", "zero entry should be rejected without clearing the existing estimate"
 
     lua.globals().mockXPFoodActive = True
     events.scripts.OnEvent(events, "UNIT_AURA", "player")
@@ -275,6 +285,11 @@ def main() -> None:
     lua.globals().mockXP = 12432
     events.scripts.OnEvent(events, "PLAYER_XP_UPDATE")
     assert xp.GetMobXP(39, 39) == 83, "XP gain on a dead target should auto-learn base XP after normalizing the detected food bonus"
+    lua.globals().mockTargetLevel = 40
+    lua.globals().mockXP = 12450
+    lua.globals().mockRestedXP = 0
+    events.scripts.OnEvent(events, "PLAYER_XP_UPDATE")
+    assert xp.GetMobXP(40, 39) == 530, "auto-learn must not replace a manually saved value with zero from rested-pool math"
     xp.settingsCloseButton.scripts.OnClick(xp.settingsCloseButton)
     assert not panel.shown, "settings panel close button should hide the panel"
     lua.globals().mockPlayerLevel = 40

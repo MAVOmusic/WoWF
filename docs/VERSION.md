@@ -5,6 +5,20 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.67 — 2026-12-03 — "Mavo Addondon 1.0.15: safe XP learning and compact HUD"
+
+**Status:** simulation checks pass; in-game resizing and auto-learn persistence need confirmation · **Addon:** Mavo Addondon 1.0.15
+**Package:** `release/MavoAddondon-1.0.15.zip` · SHA-256 `445619ceeda01a43abad59c478a50c9279bd243a7d382f2b029f937628586c85`
+
+### Changed
+- Reject/clean zero XP estimates and preserve positive manual values from auto-learn.
+- Compact the default HUD and lower resize minimum to 220x140 while enlarging mob estimate text.
+
+### Verification
+- WarRoom 706/706, Checker 57/57, Forever Companion 52/52, and Level XP 6/6 simulation checks pass; package verification to follow final build.
+
+---
+
 ## v0.7.66 — 2026-12-03 — "Mavo Addondon 1.0.14: glyph outline and event bisect"
 
 **Status:** simulation checks pass; removing the 1.0.10-added target-change/combat-log subscriptions is a version-correlated candidate, not live-confirmed · **Addon:** Mavo Addondon 1.0.14

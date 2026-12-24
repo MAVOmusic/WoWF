@@ -9,6 +9,13 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — Mavo Addondon 1.0.15: preserve mob XP and compact the HUD
+
+- `[level-xp]` Reject zero mob-XP entries and clean old zero-valued estimates as unknown. Auto-learn now fills missing values only; it never replaces a positive user-entered mob XP and ignores zero/incomplete awards.
+- `[layout]` Lower the resizable HUD floor to 220x140, compact the default height, and increase estimate row typography while keeping the XP summary on one line.
+- `[test]` Verify legacy zero cleanup, manual Level 40 XP preservation after rested-pool changes, and the tighter minimum layout. WarRoom 706/706, Checker 57/57, Forever Companion 52/52, Level XP 6/6 simulation checks pass; live UI validation pending.
+- `[release]` `release/MavoAddondon-1.0.15.zip` · SHA-256 `445619ceeda01a43abad59c478a50c9279bd243a7d382f2b029f937628586c85`.
+
 ## 2026-12-03 — Mavo Addondon 1.0.14: glyph outline, compact summary, and event-bisect fix
 
 - `[investigation]` Compare the bundled 1.0.9 and 1.0.10 archives at the user's request: 1.0.10 first adds `PLAYER_TARGET_CHANGED` and `COMBAT_LOG_EVENT_UNFILTERED` subscriptions to LevelXP. Remove both as the strongest version-correlated candidates for the popup; this remains a hypothesis until tested in the live client/taint log.

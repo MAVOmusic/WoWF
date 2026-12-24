@@ -5,7 +5,7 @@ local DEFAULTS = {
     x = 74,
     y = 690,
     width = 320,
-    height = 190,
+    height = 155,
     scale = 1.0,
     anchorToPowerBar = true,
     hidden = false,
@@ -120,7 +120,7 @@ end
 
 function XP.SetMobXP(mobLevel, amount, playerLevel)
     mobLevel, amount = SafeNumber(mobLevel), SafeNumber(amount)
-    if not mobLevel or mobLevel < 1 or not amount or amount < 0 then return false end
+    if not mobLevel or mobLevel < 1 or not amount or amount <= 0 then return false end
     local values = MobXPLevelTable(playerLevel, true)
     values[tostring(mobLevel)] = math.floor(amount + 0.5)
     return true
@@ -147,14 +147,35 @@ DB = function()
     for key, value in pairs(DEFAULTS) do
         if WarRoomXPDB[key] == nil then WarRoomXPDB[key] = value end
     end
-    -- Expand the existing two-panel forecast into one combined panel without
-    -- discarding a player's saved location, visibility, lock, or scale.
-    if WarRoomXPDB.hudVersion ~= 14 then
-        WarRoomXPDB.width = DEFAULTS.width
-        WarRoomXPDB.height = DEFAULTS.height
-        WarRoomXPDB.hudVersion = 14
+    -- Keep the player's saved position while compacting the new single-panel
+    -- layout and lowering the resize floor so five estimates still fit tightly.
+    if WarRoomXPDB.hudVersion ~= 15 then
+        local savedWidth = SafeNumber(WarRoomXPDB.width) or DEFAULTS.width
+        local savedHeight = SafeNumber(WarRoomXPDB.height) or DEFAULTS.height
+        WarRoomXPDB.width = math.max(220, math.min(900, savedWidth))
+        WarRoomXPDB.height = math.max(140, math.min(DEFAULTS.height, savedHeight))
+        WarRoomXPDB.hudVersion = 15
     end
     if type(WarRoomXPDB.mobXPByCharacter) ~= "table" then WarRoomXPDB.mobXPByCharacter = {} end
+    if WarRoomXPDB.mobXPDataVersion ~= 1 then
+        for _, byPlayerLevel in pairs(WarRoomXPDB.mobXPByCharacter) do
+            if type(byPlayerLevel) == "table" then
+                for _, byMobLevel in pairs(byPlayerLevel) do
+                    if type(byMobLevel) == "table" then
+                        for mobLevel, storedXP in pairs(byMobLevel) do
+                            local amount = SafeNumber(storedXP)
+                            if not amount or amount <= 0 then
+                                byMobLevel[mobLevel] = nil
+                            else
+                                byMobLevel[mobLevel] = math.floor(amount + 0.5)
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        WarRoomXPDB.mobXPDataVersion = 1
+    end
     if WarRoomXPDB.autoLearnMobXP == nil then WarRoomXPDB.autoLearnMobXP = true end
     return WarRoomXPDB
 end
@@ -205,9 +226,9 @@ end
 
 local function SetFreeResizeBounds(frame)
     if frame.SetResizeBounds then
-        pcall(frame.SetResizeBounds, frame, 260, 160, 900, 320)
+        pcall(frame.SetResizeBounds, frame, 220, 140, 900, 320)
     else
-        if frame.SetMinResize then pcall(frame.SetMinResize, frame, 260, 160) end
+        if frame.SetMinResize then pcall(frame.SetMinResize, frame, 220, 140) end
         if frame.SetMaxResize then pcall(frame.SetMaxResize, frame, 900, 320) end
     end
 end
@@ -250,9 +271,9 @@ local function PositionHUD(frame, db)
         db.width = width
         SetFrameSize(frame, width, db.height)
         if frame.SetResizeBounds then
-            pcall(frame.SetResizeBounds, frame, width, 160, width, 320)
+            pcall(frame.SetResizeBounds, frame, width, 140, width, 320)
         else
-            if frame.SetMinResize then pcall(frame.SetMinResize, frame, width, 160) end
+            if frame.SetMinResize then pcall(frame.SetMinResize, frame, width, 140) end
             if frame.SetMaxResize then pcall(frame.SetMaxResize, frame, width, 320) end
         end
     else
@@ -336,9 +357,9 @@ local function BuildForecastFrame()
     XP.forecastFrame = panel
     panel:EnableMouse(false)
 
-    local heading = MakeText(panel, 12, "TOP", 0, 0, "CENTER")
+    local heading = MakeText(panel, 13, "TOP", 0, 0, "CENTER")
     heading:SetTextColor(1, 0.48, 0.52, 1)
-    heading:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 12, "OUTLINE")
+    heading:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 13, "OUTLINE")
     heading:SetText("Mobs to level")
     XP.forecastTitle = heading
     XP.forecastRows = {}
@@ -364,20 +385,20 @@ local function BuildForecastFrame()
     end
     LayoutForecastFrame = function()
         if not XP.frame or not XP.forecastFrame then return end
-        local width = math.max(240, XP.frame:GetWidth() - 20)
-        local height = math.max(70, XP.frame:GetHeight() - 78)
+        local width = math.max(200, XP.frame:GetWidth() - 20)
+        local height = math.max(76, XP.frame:GetHeight() - 53)
         SetFrameSize(XP.forecastFrame, width, height)
         XP.forecastFrame:ClearAllPoints()
-        XP.forecastFrame:SetPoint("TOPLEFT", XP.frame, "TOPLEFT", 10, -66)
+        XP.forecastFrame:SetPoint("TOPLEFT", XP.frame, "TOPLEFT", 10, -45)
         XP.forecastTitle:ClearAllPoints()
         XP.forecastTitle:SetPoint("TOP", XP.forecastFrame, "TOP", 0, -1)
-        local rowGap = math.max(13, (height - 26) / #XP.forecastRows)
-        local rowHeight = math.max(12, rowGap - 2)
-        local rowFont = math.max(8, math.min(14, rowHeight * 0.65))
+        local rowGap = math.max(11, math.min(16, (height - 27) / #XP.forecastRows))
+        local rowHeight = math.max(10, rowGap - 1)
+        local rowFont = math.max(10, math.min(15, rowHeight * 1.0))
         for i, row in ipairs(XP.forecastRows) do
             row.frame:ClearAllPoints()
             row.frame:SetSize(width - 8, rowHeight)
-            row.frame:SetPoint("TOPLEFT", XP.forecastFrame, "TOPLEFT", 4, -24 - ((i - 1) * rowGap))
+            row.frame:SetPoint("TOPLEFT", XP.forecastFrame, "TOPLEFT", 4, -21 - ((i - 1) * rowGap))
             row.label:ClearAllPoints()
             row.label:SetPoint("LEFT", row.frame, "LEFT", 8, 0)
             row.label:SetWidth((width - 24) * 0.42)
@@ -452,7 +473,7 @@ local function BuildSettingsPanel()
     close:SetScript("OnClick", function() panel:Hide() end)
     XP.settingsCloseButton = close
     local note = MakeText(panel, 9, "TOPLEFT", 12, -30, "LEFT")
-    note:SetText("Enter base XP; auto-detects a +5% XP food buff")
+    note:SetText("Enter positive base XP; zero is unknown; +5% food auto-detected")
     for i = 1, 5 do
         local label = MakeText(panel, 10, "TOPLEFT", 14, -54 - (i - 1) * 26, "LEFT")
         local input = CreateFrame("EditBox", nil, panel, "InputBoxTemplate")
@@ -470,7 +491,8 @@ local function BuildSettingsPanel()
                 Print("saved " .. tostring(amount) .. " XP for level " .. tostring(row.level))
                 XP:Refresh()
             else
-                Print("enter a non-negative XP amount")
+                Print("enter a positive XP amount; zero is treated as unknown")
+                UpdateSettingsRows()
             end
         end)
         input:SetScript("OnEscapePressed", function(editBox) editBox:ClearFocus(); UpdateSettingsRows() end)
@@ -605,9 +627,15 @@ local function LearnXPFromGain(gained, restedUsed)
     XP.pendingCombatXP = nil
     if not db.autoLearnMobXP then return end
     if (Now() - pending.at) > 8 then return end
-    local baseXP = math.max(0, gained - (restedUsed or 0)) / (XP.foodBonusActive and 1.05 or 1)
-    XP.SetMobXP(pending.level, baseXP, PlayerLevel())
-    XP.lastTargetLevel = nil
+    local unrestedAward = math.max(0, gained - (restedUsed or 0))
+    if unrestedAward <= 0 then return end
+    local playerLevel = PlayerLevel()
+    local existingXP = XP.GetMobXP(pending.level, playerLevel)
+    -- A measured gain can be zero or incomplete when rested XP changes. Never
+    -- let auto-learn erase or replace a positive value entered by the player.
+    if existingXP and existingXP > 0 then return end
+    local baseXP = unrestedAward / (XP.foodBonusActive and 1.05 or 1)
+    if XP.SetMobXP(pending.level, baseXP, playerLevel) then XP.lastTargetLevel = nil end
 end
 
 local function SetPercentDisplay(value)
@@ -700,7 +728,7 @@ local function BuildFrame()
     XP.frame = frame
 
     local db = DB()
-    db.height = math.max(160, math.min(320, SafeNumber(db.height) or DEFAULTS.height))
+    db.height = math.max(140, math.min(320, SafeNumber(db.height) or DEFAULTS.height))
     frame:SetFrameStrata("HIGH")
     frame:SetMovable(true)
     if frame.SetResizable then pcall(frame.SetResizable, frame, true) end
