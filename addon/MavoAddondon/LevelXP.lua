@@ -300,7 +300,7 @@ local function SetFontSize()
     local percentX, summaryY, rightMargin = 14, -14, -14
     XP.percentText:ClearAllPoints()
     XP.percentText:SetPoint("TOPLEFT", XP.frame, "TOPLEFT", percentX, summaryY)
-    XP.percentText:SetFont(font, percentSize, "")
+    XP.percentText:SetFont(font, percentSize, "OUTLINE")
     XP.percentText:SetWidth(percentWidth)
     XP.percentText:SetJustifyH("LEFT")
     XP.remainingText:ClearAllPoints()
@@ -784,13 +784,15 @@ local function BuildFrame()
         { -1, -1 }, { -1, 1 }, { 1, -1 }, { 1, 1 } }
     for _, offset in ipairs(percentOffsets) do
         local outline = MakeText(frame, 20, "TOPLEFT", 13 + offset[1], -14 + offset[2], "LEFT")
-        outline:SetTextColor(1.0, 0.78, 0.08, 1)
+        if outline.SetDrawLayer then outline:SetDrawLayer("ARTWORK", 7) end
+        outline:SetTextColor(1.0, 0.92, 0.02, 1)
         outline:SetWidth((db.width - 28) * 0.29)
         outline:Hide()
         XP.percentOutlineTexts[#XP.percentOutlineTexts + 1] = outline
     end
 
     local percentText = MakeText(frame, 20, "TOPLEFT", 14, -14, "LEFT")
+    if percentText.SetDrawLayer then percentText:SetDrawLayer("OVERLAY", 0) end
     percentText:SetTextColor(0.78, 0.64, 1.0, 1)
     percentText:SetText("--%")
     XP.percentText = percentText

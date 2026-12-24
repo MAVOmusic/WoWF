@@ -4,20 +4,21 @@
 > It is not a summary of the code — it is the memory of *why* the repo exists.
 > Never delete entries. Append, then correct.
 
-Last updated: **2026-12-03** · Repo version: **v0.7.69 candidate** · Mavo Addondon **1.0.17** is the current renamed, unified package. Checker is bundled inside; the standalone Checker addon is optional. Legacy WarRoom saved variables and `/wr` commands remain compatible.
+Last updated: **2026-12-03** · Repo version: **v0.7.70 candidate** · Mavo Addondon **1.0.18** is the current renamed, unified package. Checker is bundled inside; the standalone Checker addon is optional. Legacy WarRoom saved variables and `/wr` commands remain compatible.
 
-### Current Mavo Addondon acceptance state (1.0.17 candidate)
+### Current Mavo Addondon acceptance state (1.0.18 candidate)
 
 - The `MavoAddondon` folder/package replaces the old `WarRoom` install. Remove or disable the old folder before installing the renamed package to avoid loading both copies; saved settings are retained.
 - Personal Bank layout is compact: bank slots and footer, divider, backpack slots, then the original money-left/backpack-free-right footer; slot buttons resize to fit.
 - Guild Bank opens the shared pane with accessible tabs and secure native-handler right-click deposits/withdrawals. Auctionator completion refreshes Checker immediately with a `Finished processing … items` chat fallback.
 - Verification: WarRoom **706/706**, standalone Checker **57/57**, Level XP **6/6**, Forever Companion **52/52** in headless simulations. Compact sizing and estimate persistence need live-client confirmation.
-- Level XP uses one panel; percent and bold-yellow XP left share the top row. The percent glyph gets a real yellow outline only with Well Fed; its text is blue with rested XP and purple without it. Five larger colored level bands and bold silver counts remain below.
+- Level XP uses one panel; percent and bold-yellow XP left share the top row. Percentage fill is bold light blue with rested XP and bold light purple without it; Well Fed adds a thin neon-yellow outline beneath the fill, keeping the fill color readable. Five larger colored level bands and bold silver counts remain below.
 - Version 1.0.15 cleans zero XP entries and prevents auto-learn from overwriting positive manual mob XP, including when rested-pool math yields zero. The resize floor is 220x140 and default HUD height is 155.
 - Version 1.0.16 infers base mob XP from observed player XP progression on dead-target XP updates, carries attribution across level-ups, subtracts rested-pool changes where available, uses a fallback rested multiplier when subtraction collapses, and independently removes the fixed +5% Well Fed kill bonus.
-- Version 1.0.17 removes the positive-value guard: when a kill is successfully attributed and its normalized XP gain is measured, that live estimate replaces an existing manual estimate and refreshes the forecast and the open settings row. Simulations seed incorrect Level 40/41 values (4 and 5) and verify the kills replace them with 530 and 554 XP; live-client attribution still needs user confirmation.
+- Version 1.0.17 removes the positive-value guard: when a kill is successfully attributed and its normalized XP gain is measured, that live estimate replaces an existing manual estimate and refreshes the forecast and the open settings row.
+- Version 1.0.18 renders the Well Fed percentage with a bold colored fill above normal-weight neon-yellow outline layers, so the rested-state fill color remains readable.
 - Comparing bundled 1.0.9 and 1.0.10 archives shows `PLAYER_TARGET_CHANGED` and `COMBAT_LOG_EVENT_UNFILTERED` were added to LevelXP in 1.0.10. Version 1.0.14 removes both as the strongest version-correlated candidates for the block; the actual client callsite remains unproven. `/wr taint` remains available if the popup persists.
-- Current candidate archive: `release/MavoAddondon-1.0.17.zip` · SHA-256 `d79710408a913ded32e1d1d27f85654cdc8e6a87e0f1e919a23ec087960b6bf9`; `release/MavoAddondon-1.0.16.zip` is the prior release. `release/WarRoom-0.6.3.zip` is historical, while `release/Checker-0.2.5.zip` is the optional standalone Checker package.
+- Current candidate archive: `release/MavoAddondon-1.0.18.zip` · SHA-256 `0f8bb8f1499615d1bddd39dd661ce9bf365d0197b68387665446501f99801c41`; `release/MavoAddondon-1.0.17.zip` is the prior release. `release/WarRoom-0.6.3.zip` is historical, while `release/Checker-0.2.5.zip` is the optional standalone Checker package.
 
 ### Historical WarRoom acceptance state (0.5.34)
 

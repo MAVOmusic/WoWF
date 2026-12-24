@@ -58,6 +58,7 @@ local function newFontString(owner)
     end
     function text:ClearAllPoints() self.point = nil end
     function text:SetFont(font, size, flags) self.fontFile, self.fontSize, self.fontFlags = font, size, flags end
+    function text:SetDrawLayer(layer, sublevel) self.drawLayer, self.drawSublevel = layer, sublevel end
     function text:SetWidth(value) self.width = value end
     function text:SetWordWrap(...) end
     function text:SetTextColor(red, green, blue, alpha) self.color = { red, green, blue, alpha } end
@@ -191,15 +192,17 @@ def main() -> None:
     assert xp.percentText.fontSize < initial_percent_size, "percentage text should shrink with the frame"
     assert xp.remainingText.fontSize < initial_percent_size, "remaining XP text should shrink with the frame"
     assert xp.remainingText.width <= 232, "summary text must stay inside the narrower frame"
-    assert xp.percentText.fontFlags == "", "percentage glyphs should have no outline unless Well Fed is active"
+    assert xp.percentText.fontFlags == "OUTLINE", "the percentage fill should be bold even without Well Fed"
     assert xp.remainingText.fontFlags == "OUTLINE", "remaining XP text should be bold"
     assert xp.percentText.justifyH == "LEFT" and xp.remainingText.justifyH == "RIGHT", "summary values should share one line with aligned edges"
     assert xp.percentText.point[1] == "TOPLEFT" and xp.remainingText.point[1] == "TOPRIGHT" and xp.percentText.point[5] == xp.remainingText.point[5], "percentage and XP left must occupy the same row"
     assert [xp.remainingText.color[i] for i in range(1, 5)] == [1.0, 0.82, 0.24, 1], "XP left should be bold yellow"
-    assert [xp.percentOutlineTexts[1].color[i] for i in range(1, 5)] == [1.0, 0.78, 0.08, 1], "food outline layers should use yellow glyphs"
+    assert [xp.percentOutlineTexts[1].color[i] for i in range(1, 5)] == [1.0, 0.92, 0.02, 1], "food outline layers should use a neon-yellow tint"
     assert xp.percentText.color[1] > xp.percentText.color[2], "no-rested percentage should use light purple"
     assert all(not xp.percentOutlineTexts[i].shown for i in range(1, 9)), "the percentage glyph outline should be off without Well Fed"
-    assert xp.percentText.fontFlags == "", "the percentage should have no text outline when food is inactive"
+    assert all(xp.percentOutlineTexts[i].fontFlags == "" for i in range(1, 9)), "the neon outline must use normal-weight glyphs"
+    assert xp.percentText.fontFlags == "OUTLINE", "the percentage fill should use a bold font outline"
+    assert xp.percentOutlineTexts[1].drawLayer == "ARTWORK" and xp.percentText.drawLayer == "OVERLAY", "yellow edge layers must sit beneath the colored percentage fill"
     assert hud.textureCount >= 7, "HUD frame should own its background, border, and progress textures"
     assert hud.fontStringCount == 10, "main HUD should contain summary text plus eight food-only glyph-outline layers"
     assert xp.forecastFrame.height < old_forecast_height, "forecast bar should resize with the unified XP panel"
