@@ -842,7 +842,7 @@ function WR:Help()
 	self:Config("/wr size · size reset · size <width> <height>")
 	self:Config("/wr reload (re-reads every addon, like /reload)")
 	self:Config("Inventory UI is disabled for now; use Bagnon (or Blizzard's bags).")
-	self:Config("/wr xp [show|hide|toggle] — optional Level XP HUD · /wr import now — optional secondary Auctionator price import")
+	self:Config("/wr xp [show|hide|toggle|settings] — Level XP HUD and mob XP estimates · /wr import now — optional secondary Auctionator price import")
 	self:Config("/wr bankslots <n> — pin the bank grid size when the client lies · bankslots auto")
 	self:Config("/wr use — exact bag/slot secure /use on right-click · at the personal or Guild Bank, " ..
 		"right-click transfers through Blizzard's native secure item handlers · use force is diagnostic only · " ..
@@ -891,10 +891,12 @@ local COMMANDS = {
 		if not xp or not xp.BuildFrame then self:Print("XP HUD is unavailable"); return end
 		local f = xp.BuildFrame()
 		local action = tostring(rest or "toggle"):lower()
-		if action == "show" or (action == "toggle" and not f:IsShown()) then
+		if action == "settings" and xp.ShowSettings then
+			xp:ShowSettings()
+		elseif action == "show" or (action == "toggle" and not f:IsShown()) then
 			f:Show(); WarRoomXPDB.hidden = false; xp:Refresh()
 		elseif action == "hide" or action == "toggle" then f:Hide(); WarRoomXPDB.hidden = true
-		else self:Print("usage: /wr xp [show|hide|toggle]") end
+		else self:Print("usage: /wr xp [show|hide|toggle|settings]") end
 	end,
 	next = function(self) self:ChatNext() end,
 	level = function(self) self:ChatLevel() end,

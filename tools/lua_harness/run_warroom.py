@@ -39,7 +39,7 @@ def main() -> int:
     lua = lupa.LuaRuntime(unpack_returned_tuples=True)
     lua.execute(STUB.read_text(encoding="utf-8"))
     harness = lua.globals().Harness
-    harness.addonVersion = "1.0.9"
+    harness.addonVersion = "1.0.10"
 
     def slot_click(name, button="RightButton"):
         """Click a slot button the way the client does: the mouse event first, then the click.
@@ -70,7 +70,7 @@ def main() -> int:
                       " return chunk(ns, nil) end")
     toc_text = (ADDON / "MavoAddondon.toc").read_text(encoding="utf-8")
     check("addon metadata publishes the Mavo Addondon title", "## Title: Mavo Addondon" in toc_text)
-    check("feature update uses semantic patch version 1.0.9", "## Version: 1.0.9" in toc_text)
+    check("feature update uses semantic patch version 1.0.10", "## Version: 1.0.10" in toc_text)
     check("Checker is bundled in the unified addon load list", "\nChecker.lua\n" in toc_text)
 
     print("Load")

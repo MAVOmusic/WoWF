@@ -9,6 +9,14 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — Mavo Addondon 1.0.10: Level XP mob forecast
+
+- `[level-xp]` Add five rounded-up kill estimates for mob levels two below through two above the player's current level, refreshed on XP changes. Save editable base XP per mob level per character and player level; optionally auto-learn the award from a matching target death, normalizing the active 5% food bonus and subtracting measured rested XP where the client exposes it.
+- `[ui]` Add a top-right mob XP settings panel with per-level inputs, auto-learning toggle, and active food-bonus toggle. Expand the HUD and preserve readable resize bounds.
+- `[docs]` Document `/wr xp settings` and the HUD settings button.
+- `[test]` WarRoom 697/697, Checker 57/57, Forever Companion 52/52 and Level XP 6/6 simulation checks pass; release ZIP integrity and `git diff --check` pass. No live-client validation is claimed.
+- `[release]` `release/MavoAddondon-1.0.10.zip` · SHA-256 `fdb254f4fd94052a9c69adeda34c821dd048c72c0a4a61a9d17171286d8d5ce1`.
+
 ## 2026-12-03 — Refresh Mavo Music Armory snapshot
 
 - `[data]` Update Mavo Music to the latest observed Armory profile: level 38 / item level 37, 29 Fury points, Mining 253, Blacksmithing 240, Cooking 237, Fishing 236, and First Aid 225; capture all current gear including ranged weapon and ammunition.

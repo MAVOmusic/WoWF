@@ -5,7 +5,7 @@ local DEFAULTS = {
     x = 74,
     y = 690,
     width = 140,
-    height = 48,
+    height = 112,
     scale = 1.0,
     anchorToPowerBar = true,
     hidden = false,
@@ -21,6 +21,12 @@ local XP = {
     titleText = nil,
     powerBar = nil,
     resizeGrip = nil,
+    forecastRows = {},
+    settingsFrame = nil,
+    settingsRows = {},
+    lastXPState = nil,
+    pendingCombatXP = nil,
+    lastTargetLevel = nil,
     ticker = 0,
 }
 _G.LevelXP = XP
@@ -50,7 +56,85 @@ function XP.Format(current, maximum)
     return string.format("%d%% - (%s XP to level up)", percent, FormatInteger(remaining))
 end
 
-local function DB()
+local DB
+
+function XP.LevelWindow(playerLevel)
+    playerLevel = SafeNumber(playerLevel)
+    if not playerLevel or playerLevel < 1 then return nil end
+    local first = math.max(1, playerLevel - 2)
+    return { first, first + 1, first + 2, first + 3, first + 4 }
+end
+
+function XP.KillsNeeded(remainingXP, mobXP, applyBonus)
+    remainingXP, mobXP = SafeNumber(remainingXP), SafeNumber(mobXP)
+    if not remainingXP or not mobXP or mobXP <= 0 then return nil end
+    if remainingXP <= 0 then return 0 end
+    local effectiveXP = mobXP * (applyBonus and 1.05 or 1)
+    return math.ceil(remainingXP / effectiveXP)
+end
+
+local function PlayerLevel()
+    if type(UnitLevel) ~= "function" then return nil end
+    local ok, value = pcall(UnitLevel, "player")
+    value = ok and SafeNumber(value) or nil
+    return value and value > 0 and value or nil
+end
+
+local function CharacterKey()
+    local name, realm
+    if type(UnitName) == "function" then
+        local ok, value = pcall(UnitName, "player")
+        if ok and type(value) == "string" then name = value end
+    end
+    if type(GetRealmName) == "function" then
+        local ok, value = pcall(GetRealmName)
+        if ok and type(value) == "string" then realm = value end
+    end
+    return (realm and (realm .. "-") or "") .. (name or "Unknown")
+end
+
+local function MobXPLevelTable(playerLevel, create)
+    local db = DB()
+    if type(db.mobXPByCharacter) ~= "table" then db.mobXPByCharacter = {} end
+    local key = CharacterKey()
+    if type(db.mobXPByCharacter[key]) ~= "table" and create then db.mobXPByCharacter[key] = {} end
+    local byPlayerLevel = db.mobXPByCharacter[key]
+    if type(byPlayerLevel) ~= "table" then return nil end
+    local levelKey = tostring(playerLevel or PlayerLevel() or "unknown")
+    if type(byPlayerLevel[levelKey]) ~= "table" and create then byPlayerLevel[levelKey] = {} end
+    return byPlayerLevel[levelKey]
+end
+
+function XP.GetMobXP(mobLevel, playerLevel)
+    mobLevel = SafeNumber(mobLevel)
+    if not mobLevel then return nil end
+    local values = MobXPLevelTable(playerLevel, false)
+    return values and SafeNumber(values[tostring(mobLevel)]) or nil
+end
+
+function XP.SetMobXP(mobLevel, amount, playerLevel)
+    mobLevel, amount = SafeNumber(mobLevel), SafeNumber(amount)
+    if not mobLevel or mobLevel < 1 or not amount or amount < 0 then return false end
+    local values = MobXPLevelTable(playerLevel, true)
+    values[tostring(mobLevel)] = math.floor(amount + 0.5)
+    return true
+end
+
+local function Now()
+    if type(GetTime) == "function" then
+        local ok, value = pcall(GetTime)
+        if ok and SafeNumber(value) then return value end
+    end
+    return 0
+end
+
+local function RestedPool()
+    if type(GetXPExhaustion) ~= "function" then return nil end
+    local ok, value = pcall(GetXPExhaustion)
+    return ok and SafeNumber(value) or nil
+end
+
+DB = function()
     if type(WarRoomXPDB) ~= "table" then
         WarRoomXPDB = type(LevelXPDB) == "table" and LevelXPDB or {}
     end
@@ -63,6 +147,9 @@ local function DB()
         for key, value in pairs(DEFAULTS) do WarRoomXPDB[key] = value end
         WarRoomXPDB.hudVersion = 13
     end
+    if type(WarRoomXPDB.mobXPByCharacter) ~= "table" then WarRoomXPDB.mobXPByCharacter = {} end
+    if WarRoomXPDB.autoLearnMobXP == nil then WarRoomXPDB.autoLearnMobXP = true end
+    if WarRoomXPDB.xpFoodBonus5 == nil then WarRoomXPDB.xpFoodBonus5 = false end
     return WarRoomXPDB
 end
 
@@ -112,10 +199,10 @@ end
 
 local function SetFreeResizeBounds(frame)
     if frame.SetResizeBounds then
-        pcall(frame.SetResizeBounds, frame, 72, 30, 900, 160)
+        pcall(frame.SetResizeBounds, frame, 96, 100, 900, 240)
     else
-        if frame.SetMinResize then pcall(frame.SetMinResize, frame, 72, 30) end
-        if frame.SetMaxResize then pcall(frame.SetMaxResize, frame, 900, 160) end
+        if frame.SetMinResize then pcall(frame.SetMinResize, frame, 96, 100) end
+        if frame.SetMaxResize then pcall(frame.SetMaxResize, frame, 900, 240) end
     end
 end
 
@@ -155,10 +242,10 @@ local function PositionHUD(frame, db)
         db.width = width
         SetFrameSize(frame, width, db.height)
         if frame.SetResizeBounds then
-            pcall(frame.SetResizeBounds, frame, width, 42, width, 96)
+            pcall(frame.SetResizeBounds, frame, width, 100, width, 200)
         else
-            if frame.SetMinResize then pcall(frame.SetMinResize, frame, width, 42) end
-            if frame.SetMaxResize then pcall(frame.SetMaxResize, frame, width, 96) end
+            if frame.SetMinResize then pcall(frame.SetMinResize, frame, width, 100) end
+            if frame.SetMaxResize then pcall(frame.SetMaxResize, frame, width, 200) end
         end
     else
         XP.powerBar = nil
@@ -173,15 +260,18 @@ end
 local function SetFontSize()
     if not XP.frame or not XP.percentText or not XP.remainingText then return end
     local width, height = XP.frame:GetWidth(), XP.frame:GetHeight()
-    local percentSize = math.max(5, math.min(24, math.min(width / 10, height * 0.34)))
-    local remainingSize = math.max(4, math.min(20, math.min(width / 15, height * 0.21)))
-    local titleSize = math.max(4, math.min(14, height * 0.16))
+    local percentSize = math.max(5, math.min(24, math.min(width / 10, height * 0.25)))
+    local remainingSize = math.max(4, math.min(20, math.min(width / 15, height * 0.16)))
+    local titleSize = math.max(4, math.min(14, height * 0.12))
     local font = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
     XP.percentText:SetFont(font, percentSize, "")
     XP.remainingText:SetFont(font, remainingSize, "")
     if XP.titleText then XP.titleText:SetFont(font, titleSize, "") end
     XP.percentText:SetWidth(math.max(1, width - 8))
     XP.remainingText:SetWidth(math.max(1, width - 8))
+    for _, row in ipairs(XP.forecastRows or {}) do
+        row:SetWidth(math.max(1, width - 8))
+    end
 end
 
 local function MakeText(parent, size, point, x, y, justify)
@@ -207,8 +297,141 @@ local function AddBorder(frame, color)
     Edge({ "TOPRIGHT", "BOTTOMRIGHT" }, "width", 3)
 end
 
+local function RefreshForecast(remainingXP)
+    if not XP.forecastRows then return end
+    local level = PlayerLevel()
+    local levels = XP.LevelWindow(level)
+    if not levels then return end
+    local db = DB()
+    for i, mobLevel in ipairs(levels) do
+        local row = XP.forecastRows[i]
+        if row then
+            local mobXP = XP.GetMobXP(mobLevel, level)
+            local estimate = mobXP and XP.KillsNeeded(remainingXP, mobXP, db.xpFoodBonus5)
+            row:SetText(string.format("Level %d: %s", mobLevel,
+                estimate and (tostring(estimate) .. " mobs") or "set XP per mob"))
+        end
+    end
+end
+
+local function UpdateSettingsRows()
+    local levels = XP.LevelWindow(PlayerLevel())
+    if not levels then return end
+    local playerLevel = PlayerLevel()
+    for i, mobLevel in ipairs(levels) do
+        local row = XP.settingsRows[i]
+        if row then
+            row.level = mobLevel
+            row.label:SetText("Level " .. tostring(mobLevel))
+            local value = XP.GetMobXP(mobLevel, playerLevel)
+            row.input:SetText(value and tostring(value) or "")
+        end
+    end
+end
+
+local function BuildSettingsPanel()
+    if XP.settingsFrame then return XP.settingsFrame end
+    local panel = CreateFrame("Frame", nil, UIParent)
+    XP.settingsFrame = panel
+    panel:SetSize(250, 230)
+    panel:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -24, -110)
+    panel:SetFrameStrata("DIALOG")
+    local bg = panel:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints(panel)
+    bg:SetColorTexture(0.035, 0.045, 0.055, 0.98)
+    AddBorder(panel, { 0.20, 0.78, 1.0 })
+    local heading = MakeText(panel, 12, "TOPLEFT", 12, -10, "LEFT")
+    heading:SetText("XP per mob level")
+    local note = MakeText(panel, 9, "TOPLEFT", 12, -30, "LEFT")
+    note:SetText("Enter base XP and press Enter to save")
+    for i = 1, 5 do
+        local label = MakeText(panel, 10, "TOPLEFT", 14, -54 - (i - 1) * 26, "LEFT")
+        local input = CreateFrame("EditBox", nil, panel, "InputBoxTemplate")
+        input:SetSize(74, 20)
+        input:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -16, -45 - (i - 1) * 26)
+        input:SetAutoFocus(false)
+        input:SetNumeric(true)
+        input:SetMaxLetters(8)
+        local row = { label = label, input = input }
+        XP.settingsRows[i] = row
+        input:SetScript("OnEnterPressed", function(editBox)
+            local amount = SafeNumber(editBox:GetText())
+            if XP.SetMobXP(row.level, amount, PlayerLevel()) then
+                editBox:ClearFocus()
+                Print("saved " .. tostring(amount) .. " XP for level " .. tostring(row.level))
+                XP:Refresh()
+            else
+                Print("enter a non-negative XP amount")
+            end
+        end)
+        input:SetScript("OnEscapePressed", function(editBox) editBox:ClearFocus(); UpdateSettingsRows() end)
+    end
+    local autoButton = CreateFrame("Button", nil, panel)
+    autoButton:SetSize(220, 20)
+    autoButton:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", 12, 32)
+    local autoLabel = MakeText(autoButton, 9, "LEFT", 0, 0, "LEFT")
+    XP.autoLearnLabel = autoLabel
+    XP.autoLearnButton = autoButton
+    autoButton:SetScript("OnClick", function()
+        DB().autoLearnMobXP = not DB().autoLearnMobXP
+        UpdateSettingsRows()
+        XP:Refresh()
+    end)
+    local foodButton = CreateFrame("Button", nil, panel)
+    foodButton:SetSize(220, 20)
+    foodButton:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", 12, 10)
+    local foodLabel = MakeText(foodButton, 9, "LEFT", 0, 0, "LEFT")
+    XP.foodBonusLabel = foodLabel
+    XP.foodBonusButton = foodButton
+    foodButton:SetScript("OnClick", function()
+        DB().xpFoodBonus5 = not DB().xpFoodBonus5
+        XP:Refresh()
+    end)
+    panel:SetScript("OnShow", UpdateSettingsRows)
+    if panel.Hide then panel:Hide() end
+    return panel
+end
+
+local function UpdateSettingsLabels()
+    local db = DB()
+    if XP.autoLearnLabel then XP.autoLearnLabel:SetText("Auto-learn from kills: " .. (db.autoLearnMobXP and "ON" or "OFF")) end
+    if XP.foodBonusLabel then XP.foodBonusLabel:SetText("5% XP food bonus active: " .. (db.xpFoodBonus5 and "ON" or "OFF")) end
+end
+
+function XP:ShowSettings()
+    local panel = BuildSettingsPanel()
+    UpdateSettingsRows()
+    UpdateSettingsLabels()
+    panel:Show()
+    return panel
+end
+
+local function CaptureTargetLevel()
+    if type(UnitExists) ~= "function" or type(UnitLevel) ~= "function" then return end
+    local okExists, exists = pcall(UnitExists, "target")
+    if not okExists or not exists then return end
+    local okLevel, level = pcall(UnitLevel, "target")
+    level = okLevel and SafeNumber(level) or nil
+    if level and level > 0 then
+        XP.lastTargetLevel = level
+    end
+end
+
+local function LearnXPFromGain(gained, restedUsed)
+    local db = DB()
+    local pending = XP.pendingCombatXP
+    if not gained or gained <= 0 or not pending then return end
+    XP.pendingCombatXP = nil
+    if not db.autoLearnMobXP then return end
+    if (Now() - pending.at) > 8 then return end
+    local baseXP = math.max(0, gained - (restedUsed or 0)) / (db.xpFoodBonus5 and 1.05 or 1)
+    XP.SetMobXP(pending.level, baseXP, PlayerLevel())
+    XP.lastTargetLevel = nil
+end
+
 function XP:Refresh()
     if not self.percentText or not self.remainingText then return end
+    CaptureTargetLevel()
     local current, maximum
     local ok = pcall(function()
         current = UnitXP("player")
@@ -229,10 +452,18 @@ function XP:Refresh()
         return
     end
     current = math.max(0, math.min(current, maximum))
+    local rested = RestedPool()
+    if self.lastXPState and self.lastXPState.maximum == maximum and current > self.lastXPState.current then
+        local restedUsed = rested and self.lastXPState.rested and math.max(0, self.lastXPState.rested - rested) or 0
+        LearnXPFromGain(current - self.lastXPState.current, restedUsed)
+    end
+    self.lastXPState = { current = current, maximum = maximum, rested = rested }
     local remaining = math.max(0, maximum - current)
     local percent = math.floor((current / maximum * 100) + 0.5)
     self.percentText:SetText(string.format("%d%% -", percent))
     self.remainingText:SetText("(" .. FormatInteger(remaining) .. " XP to level up)")
+    RefreshForecast(remaining)
+    UpdateSettingsLabels()
     if self.progressFill and self.frame then
         local ratio = current / maximum
         self.progressFill:SetWidth(math.max(0, self.frame:GetWidth() - 12) * ratio)
@@ -266,7 +497,7 @@ local function BuildFrame()
     XP.frame = frame
 
     local db = DB()
-    db.height = math.max(42, math.min(96, SafeNumber(db.height) or DEFAULTS.height))
+    db.height = math.max(100, math.min(200, SafeNumber(db.height) or DEFAULTS.height))
     frame:SetFrameStrata("HIGH")
     frame:SetMovable(true)
     if frame.SetResizable then pcall(frame.SetResizable, frame, true) end
@@ -280,21 +511,41 @@ local function BuildFrame()
     background:SetColorTexture(0.035, 0.045, 0.055, 0.97)
     AddBorder(frame, { 0.20, 0.78, 1.0 })
 
-    local title = MakeText(frame, 7, "TOP", 0, -3, "CENTER")
+    local title = MakeText(frame, 9, "TOP", 0, -4, "CENTER")
     title:SetTextColor(0.45, 0.86, 1, 1)
     title:SetText("LEVEL XP")
     XP.titleText = title
 
-    local percentText = MakeText(frame, 12, "TOP", 0, -13, "CENTER")
+    local percentText = MakeText(frame, 13, "TOP", 0, -17, "CENTER")
     percentText:SetTextColor(0.22, 1, 0.08, 1)
     percentText:SetWidth(db.width - 8)
     percentText:SetText("--% -")
     XP.percentText = percentText
 
-    local remainingText = MakeText(frame, 8, "TOP", 0, -27, "CENTER")
+    local remainingText = MakeText(frame, 8, "TOP", 0, -33, "CENTER")
     remainingText:SetWidth(db.width - 8)
     if remainingText.SetWordWrap then remainingText:SetWordWrap(false) end
     XP.remainingText = remainingText
+
+    XP.forecastRows = {}
+    for i = 1, 5 do
+        local row = MakeText(frame, 8, "TOP", 0, -45 - ((i - 1) * 11), "CENTER")
+        row:SetWidth(db.width - 8)
+        XP.forecastRows[i] = row
+    end
+
+    local settingsButton = CreateFrame("Button", nil, frame)
+    settingsButton:SetSize(24, 16)
+    settingsButton:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -3, -2)
+    local settingsButtonText = MakeText(settingsButton, 7, "CENTER", 0, 0, "CENTER")
+    settingsButtonText:SetText("XP")
+    settingsButton:SetScript("OnClick", function()
+        local panel = BuildSettingsPanel()
+        UpdateSettingsRows()
+        UpdateSettingsLabels()
+        if panel:IsShown() then panel:Hide() else panel:Show() end
+    end)
+    XP.settingsButton = settingsButton
 
     local track = frame:CreateTexture(nil, "ARTWORK")
     track:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 8, 5)
@@ -347,6 +598,7 @@ local function BuildFrame()
         GameTooltip:SetOwner(frame, "ANCHOR_TOP")
         GameTooltip:SetText("Level XP")
         GameTooltip:AddLine("Drag to move · drag the bottom-right corner to resize", 0.8, 0.85, 0.9, true)
+        GameTooltip:AddLine("XP button or /xp settings to edit mob XP values", 0.8, 0.85, 0.9, true)
         GameTooltip:AddLine("/xp scale 30-200 · /xp reset", 0.8, 0.85, 0.9, true)
         GameTooltip:Show()
     end)
@@ -413,6 +665,8 @@ local function HandleCommand(message)
         else
             Print("use /xp scale 30-200 · current scale " .. tostring(math.floor((db.scale or DEFAULTS.scale) * 100)) .. "%")
         end
+    elseif command == "settings" then
+        XP:ShowSettings()
     elseif command == "reset" then
         Reset()
         Print("position and size reset")
@@ -426,7 +680,7 @@ local function HandleCommand(message)
             " · power-bar anchored " .. tostring(DB().anchorToPowerBar) ..
             " · UI version " .. tostring(DB().hudVersion))
     elseif command == "help" then
-        Print("/xp show · /xp hide · /xp scale 30-200 · /xp lock · /xp unlock · /xp reset · /xp status")
+        Print("/xp show · /xp hide · /xp settings · /xp scale 30-200 · /xp lock · /xp unlock · /xp reset · /xp status")
     else
         Print("unknown command. Use /xp help")
     end
@@ -439,12 +693,32 @@ events:RegisterEvent("PLAYER_ENTERING_WORLD")
 events:RegisterEvent("PLAYER_XP_UPDATE")
 events:RegisterEvent("PLAYER_LEVEL_UP")
 events:RegisterEvent("UPDATE_EXHAUSTION")
-events:SetScript("OnEvent", function(_, event, arg1)
+events:RegisterEvent("PLAYER_TARGET_CHANGED")
+events:RegisterEvent("COMBAT_LOG_EVENT_UNFILTERED")
+events:SetScript("OnEvent", function(_, event, arg1, ...)
     if event == "ADDON_LOADED" then
         if arg1 == ADDON_NAME then DB() end
     elseif event == "PLAYER_LOGIN" or event == "PLAYER_ENTERING_WORLD" then
         BuildFrame()
         XP:Refresh()
+    elseif event == "PLAYER_TARGET_CHANGED" then
+        CaptureTargetLevel()
+    elseif event == "COMBAT_LOG_EVENT_UNFILTERED" then
+        local subevent, destName
+        if type(CombatLogGetCurrentEventInfo) == "function" then
+            local values = { pcall(CombatLogGetCurrentEventInfo) }
+            if values[1] then subevent, destName = values[3], values[10] end
+        else
+            local legacyArgs = { ... }
+            subevent, destName = legacyArgs[1], legacyArgs[8]
+        end
+        if subevent == "UNIT_DIED" and destName and type(UnitName) == "function" then
+            local nameOK, targetName = pcall(UnitName, "target")
+            if nameOK and targetName == destName then
+                CaptureTargetLevel()
+                if XP.lastTargetLevel then XP.pendingCombatXP = { level = XP.lastTargetLevel, at = Now() } end
+            end
+        end
     elseif event == "PLAYER_XP_UPDATE" or event == "PLAYER_LEVEL_UP" or event == "UPDATE_EXHAUSTION" then
         XP:Refresh()
     end

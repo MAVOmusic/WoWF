@@ -5,6 +5,22 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.62 — 2026-12-03 — "Mavo Addondon 1.0.10: Level XP mob forecast"
+
+**Status:** implementation and harness checks pass; live-client layout and kill attribution still need in-game confirmation · **Addon:** Mavo Addondon 1.0.10
+**Package:** `release/MavoAddondon-1.0.10.zip` · SHA-256 `fdb254f4fd94052a9c69adeda34c821dd048c72c0a4a61a9d17171286d8d5ce1`
+
+### Added / changed
+- Display ceiling-rounded mob counts for five levels centered on the player's level; update forecasts after XP changes.
+- Save editable base XP values per mob level, character, and player level; optionally learn XP from matching target death events, subtract measured rested XP when available, and account for the active 5% food bonus.
+- Add an anchored settings panel and retain resizable HUD geometry with room for the five estimate rows.
+
+### Verification
+- WarRoom 697/697, Checker 57/57, Forever Companion 52/52, and Level XP 6/6 simulated checks pass; package integrity passes.
+- No live-client validation is claimed.
+
+---
+
 ## v0.7.61 — 2026-12-03 — "Refresh Mavo Music Armory snapshot"
 
 **Status:** data refresh complete; generated artifacts and harness checks pass · **Character:** level 38 · **Addons:** Forever Companion 0.2.3, Mavo Addondon 1.0.2
