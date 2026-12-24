@@ -9,6 +9,14 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — Mavo Addondon 1.0.20: more reliable XP attribution and forecast test rows
+
+- `[capture]` Retain a recent XP update until a matching death record can be attributed by target GUID; cache target levels seen during combat so a fleeing/off-target death can still use the correct level. The target-change event subscription remains disabled.
+- `[forecast]` Add a silver duplicate of the lowest standard level above the existing row and an orange test row four levels above the player (Level 37 and Level 43 at level 39); keep settings inputs limited to the five editable standard levels.
+- `[layout]` Remove the settings explanatory line that clipped outside the box; use matching font metrics for all percentage-outline glyph layers.
+- `[test]` Add ordering, off-target death, unchanged rested-pool, and comparison-row coverage. All checks are simulations; live kill attribution and visual appearance remain unverified.
+- `[release]` `release/MavoAddondon-1.0.20.zip` · SHA-256 `495f987010f4eb64ad58ac478b069379e2f45798800b2f1fe85e07e8711d3318`.
+
 ## 2026-12-03 — Mavo Addondon 1.0.19: red unknown rows and steadier XP capture
 
 - `[xp]` Show missing per-mob estimates as red **Unknown**; entering `0` now clears a saved estimate. Increase XP-left text size.

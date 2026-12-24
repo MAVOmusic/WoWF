@@ -1,4 +1,5 @@
 local ADDON_NAME = "MavoAddondon"
+local FORECAST_ROW_COUNT = 7
 local DEFAULTS = {
     point = "BOTTOMLEFT",
     relativePoint = "BOTTOMLEFT",
@@ -34,6 +35,10 @@ local XP = {
     lastXPState = nil,
     pendingCombatXP = nil,
     lastTargetLevel = nil,
+    targetLevelByGUID = {},
+    currentTrackedTargetGUID = nil,
+    xpUpdateContext = nil,
+    recentXPUpdate = nil,
 }
 _G.LevelXP = XP
 _G.WarRoomXP = XP
@@ -69,6 +74,16 @@ function XP.LevelWindow(playerLevel)
     if not playerLevel or playerLevel < 1 then return nil end
     local first = math.max(1, playerLevel - 2)
     return { first, first + 1, first + 2, first + 3, first + 4 }
+end
+
+function XP.ForecastLevelWindow(playerLevel)
+    playerLevel = SafeNumber(playerLevel)
+    local levels = XP.LevelWindow(playerLevel)
+    if not levels then return nil end
+    local first = levels[1]
+    -- The silver duplicate is a deliberate above/below-level comparison row;
+    -- the orange final row samples four levels above the player.
+    return { first, levels[1], levels[2], levels[3], levels[4], levels[5], playerLevel + 4 }
 end
 
 function XP.KillsNeeded(remainingXP, mobXP, applyBonus)
@@ -319,7 +334,7 @@ local function SetFontSize()
         local offset = offsets[index]
         outline:ClearAllPoints()
         outline:SetPoint("TOPLEFT", XP.frame, "TOPLEFT", percentX + offset[1], summaryY + offset[2])
-        outline:SetFont(font, percentSize + 2, "")
+        outline:SetFont(font, percentSize, "")
         outline:SetWidth(percentWidth)
         outline:SetJustifyH("LEFT")
     end
@@ -369,13 +384,15 @@ local function BuildForecastFrame()
     XP.forecastTitle = heading
     XP.forecastRows = {}
     local levelColors = {
+        { 0.75, 0.75, 0.78, 1 }, -- silver duplicate comparison row
         { 0.72, 1.00, 0.50, 1 }, -- light green
         { 0.28, 0.88, 0.38, 1 }, -- green
         { 0.12, 0.52, 0.25, 1 }, -- dark green
         { 0.78, 0.62, 0.20, 1 }, -- dark yellow
         { 1.00, 0.88, 0.32, 1 }, -- yellow
+        { 1.00, 0.52, 0.16, 1 }, -- orange test row four levels above player
     }
-    for i = 1, 5 do
+    for i = 1, FORECAST_ROW_COUNT do
         local row = CreateFrame("Frame", nil, panel)
         local rowBackground = row:CreateTexture(nil, "BACKGROUND")
         rowBackground:SetAllPoints(row)
@@ -391,13 +408,13 @@ local function BuildForecastFrame()
     LayoutForecastFrame = function()
         if not XP.frame or not XP.forecastFrame then return end
         local width = math.max(200, XP.frame:GetWidth() - 20)
-        local height = math.max(76, XP.frame:GetHeight() - 53)
+        local height = math.max(76, XP.frame:GetHeight() - 44)
         SetFrameSize(XP.forecastFrame, width, height)
         XP.forecastFrame:ClearAllPoints()
         XP.forecastFrame:SetPoint("TOPLEFT", XP.frame, "TOPLEFT", 10, -45)
         XP.forecastTitle:ClearAllPoints()
         XP.forecastTitle:SetPoint("TOP", XP.forecastFrame, "TOP", 0, -1)
-        local rowGap = math.max(11, math.min(16, (height - 27) / #XP.forecastRows))
+        local rowGap = math.max(11, math.min(16, (height - 19) / #XP.forecastRows))
         local rowHeight = math.max(10, rowGap - 1)
         local rowFont = math.max(10, math.min(15, rowHeight * 1.0))
         for i, row in ipairs(XP.forecastRows) do
@@ -421,7 +438,7 @@ end
 local function RefreshForecast(remainingXP)
     if not XP.forecastRows then return end
     local level = PlayerLevel()
-    local levels = XP.LevelWindow(level)
+    local levels = XP.ForecastLevelWindow(level)
     if not levels then return end
     for i, mobLevel in ipairs(levels) do
         local row = XP.forecastRows[i]
@@ -482,13 +499,11 @@ local function BuildSettingsPanel()
     closeText:SetText("x")
     close:SetScript("OnClick", function() panel:Hide() end)
     XP.settingsCloseButton = close
-    local note = MakeText(panel, 9, "TOPLEFT", 12, -30, "LEFT")
-    note:SetText("Enter positive base XP; zero is unknown; +5% food auto-detected")
     for i = 1, 5 do
-        local label = MakeText(panel, 10, "TOPLEFT", 14, -54 - (i - 1) * 26, "LEFT")
+        local label = MakeText(panel, 10, "TOPLEFT", 14, -38 - (i - 1) * 26, "LEFT")
         local input = CreateFrame("EditBox", nil, panel, "InputBoxTemplate")
         input:SetSize(74, 20)
-        input:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -16, -45 - (i - 1) * 26)
+        input:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -16, -31 - (i - 1) * 26)
         input:SetAutoFocus(false)
         input:SetNumeric(true)
         input:SetMaxLetters(8)
@@ -642,17 +657,15 @@ local function TargetGUID()
     return nil
 end
 
-local function CapturePendingTargetXP()
-    if not DB().autoLearnMobXP then return end
-    CaptureTargetLevel()
-    if not XP.lastTargetLevel then return end
-    local targetGUID = TargetGUID()
-    local now = Now()
-    local existing = XP.pendingCombatXP
-    if existing and existing.level == XP.lastTargetLevel and existing.targetGUID == targetGUID
-        and (now - existing.at) <= 8 then
-        return
+local LearnXPFromGain
+
+local function CaptureTargetXPContext(mobLevel, targetGUID)
+    if not mobLevel then
+        CaptureTargetLevel()
+        mobLevel = XP.lastTargetLevel
     end
+    if not mobLevel then return nil end
+    if targetGUID == nil then targetGUID = TargetGUID() end
     local previous = XP.lastXPState or {}
     XP.foodBonusActive = DetectXPFoodBonus()
     local restedBefore = SafeNumber(previous.rested)
@@ -660,33 +673,96 @@ local function CapturePendingTargetXP()
     if liveRested ~= nil and (restedBefore == nil or liveRested > restedBefore) then
         restedBefore = liveRested
     end
-    XP.pendingCombatXP = {
-        level = XP.lastTargetLevel,
+    return {
+        level = mobLevel,
         targetGUID = targetGUID,
         playerLevel = previous.playerLevel or PlayerLevel(),
         restedBefore = restedBefore,
         restedActive = restedBefore ~= nil and restedBefore > 0 or false,
         foodBonusActive = XP.foodBonusActive,
-        at = now,
+        at = Now(),
     }
+end
+
+local function CapturePendingTargetXP(mobLevel, targetGUID)
+    if not DB().autoLearnMobXP then return end
+    local context = CaptureTargetXPContext(mobLevel, targetGUID)
+    if not context then return end
+    local existing = XP.pendingCombatXP
+    if existing and existing.level == context.level and existing.targetGUID == context.targetGUID
+        and (context.at - existing.at) <= 8 then
+        return
+    end
+    XP.pendingCombatXP = context
+end
+
+local function RememberCurrentTargetLevel()
+    local targetGUID = TargetGUID()
+    if not targetGUID then return end
+    local now = Now()
+    local entry
+    local readOK
+    readOK, entry = pcall(function() return XP.targetLevelByGUID[targetGUID] end)
+    if readOK and entry then
+        entry.seenAt = now
+        XP.currentTrackedTargetGUID = targetGUID
+        return
+    end
+    CaptureTargetLevel()
+    if not XP.lastTargetLevel then return end
+    local saved = { level = XP.lastTargetLevel, seenAt = now }
+    local saveOK = pcall(function() XP.targetLevelByGUID[targetGUID] = saved end)
+    if saveOK then XP.currentTrackedTargetGUID = targetGUID end
+    for guid, record in pairs(XP.targetLevelByGUID) do
+        if not record or (now - (record.seenAt or 0)) > 120 then
+            XP.targetLevelByGUID[guid] = nil
+        end
+    end
+end
+
+local function CombatLogDeathMatchesTarget(destGUID)
+    local targetGUID = TargetGUID()
+    local ok, matches = pcall(function()
+        return targetGUID ~= nil and destGUID ~= nil and targetGUID == destGUID
+    end)
+    return ok and matches or false
+end
+
+local function RecentXPMatchesTarget(recent, targetGUID)
+    if not recent or not recent.context or not targetGUID or (Now() - recent.at) > 5 then return false end
+    local ok, matches = pcall(function() return recent.context.targetGUID == targetGUID end)
+    return ok and matches or false
 end
 
 local function CaptureCombatLogDeath()
     if not DB().autoLearnMobXP or type(CombatLogGetCurrentEventInfo) ~= "function" then return end
+    RememberCurrentTargetLevel()
     local ok, timestamp, subevent, hideCaster, sourceGUID, sourceName, sourceFlags,
         sourceRaidFlags, destGUID = pcall(CombatLogGetCurrentEventInfo)
     local deathCheckOK, isDeath = pcall(function()
         return subevent == "UNIT_DIED" or subevent == "UNIT_DESTROYED"
     end)
     if not ok or not deathCheckOK or not isDeath then return end
-    local targetGUID = TargetGUID()
-    local sameTargetOK, sameTarget = pcall(function()
-        return targetGUID ~= nil and destGUID ~= nil and targetGUID == destGUID
-    end)
-    if sameTargetOK and sameTarget then CapturePendingTargetXP() end
+    local recent = XP.recentXPUpdate
+    if RecentXPMatchesTarget(recent, destGUID) then
+        XP.pendingCombatXP = recent.context
+        XP.recentXPUpdate = nil
+        LearnXPFromGain(recent.gained, recent.restedUsed)
+        XP:Refresh()
+        return
+    end
+    local level
+    if CombatLogDeathMatchesTarget(destGUID) then
+        CaptureTargetLevel()
+        level = XP.lastTargetLevel
+    else
+        local readOK, entry = pcall(function() return XP.targetLevelByGUID[destGUID] end)
+        if readOK and entry then level = entry.level end
+    end
+    if level then CapturePendingTargetXP(level, destGUID) end
 end
 
-local function LearnXPFromGain(gained, restedUsed)
+LearnXPFromGain = function(gained, restedUsed)
     local db = DB()
     local pending = XP.pendingCombatXP
     if not gained or gained <= 0 or not pending then return end
@@ -708,13 +784,11 @@ local function LearnXPFromGain(gained, restedUsed)
     local baseXP
     if restedUsed ~= nil and restedUsed > 0 then
         -- GetXPExhaustion is the bonus portion consumed. Remove food scaling
-        -- first, then subtract the rested pool delta to recover base mob XP.
+        -- first, then subtract the measured rested-pool delta.
         baseXP = (gained / foodFactor) - restedUsed
-    elseif pending.restedActive then
-        -- Some client builds don't expose pool deltas consistently; a live
-        -- rested pool still means the mob award was doubled.
-        baseXP = gained / (foodFactor * 2)
     else
+        -- A rested pool being available does not prove that this award used it.
+        -- Without a measured pool delta, avoid halving ordinary XP gains.
         baseXP = gained / foodFactor
     end
     if not baseXP or baseXP <= 0 then
@@ -790,7 +864,16 @@ function XP:Refresh()
             if self.lastXPState.rested ~= nil and rested ~= nil then
                 restedUsed = math.max(0, self.lastXPState.rested - rested)
             end
-            LearnXPFromGain(gained, restedUsed)
+            if self.pendingCombatXP then
+                LearnXPFromGain(gained, restedUsed)
+            elseif self.xpUpdateContext and self.xpUpdateContext.targetGUID then
+                self.recentXPUpdate = {
+                    context = self.xpUpdateContext,
+                    gained = gained,
+                    restedUsed = restedUsed,
+                    at = Now(),
+                }
+            end
         end
     end
     self.lastXPState = { current = current, maximum = maximum, rested = rested,
@@ -1051,9 +1134,16 @@ events:SetScript("OnEvent", function(_, event, arg1, ...)
         -- even if the target's dead flag is not ready during PLAYER_XP_UPDATE.
         CaptureCombatLogDeath()
     elseif event == "PLAYER_XP_UPDATE" then
+        XP.recentXPUpdate = nil
+        local targetContext = CaptureTargetXPContext()
         -- Keep a fallback for clients without accessible combat-log details.
-        if TargetIsDead() then CapturePendingTargetXP() end
+        if TargetIsDead() then
+            CapturePendingTargetXP()
+            targetContext = XP.pendingCombatXP or targetContext
+        end
+        XP.xpUpdateContext = targetContext
         XP:Refresh()
+        XP.xpUpdateContext = nil
     elseif event == "UPDATE_EXHAUSTION" then
         XP:Refresh()
     end

@@ -27,7 +27,11 @@ mockTargetGUID = "dst"
 UnitGUID = function(unit) if unit == "target" then return mockTargetGUID end end
 GetRealmName = function() return "Testrealm" end
 GetTime = function() return 100 end
-CombatLogGetCurrentEventInfo = function() return 100, "UNIT_DIED", false, "src", "Monster", 0, 0, "dst", "Test mob", 0, 0 end
+mockCombatLogSubevent = "UNIT_DIED"
+mockCombatLogDestGUID = "dst"
+CombatLogGetCurrentEventInfo = function()
+    return 100, mockCombatLogSubevent, false, "src", "Monster", 0, 0, mockCombatLogDestGUID, "Test mob", 0, 0
+end
 mockXPFoodActive = false
 C_TooltipInfo = { GetUnitBuff = function(unit, index)
     if mockXPFoodActive and index == 1 then
@@ -204,7 +208,7 @@ def main() -> None:
     assert xp.percentText.color[1] > xp.percentText.color[2], "no-rested percentage should use light purple"
     assert all(not xp.percentOutlineTexts[i].shown for i in range(1, 9)), "the percentage glyph outline should be off without Well Fed"
     assert all(xp.percentOutlineTexts[i].fontFlags == "" for i in range(1, 9)), "the neon outline must use normal-weight glyphs"
-    assert xp.percentOutlineTexts[1].fontSize == xp.percentText.fontSize + 2, "the neon outline should extend beyond the bold fill"
+    assert xp.percentOutlineTexts[1].fontSize == xp.percentText.fontSize, "outline glyphs must use the exact fill font metrics for a clean perimeter"
     assert xp.percentText.fontFlags == "OUTLINE", "the percentage fill should use a bold font outline"
     assert xp.percentOutlineTexts[1].drawLayer == "ARTWORK" and xp.percentText.drawLayer == "OVERLAY", "yellow edge layers must sit beneath the colored percentage fill"
     assert hud.textureCount >= 7, "HUD frame should own its background, border, and progress textures"
@@ -215,19 +219,22 @@ def main() -> None:
     assert xp.forecastTitle.fontFlags == "OUTLINE", "forecast heading should be bold"
     assert [xp.forecastTitle.color[i] for i in range(1, 5)] == [1, 0.48, 0.52, 1], "forecast heading should be light red"
     expected_level_colors = [
-        [0.72, 1.0, 0.5, 1], [0.28, 0.88, 0.38, 1], [0.12, 0.52, 0.25, 1],
-        [0.78, 0.62, 0.2, 1], [1.0, 0.88, 0.32, 1],
+        [0.75, 0.75, 0.78, 1], [0.72, 1.0, 0.5, 1], [0.28, 0.88, 0.38, 1],
+        [0.12, 0.52, 0.25, 1], [0.78, 0.62, 0.2, 1], [1.0, 0.88, 0.32, 1],
+        [1.0, 0.52, 0.16, 1],
     ]
     for index, expected_color in enumerate(expected_level_colors, 1):
-        assert [xp.forecastRows[index].label.color[i] for i in range(1, 5)] == expected_color, f"row {index} level color should match the requested gradient"
+        assert [xp.forecastRows[index].label.color[i] for i in range(1, 5)] == expected_color, f"row {index} level color should match its test/gradient color"
         assert xp.forecastRows[index].count.fontFlags == "OUTLINE", f"row {index} mob count should be bold silver"
-        assert xp.forecastRows[index].count.fontSize >= 12, f"row {index} text should be more legible"
+        assert xp.forecastRows[index].count.fontSize >= 10, f"row {index} text should remain legible at the compact resized height"
     assert lua.globals().WarRoomXPDB.hidden is False, "the HUD should preserve its saved visibility"
     assert lua.globals().WarRoomXPDB.hudVersion == 15, "HUD migration should be marked complete"
     assert xp.percentText.value == "62%"
     assert xp.remainingText.value == "7,655 XP left"
     window = xp.LevelWindow(39)
     assert [window[i] for i in range(1, 6)] == [37, 38, 39, 40, 41]
+    forecastWindow = xp.ForecastLevelWindow(39)
+    assert [forecastWindow[i] for i in range(1, 8)] == [37, 37, 38, 39, 40, 41, 43], "forecast should place the silver Level 37 test line above the original and orange Level 43 at the bottom"
     window40 = xp.LevelWindow(40)
     assert [window40[i] for i in range(1, 6)] == [38, 39, 40, 41, 42]
     assert xp.KillsNeeded(101, 50, False) == 3, "fractional mob counts must round up"
@@ -235,11 +242,11 @@ def main() -> None:
     assert xp.KillsNeeded(100, 0, False) is None, "unknown XP should not make an estimate"
 
     hud.scripts.OnSizeChanged(hud)
-    old_last_row_y = xp.forecastRows[5].frame.point[5]
+    old_last_row_y = xp.forecastRows[7].frame.point[5]
     hud.SetHeight(hud, 250)
     hud.scripts.OnSizeChanged(hud)
-    assert xp.forecastFrame.height == 197, "forecast area should resize inside the combined panel"
-    assert xp.forecastRows[5].frame.point[5] < old_last_row_y, "taller HUD should spread the five styled forecast rows"
+    assert xp.forecastFrame.height == 206, "forecast area should resize inside the combined panel"
+    assert xp.forecastRows[7].frame.point[5] < old_last_row_y, "taller HUD should spread all seven forecast rows"
     hud.SetHeight(hud, 155)
     hud.scripts.OnSizeChanged(hud)
     assert xp.settingsButton is None, "the redundant XP button should be removed from the HUD"
@@ -261,7 +268,7 @@ def main() -> None:
     level40.input.SetText(level40.input, "0")
     level40.input.scripts.OnEnterPressed(level40.input)
     assert xp.GetMobXP(40, 39) is None and level40.input.GetText(level40.input) == "", f"zero should clear saved XP and mark unknown; value={xp.GetMobXP(40, 39)!r}, text={level40.input.GetText(level40.input)!r}"
-    assert xp.forecastRows[4].count.value == "Unknown" and [xp.forecastRows[4].count.color[i] for i in range(1, 5)] == [1.0, 0.24, 0.24, 1], "unknown mob estimates should be labeled in red"
+    assert xp.forecastRows[5].count.value == "Unknown" and [xp.forecastRows[5].count.color[i] for i in range(1, 5)] == [1.0, 0.24, 0.24, 1], "unknown mob estimates should be labeled in red"
     xp.SetMobXP(40, 530, 39)
     xp.Refresh(xp)
 
@@ -308,10 +315,11 @@ def main() -> None:
     lua.globals().mockRestedXP = 0
     xp.Refresh(xp)
     lua.globals().mockXP = 12519  # 83 base XP with Well Fed
-    lua.globals().mockTargetDead = True
-    events.scripts.OnEvent(events, "COMBAT_LOG_EVENT_UNFILTERED")
+    lua.globals().mockTargetDead = False  # XP_UPDATE may precede the combat-log death record.
     events.scripts.OnEvent(events, "PLAYER_XP_UPDATE")
-    assert xp.GetMobXP(40, 39) == 83, "a measured dead-target award should replace a manually entered mob XP value"
+    assert xp.GetMobXP(40, 39) == 530, "an XP update without matching death attribution must not overwrite the manual value"
+    events.scripts.OnEvent(events, "COMBAT_LOG_EVENT_UNFILTERED")
+    assert xp.GetMobXP(40, 39) == 83, "a later matching death record should finalize the pending measured XP gain"
     xp.settingsCloseButton.scripts.OnClick(xp.settingsCloseButton)
     assert not panel.shown, "settings panel close button should hide the panel"
     lua.globals().mockPlayerLevel = 40
@@ -332,7 +340,7 @@ def main() -> None:
     events.scripts.OnEvent(events, "PLAYER_XP_UPDATE")
     assert xp.GetMobXP(40, 40) == 530, "auto-learn should replace an incorrect manual value and remove rested XP plus the 5% food bonus"
     assert xp.settingsRows[3].input.GetText(xp.settingsRows[3].input) == "530", "the open settings row should show the learned Level 40 XP"
-    assert xp.forecastRows[3].count.value == "12 mobs", "the live Level 40 estimate should immediately appear in the forecast"
+    assert xp.forecastRows[4].count.value == "12 mobs", "the live Level 40 estimate should immediately appear in the forecast"
     lua.globals().mockTargetLevel = 41
     events.scripts.OnEvent(events, "COMBAT_LOG_EVENT_UNFILTERED")
     lua.globals().mockXP = 14621  # 554 base XP, doubled by rested XP, plus 5% food
@@ -341,20 +349,45 @@ def main() -> None:
     events.scripts.OnEvent(events, "PLAYER_XP_UPDATE")
     assert xp.GetMobXP(41, 40) == 554, "auto-learn should replace the incorrect Level 41 manual value and learn 554 base XP with both bonuses active"
     assert xp.settingsRows[4].input.GetText(xp.settingsRows[4].input) == "554", "the open settings row should show the learned Level 41 XP"
-    assert xp.forecastRows[4].count.value == "10 mobs", "the live Level 41 estimate should immediately appear in the forecast"
+    assert xp.forecastRows[5].count.value == "10 mobs", "the live Level 41 estimate should immediately appear in the forecast"
+    lua.globals().mockXPFoodActive = True
+    events.scripts.OnEvent(events, "UNIT_AURA", "player")
+    lua.globals().mockXP = 15000
+    lua.globals().mockRestedXP = 5000
+    xp.Refresh(xp)
+    lua.globals().mockTargetLevel = 42
+    lua.globals().mockTargetGUID = "no-rested-delta-guid"
+    lua.globals().mockTargetDead = True
+    lua.globals().mockCombatLogSubevent = "UNIT_DIED"
+    lua.globals().mockCombatLogDestGUID = "no-rested-delta-guid"
+    events.scripts.OnEvent(events, "COMBAT_LOG_EVENT_UNFILTERED")
+    lua.globals().mockXP = 15556  # 530 base XP plus 5% food; pool stays unchanged.
+    events.scripts.OnEvent(events, "UPDATE_EXHAUSTION")
+    events.scripts.OnEvent(events, "PLAYER_XP_UPDATE")
+    assert xp.GetMobXP(42, 40) == 530, f"unchanged rested pool should not halve XP; got {xp.GetMobXP(42, 40)!r}"
+
     lua.globals().mockXPFoodActive = False
     events.scripts.OnEvent(events, "UNIT_AURA", "player")
     lua.globals().mockXP = 15000
     lua.globals().mockRestedXP = 200
     xp.Refresh(xp)
+    lua.globals().mockTargetLevel = 43
+    lua.globals().mockTargetGUID = "fleeing-mob-guid"
+    lua.globals().mockTargetDead = False
+    lua.globals().mockCombatLogSubevent = "SWING_DAMAGE"
+    lua.globals().mockCombatLogDestGUID = "other-combatant"
+    events.scripts.OnEvent(events, "COMBAT_LOG_EVENT_UNFILTERED")  # Cache its level while it is targeted.
+    lua.globals().mockTargetGUID = "new-target-guid"
     lua.globals().mockTargetLevel = 42
-    lua.globals().mockTargetDead = True
-    events.scripts.OnEvent(events, "COMBAT_LOG_EVENT_UNFILTERED")
+    lua.globals().mockCombatLogSubevent = "UNIT_DIED"
+    lua.globals().mockCombatLogDestGUID = "fleeing-mob-guid"
+    events.scripts.OnEvent(events, "COMBAT_LOG_EVENT_UNFILTERED")  # Death after target changed.
+    assert xp.pendingCombatXP and xp.pendingCombatXP.level == 43, "a cached fleeing mob death should retain its original level after the target changes"
     lua.globals().mockXP = 15800  # 600 base XP plus 200 rested XP, without food
     lua.globals().mockRestedXP = 0
     events.scripts.OnEvent(events, "UPDATE_EXHAUSTION")
     events.scripts.OnEvent(events, "PLAYER_XP_UPDATE")
-    assert xp.GetMobXP(42, 40) == 600, "auto-learn should subtract a partial rested award without assuming the pool doubles the whole kill"
+    assert xp.GetMobXP(43, 40) == 600, "auto-learn should attribute an off-target death and subtract a partial rested award"
 
     print(f"LevelXP: {len(cases)}/{len(cases)} formatting checks + estimate math, settings, auto-learn, food bonus, and resizable HUD passed (simulation only)")
 
