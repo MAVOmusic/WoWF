@@ -5,6 +5,21 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.76 — 2026-12-03 — "Mavo Addondon 1.0.24: source XP presets from levels 1–59"
+
+**Status:** LevelXP 6/6, WarRoom 706/706, Checker 57/57, Forever Companion 52/52 simulations and package integrity pass; live-client modifier validation outstanding · **Addon:** Mavo Addondon 1.0.24
+**Package:** `release/MavoAddondon-1.0.24.zip` · SHA-256 `0e58d8db03ad366912cc62b2b6831520b1594238d4765b7e240349ed37c5c9d6`
+
+### Changed
+- Embed 691 base mob-XP readings from the no-bonus calculator screenshots, per selected player level and mob level.
+- Forecast from the currently detected food/sleeping-bag bonuses and available rested pool; show all modifier combinations in each row tooltip.
+- Replace earlier estimates once with the screenshot baseline while preserving explicit future overrides/unknowns.
+
+### Verification
+- LevelXP 6/6, WarRoom 706/706, Checker 57/57, Forever Companion 52/52 simulated checks; deterministic Mavo Addondon ZIP integrity passes. Live-client modifier verification is not claimed.
+
+---
+
 ## v0.7.75 — 2026-12-03 — "Mavo Addondon 1.0.23: remove taint-logged combat-log subscription"
 
 **Status:** LevelXP 6/6, WarRoom 706/706, Checker 57/57, Forever Companion 52/52 simulations and package integrity pass; live taint-popup verification remains outstanding · **Addon:** Mavo Addondon 1.0.23
