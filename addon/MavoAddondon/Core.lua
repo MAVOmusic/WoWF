@@ -788,7 +788,8 @@ function WR:Diag()
 		table.sort(names)
 		self:Config("blocked by client: " .. (#names > 0 and table.concat(names, " · ") or "none"))
 	elseif self.blockWatcherUnsupported then
-		self:Config("blocked-action watcher: disabled; this client protects ADDON_ACTION_BLOCKED event registration")
+		self:Config("blocked-action watcher: disabled; subscribing is unsafe on this client")
+		self:Config("blocked callsite: WoW identifies MavoAddondon but hides the protected function; use /wr taint to capture it")
 	end
 	self:Config("shopping filter: " .. self:ShopFilterSummary() .. " · " ..
 		(#(self.QUALITY_FILTERS or {}) + #(self.CATEGORY_FILTERS or {})) .. " chips")
@@ -837,7 +838,7 @@ function WR:Help()
 	self:Config("/wr fishing bind CTRL-F|off · cast/catch hotkey; /wr fishing size <w> <h>|reset")
 	self:Config("/wr fishing with no option also shows the compact HUD")
 	self:Config("/wr tabs — list tabs · tabs <name> on|off · tabs all · tabs reset")
-	self:Config("/wr status · diag · help")
+	self:Config("/wr status · diag · taint · help (taint gives safe blocked-action logging steps)")
 	self:Config("/wr curtains · windows — live bag/bank cover geometry and top-level windows " ..
 		"(the two screenshots of text to send with a black-screen report)")
 	self:Config("/wr button · buttonpos · angle <degrees> · resetpos (panel)")
@@ -915,6 +916,12 @@ local COMMANDS = {
 		else self:Print("Fishing module missing") end
 	end,
 	status = function(self) self:ChatStatus() end,
+	taint = function(self)
+		self:Print("the Blizzard popup names MavoAddondon but does not expose the blocked function")
+		self:Config("run /console taintLog 2, then /reload and reproduce the popup once")
+		self:Config("inspect Logs/taint.log for the MavoAddondon blocked-action entry; disable logging with /console taintLog 0")
+		self:Config("send the matching log lines to identify the exact file, function, and protected action")
+	end,
 	size = function(self, rest) self:SizeCommand(rest) end,
 	reload = function(self) self:ReloadUI() end,
 	reloadui = function(self) self:ReloadUI() end,

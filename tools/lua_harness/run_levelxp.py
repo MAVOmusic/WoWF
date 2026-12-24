@@ -10,8 +10,10 @@ ADDON = ROOT / "addon" / "MavoAddondon" / "LevelXP.lua"
 MOCK_CLIENT = r'''
 MockFrames = {}
 MockFrameList = {}
-WarRoomXPDB = { hidden = true, width = 390, height = 54 }
+WarRoomXPDB = { hidden = false, width = 390, height = 54, point = "BOTTOMLEFT", relativePoint = "BOTTOMLEFT", x = 74, y = 690, scale = 1.0, anchorToPowerBar = false }
 mockXP = 12345
+mockRestedXP = 0
+GetXPExhaustion = function() return mockRestedXP end
 mockPlayerLevel = 39
 mockTargetLevel = 39
 UnitXP = function() return mockXP end
@@ -53,7 +55,7 @@ local function newFontString(owner)
         self.point = { ... }
     end
     function text:ClearAllPoints() self.point = nil end
-    function text:SetFont(font, size, flags) self.fontSize = size end
+    function text:SetFont(font, size, flags) self.fontFile, self.fontSize, self.fontFlags = font, size, flags end
     function text:SetWidth(value) self.width = value end
     function text:SetWordWrap(...) end
     function text:SetTextColor(red, green, blue, alpha) self.color = { red, green, blue, alpha } end
@@ -158,14 +160,14 @@ def main() -> None:
     events.scripts.OnEvent(events, "PLAYER_LOGIN")
     hud = lua.globals().LevelXP.frame
     assert hud.shown, "HUD should initialize visible by default after login"
-    assert hud.width == 136 and hud.height == 112, "HUD should fit five estimate rows under the rage bar"
+    assert hud.width == 320 and hud.height == 190, "combined HUD should fit the XP summary and five estimate rows"
     assert hud.strata == "HIGH", "HUD should use the working Fishing HUD strata"
-    assert hud.point[1] == "TOP" and hud.point[3] == "BOTTOM" and hud.point[2].width == 136, "HUD should center beneath the power bar"
+    assert hud.point[1] == "BOTTOMLEFT" and hud.point[4] == 74 and hud.point[5] == 690, "HUD migration should preserve its saved location"
     assert hud.scale == 1.0, "default whole-HUD size should exactly match the rage bar"
     resize_grip = lua.globals().LevelXP.resizeGrip
     resize_grip.scripts.OnMouseDown(resize_grip, "LeftButton")
     assert hud.sizing and lua.globals().WarRoomXPDB.anchorToPowerBar is False, "grip should detach and resize the full HUD"
-    assert hud.resizeBounds[1] == 96 and hud.resizeBounds[2] == 100, "resize minimum should preserve the five-row estimate layout"
+    assert hud.resizeBounds[1] == 260 and hud.resizeBounds[2] == 160, "resize minimum should preserve the unified panel layout"
     resize_grip.scripts.OnMouseUp(resize_grip)
     lua.globals().SlashCmdList["LEVELXP"]("scale 10")
     assert hud.scale == 0.3, "scale command should clamp at 30%"
@@ -174,20 +176,32 @@ def main() -> None:
     xp = lua.globals().LevelXP
     initial_percent_size = xp.percentText.fontSize
     old_forecast_height = xp.forecastFrame.height
-    hud.SetWidth(hud, 72)
-    hud.SetHeight(hud, 30)
+    hud.SetWidth(hud, 280)
+    hud.SetHeight(hud, 160)
     hud.scripts.OnSizeChanged(hud)
     assert xp.percentText.fontSize < initial_percent_size, "percentage text should shrink with the frame"
     assert xp.remainingText.fontSize < initial_percent_size, "remaining XP text should shrink with the frame"
-    assert xp.remainingText.width <= 64, "text region must stay inside a narrower frame"
-    assert xp.percentText.color[2] == 1, "percentage text should be neon green"
+    assert xp.remainingText.width <= 260, "summary text must stay inside the combined frame"
+    assert xp.percentText.fontFlags == "OUTLINE", "percentage should use bold outlined text"
+    assert xp.percentText.justifyH == "CENTER" and xp.remainingText.justifyH == "CENTER", "summary lines should be centered"
+    assert xp.percentText.color[1] > xp.percentText.color[2], "no-rested percentage should use light purple"
+    assert not xp.foodOutline.shown, "the yellow food indicator outline should be off without Well Fed"
     assert hud.textureCount >= 7, "HUD frame should own its background, border, and progress textures"
     assert hud.fontStringCount == 2, "main XP bar should omit the redundant title and XP button labels"
-    assert xp.forecastFrame.height < old_forecast_height, "the separate forecast bar should resize with the XP bar"
-    assert xp.forecastFrame.point[1] == "LEFT", "forecast panel should sit immediately to the XP bar's right"
-    assert xp.forecastTitle.value == "MOBS TO LEVEL"
-    assert lua.globals().WarRoomXPDB.hidden is False, "the HUD should be visible after the visibility migration"
-    assert lua.globals().WarRoomXPDB.hudVersion == 13, "HUD migration should be marked complete"
+    assert xp.forecastFrame.height < old_forecast_height, "forecast bar should resize with the unified XP panel"
+    assert xp.forecastFrame.point[1] == "TOPLEFT", "forecast should be inside the main XP frame"
+    assert xp.forecastTitle.value == "Mobs to level"
+    assert xp.forecastTitle.fontFlags == "OUTLINE", "forecast heading should be bold"
+    assert [xp.forecastTitle.color[i] for i in range(1, 5)] == [1, 0.48, 0.52, 1], "forecast heading should be light red"
+    expected_level_colors = [
+        [0.72, 1.0, 0.5, 1], [0.28, 0.88, 0.38, 1], [0.12, 0.52, 0.25, 1],
+        [0.78, 0.62, 0.2, 1], [1.0, 0.88, 0.32, 1],
+    ]
+    for index, expected_color in enumerate(expected_level_colors, 1):
+        assert [xp.forecastRows[index].label.color[i] for i in range(1, 5)] == expected_color, f"row {index} level color should match the requested gradient"
+        assert xp.forecastRows[index].count.fontFlags == "OUTLINE", f"row {index} mob count should be bold silver"
+    assert lua.globals().WarRoomXPDB.hidden is False, "the HUD should preserve its saved visibility"
+    assert lua.globals().WarRoomXPDB.hudVersion == 14, "HUD migration should be marked complete"
     assert xp.percentText.value == "62%"
     assert xp.remainingText.value == "7,655 XP left"
     window = xp.LevelWindow(39)
@@ -200,11 +214,11 @@ def main() -> None:
 
     hud.scripts.OnSizeChanged(hud)
     old_last_row_y = xp.forecastRows[5].frame.point[5]
-    hud.SetHeight(hud, 150)
+    hud.SetHeight(hud, 250)
     hud.scripts.OnSizeChanged(hud)
-    assert xp.forecastFrame.height == 150, "companion forecast bar should resize with the HUD"
+    assert xp.forecastFrame.height == 172, "forecast area should resize inside the combined panel"
     assert xp.forecastRows[5].frame.point[5] < old_last_row_y, "taller HUD should spread the five styled forecast rows"
-    hud.SetHeight(hud, 112)
+    hud.SetHeight(hud, 190)
     hud.scripts.OnSizeChanged(hud)
     assert xp.settingsButton is None, "the redundant XP button should be removed from the HUD"
     lua.globals().SlashCmdList["LEVELXP"]("settings")
@@ -221,10 +235,30 @@ def main() -> None:
 
     lua.globals().mockXPFoodActive = True
     events.scripts.OnEvent(events, "UNIT_AURA", "player")
-    assert xp.foodBonusActive is True, "XP food bonus should be detected from the active buff tooltip"
+    assert xp.foodBonusActive is True, "Well Fed should be detected even when its tooltip describes only stat effects"
     assert xp.forecastRows[1].count.value == "59 mobs", "detected food bonus should lower the required mob count"
     assert "detected" in xp.foodBonusLabel.value, "settings should report the detected buff, without a manual toggle"
+    assert [xp.percentText.color[i] for i in range(1, 5)] == [0.78, 0.64, 1.0, 1] and xp.foodOutline.shown, "food-only state should use purple text with a yellow outline"
 
+    lua.globals().mockRestedXP = 5000
+    events.scripts.OnEvent(events, "UPDATE_EXHAUSTION")
+    assert xp.restedXPActive is True and [xp.percentText.color[i] for i in range(1, 5)] == [0.58, 0.84, 1.0, 1], "rested plus food should use blue text"
+    assert xp.foodOutline.shown, "rested plus food should retain the yellow outline"
+
+    lua.globals().mockRestedXP = 0
+    events.scripts.OnEvent(events, "UPDATE_EXHAUSTION")
+    assert [xp.percentText.color[i] for i in range(1, 5)] == [0.78, 0.64, 1.0, 1] and xp.foodOutline.shown, "food-only state should return to purple with yellow outline"
+
+    lua.globals().mockXPFoodActive = False
+    events.scripts.OnEvent(events, "UNIT_AURA", "player")
+    assert [xp.percentText.color[i] for i in range(1, 5)] == [0.78, 0.64, 1.0, 1] and not xp.foodOutline.shown, "no rested XP and no food should be purple without outline"
+
+    lua.globals().mockRestedXP = 5000
+    events.scripts.OnEvent(events, "UPDATE_EXHAUSTION")
+    assert [xp.percentText.color[i] for i in range(1, 5)] == [0.58, 0.84, 1.0, 1] and not xp.foodOutline.shown, "rested-only state should be blue without outline"
+
+    lua.globals().mockXPFoodActive = True
+    events.scripts.OnEvent(events, "UNIT_AURA", "player")
     events.scripts.OnEvent(events, "PLAYER_TARGET_CHANGED")
     events.scripts.OnEvent(events, "COMBAT_LOG_EVENT_UNFILTERED")
     lua.globals().mockXP = 12432

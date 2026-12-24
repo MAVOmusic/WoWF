@@ -9,6 +9,15 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — Mavo Addondon 1.0.13: unified XP HUD and taint diagnostics
+
+- `[correction]` The 1.0.12 removal of the blocked-action event watcher did not eliminate the generic Blizzard popup. The screenshot identifies Mavo Addondon but not the blocked callsite; do not attribute it to the removed event registration without the client taint log.
+- `[diagnostics]` Add `/wr taint` instructions for enabling `taintLog`, reproducing once, and inspecting `Logs/taint.log` for the exact file/function/action. `/wr diag` explicitly says the popup hides its callsite.
+- `[level-xp]` Merge XP summary and forecasts into a single panel. Center bold percent and XP remaining above the mob rows; color the five level bands light green, green, dark green, dark yellow, yellow, with bold silver counts.
+- `[status]` Color percent light blue when rested XP is available, light purple otherwise; show a yellow outline while Well Fed is active, independently of rested state.
+- `[test]` WarRoom 705/705, Checker 57/57, Forever Companion 52/52, Level XP 6/6 simulation checks pass. No live-client visual or taint-log validation is claimed.
+- `[release]` `release/MavoAddondon-1.0.13.zip` · SHA-256 `1f7bf9efe2166cbbc5a6cbcfc2b7460ff0e33ce05ff81e50efd1c083c0f8fd97`.
+
 ## 2026-12-03 — Mavo Addondon 1.0.12: XP UI, branding, and blocked-event fix
 
 - `[security]` Stop registering `ADDON_ACTION_BLOCKED` and `ADDON_ACTION_FORBIDDEN`; this client's `Frame:RegisterEvent` protection caused the startup popup. Keep the compatibility method as a no-op and report the limitation in `/wr diag`.

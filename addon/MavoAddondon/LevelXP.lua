@@ -4,8 +4,8 @@ local DEFAULTS = {
     relativePoint = "BOTTOMLEFT",
     x = 74,
     y = 690,
-    width = 140,
-    height = 112,
+    width = 320,
+    height = 190,
     scale = 1.0,
     anchorToPowerBar = true,
     hidden = false,
@@ -24,6 +24,8 @@ local XP = {
     forecastFrame = nil,
     forecastTitle = nil,
     forecastRows = {},
+    foodOutline = nil,
+    restedXPActive = false,
     foodTooltip = nil,
     foodBonusActive = false,
     settingsFrame = nil,
@@ -145,11 +147,12 @@ DB = function()
     for key, value in pairs(DEFAULTS) do
         if WarRoomXPDB[key] == nil then WarRoomXPDB[key] = value end
     end
-    -- Reset once for this new frame implementation so it cannot inherit stale
-    -- geometry or a hidden flag from the earlier HUD experiments.
-    if WarRoomXPDB.hudVersion ~= 13 then
-        for key, value in pairs(DEFAULTS) do WarRoomXPDB[key] = value end
-        WarRoomXPDB.hudVersion = 13
+    -- Expand the existing two-panel forecast into one combined panel without
+    -- discarding a player's saved location, visibility, lock, or scale.
+    if WarRoomXPDB.hudVersion ~= 14 then
+        WarRoomXPDB.width = DEFAULTS.width
+        WarRoomXPDB.height = DEFAULTS.height
+        WarRoomXPDB.hudVersion = 14
     end
     if type(WarRoomXPDB.mobXPByCharacter) ~= "table" then WarRoomXPDB.mobXPByCharacter = {} end
     if WarRoomXPDB.autoLearnMobXP == nil then WarRoomXPDB.autoLearnMobXP = true end
@@ -202,10 +205,10 @@ end
 
 local function SetFreeResizeBounds(frame)
     if frame.SetResizeBounds then
-        pcall(frame.SetResizeBounds, frame, 96, 100, 900, 240)
+        pcall(frame.SetResizeBounds, frame, 260, 160, 900, 320)
     else
-        if frame.SetMinResize then pcall(frame.SetMinResize, frame, 96, 100) end
-        if frame.SetMaxResize then pcall(frame.SetMaxResize, frame, 900, 240) end
+        if frame.SetMinResize then pcall(frame.SetMinResize, frame, 260, 160) end
+        if frame.SetMaxResize then pcall(frame.SetMaxResize, frame, 900, 320) end
     end
 end
 
@@ -227,7 +230,7 @@ end
 
 local function PositionHUD(frame, db)
     if db.anchorToPowerBar then
-        local powerBar, width = FindPlayerPowerBar()
+        local powerBar = FindPlayerPowerBar()
         if powerBar then
             if XP.powerBar ~= powerBar then
                 frame:ClearAllPoints()
@@ -240,15 +243,17 @@ local function PositionHUD(frame, db)
                 frame:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 74, -82)
                 XP.powerBar = false
             end
-            width = DEFAULTS.width
         end
+        -- Keep it centered beneath the power bar, but wide enough for the XP
+        -- summary and five forecast rows to share one panel.
+        local width = DEFAULTS.width
         db.width = width
         SetFrameSize(frame, width, db.height)
         if frame.SetResizeBounds then
-            pcall(frame.SetResizeBounds, frame, width, 100, width, 200)
+            pcall(frame.SetResizeBounds, frame, width, 160, width, 320)
         else
-            if frame.SetMinResize then pcall(frame.SetMinResize, frame, width, 100) end
-            if frame.SetMaxResize then pcall(frame.SetMaxResize, frame, width, 200) end
+            if frame.SetMinResize then pcall(frame.SetMinResize, frame, width, 160) end
+            if frame.SetMaxResize then pcall(frame.SetMaxResize, frame, width, 320) end
         end
     else
         XP.powerBar = nil
@@ -265,16 +270,16 @@ local LayoutForecastFrame
 local function SetFontSize()
     if not XP.frame or not XP.percentText or not XP.remainingText then return end
     local width, height = XP.frame:GetWidth(), XP.frame:GetHeight()
-    local leftWidth = math.max(1, width - 16)
-    local percentSize = math.max(6, math.min(18, math.min(leftWidth / 5, height * 0.18)))
-    local remainingSize = math.max(5, math.min(10, math.min(leftWidth / 9, height * 0.10)))
-    local titleSize = math.max(5, math.min(12, math.min(width * 0.06, height * 0.12)))
+    local contentWidth = math.max(1, width - 20)
+    local percentSize = math.max(10, math.min(25, math.min(contentWidth / 9, height * 0.14)))
+    local remainingSize = math.max(8, math.min(14, math.min(contentWidth / 20, height * 0.075)))
     local font = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
-    XP.percentText:SetFont(font, percentSize, "")
-    XP.remainingText:SetFont(font, remainingSize, "")
-    if XP.titleText then XP.titleText:SetFont(font, titleSize, "") end
-    XP.percentText:SetWidth(leftWidth)
-    XP.remainingText:SetWidth(leftWidth)
+    XP.percentText:SetFont(font, percentSize, "OUTLINE")
+    XP.remainingText:SetFont(font, remainingSize, "OUTLINE")
+    XP.percentText:SetWidth(contentWidth)
+    XP.remainingText:SetWidth(contentWidth)
+    XP.percentText:SetJustifyH("CENTER")
+    XP.remainingText:SetJustifyH("CENTER")
 
     if LayoutForecastFrame then LayoutForecastFrame() end
 end
@@ -289,72 +294,82 @@ local function MakeText(parent, size, point, x, y, justify)
     return text
 end
 
-local function AddBorder(frame, color)
-    local function Edge(points, dimension, thickness)
+local function AddBorder(frame, color, thickness)
+    thickness = thickness or 3
+    local edges = {}
+    local function Edge(points, dimension)
         local texture = frame:CreateTexture(nil, "BORDER")
         for _, point in ipairs(points) do texture:SetPoint(point, frame, point, 0, 0) end
         if dimension == "width" then texture:SetWidth(thickness) else texture:SetHeight(thickness) end
         texture:SetColorTexture(color[1], color[2], color[3], 1)
+        edges[#edges + 1] = texture
     end
-    Edge({ "TOPLEFT", "TOPRIGHT" }, "height", 3)
-    Edge({ "BOTTOMLEFT", "BOTTOMRIGHT" }, "height", 3)
-    Edge({ "TOPLEFT", "BOTTOMLEFT" }, "width", 3)
-    Edge({ "TOPRIGHT", "BOTTOMRIGHT" }, "width", 3)
+    Edge({ "TOPLEFT", "TOPRIGHT" }, "height")
+    Edge({ "BOTTOMLEFT", "BOTTOMRIGHT" }, "height")
+    Edge({ "TOPLEFT", "BOTTOMLEFT" }, "width")
+    Edge({ "TOPRIGHT", "BOTTOMRIGHT" }, "width")
+    return edges
 end
 
 local function BuildForecastFrame()
     if XP.forecastFrame then return XP.forecastFrame end
-    local panel = CreateFrame("Frame", nil, UIParent)
+    -- The forecasts now live inside the XP frame, directly below the centered
+    -- percentage and remaining-XP summary.
+    local panel = CreateFrame("Frame", nil, XP.frame)
     XP.forecastFrame = panel
-    panel:SetFrameStrata("HIGH")
-    panel:SetClampedToScreen(true)
     panel:EnableMouse(false)
-    local background = panel:CreateTexture(nil, "BACKGROUND")
-    background:SetAllPoints(panel)
-    background:SetColorTexture(0.025, 0.04, 0.055, 0.96)
-    AddBorder(panel, { 0.20, 0.78, 1.0 })
 
-    local heading = MakeText(panel, 9, "TOPLEFT", 9, -6, "LEFT")
-    heading:SetTextColor(0.45, 0.86, 1, 1)
-    heading:SetText("MOBS TO LEVEL")
+    local heading = MakeText(panel, 12, "TOP", 0, 0, "CENTER")
+    heading:SetTextColor(1, 0.48, 0.52, 1)
+    heading:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 12, "OUTLINE")
+    heading:SetText("Mobs to level")
     XP.forecastTitle = heading
     XP.forecastRows = {}
+    local levelColors = {
+        { 0.72, 1.00, 0.50, 1 }, -- light green
+        { 0.28, 0.88, 0.38, 1 }, -- green
+        { 0.12, 0.52, 0.25, 1 }, -- dark green
+        { 0.78, 0.62, 0.20, 1 }, -- dark yellow
+        { 1.00, 0.88, 0.32, 1 }, -- yellow
+    }
     for i = 1, 5 do
         local row = CreateFrame("Frame", nil, panel)
         local rowBackground = row:CreateTexture(nil, "BACKGROUND")
         rowBackground:SetAllPoints(row)
-        rowBackground:SetColorTexture(0.08, 0.12, 0.16, i % 2 == 0 and 0.7 or 0.42)
-        local levelText = MakeText(row, 9, "LEFT", 6, 0, "LEFT")
-        levelText:SetTextColor(0.78, 0.84, 0.9, 1)
-        local countText = MakeText(row, 9, "RIGHT", -6, 0, "RIGHT")
-        countText:SetTextColor(0.92, 0.94, 0.98, 1)
-        XP.forecastRows[i] = { frame = row, label = levelText, count = countText }
+        rowBackground:SetColorTexture(0.08, 0.12, 0.16, i % 2 == 0 and 0.66 or 0.38)
+        local levelText = MakeText(row, 10, "LEFT", 8, 0, "LEFT")
+        levelText:SetTextColor(levelColors[i][1], levelColors[i][2], levelColors[i][3], 1)
+        levelText:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 10, "OUTLINE")
+        local countText = MakeText(row, 10, "RIGHT", -8, 0, "RIGHT")
+        countText:SetTextColor(0.82, 0.84, 0.88, 1)
+        countText:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 10, "OUTLINE")
+        XP.forecastRows[i] = { frame = row, label = levelText, count = countText, color = levelColors[i] }
     end
     LayoutForecastFrame = function()
         if not XP.frame or not XP.forecastFrame then return end
-        local width = math.max(124, math.min(180, XP.frame:GetWidth() * 0.9))
-        local height = math.max(100, XP.frame:GetHeight())
+        local width = math.max(240, XP.frame:GetWidth() - 20)
+        local height = math.max(70, XP.frame:GetHeight() - 78)
         SetFrameSize(XP.forecastFrame, width, height)
         XP.forecastFrame:ClearAllPoints()
-        XP.forecastFrame:SetPoint("LEFT", XP.frame, "RIGHT", 4, 0)
-        local topPadding, bottomPadding = 24, 8
-        local rowGap = math.max(13, (height - topPadding - bottomPadding) / #XP.forecastRows)
+        XP.forecastFrame:SetPoint("TOPLEFT", XP.frame, "TOPLEFT", 10, -66)
+        XP.forecastTitle:ClearAllPoints()
+        XP.forecastTitle:SetPoint("TOP", XP.forecastFrame, "TOP", 0, -1)
+        local rowGap = math.max(13, (height - 26) / #XP.forecastRows)
         local rowHeight = math.max(12, rowGap - 2)
-        local rowFont = math.max(7, math.min(11, rowHeight * 0.58))
+        local rowFont = math.max(8, math.min(14, rowHeight * 0.65))
         for i, row in ipairs(XP.forecastRows) do
             row.frame:ClearAllPoints()
-            row.frame:SetSize(width - 16, rowHeight)
-            row.frame:SetPoint("TOPLEFT", XP.forecastFrame, "TOPLEFT", 8, -topPadding - ((i - 1) * rowGap))
+            row.frame:SetSize(width - 8, rowHeight)
+            row.frame:SetPoint("TOPLEFT", XP.forecastFrame, "TOPLEFT", 4, -24 - ((i - 1) * rowGap))
             row.label:ClearAllPoints()
-            row.label:SetPoint("LEFT", row.frame, "LEFT", 6, 0)
-            row.label:SetWidth((width - 24) * 0.34)
-            row.label:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", rowFont, "")
+            row.label:SetPoint("LEFT", row.frame, "LEFT", 8, 0)
+            row.label:SetWidth((width - 24) * 0.42)
+            row.label:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", rowFont, "OUTLINE")
             row.count:ClearAllPoints()
-            row.count:SetPoint("RIGHT", row.frame, "RIGHT", -6, 0)
-            row.count:SetWidth((width - 24) * 0.62)
-            row.count:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", rowFont, "")
+            row.count:SetPoint("RIGHT", row.frame, "RIGHT", -8, 0)
+            row.count:SetWidth((width - 24) * 0.54)
+            row.count:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", rowFont, "OUTLINE")
         end
-        if XP.frame.IsShown and XP.frame:IsShown() then XP.forecastFrame:Show() else XP.forecastFrame:Hide() end
     end
     LayoutForecastFrame()
     return panel
@@ -371,7 +386,9 @@ local function RefreshForecast(remainingXP)
             local mobXP = XP.GetMobXP(mobLevel, level)
             local estimate = mobXP and XP.KillsNeeded(remainingXP, mobXP, XP.foodBonusActive)
             row.label:SetText("Level " .. tostring(mobLevel))
+            if row.color then row.label:SetTextColor(row.color[1], row.color[2], row.color[3], row.color[4] or 1) end
             row.count:SetText(estimate and (tostring(estimate) .. " mobs") or "Set XP")
+            row.count:SetTextColor(0.82, 0.84, 0.88, 1)
         end
     end
 end
@@ -570,9 +587,24 @@ local function LearnXPFromGain(gained, restedUsed)
     XP.lastTargetLevel = nil
 end
 
+local function ApplyXPStatusStyle()
+    if not XP.percentText then return end
+    if XP.restedXPActive then
+        XP.percentText:SetTextColor(0.58, 0.84, 1.0, 1) -- light blue: rested pool available
+    else
+        XP.percentText:SetTextColor(0.78, 0.64, 1.0, 1) -- light purple: no rested pool
+    end
+    if XP.foodOutline then
+        if XP.foodBonusActive then XP.foodOutline:Show() else XP.foodOutline:Hide() end
+    end
+end
+
 function XP:Refresh()
     if not self.percentText or not self.remainingText then return end
     self.foodBonusActive = DetectXPFoodBonus()
+    local rested = RestedPool()
+    self.restedXPActive = rested ~= nil and rested > 0 or false
+    ApplyXPStatusStyle()
     local current, maximum
     local ok = pcall(function()
         current = UnitXP("player")
@@ -593,7 +625,6 @@ function XP:Refresh()
         return
     end
     current = math.max(0, math.min(current, maximum))
-    local rested = RestedPool()
     if self.lastXPState and self.lastXPState.maximum == maximum and current > self.lastXPState.current then
         local restedUsed = rested and self.lastXPState.rested and math.max(0, self.lastXPState.rested - rested) or 0
         LearnXPFromGain(current - self.lastXPState.current, restedUsed)
@@ -657,14 +688,24 @@ local function BuildFrame()
 
     XP.titleText = nil
 
-    local percentText = MakeText(frame, 13, "TOPLEFT", 8, -16, "LEFT")
-    percentText:SetTextColor(0.22, 1, 0.08, 1)
-    percentText:SetWidth(db.width - 8)
+    local percentOutline = CreateFrame("Frame", nil, frame)
+    percentOutline:SetSize(124, 29)
+    percentOutline:SetPoint("TOP", frame, "TOP", 0, -7)
+    XP.foodOutline = percentOutline
+    AddBorder(percentOutline, { 1.0, 0.78, 0.08 }, 3)
+    percentOutline:Hide()
+
+    local percentText = MakeText(frame, 20, "TOP", 0, -11, "CENTER")
+    percentText:SetTextColor(0.72, 0.62, 1.0, 1)
+    percentText:SetWidth(db.width - 20)
     percentText:SetText("--%")
+    percentText:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 20, "OUTLINE")
     XP.percentText = percentText
 
-    local remainingText = MakeText(frame, 8, "TOPLEFT", 8, -38, "LEFT")
-    remainingText:SetWidth(db.width - 8)
+    local remainingText = MakeText(frame, 11, "TOP", 0, -39, "CENTER")
+    remainingText:SetTextColor(0.58, 0.84, 1.0, 1)
+    remainingText:SetWidth(db.width - 20)
+    remainingText:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 11, "OUTLINE")
     if remainingText.SetWordWrap then remainingText:SetWordWrap(false) end
     XP.remainingText = remainingText
 

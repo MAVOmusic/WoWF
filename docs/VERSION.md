@@ -5,6 +5,21 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.65 — 2026-12-03 — "Mavo Addondon 1.0.13: unified XP HUD and taint diagnostics"
+
+**Status:** harness simulations pass; screenshot's blocked action remains unroot-caused until the client's taint log is available · **Addon:** Mavo Addondon 1.0.13
+**Package:** `release/MavoAddondon-1.0.13.zip` · SHA-256 `1f7bf9efe2166cbbc5a6cbcfc2b7460ff0e33ce05ff81e50efd1c083c0f8fd97`
+
+### Changed
+- Combine the XP percent/remaining summary and five colored estimates into one centered panel.
+- Style the percentage from rested-XP state and show a yellow outline for active Well Fed food.
+- Add `/wr taint` capture steps. The generic popup names the addon, not its protected caller; do not claim the registration change fixed the remaining block.
+
+### Verification
+- WarRoom 705/705, Checker 57/57, Forever Companion 52/52, and Level XP 6/6 simulation checks pass; final package hash and archive integrity to be recorded after the build.
+
+---
+
 ## v0.7.64 — 2026-12-03 — "Mavo Addondon 1.0.12: XP UI and blocked-event fix"
 
 **Status:** code and simulations pass; live-client popup/layout/farm ranking validation pending · **Addon:** Mavo Addondon 1.0.12
