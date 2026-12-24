@@ -9,6 +9,15 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — Mavo Addondon 1.0.21: clean XP learning band and compact HUD markers
+
+- `[forecast]` Show seven consecutive mob levels (36–42 for a level-39 player) instead of the duplicate/gapped test rows; bring the heading and rows closer beneath the XP summary and preserve space above the bottom border.
+- `[settings]` On upgrade, clear previously saved mob XP estimates once. Unknown editable values display as `0`; zero remains the unknown/clear operation, while newly learned and manually entered values persist.
+- `[style]` Replace unreliable duplicated glyph outlines with a one-pixel neon-yellow box sized to the percentage text while Well Fed is active; keep the rested blue/unrested purple fill.
+- `[troubleshoot]` Audit the LevelXP path for protected-action APIs; none were found. The screenshot does not show an error trace, so the recurring client popup remains unattributed until a matching `/wr taint` log is available.
+- `[test]` Cover consecutive rows, one-time saved-value reset, visible zero defaults, compact box sizing, and row bounds. Simulations only; no live visual or taint confirmation.
+- `[release]` `release/MavoAddondon-1.0.21.zip` · SHA-256 `b257e523aa0aa4e5d5bcdccd2dca5b969a8e67359766e405081408c11ed8effd`.
+
 ## 2026-12-03 — Mavo Addondon 1.0.20: more reliable XP attribution and forecast test rows
 
 - `[capture]` Retain a recent XP update until a matching death record can be attributed by target GUID; cache target levels seen during combat so a fleeing/off-target death can still use the correct level. The target-change event subscription remains disabled.

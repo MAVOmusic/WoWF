@@ -25,7 +25,7 @@ local XP = {
     forecastFrame = nil,
     forecastTitle = nil,
     forecastRows = {},
-    percentOutlineTexts = {},
+    percentBox = nil,
     restedXPActive = false,
     foodTooltip = nil,
     foodBonusActive = false,
@@ -78,12 +78,15 @@ end
 
 function XP.ForecastLevelWindow(playerLevel)
     playerLevel = SafeNumber(playerLevel)
-    local levels = XP.LevelWindow(playerLevel)
-    if not levels then return nil end
-    local first = levels[1]
-    -- The silver duplicate is a deliberate above/below-level comparison row;
-    -- the orange final row samples four levels above the player.
-    return { first, levels[1], levels[2], levels[3], levels[4], levels[5], playerLevel + 4 }
+    if not playerLevel or playerLevel < 1 then return nil end
+    local first = math.max(1, playerLevel - 3)
+    -- Seven consecutive levels provide the requested comparison band without
+    -- duplicate rows or a gap at the upper end.
+    local levels = {}
+    for offset = 0, FORECAST_ROW_COUNT - 1 do
+        levels[#levels + 1] = first + offset
+    end
+    return levels
 end
 
 function XP.KillsNeeded(remainingXP, mobXP, applyBonus)
@@ -177,24 +180,11 @@ DB = function()
         WarRoomXPDB.hudVersion = 15
     end
     if type(WarRoomXPDB.mobXPByCharacter) ~= "table" then WarRoomXPDB.mobXPByCharacter = {} end
-    if WarRoomXPDB.mobXPDataVersion ~= 1 then
-        for _, byPlayerLevel in pairs(WarRoomXPDB.mobXPByCharacter) do
-            if type(byPlayerLevel) == "table" then
-                for _, byMobLevel in pairs(byPlayerLevel) do
-                    if type(byMobLevel) == "table" then
-                        for mobLevel, storedXP in pairs(byMobLevel) do
-                            local amount = SafeNumber(storedXP)
-                            if not amount or amount <= 0 then
-                                byMobLevel[mobLevel] = nil
-                            else
-                                byMobLevel[mobLevel] = math.floor(amount + 0.5)
-                            end
-                        end
-                    end
-                end
-            end
-        end
-        WarRoomXPDB.mobXPDataVersion = 1
+    if WarRoomXPDB.mobXPDataVersion ~= 2 then
+        -- Start this testable learning pass clean: old manual/learned values can
+        -- make it impossible to tell whether the current client learned a mob.
+        WarRoomXPDB.mobXPByCharacter = {}
+        WarRoomXPDB.mobXPDataVersion = 2
     end
     if WarRoomXPDB.autoLearnMobXP == nil then WarRoomXPDB.autoLearnMobXP = true end
     return WarRoomXPDB
@@ -308,6 +298,24 @@ end
 
 local LayoutForecastFrame
 
+local function UpdatePercentBox()
+    local box, text = XP.percentBox, XP.percentText
+    if not box or not text then return end
+    local textWidth, textHeight
+    if text.GetStringWidth then
+        local ok, value = pcall(text.GetStringWidth, text)
+        if ok then textWidth = SafeNumber(value) end
+    end
+    if text.GetStringHeight then
+        local ok, value = pcall(text.GetStringHeight, text)
+        if ok then textHeight = SafeNumber(value) end
+    end
+    textWidth = textWidth and textWidth > 0 and textWidth or math.max(1, (text.fontSize or 12) * 1.8)
+    textHeight = textHeight and textHeight > 0 and textHeight or math.max(1, (text.fontSize or 12) * 1.15)
+    local padding = 2
+    SetFrameSize(box, textWidth + padding * 2, textHeight + padding * 2)
+end
+
 local function SetFontSize()
     if not XP.frame or not XP.percentText or not XP.remainingText then return end
     local width, height = XP.frame:GetWidth(), XP.frame:GetHeight()
@@ -328,16 +336,7 @@ local function SetFontSize()
     XP.remainingText:SetFont(font, remainingSize, "OUTLINE")
     XP.remainingText:SetWidth(remainingWidth)
     XP.remainingText:SetJustifyH("RIGHT")
-    local offsets = { { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 },
-        { -1, -1 }, { -1, 1 }, { 1, -1 }, { 1, 1 } }
-    for index, outline in ipairs(XP.percentOutlineTexts or {}) do
-        local offset = offsets[index]
-        outline:ClearAllPoints()
-        outline:SetPoint("TOPLEFT", XP.frame, "TOPLEFT", percentX + offset[1], summaryY + offset[2])
-        outline:SetFont(font, percentSize, "")
-        outline:SetWidth(percentWidth)
-        outline:SetJustifyH("LEFT")
-    end
+    UpdatePercentBox()
 
     if LayoutForecastFrame then LayoutForecastFrame() end
 end
@@ -408,13 +407,16 @@ local function BuildForecastFrame()
     LayoutForecastFrame = function()
         if not XP.frame or not XP.forecastFrame then return end
         local width = math.max(200, XP.frame:GetWidth() - 20)
-        local height = math.max(76, XP.frame:GetHeight() - 44)
+        -- Use the gap below the summary efficiently: raising the forecast
+        -- keeps all seven rows inside the compact frame instead of clipping
+        -- the final comparison row against the bottom border.
+        local height = math.max(76, XP.frame:GetHeight() - 34)
         SetFrameSize(XP.forecastFrame, width, height)
         XP.forecastFrame:ClearAllPoints()
-        XP.forecastFrame:SetPoint("TOPLEFT", XP.frame, "TOPLEFT", 10, -45)
+        XP.forecastFrame:SetPoint("TOPLEFT", XP.frame, "TOPLEFT", 10, -34)
         XP.forecastTitle:ClearAllPoints()
         XP.forecastTitle:SetPoint("TOP", XP.forecastFrame, "TOP", 0, -1)
-        local rowGap = math.max(11, math.min(16, (height - 19) / #XP.forecastRows))
+        local rowGap = math.max(11, math.min(16, (height - 26) / #XP.forecastRows))
         local rowHeight = math.max(10, rowGap - 1)
         local rowFont = math.max(10, math.min(15, rowHeight * 1.0))
         for i, row in ipairs(XP.forecastRows) do
@@ -468,7 +470,7 @@ local function UpdateSettingsRows()
             row.level = mobLevel
             row.label:SetText("Level " .. tostring(mobLevel))
             local value = XP.GetMobXP(mobLevel, playerLevel)
-            row.input:SetText(value and tostring(value) or "")
+            row.input:SetText(value and tostring(value) or "0")
         end
     end
 end
@@ -811,7 +813,7 @@ end
 
 local function SetPercentDisplay(value)
     XP.percentText:SetText(value)
-    for _, outline in ipairs(XP.percentOutlineTexts or {}) do outline:SetText(value) end
+    UpdatePercentBox()
 end
 
 local function ApplyXPStatusStyle()
@@ -821,8 +823,8 @@ local function ApplyXPStatusStyle()
     else
         XP.percentText:SetTextColor(0.78, 0.64, 1.0, 1) -- light purple: no rested pool
     end
-    for _, outline in ipairs(XP.percentOutlineTexts or {}) do
-        if XP.foodBonusActive then outline:Show() else outline:Hide() end
+    if XP.percentBox then
+        if XP.foodBonusActive then XP.percentBox:Show() else XP.percentBox:Hide() end
     end
 end
 
@@ -936,23 +938,22 @@ local function BuildFrame()
 
     XP.titleText = nil
 
-    XP.percentOutlineTexts = {}
-    local percentOffsets = { { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 },
-        { -1, -1 }, { -1, 1 }, { 1, -1 }, { 1, 1 } }
-    for _, offset in ipairs(percentOffsets) do
-        local outline = MakeText(frame, 20, "TOPLEFT", 13 + offset[1], -14 + offset[2], "LEFT")
-        if outline.SetDrawLayer then outline:SetDrawLayer("ARTWORK", 7) end
-        outline:SetTextColor(1.0, 0.92, 0.02, 1)
-        outline:SetWidth((db.width - 28) * 0.29)
-        outline:Hide()
-        XP.percentOutlineTexts[#XP.percentOutlineTexts + 1] = outline
-    end
-
     local percentText = MakeText(frame, 20, "TOPLEFT", 14, -14, "LEFT")
     if percentText.SetDrawLayer then percentText:SetDrawLayer("OVERLAY", 0) end
     percentText:SetTextColor(0.78, 0.64, 1.0, 1)
     percentText:SetText("--%")
     XP.percentText = percentText
+
+    -- A thin, content-sized neon-yellow rectangle is clearer than layered
+    -- duplicate glyphs and only appears while the Well Fed bonus is active.
+    local percentBox = CreateFrame("Frame", nil, frame)
+    XP.percentBox = percentBox
+    percentBox:SetFrameStrata("HIGH")
+    percentBox:EnableMouse(false)
+    percentBox:SetPoint("TOPLEFT", percentText, "TOPLEFT", -2, 2)
+    XP.percentBoxBorder = AddBorder(percentBox, { 1.0, 0.92, 0.02 }, 1)
+    percentBox:Hide()
+    UpdatePercentBox()
 
     local remainingText = MakeText(frame, 11, "TOPRIGHT", -14, -14, "RIGHT")
     remainingText:SetTextColor(1.0, 0.82, 0.24, 1)
