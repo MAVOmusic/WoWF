@@ -9,6 +9,12 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — Mavo Addondon 1.0.18: keep Well Fed outline from obscuring percent
+
+- `[level-xp]` Make the percentage fill bold and retain its light-blue/rested or light-purple/unrested color. Draw normal-weight neon-yellow glyph outline layers beneath the fill while Well Fed is active.
+- `[test]` Extend LevelXP harness checks for draw-layer order, fill weight, outline weight, and neon-yellow tint. All addon harnesses remain simulation-only; live visual confirmation is pending.
+- `[release]` `release/MavoAddondon-1.0.18.zip` · SHA-256 `0f8bb8f1499615d1bddd39dd661ce9bf365d0197b68387665446501f99801c41`.
+
 ## 2026-12-03 — Mavo Addondon 1.0.17: let live kill XP replace manual estimates
 
 - `[learning]` Remove the positive manual-value guard. A successfully attributed dead-target XP gain overwrites the saved base XP estimate after rested/food normalization.

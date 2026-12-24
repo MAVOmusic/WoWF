@@ -5,6 +5,20 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.70 — 2026-12-03 — "Mavo Addondon 1.0.18: keep Well Fed outline from obscuring percent"
+
+**Status:** simulation checks pass; visual appearance still needs client confirmation · **Addon:** Mavo Addondon 1.0.18
+**Package:** `release/MavoAddondon-1.0.18.zip` · SHA-256 `0f8bb8f1499615d1bddd39dd661ce9bf365d0197b68387665446501f99801c41`
+
+### Changed
+- Keep a bold blue/purple percentage fill on top of normal-weight neon-yellow outline glyphs while Well Fed is active.
+- Place outline layers below the fill so the rested-state text color remains visible.
+
+### Verification
+- LevelXP 6/6, WarRoom 706/706, Checker 57/57, Forever Companion 52/52 simulation checks pass; 16-file ZIP integrity and `git diff --check` pass. No live visual test is claimed.
+
+---
+
 ## v0.7.69 — 2026-12-03 — "Mavo Addondon 1.0.17: replace manual XP with live kill measurement"
 
 **Status:** simulation checks pass; live target attribution still needs confirmation · **Addon:** Mavo Addondon 1.0.17
