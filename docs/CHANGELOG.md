@@ -9,6 +9,14 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — Mavo Addondon 1.0.24: source XP presets from levels 1–59
+
+- `[xp data]` Add all 691 no-bonus mob XP cells from the supplied `data/Levelling Infos/No Rested + No Well Fed` screenshots, keyed by selected player level and enemy level. The screenshots have rested pool at 0 and both Well-Rested (+3%) and Well Fed (+5%) unchecked; the seven-row forecast and settings now default to these source values.
+- `[modifiers]` Apply the existing +5% Well Fed rule, detect the sleeping-bag Well-Rested (+3%) buff, and account for the finite live rested pool when estimating kills. Hover a mob row to inspect base, food-only, sleeping-bag-only, rested-only, and combined XP awards.
+- `[migration]` Bump the XP-data schema and clear pre-image guessed/learned values once; image-backed values become the baseline, and user-entered/learned values can override it. Entering zero masks a preset as explicitly unknown.
+- `[test]` LevelXP 6/6 (including all 59 player-level tables/691 cells, representative level 39 and 59 values, bonus combinations, finite rested-pool calculations, tooltip breakdown, and sleeping-bag detection), WarRoom 706/706, Checker 57/57, and Forever Companion 52/52 simulations passed. Live-client buff wording/XP totals remain unverified.
+- `[release]` `release/MavoAddondon-1.0.24.zip` · SHA-256 `0e58d8db03ad366912cc62b2b6831520b1594238d4765b7e240349ed37c5c9d6`.
+
 ## 2026-12-03 — Mavo Addondon 1.0.23: remove taint-logged combat-log subscription
 
 - `[taint]` The user's `/wr taint` excerpt identifies the blocked operation as `Frame:RegisterEvent("COMBAT_LOG_EVENT_UNFILTERED")` in `LevelXP.lua:1115`. Remove that subscription and its combat-log death/GUID-cache handler. The preceding `ForeverGather` dropdown-global taint is retained as separate log context; it is not Mavo's blocked callsite.

@@ -1,11 +1,11 @@
 # Mavo Addondon
 
-Mavo Addondon 1.0.23 — character planning, Auction House analysis, shopping, Fishing tools, and a combined Level XP forecast panel. Checker is included in this addon; the standalone Checker addon is not required and should be disabled while using the bundled copy to avoid duplicate Checker panels. The custom bags/bank pane is dormant; use Bagnon or Blizzard's inventory UI.
+Mavo Addondon 1.0.24 — character planning, Auction House analysis, shopping, Fishing tools, and a combined Level XP forecast panel. Checker is included in this addon; the standalone Checker addon is not required and should be disabled while using the bundled copy to avoid duplicate Checker panels. The custom bags/bank pane is dormant; use Bagnon or Blizzard's inventory UI.
 
 ## Install
 
-1. Remove or disable the older `WarRoom` addon folder to avoid loading both copies. Keep the saved variables; Mavo Addondon 1.0.23 reuses them.
-2. Put the `MavoAddondon` folder into `World of Warcraft\_forever_\Interface\AddOns\` (or unzip `release/MavoAddondon-1.0.23.zip` there — it contains that folder).
+1. Remove or disable the older `WarRoom` addon folder to avoid loading both copies. Keep the saved variables; Mavo Addondon 1.0.24 reuses them.
+2. Put the `MavoAddondon` folder into `World of Warcraft\_forever_\Interface\AddOns\` (or unzip `release/MavoAddondon-1.0.24.zip` there — it contains that folder).
 3. **Restart the client** (a renamed addon folder is not picked up by `/reload`).
 4. Type `/wr`; the legacy slash commands and saved data are retained for compatibility.
 
@@ -56,10 +56,10 @@ The Fishing journal recognizes player Fishing cast events (`SENT`, `START`, `CHA
 | `/wr import now` · `/wr ah import` | optional secondary Auctionator price import; neither login nor AH open triggers it |
 | `/wr xp show` · `xp hide` · `xp toggle` | show/hide the merged Level XP HUD (shown by default; `/wr xp hide` persists) |
 | `/wr xp settings` · main-panel **XP Settings** | open a draggable, closable panel to enter base XP per mob level and toggle kill auto-learning; the current target's level and observed XP gain/rested-pool change infer base mob XP only when the client already reports that target dead during `PLAYER_XP_UPDATE`; Well Fed is detected automatically and its fixed +5% kill-XP bonus is removed independently of the buff's stat effect. Off-target deaths and XP updates that precede the dead-target state are not attributed |
-| XP forecast | a single panel with centered percent and XP remaining above `Mobs to level`; seven consecutive level rows run from two below through four above the player; the five levels through player+2 are yellow and the two higher levels are orange |
+| XP forecast | a single panel with centered percent and XP remaining above `Mobs to level`; seven consecutive level rows run from two below through four above the player; the five levels through player+2 are yellow and the two higher levels are orange. Hover a mob row for screenshot-sourced base XP, Well Fed +5%, sleeping-bag Well-Rested +3%, rested 2×, and combined XP figures |
 | XP status colors | bold percent fill is light blue while rested XP is available and light purple otherwise; Well Fed adds a tightly fitted one-pixel neon-yellow box around the percentage |
-| Unknown XP | on upgrade, old mob XP values are cleared once and unknown settings display `0`; entering `0` clears an estimate, and forecast rows with no estimate say **Unknown** in red |
-| Kill capture | auto-learning is limited to a current target already reported dead when `PLAYER_XP_UPDATE` arrives; the combat-log listener was removed because the user-provided taint log identifies its `Frame:RegisterEvent()` call as blocked |
+| Unknown XP | the bundled no-bonus XP matrix covers player levels 1–59 and each mob level shown in its calculator screenshot; the first 1.0.24 load clears older guesses once, while later manual/learned values override presets. Unknown/out-of-range values display `0`, and entering `0` explicitly masks a preset as unknown |
+| Kill capture | base XP presets come from `data/Levelling Infos/No Rested + No Well Fed/Level <range>/Level <n>.jpeg`; live current-target learning may replace a value only when the target is already reported dead at `PLAYER_XP_UPDATE`, with Well Fed and sleeping-bag bonuses normalized |
 | `/wr bags` | reports that the custom inventory is disabled; use Bagnon or Blizzard's bags/bank |
 | `/wr tabs` | list the tabs (auction, shopping, …) · `tabs <name> on\|off` · `tabs all` · `tabs reset` |
 | `/wr size` | print the size · `size <width> <height>` · `size reset` (or drag the corner) |

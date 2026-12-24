@@ -31,6 +31,7 @@ local XP = {
     restedXPActive = false,
     foodTooltip = nil,
     foodBonusActive = false,
+    wellRestedBonusActive = false,
     settingsFrame = nil,
     settingsRows = {},
     settingsCloseButton = nil,
@@ -88,12 +89,52 @@ function XP.ForecastLevelWindow(playerLevel)
     return levels
 end
 
+function XP.BonusMultiplier(foodActive, wellRestedActive)
+    local multiplier = 1
+    if foodActive then multiplier = multiplier * 1.05 end
+    if wellRestedActive then multiplier = multiplier * 1.03 end
+    return multiplier
+end
+
+function XP.ModifiedMobXP(mobXP, multiplier, restedActive)
+    mobXP = SafeNumber(mobXP)
+    multiplier = SafeNumber(multiplier) or 1
+    if not mobXP or mobXP <= 0 then return nil end
+    local restedMultiplier = restedActive and 2 or 1
+    return math.floor(mobXP * multiplier * restedMultiplier + 0.5)
+end
+
 function XP.KillsNeeded(remainingXP, mobXP, applyBonus)
     remainingXP, mobXP = SafeNumber(remainingXP), SafeNumber(mobXP)
     if not remainingXP or not mobXP or mobXP <= 0 then return nil end
     if remainingXP <= 0 then return 0 end
-    local effectiveXP = mobXP * (applyBonus and 1.05 or 1)
-    return math.ceil(remainingXP / effectiveXP)
+    local multiplier = applyBonus and 1.05 or 1
+    return math.ceil(remainingXP / XP.ModifiedMobXP(mobXP, multiplier, false))
+end
+
+function XP.KillsNeededWithBonuses(remainingXP, mobXP, multiplier, restedPool)
+    remainingXP, mobXP = SafeNumber(remainingXP), SafeNumber(mobXP)
+    multiplier = SafeNumber(multiplier) or 1
+    restedPool = math.max(0, SafeNumber(restedPool) or 0)
+    if not remainingXP or not mobXP or mobXP <= 0 then return nil end
+    if remainingXP <= 0 then return 0 end
+    local normalAward = XP.ModifiedMobXP(mobXP, multiplier, false)
+    if restedPool <= 0 then return math.ceil(remainingXP / normalAward) end
+    -- GetXPExhaustion reports the remaining rested-pool bonus. Each kill can
+    -- consume up to one base mob award from that pool; food/sleeping-bag
+    -- modifiers affect the awarded XP but do not inflate pool depletion.
+    local restedAwardPerKill = XP.ModifiedMobXP(mobXP, multiplier, true) - normalAward
+    local function XPAfterKills(kills)
+        local restedBase = math.min(restedPool, kills * mobXP)
+        local restedAward = (restedBase / mobXP) * restedAwardPerKill
+        return kills * normalAward + restedAward
+    end
+    local low, high = 0, math.ceil(remainingXP / normalAward)
+    while low < high do
+        local middle = math.floor((low + high) / 2)
+        if XPAfterKills(middle) >= remainingXP then high = middle else low = middle + 1 end
+    end
+    return low
 end
 
 local function PlayerLevel()
@@ -131,16 +172,23 @@ end
 function XP.GetMobXP(mobLevel, playerLevel)
     mobLevel = SafeNumber(mobLevel)
     if not mobLevel then return nil end
+    local key = tostring(mobLevel)
     local values = MobXPLevelTable(playerLevel, false)
-    return values and SafeNumber(values[tostring(mobLevel)]) or nil
+    -- Saved positive values are explicit per-character overrides. A saved
+    -- false sentinel means the user intentionally marked this preset unknown.
+    if values and values[key] ~= nil then return SafeNumber(values[key]) end
+    local presets = _G.LevelXPPresets
+    local byPlayerLevel = type(presets) == "table" and
+        (presets[SafeNumber(playerLevel or PlayerLevel())] or presets[tostring(playerLevel or PlayerLevel())])
+    return byPlayerLevel and SafeNumber(byPlayerLevel[mobLevel] or byPlayerLevel[key]) or nil
 end
 
 function XP.SetMobXP(mobLevel, amount, playerLevel)
     mobLevel, amount = SafeNumber(mobLevel), SafeNumber(amount)
     if not mobLevel or mobLevel < 1 or not amount or amount < 0 then return false end
     if amount == 0 then
-        local values = MobXPLevelTable(playerLevel, false)
-        if values then values[tostring(mobLevel)] = nil end
+        local values = MobXPLevelTable(playerLevel, true)
+        values[tostring(mobLevel)] = false
         return true
     end
     local values = MobXPLevelTable(playerLevel, true)
@@ -179,11 +227,11 @@ DB = function()
         WarRoomXPDB.hudVersion = 15
     end
     if type(WarRoomXPDB.mobXPByCharacter) ~= "table" then WarRoomXPDB.mobXPByCharacter = {} end
-    if WarRoomXPDB.mobXPDataVersion ~= 3 then
-        -- Start the updated level band clean: old manual/learned values can
-        -- make it impossible to tell whether the current client learned a mob.
+    if WarRoomXPDB.mobXPDataVersion ~= 4 then
+        -- Replace pre-image guesses/learned values with the supplied clean
+        -- no-bonus baseline matrix; per-character overrides can be re-entered.
         WarRoomXPDB.mobXPByCharacter = {}
-        WarRoomXPDB.mobXPDataVersion = 3
+        WarRoomXPDB.mobXPDataVersion = 4
     end
     if WarRoomXPDB.autoLearnMobXP == nil then WarRoomXPDB.autoLearnMobXP = true end
     return WarRoomXPDB
@@ -396,7 +444,34 @@ local function BuildForecastFrame()
         local countText = MakeText(row, 10, "RIGHT", -8, 0, "RIGHT")
         countText:SetTextColor(0.82, 0.84, 0.88, 1)
         countText:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 10, "OUTLINE")
-        XP.forecastRows[i] = { frame = row, label = levelText, count = countText, color = levelColors[i] }
+        local rowData = { frame = row, label = levelText, count = countText, color = levelColors[i] }
+        XP.forecastRows[i] = rowData
+        row:EnableMouse(true)
+        row:SetScript("OnEnter", function(self)
+            if not GameTooltip or not rowData.mobLevel or not rowData.baseXP then return end
+            local base = rowData.baseXP
+            local level = rowData.mobLevel
+            local playerLevel = rowData.playerLevel
+            local pool = RestedPool()
+            local food = XP.ModifiedMobXP(base, 1.05, false)
+            local bag = XP.ModifiedMobXP(base, 1.03, false)
+            local foodBag = XP.ModifiedMobXP(base, XP.BonusMultiplier(true, true), false)
+            GameTooltip:ClearLines()
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText("Level " .. tostring(level) .. " mob XP · player " .. tostring(playerLevel))
+            GameTooltip:AddLine("Base, no bonuses: " .. FormatInteger(base) .. " XP", 0.90, 0.92, 0.96, true)
+            GameTooltip:AddLine("Well Fed (+5%): " .. FormatInteger(food) .. " XP", 0.95, 0.82, 0.42, true)
+            GameTooltip:AddLine("Sleeping bag (+3%): " .. FormatInteger(bag) .. " XP", 0.55, 0.85, 1.0, true)
+            GameTooltip:AddLine("Well Fed + sleeping bag: " .. FormatInteger(foodBag) .. " XP", 0.95, 0.82, 0.42, true)
+            GameTooltip:AddLine("Rested XP (2×): " .. FormatInteger(XP.ModifiedMobXP(base, 1, true)) .. " XP", 0.60, 0.86, 1.0, true)
+            GameTooltip:AddLine("Rested + Well Fed: " .. FormatInteger(XP.ModifiedMobXP(base, 1.05, true)) .. " XP", 0.95, 0.82, 0.42, true)
+            GameTooltip:AddLine("Rested + sleeping bag: " .. FormatInteger(XP.ModifiedMobXP(base, 1.03, true)) .. " XP", 0.60, 0.86, 1.0, true)
+            GameTooltip:AddLine("All three bonuses: " .. FormatInteger(XP.ModifiedMobXP(base, XP.BonusMultiplier(true, true), true)) .. " XP", 1.0, 0.72, 0.36, true)
+            GameTooltip:AddLine("Rested pool: " .. (pool and FormatInteger(pool) .. " XP remaining" or "unavailable"), 0.72, 0.82, 0.92, true)
+            GameTooltip:AddLine("The row estimate uses detected bonuses and the remaining rested pool.", 0.72, 0.82, 0.92, true)
+            GameTooltip:Show()
+        end)
+        row:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     end
     LayoutForecastFrame = function()
         if not XP.frame or not XP.forecastFrame then return end
@@ -440,7 +515,11 @@ local function RefreshForecast(remainingXP)
         local row = XP.forecastRows[i]
         if row then
             local mobXP = XP.GetMobXP(mobLevel, level)
-            local estimate = mobXP and XP.KillsNeeded(remainingXP, mobXP, XP.foodBonusActive)
+            local multiplier = XP.BonusMultiplier(XP.foodBonusActive, XP.wellRestedBonusActive)
+            local estimate = mobXP and XP.KillsNeededWithBonuses(remainingXP, mobXP, multiplier, RestedPool())
+            row.mobLevel = mobLevel
+            row.playerLevel = level
+            row.baseXP = mobXP
             row.label:SetText("Level " .. tostring(mobLevel))
             row.color = mobLevel <= level + 2 and FORECAST_YELLOW or FORECAST_ORANGE
             row.label:SetTextColor(row.color[1], row.color[2], row.color[3], row.color[4])
@@ -600,7 +679,14 @@ local function LegacyBuffTooltipText(index)
     return table.concat(chunks, " ")
 end
 
-local function DetectXPFoodBonus()
+local function HasWellRestedEffectText(value)
+    if type(value) ~= "string" then return false end
+    local text = string.lower(value)
+    text = string.gsub(text, "%-", " ")
+    return string.find(text, "well rested", 1, true) ~= nil
+end
+
+local function DetectXPBonus(predicate)
     for index = 1, 40 do
         local text
         if C_TooltipInfo and type(C_TooltipInfo.GetUnitBuff) == "function" then
@@ -609,17 +695,29 @@ local function DetectXPFoodBonus()
         end
         if not text or text == "" then text = LegacyBuffTooltipText(index) end
         if not text then break end
-        if HasFoodEffectText(text) then return true end
+        if predicate(text) then return true end
     end
     return false
 end
 
+local function DetectXPFoodBonus()
+    return DetectXPBonus(HasFoodEffectText)
+end
+
+local function DetectWellRestedBonus()
+    return DetectXPBonus(HasWellRestedEffectText)
+end
+
 XP.DetectXPFoodBonus = DetectXPFoodBonus
+XP.DetectWellRestedBonus = DetectWellRestedBonus
 
 local function UpdateSettingsLabels()
     local db = DB()
     if XP.autoLearnLabel then XP.autoLearnLabel:SetText("Auto-learn from kills: " .. (db.autoLearnMobXP and "ON" or "OFF")) end
-    if XP.foodBonusLabel then XP.foodBonusLabel:SetText("5% XP food bonus: " .. (XP.foodBonusActive and "detected" or "not detected")) end
+    if XP.foodBonusLabel then
+        XP.foodBonusLabel:SetText("Food +5%: " .. (XP.foodBonusActive and "ON" or "off") ..
+            " · Bag +3%: " .. (XP.wellRestedBonusActive and "ON" or "off"))
+    end
 end
 
 function XP:ShowSettings()
@@ -657,6 +755,7 @@ local function CaptureTargetXPContext(mobLevel)
     if not mobLevel then return nil end
     local previous = XP.lastXPState or {}
     XP.foodBonusActive = DetectXPFoodBonus()
+    XP.wellRestedBonusActive = DetectWellRestedBonus()
     local restedBefore = XP.lastXPUpdateState and SafeNumber(XP.lastXPUpdateState.rested)
     if restedBefore == nil then restedBefore = SafeNumber(previous.rested) end
     local liveRested = RestedPool()
@@ -669,6 +768,7 @@ local function CaptureTargetXPContext(mobLevel)
         restedBefore = restedBefore,
         restedActive = restedBefore ~= nil and restedBefore > 0 or false,
         foodBonusActive = XP.foodBonusActive,
+        wellRestedBonusActive = XP.wellRestedBonusActive,
         at = Now(),
     }
 end
@@ -697,7 +797,7 @@ LearnXPFromGain = function(gained, restedUsed)
     end
     -- A positive gain attributed to this dead target is the live measurement;
     -- use it to refresh the estimate even when a manual value already exists.
-    local foodFactor = pending.foodBonusActive and 1.05 or 1
+    local foodFactor = XP.BonusMultiplier(pending.foodBonusActive, pending.wellRestedBonusActive)
     local baseXP
     if restedUsed ~= nil and restedUsed > 0 then
         -- GetXPExhaustion is the bonus portion consumed. Remove food scaling
@@ -746,6 +846,7 @@ end
 function XP:Refresh()
     if not self.percentText or not self.remainingText then return end
     self.foodBonusActive = DetectXPFoodBonus()
+    self.wellRestedBonusActive = DetectWellRestedBonus()
     local rested = RestedPool()
     self.restedXPActive = rested ~= nil and rested > 0 or false
     ApplyXPStatusStyle()

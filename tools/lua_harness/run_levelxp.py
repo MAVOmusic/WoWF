@@ -5,7 +5,9 @@ from pathlib import Path
 from lupa import LuaRuntime
 
 ROOT = Path(__file__).resolve().parents[2]
-ADDON = ROOT / "addon" / "MavoAddondon" / "LevelXP.lua"
+ADDON_DIR = ROOT / "addon" / "MavoAddondon"
+PRESETS = ADDON_DIR / "LevelXPPresets.lua"
+ADDON = ADDON_DIR / "LevelXP.lua"
 
 MOCK_CLIENT = r'''
 MockFrames = {}
@@ -33,9 +35,14 @@ CombatLogGetCurrentEventInfo = function()
     return 100, mockCombatLogSubevent, false, "src", "Monster", 0, 0, mockCombatLogDestGUID, "Test mob", 0, 0
 end
 mockXPFoodActive = false
+mockXPBagActive = false
 C_TooltipInfo = { GetUnitBuff = function(unit, index)
     if mockXPFoodActive and index == 1 then
         return { lines = { { leftText = "Well Fed" }, { leftText = "Increases Stamina and Spirit." } } }
+    end
+    local bagIndex = mockXPFoodActive and 2 or 1
+    if mockXPBagActive and index == bagIndex then
+        return { lines = { { leftText = "Well-Rested" }, { leftText = "Increases experience gained by 3%." } } }
     end
     return nil
 end }
@@ -154,6 +161,7 @@ function PlayerFrameManaBar:GetWidth() return self.width end
 def main() -> None:
     lua = LuaRuntime(unpack_returned_tuples=True)
     lua.execute(MOCK_CLIENT)
+    lua.execute(PRESETS.read_text(encoding="utf-8"))
     lua.execute(ADDON.read_text(encoding="utf-8"))
     formatter = lua.globals().LevelXP.Format
 
@@ -173,9 +181,41 @@ def main() -> None:
     assert events.registeredEvents["COMBAT_LOG_EVENT_UNFILTERED"] is None, "Level XP must not subscribe to the event identified in the blocked-action taint log"
     assert events.registeredEvents["PLAYER_TARGET_CHANGED"] is None, "Level XP must avoid the 1.0.10 target-change subscription"
     events.scripts.OnEvent(events, "ADDON_LOADED", "MavoAddondon")
-    assert lua.globals().LevelXP.GetMobXP(40, 39) is None and lua.globals().LevelXP.GetMobXP(41, 39) is None, "upgrade should clear old zero and positive XP presets to unknown for a clean learning pass"
-    assert lua.globals().WarRoomXPDB.mobXPDataVersion == 3, "clean-start mob XP migration should run once"
+    assert lua.globals().LevelXP.GetMobXP(39, 39) == 240 and lua.globals().LevelXP.GetMobXP(40, 39) == 252, "level 39 base XP presets should match the source image with no bonuses"
+    assert lua.globals().LevelXP.GetMobXP(37, 39) == 192 and lua.globals().LevelXP.GetMobXP(43, 39) == 288, "the whole level-39 mob band should be preset"
+    assert lua.globals().LevelXP.GetMobXP(59, 59) == 340 and lua.globals().LevelXP.GetMobXP(63, 59) == 408, "the level-59 matrix should include screenshot rows through mob level 63"
+    assert lua.globals().WarRoomXPDB.mobXPDataVersion == 4, "image-backed XP data migration should run once"
     events.scripts.OnEvent(events, "PLAYER_LOGIN")
+    xp = lua.globals().LevelXP
+    assert xp.ModifiedMobXP(240, 1, False) == 240 and xp.ModifiedMobXP(240, 1.05, False) == 252, "base and Well Fed XP should be calculated from the preset"
+    assert xp.ModifiedMobXP(240, 1.03, False) == 247 and xp.ModifiedMobXP(240, 1.0815, False) == 260, "sleeping-bag and combined XP multipliers should be rounded per kill"
+    assert xp.ModifiedMobXP(240, 1.0, True) == 480, "rested XP should double the base award"
+    assert xp.ModifiedMobXP(554, 1.05, True) == 1163, "combined rested and food XP should round the final award once"
+    preset_rows = lua.globals().LevelXPPresets
+    assert len(list(preset_rows.keys())) == 59, "image presets should include every selected player level from 1 through 59"
+    preset_count = 0
+    for player_level in range(1, 60):
+        row = preset_rows[player_level]
+        start = max(1, player_level - 4 - player_level // 10) if player_level < 40 else player_level - player_level // 5
+        levels = sorted(int(key) for key in row.keys())
+        assert levels == list(range(start, player_level + 5)), f"level {player_level} preset rows should match the screenshot band"
+        preset_count += len(levels)
+    assert preset_count == 691, f"all 691 screenshot XP cells should be loaded; got {preset_count}"
+    assert xp.KillsNeededWithBonuses(1000, 240, 1, 480) == 3, "partial rested pools should be included in the forecasted kill count"
+    lua.execute("""GameTooltip = { lines = {} }
+    function GameTooltip:SetOwner(...) end
+    function GameTooltip:ClearLines() self.lines = {} end
+    function GameTooltip:SetText(text) self.title = text end
+    function GameTooltip:AddLine(text, ...) self.lines[#self.lines + 1] = text end
+    function GameTooltip:Show() self.shown = true end
+    function GameTooltip:Hide() self.shown = false end""")
+    row = xp.forecastRows[3]
+    row.frame.scripts.OnEnter(row.frame)
+    tooltip_lines = [lua.globals().GameTooltip.lines[i] for i in range(1, len(lua.globals().GameTooltip.lines) + 1)]
+    assert any("Base, no bonuses: 240 XP" in line for line in tooltip_lines), "forecast hover should disclose the screenshot base"
+    assert any("Well Fed (+5%): 252 XP" in line for line in tooltip_lines), "forecast hover should show the food-only figure"
+    assert any("Sleeping bag (+3%): 247 XP" in line for line in tooltip_lines), "forecast hover should show the sleeping-bag figure"
+    assert any("Rested + Well Fed: 504 XP" in line for line in tooltip_lines), "forecast hover should show the rested-plus-food figure"
     hud = lua.globals().LevelXP.frame
     assert hud.shown, "HUD should initialize visible by default after login"
     assert hud.width == 320 and hud.height == 155, "compact HUD should fit the XP summary and five estimate rows"
@@ -265,7 +305,7 @@ def main() -> None:
     lua.globals().SlashCmdList["LEVELXP"]("settings")
     panel = xp.settingsFrame
     assert panel.shown, "/xp settings should open the editable panel"
-    assert all(xp.settingsRows[index].input.GetText(xp.settingsRows[index].input) == "0" for index in range(1, 6)), "unknown XP settings should visibly start at zero"
+    assert [xp.settingsRows[index].input.GetText(xp.settingsRows[index].input) for index in range(1, 6)] == ["192", "215", "240", "252", "264"], "level-39 settings should load the clean image-backed baseline"
     panel.scripts.OnDragStart(panel)
     assert panel.moving, "settings panel should be draggable"
     panel.scripts.OnDragStop(panel)
@@ -289,7 +329,7 @@ def main() -> None:
     events.scripts.OnEvent(events, "UNIT_AURA", "player")
     assert xp.foodBonusActive is True, "Well Fed should be detected even when its tooltip describes only stat effects"
     assert xp.forecastRows[1].count.value == "59 mobs", "detected food bonus should lower the required Level 37 mob count"
-    assert "detected" in xp.foodBonusLabel.value, "settings should report the detected buff, without a manual toggle"
+    assert "food +5%: on" in xp.foodBonusLabel.value.lower(), "settings should report the detected buff, without a manual toggle"
     assert [xp.percentText.color[i] for i in range(1, 5)] == [0.78, 0.64, 1.0, 1] and xp.percentBox.shown, "food-only state should use purple text inside its yellow box"
 
     lua.globals().mockRestedXP = 5000
@@ -347,7 +387,7 @@ def main() -> None:
     events.scripts.OnEvent(events, "PLAYER_XP_UPDATE")
     assert xp.GetMobXP(40, 40) == 530, f"auto-learn should replace incorrect manual value; got {xp.GetMobXP(40, 40)!r}"
     assert xp.settingsRows[3].input.GetText(xp.settingsRows[3].input) == "530", "the open settings row should show the learned Level 40 XP"
-    assert xp.forecastRows[3].count.value == "12 mobs", "the live Level 40 estimate should immediately appear in the forecast"
+    assert xp.forecastRows[3].count.value == "6 mobs", f"the live Level 40 estimate should immediately appear in the forecast, got {xp.forecastRows[3].count.value}"
     lua.globals().mockTargetLevel = 41
     lua.globals().mockXP = 14621  # 554 base XP, doubled by rested XP, plus 5% food.
     lua.globals().mockRestedXP = 3307  # Some clients report the full rested award as pool spent.
@@ -355,9 +395,12 @@ def main() -> None:
     events.scripts.OnEvent(events, "PLAYER_XP_UPDATE")
     assert xp.GetMobXP(41, 40) == 554, "auto-learn should replace the incorrect Level 41 manual value and learn 554 base XP with both bonuses active"
     assert xp.settingsRows[4].input.GetText(xp.settingsRows[4].input) == "554", "the open settings row should show the learned Level 41 XP"
-    assert xp.forecastRows[4].count.value == "10 mobs", "the live Level 41 estimate should immediately appear in the forecast"
+    assert xp.forecastRows[4].count.value == "5 mobs", f"the live Level 41 estimate should immediately appear in the forecast, got {xp.forecastRows[4].count.value}"
     lua.globals().mockXPFoodActive = True
+    lua.globals().mockXPBagActive = True
     events.scripts.OnEvent(events, "UNIT_AURA", "player")
+    assert xp.foodBonusActive and xp.wellRestedBonusActive, "food and sleeping-bag XP auras should be detected independently"
+    assert "bag +3%: on" in xp.foodBonusLabel.value.lower(), "settings should report the detected sleeping-bag bonus"
     lua.globals().mockTargetDead = False
     lua.globals().mockXP = 15000
     lua.globals().mockRestedXP = 5000
@@ -365,12 +408,12 @@ def main() -> None:
     events.scripts.OnEvent(events, "PLAYER_XP_UPDATE")  # Reset after test-only XP repositioning.
     lua.globals().mockTargetLevel = 42
     lua.globals().mockTargetDead = True
-    lua.globals().mockXP = 15556  # 530 base XP plus 5% food; pool stays unchanged.
+    lua.globals().mockXP = 15573  # 530 base XP plus 5% food and 3% sleeping-bag XP; pool stays unchanged.
     events.scripts.OnEvent(events, "UPDATE_EXHAUSTION")
     events.scripts.OnEvent(events, "PLAYER_XP_UPDATE")
-    assert xp.GetMobXP(42, 40) == 530, f"unchanged rested pool should not halve XP; got {xp.GetMobXP(42, 40)!r}"
+    assert xp.GetMobXP(42, 40) == 530, f"auto-learn should remove food and sleeping-bag bonuses without inventing rested XP; got {xp.GetMobXP(42, 40)!r}"
 
-    print(f"LevelXP: {len(cases)}/{len(cases)} formatting checks + estimate math, settings, auto-learn, food bonus, and resizable HUD passed (simulation only)")
+    print(f"LevelXP: {len(cases)}/{len(cases)} formatting checks + 691 screenshot presets, modifiers, rested pool, settings, auto-learn, and resizable HUD passed (simulation only)")
 
 
 if __name__ == "__main__":
