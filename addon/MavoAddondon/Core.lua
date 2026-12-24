@@ -789,7 +789,7 @@ function WR:Diag()
 		self:Config("blocked by client: " .. (#names > 0 and table.concat(names, " · ") or "none"))
 	elseif self.blockWatcherUnsupported then
 		self:Config("blocked-action watcher: disabled; subscribing is unsafe on this client")
-		self:Config("XP block check: candidate only, not confirmed; removed the target-change/combat-log listeners introduced in 1.0.10")
+		self:Config("XP attribution: read-only combat-log target-death capture is enabled; it is not a confirmed cause or fix for the separate blocked-action popup. Use /wr taint to identify any protected callsite.")
 		self:Config("blocked callsite: WoW identifies MavoAddondon but hides the protected function; use /wr taint to capture it")
 	end
 	self:Config("shopping filter: " .. self:ShopFilterSummary() .. " · " ..

@@ -120,7 +120,12 @@ end
 
 function XP.SetMobXP(mobLevel, amount, playerLevel)
     mobLevel, amount = SafeNumber(mobLevel), SafeNumber(amount)
-    if not mobLevel or mobLevel < 1 or not amount or amount <= 0 then return false end
+    if not mobLevel or mobLevel < 1 or not amount or amount < 0 then return false end
+    if amount == 0 then
+        local values = MobXPLevelTable(playerLevel, false)
+        if values then values[tostring(mobLevel)] = nil end
+        return true
+    end
     local values = MobXPLevelTable(playerLevel, true)
     values[tostring(mobLevel)] = math.floor(amount + 0.5)
     return true
@@ -293,7 +298,7 @@ local function SetFontSize()
     local width, height = XP.frame:GetWidth(), XP.frame:GetHeight()
     local contentWidth = math.max(1, width - 28)
     local percentSize = math.max(10, math.min(25, math.min(contentWidth / 9, height * 0.14)))
-    local remainingSize = math.max(8, math.min(14, math.min(contentWidth / 20, height * 0.075)))
+    local remainingSize = math.max(9, math.min(16, math.min(contentWidth / 16, height * 0.10)))
     local font = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
     local percentWidth = contentWidth * 0.29
     local remainingWidth = contentWidth * 0.65
@@ -314,7 +319,7 @@ local function SetFontSize()
         local offset = offsets[index]
         outline:ClearAllPoints()
         outline:SetPoint("TOPLEFT", XP.frame, "TOPLEFT", percentX + offset[1], summaryY + offset[2])
-        outline:SetFont(font, percentSize, "")
+        outline:SetFont(font, percentSize + 2, "")
         outline:SetWidth(percentWidth)
         outline:SetJustifyH("LEFT")
     end
@@ -425,8 +430,13 @@ local function RefreshForecast(remainingXP)
             local estimate = mobXP and XP.KillsNeeded(remainingXP, mobXP, XP.foodBonusActive)
             row.label:SetText("Level " .. tostring(mobLevel))
             if row.color then row.label:SetTextColor(row.color[1], row.color[2], row.color[3], row.color[4] or 1) end
-            row.count:SetText(estimate and (tostring(estimate) .. " mobs") or "Set XP")
-            row.count:SetTextColor(0.82, 0.84, 0.88, 1)
+            if estimate ~= nil then
+                row.count:SetText(tostring(estimate) .. " mobs")
+                row.count:SetTextColor(0.82, 0.84, 0.88, 1)
+            else
+                row.count:SetText("Unknown")
+                row.count:SetTextColor(1.0, 0.24, 0.24, 1)
+            end
         end
     end
 end
@@ -488,8 +498,13 @@ local function BuildSettingsPanel()
             local amount = SafeNumber(editBox:GetText())
             if XP.SetMobXP(row.level, amount, PlayerLevel()) then
                 editBox:ClearFocus()
-                Print("saved " .. tostring(amount) .. " XP for level " .. tostring(row.level))
+                if amount == 0 then
+                    Print("Level " .. tostring(row.level) .. " XP marked unknown")
+                else
+                    Print("saved " .. tostring(amount) .. " XP for level " .. tostring(row.level))
+                end
                 XP:Refresh()
+                UpdateSettingsRows()
             else
                 Print("enter a positive XP amount; zero is treated as unknown")
                 UpdateSettingsRows()
@@ -620,6 +635,57 @@ local function TargetIsDead()
     return ok and dead and true or false
 end
 
+local function TargetGUID()
+    if type(UnitGUID) ~= "function" then return nil end
+    local ok, guid = pcall(UnitGUID, "target")
+    if ok then return guid end
+    return nil
+end
+
+local function CapturePendingTargetXP()
+    if not DB().autoLearnMobXP then return end
+    CaptureTargetLevel()
+    if not XP.lastTargetLevel then return end
+    local targetGUID = TargetGUID()
+    local now = Now()
+    local existing = XP.pendingCombatXP
+    if existing and existing.level == XP.lastTargetLevel and existing.targetGUID == targetGUID
+        and (now - existing.at) <= 8 then
+        return
+    end
+    local previous = XP.lastXPState or {}
+    XP.foodBonusActive = DetectXPFoodBonus()
+    local restedBefore = SafeNumber(previous.rested)
+    local liveRested = RestedPool()
+    if liveRested ~= nil and (restedBefore == nil or liveRested > restedBefore) then
+        restedBefore = liveRested
+    end
+    XP.pendingCombatXP = {
+        level = XP.lastTargetLevel,
+        targetGUID = targetGUID,
+        playerLevel = previous.playerLevel or PlayerLevel(),
+        restedBefore = restedBefore,
+        restedActive = restedBefore ~= nil and restedBefore > 0 or false,
+        foodBonusActive = XP.foodBonusActive,
+        at = now,
+    }
+end
+
+local function CaptureCombatLogDeath()
+    if not DB().autoLearnMobXP or type(CombatLogGetCurrentEventInfo) ~= "function" then return end
+    local ok, timestamp, subevent, hideCaster, sourceGUID, sourceName, sourceFlags,
+        sourceRaidFlags, destGUID = pcall(CombatLogGetCurrentEventInfo)
+    local deathCheckOK, isDeath = pcall(function()
+        return subevent == "UNIT_DIED" or subevent == "UNIT_DESTROYED"
+    end)
+    if not ok or not deathCheckOK or not isDeath then return end
+    local targetGUID = TargetGUID()
+    local sameTargetOK, sameTarget = pcall(function()
+        return targetGUID ~= nil and destGUID ~= nil and targetGUID == destGUID
+    end)
+    if sameTargetOK and sameTarget then CapturePendingTargetXP() end
+end
+
 local function LearnXPFromGain(gained, restedUsed)
     local db = DB()
     local pending = XP.pendingCombatXP
@@ -628,6 +694,14 @@ local function LearnXPFromGain(gained, restedUsed)
     if not db.autoLearnMobXP then return end
     if (Now() - pending.at) > 8 then return end
     local playerLevel = pending.playerLevel or PlayerLevel()
+    -- Prefer the pool delta measured from the death-time snapshot. An
+    -- UPDATE_EXHAUSTION event can refresh lastXPState before PLAYER_XP_UPDATE,
+    -- which would otherwise hide the rested amount spent on this kill.
+    local liveRested = RestedPool()
+    if pending.restedBefore ~= nil and liveRested ~= nil then
+        local killRestedUsed = math.max(0, pending.restedBefore - liveRested)
+        if killRestedUsed > 0 then restedUsed = killRestedUsed end
+    end
     -- A positive gain attributed to this dead target is the live measurement;
     -- use it to refresh the estimate even when a manual value already exists.
     local foodFactor = pending.foodBonusActive and 1.05 or 1
@@ -956,6 +1030,7 @@ events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
 events:RegisterEvent("PLAYER_XP_UPDATE")
+events:RegisterEvent("COMBAT_LOG_EVENT_UNFILTERED")
 events:RegisterEvent("PLAYER_LEVEL_UP")
 events:RegisterEvent("UPDATE_EXHAUSTION")
 events:RegisterEvent("UNIT_AURA")
@@ -970,25 +1045,14 @@ events:SetScript("OnEvent", function(_, event, arg1, ...)
     elseif event == "PLAYER_LEVEL_UP" then
         UpdateSettingsRows()
         XP:Refresh()
+    elseif event == "COMBAT_LOG_EVENT_UNFILTERED" then
+        -- The target-death record arrives before XP updates on many clients;
+        -- snapshot its level and bonus state so later updates can be attributed
+        -- even if the target's dead flag is not ready during PLAYER_XP_UPDATE.
+        CaptureCombatLogDeath()
     elseif event == "PLAYER_XP_UPDATE" then
-        -- Capture the current dead target on the ordinary XP event. Avoid both
-        -- target-change and combat-log listeners introduced in 1.0.10; the XP
-        -- update itself is enough to learn when the client exposes the dead unit.
-        if DB().autoLearnMobXP and TargetIsDead() then
-            CaptureTargetLevel()
-            if XP.lastTargetLevel then
-                local previous = XP.lastXPState or {}
-                XP.foodBonusActive = DetectXPFoodBonus()
-                local restedBefore = SafeNumber(previous.rested)
-                XP.pendingCombatXP = {
-                    level = XP.lastTargetLevel,
-                    playerLevel = previous.playerLevel or PlayerLevel(),
-                    restedActive = restedBefore ~= nil and restedBefore > 0 or false,
-                    foodBonusActive = XP.foodBonusActive,
-                    at = Now(),
-                }
-            end
-        end
+        -- Keep a fallback for clients without accessible combat-log details.
+        if TargetIsDead() then CapturePendingTargetXP() end
         XP:Refresh()
     elseif event == "UPDATE_EXHAUSTION" then
         XP:Refresh()

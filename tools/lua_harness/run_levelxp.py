@@ -23,6 +23,8 @@ UnitXPMax = function() return 20000 end
 UnitLevel = function(unit) if unit == "player" then return mockPlayerLevel elseif unit == "target" then return mockTargetLevel end end
 UnitExists = function(unit) return unit == "target" end
 UnitName = function(unit) if unit == "player" then return "Testchar" elseif unit == "target" then return "Test mob" end end
+mockTargetGUID = "dst"
+UnitGUID = function(unit) if unit == "target" then return mockTargetGUID end end
 GetRealmName = function() return "Testrealm" end
 GetTime = function() return 100 end
 CombatLogGetCurrentEventInfo = function() return 100, "UNIT_DIED", false, "src", "Monster", 0, 0, "dst", "Test mob", 0, 0 end
@@ -162,7 +164,7 @@ def main() -> None:
         assert actual == expected, f"{current}/{maximum}: {actual!r} != {expected!r}"
 
     events = lua.globals().MockFrameList[1]
-    assert events.registeredEvents["COMBAT_LOG_EVENT_UNFILTERED"] is None, "Level XP must avoid the 1.0.10 combat-log subscription"
+    assert events.registeredEvents["COMBAT_LOG_EVENT_UNFILTERED"] is True, "Level XP should capture target death before the XP update event"
     assert events.registeredEvents["PLAYER_TARGET_CHANGED"] is None, "Level XP must avoid the 1.0.10 target-change subscription"
     events.scripts.OnEvent(events, "ADDON_LOADED", "MavoAddondon")
     assert lua.globals().LevelXP.GetMobXP(40, 39) is None, "zero-valued legacy mob XP must be cleaned up as unknown"
@@ -191,6 +193,7 @@ def main() -> None:
     hud.scripts.OnSizeChanged(hud)
     assert xp.percentText.fontSize < initial_percent_size, "percentage text should shrink with the frame"
     assert xp.remainingText.fontSize < initial_percent_size, "remaining XP text should shrink with the frame"
+    assert xp.remainingText.fontSize >= 13, "XP-left text should be larger and easier to read"
     assert xp.remainingText.width <= 232, "summary text must stay inside the narrower frame"
     assert xp.percentText.fontFlags == "OUTLINE", "the percentage fill should be bold even without Well Fed"
     assert xp.remainingText.fontFlags == "OUTLINE", "remaining XP text should be bold"
@@ -201,6 +204,7 @@ def main() -> None:
     assert xp.percentText.color[1] > xp.percentText.color[2], "no-rested percentage should use light purple"
     assert all(not xp.percentOutlineTexts[i].shown for i in range(1, 9)), "the percentage glyph outline should be off without Well Fed"
     assert all(xp.percentOutlineTexts[i].fontFlags == "" for i in range(1, 9)), "the neon outline must use normal-weight glyphs"
+    assert xp.percentOutlineTexts[1].fontSize == xp.percentText.fontSize + 2, "the neon outline should extend beyond the bold fill"
     assert xp.percentText.fontFlags == "OUTLINE", "the percentage fill should use a bold font outline"
     assert xp.percentOutlineTexts[1].drawLayer == "ARTWORK" and xp.percentText.drawLayer == "OVERLAY", "yellow edge layers must sit beneath the colored percentage fill"
     assert hud.textureCount >= 7, "HUD frame should own its background, border, and progress textures"
@@ -256,7 +260,10 @@ def main() -> None:
     assert xp.GetMobXP(40, 39) == 530, "positive manually entered mob XP should be stored"
     level40.input.SetText(level40.input, "0")
     level40.input.scripts.OnEnterPressed(level40.input)
-    assert xp.GetMobXP(40, 39) == 530 and level40.input.GetText(level40.input) == "530", "zero entry should be rejected without clearing the existing estimate"
+    assert xp.GetMobXP(40, 39) is None and level40.input.GetText(level40.input) == "", f"zero should clear saved XP and mark unknown; value={xp.GetMobXP(40, 39)!r}, text={level40.input.GetText(level40.input)!r}"
+    assert xp.forecastRows[4].count.value == "Unknown" and [xp.forecastRows[4].count.color[i] for i in range(1, 5)] == [1.0, 0.24, 0.24, 1], "unknown mob estimates should be labeled in red"
+    xp.SetMobXP(40, 530, 39)
+    xp.Refresh(xp)
 
     lua.globals().mockXPFoodActive = True
     events.scripts.OnEvent(events, "UNIT_AURA", "player")
@@ -287,6 +294,13 @@ def main() -> None:
     lua.globals().mockRestedXP = 0
     xp.Refresh(xp)
     lua.globals().mockTargetDead = True
+    lua.globals().mockTargetGUID = "not-the-dead-mob"
+    events.scripts.OnEvent(events, "COMBAT_LOG_EVENT_UNFILTERED")
+    assert xp.pendingCombatXP is None, "combat-log deaths for other units must not be attributed to the target"
+    lua.globals().mockTargetGUID = "dst"
+    events.scripts.OnEvent(events, "COMBAT_LOG_EVENT_UNFILTERED")
+    assert xp.pendingCombatXP and xp.pendingCombatXP.level == 39, "a matching combat-log death should queue the target level"
+    lua.globals().mockTargetDead = False  # Combat-log UNIT_DIED can beat UnitIsDeadOrGhost.
     lua.globals().mockXP = 12432
     events.scripts.OnEvent(events, "PLAYER_XP_UPDATE")
     assert xp.GetMobXP(39, 39) == 83, "XP gain on a dead target should auto-learn base XP after normalizing the detected food bonus"
@@ -294,6 +308,8 @@ def main() -> None:
     lua.globals().mockRestedXP = 0
     xp.Refresh(xp)
     lua.globals().mockXP = 12519  # 83 base XP with Well Fed
+    lua.globals().mockTargetDead = True
+    events.scripts.OnEvent(events, "COMBAT_LOG_EVENT_UNFILTERED")
     events.scripts.OnEvent(events, "PLAYER_XP_UPDATE")
     assert xp.GetMobXP(40, 39) == 83, "a measured dead-target award should replace a manually entered mob XP value"
     xp.settingsCloseButton.scripts.OnClick(xp.settingsCloseButton)
@@ -308,15 +324,20 @@ def main() -> None:
     xp.SetMobXP(41, 5, 40)
     xp.ShowSettings(xp)
     lua.globals().mockTargetLevel = 40
+    lua.globals().mockTargetDead = True
+    events.scripts.OnEvent(events, "COMBAT_LOG_EVENT_UNFILTERED")
     lua.globals().mockXP = 13458  # 530 base XP, doubled by rested XP, plus 5% food
     lua.globals().mockRestedXP = 4470
+    events.scripts.OnEvent(events, "UPDATE_EXHAUSTION")  # Pool refresh may precede PLAYER_XP_UPDATE.
     events.scripts.OnEvent(events, "PLAYER_XP_UPDATE")
     assert xp.GetMobXP(40, 40) == 530, "auto-learn should replace an incorrect manual value and remove rested XP plus the 5% food bonus"
     assert xp.settingsRows[3].input.GetText(xp.settingsRows[3].input) == "530", "the open settings row should show the learned Level 40 XP"
     assert xp.forecastRows[3].count.value == "12 mobs", "the live Level 40 estimate should immediately appear in the forecast"
     lua.globals().mockTargetLevel = 41
+    events.scripts.OnEvent(events, "COMBAT_LOG_EVENT_UNFILTERED")
     lua.globals().mockXP = 14621  # 554 base XP, doubled by rested XP, plus 5% food
     lua.globals().mockRestedXP = 3307  # Some clients report the full rested award as pool spent.
+    events.scripts.OnEvent(events, "UPDATE_EXHAUSTION")
     events.scripts.OnEvent(events, "PLAYER_XP_UPDATE")
     assert xp.GetMobXP(41, 40) == 554, "auto-learn should replace the incorrect Level 41 manual value and learn 554 base XP with both bonuses active"
     assert xp.settingsRows[4].input.GetText(xp.settingsRows[4].input) == "554", "the open settings row should show the learned Level 41 XP"
@@ -328,8 +349,10 @@ def main() -> None:
     xp.Refresh(xp)
     lua.globals().mockTargetLevel = 42
     lua.globals().mockTargetDead = True
+    events.scripts.OnEvent(events, "COMBAT_LOG_EVENT_UNFILTERED")
     lua.globals().mockXP = 15800  # 600 base XP plus 200 rested XP, without food
     lua.globals().mockRestedXP = 0
+    events.scripts.OnEvent(events, "UPDATE_EXHAUSTION")
     events.scripts.OnEvent(events, "PLAYER_XP_UPDATE")
     assert xp.GetMobXP(42, 40) == 600, "auto-learn should subtract a partial rested award without assuming the pool doubles the whole kill"
 
