@@ -9,6 +9,14 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — Mavo Addondon 1.0.23: remove taint-logged combat-log subscription
+
+- `[taint]` The user's `/wr taint` excerpt identifies the blocked operation as `Frame:RegisterEvent("COMBAT_LOG_EVENT_UNFILTERED")` in `LevelXP.lua:1115`. Remove that subscription and its combat-log death/GUID-cache handler. The preceding `ForeverGather` dropdown-global taint is retained as separate log context; it is not Mavo's blocked callsite.
+- `[learning]` Keep mob-XP learning only for the selected target when it is already reported dead at `PLAYER_XP_UPDATE`; no off-target-death attribution or speculative replacement listener. Preserve XP/rested baselines across earlier `UPDATE_EXHAUSTION` refreshes so the existing food/rested normalization continues to work.
+- `[diagnostics]` Update `/wr diag` wording to disclose the removed listener, reduced attribution coverage, and need for a fresh client log to verify the result.
+- `[test]` Extend LevelXP simulation coverage to assert the combat-log event is not registered and XP is not attributed while the target is alive. Simulations cannot establish that the live popup is resolved.
+- `[release]` `release/MavoAddondon-1.0.23.zip` · SHA-256 `d422eb52f53d95e19705d6e2f72e4ecaea6249514352517d3c102870e7a7bd29`.
+
 ## 2026-12-03 — Mavo Addondon 1.0.22: align forecast band to calculator colors
 
 - `[forecast]` Use player-2 through player+4: Levels 37–43 at level 39, then 38–44/39–45/40–46 at player levels 40/41/42. Color the central five yellow and the top two orange to match the calculator screenshots.

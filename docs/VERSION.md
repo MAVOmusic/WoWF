@@ -5,6 +5,20 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.75 — 2026-12-03 — "Mavo Addondon 1.0.23: remove taint-logged combat-log subscription"
+
+**Status:** LevelXP 6/6, WarRoom 706/706, Checker 57/57, Forever Companion 52/52 simulations and package integrity pass; live taint-popup verification remains outstanding · **Addon:** Mavo Addondon 1.0.23
+**Package:** `release/MavoAddondon-1.0.23.zip` · SHA-256 `d422eb52f53d95e19705d6e2f72e4ecaea6249514352517d3c102870e7a7bd29`
+
+### Changed
+- Remove the exact `COMBAT_LOG_EVENT_UNFILTERED` registration named as blocked in the supplied taint log and remove its combat-log/GUID-cache auto-learning path.
+- Retain conservative current-target XP learning only after the client reports that target dead at `PLAYER_XP_UPDATE`; preserve rested XP tracking across event order changes.
+
+### Verification
+- LevelXP 6/6, WarRoom 706/706, Checker 57/57, Forever Companion 52/52 simulated checks; deterministic addon ZIP integrity passes. No live-client popup verification is claimed.
+
+---
+
 ## v0.7.74 — 2026-12-03 — "Mavo Addondon 1.0.22: align forecast band to calculator colors"
 
 **Status:** simulations and package checks pass; live visuals and error attribution remain unverified · **Addon:** Mavo Addondon 1.0.22
