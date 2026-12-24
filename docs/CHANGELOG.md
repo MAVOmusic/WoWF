@@ -9,6 +9,14 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — Mavo Addondon 1.0.22: align forecast band to calculator colors
+
+- `[forecast]` Use player-2 through player+4: Levels 37–43 at level 39, then 38–44/39–45/40–46 at player levels 40/41/42. Color the central five yellow and the top two orange to match the calculator screenshots.
+- `[settings]` Clear prior XP data once more on this upgrade and keep all unknown inputs at `0`; do not seed calculator XP until the user supplies the complete image set, preserving the clean learning test.
+- `[test]` Cover the four forecast bands, row colors, and clearing version-2 saved values. Tests are simulation-only.
+- `[troubleshoot]` Error source remains unknown without the actual script traceback or matching taint-log entry.
+- `[release]` `release/MavoAddondon-1.0.22.zip` · SHA-256 `88e00b8d1a178a3339717588cca93d5cc2c74e5285c16cbc066eb98373d5fec4`.
+
 ## 2026-12-03 — Mavo Addondon 1.0.21: clean XP learning band and compact HUD markers
 
 - `[forecast]` Show seven consecutive mob levels (36–42 for a level-39 player) instead of the duplicate/gapped test rows; bring the heading and rows closer beneath the XP summary and preserve space above the bottom border.

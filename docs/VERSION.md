@@ -5,6 +5,20 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.74 — 2026-12-03 — "Mavo Addondon 1.0.22: align forecast band to calculator colors"
+
+**Status:** simulations and package checks pass; live visuals and error attribution remain unverified · **Addon:** Mavo Addondon 1.0.22
+**Package:** `release/MavoAddondon-1.0.22.zip` · SHA-256 `88e00b8d1a178a3339717588cca93d5cc2c74e5285c16cbc066eb98373d5fec4`
+
+### Changed
+- Use the calculator's seven-level window from player-2 through player+4; match the screenshot's yellow central five and orange upper two for levels 39–42.
+- Clear the saved mob XP map on upgrade from data version 2 to 3, and leave unknown editable values at `0`; no XP presets are populated yet.
+
+### Verification
+- LevelXP 6/6, WarRoom 706/706, Checker 57/57, Forever Companion 52/52 simulations. Live appearance, preset correctness, and recurring error source are not claimed.
+
+---
+
 ## v0.7.73 — 2026-12-03 — "Mavo Addondon 1.0.21: clean XP learning band and compact HUD markers"
 
 **Status:** simulations and package checks pass; live appearance/taint log remain unverified · **Addon:** Mavo Addondon 1.0.21

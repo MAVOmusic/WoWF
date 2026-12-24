@@ -1,5 +1,7 @@
 local ADDON_NAME = "MavoAddondon"
 local FORECAST_ROW_COUNT = 7
+local FORECAST_YELLOW = { 1.00, 0.88, 0.32, 1 }
+local FORECAST_ORANGE = { 1.00, 0.52, 0.16, 1 }
 local DEFAULTS = {
     point = "BOTTOMLEFT",
     relativePoint = "BOTTOMLEFT",
@@ -79,9 +81,9 @@ end
 function XP.ForecastLevelWindow(playerLevel)
     playerLevel = SafeNumber(playerLevel)
     if not playerLevel or playerLevel < 1 then return nil end
-    local first = math.max(1, playerLevel - 3)
-    -- Seven consecutive levels provide the requested comparison band without
-    -- duplicate rows or a gap at the upper end.
+    local first = math.max(1, playerLevel - 2)
+    -- Show the calculator's active band: five levels through player+2, then
+    -- two orange, higher-level samples. Level 39 therefore shows 37–43.
     local levels = {}
     for offset = 0, FORECAST_ROW_COUNT - 1 do
         levels[#levels + 1] = first + offset
@@ -180,11 +182,11 @@ DB = function()
         WarRoomXPDB.hudVersion = 15
     end
     if type(WarRoomXPDB.mobXPByCharacter) ~= "table" then WarRoomXPDB.mobXPByCharacter = {} end
-    if WarRoomXPDB.mobXPDataVersion ~= 2 then
-        -- Start this testable learning pass clean: old manual/learned values can
+    if WarRoomXPDB.mobXPDataVersion ~= 3 then
+        -- Start the updated level band clean: old manual/learned values can
         -- make it impossible to tell whether the current client learned a mob.
         WarRoomXPDB.mobXPByCharacter = {}
-        WarRoomXPDB.mobXPDataVersion = 2
+        WarRoomXPDB.mobXPDataVersion = 3
     end
     if WarRoomXPDB.autoLearnMobXP == nil then WarRoomXPDB.autoLearnMobXP = true end
     return WarRoomXPDB
@@ -383,13 +385,8 @@ local function BuildForecastFrame()
     XP.forecastTitle = heading
     XP.forecastRows = {}
     local levelColors = {
-        { 0.75, 0.75, 0.78, 1 }, -- silver duplicate comparison row
-        { 0.72, 1.00, 0.50, 1 }, -- light green
-        { 0.28, 0.88, 0.38, 1 }, -- green
-        { 0.12, 0.52, 0.25, 1 }, -- dark green
-        { 0.78, 0.62, 0.20, 1 }, -- dark yellow
-        { 1.00, 0.88, 0.32, 1 }, -- yellow
-        { 1.00, 0.52, 0.16, 1 }, -- orange test row four levels above player
+        FORECAST_YELLOW, FORECAST_YELLOW, FORECAST_YELLOW, FORECAST_YELLOW,
+        FORECAST_YELLOW, FORECAST_ORANGE, FORECAST_ORANGE,
     }
     for i = 1, FORECAST_ROW_COUNT do
         local row = CreateFrame("Frame", nil, panel)
@@ -448,7 +445,8 @@ local function RefreshForecast(remainingXP)
             local mobXP = XP.GetMobXP(mobLevel, level)
             local estimate = mobXP and XP.KillsNeeded(remainingXP, mobXP, XP.foodBonusActive)
             row.label:SetText("Level " .. tostring(mobLevel))
-            if row.color then row.label:SetTextColor(row.color[1], row.color[2], row.color[3], row.color[4] or 1) end
+            row.color = mobLevel <= level + 2 and FORECAST_YELLOW or FORECAST_ORANGE
+            row.label:SetTextColor(row.color[1], row.color[2], row.color[3], row.color[4])
             if estimate ~= nil then
                 row.count:SetText(tostring(estimate) .. " mobs")
                 row.count:SetTextColor(0.82, 0.84, 0.88, 1)
