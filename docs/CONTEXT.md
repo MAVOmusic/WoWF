@@ -4,9 +4,9 @@
 > It is not a summary of the code — it is the memory of *why* the repo exists.
 > Never delete entries. Append, then correct.
 
-Last updated: **2026-12-03** · Repo version: **v0.7.70 candidate** · Mavo Addondon **1.0.18** is the current renamed, unified package. Checker is bundled inside; the standalone Checker addon is optional. Legacy WarRoom saved variables and `/wr` commands remain compatible.
+Last updated: **2026-12-03** · Repo version: **v0.7.71 candidate** · Mavo Addondon **1.0.19** is the current renamed, unified package. Checker is bundled inside; the standalone Checker addon is optional. Legacy WarRoom saved variables and `/wr` commands remain compatible.
 
-### Current Mavo Addondon acceptance state (1.0.18 candidate)
+### Current Mavo Addondon acceptance state (1.0.19 candidate)
 
 - The `MavoAddondon` folder/package replaces the old `WarRoom` install. Remove or disable the old folder before installing the renamed package to avoid loading both copies; saved settings are retained.
 - Personal Bank layout is compact: bank slots and footer, divider, backpack slots, then the original money-left/backpack-free-right footer; slot buttons resize to fit.
@@ -17,8 +17,9 @@ Last updated: **2026-12-03** · Repo version: **v0.7.70 candidate** · Mavo Addo
 - Version 1.0.16 infers base mob XP from observed player XP progression on dead-target XP updates, carries attribution across level-ups, subtracts rested-pool changes where available, uses a fallback rested multiplier when subtraction collapses, and independently removes the fixed +5% Well Fed kill bonus.
 - Version 1.0.17 removes the positive-value guard: when a kill is successfully attributed and its normalized XP gain is measured, that live estimate replaces an existing manual estimate and refreshes the forecast and the open settings row.
 - Version 1.0.18 renders the Well Fed percentage with a bold colored fill above normal-weight neon-yellow outline layers, so the rested-state fill color remains readable.
-- Comparing bundled 1.0.9 and 1.0.10 archives shows `PLAYER_TARGET_CHANGED` and `COMBAT_LOG_EVENT_UNFILTERED` were added to LevelXP in 1.0.10. Version 1.0.14 removes both as the strongest version-correlated candidates for the block; the actual client callsite remains unproven. `/wr taint` remains available if the popup persists.
-- Current candidate archive: `release/MavoAddondon-1.0.18.zip` · SHA-256 `0f8bb8f1499615d1bddd39dd661ce9bf365d0197b68387665446501f99801c41`; `release/MavoAddondon-1.0.17.zip` is the prior release. `release/WarRoom-0.6.3.zip` is historical, while `release/Checker-0.2.5.zip` is the optional standalone Checker package.
+- Version 1.0.19 matches `UNIT_DIED` combat-log entries to the selected target GUID and queues its level before XP updates to improve kill registration; it also lets `0` clear a mob XP value, shows unknown forecast values in red, brightens/thickens the neon outline, and enlarges XP-left text. The handler is read-only; the blocked-action popup remains unroot-caused.
+- Comparing bundled 1.0.9 and 1.0.10 archives shows `PLAYER_TARGET_CHANGED` and `COMBAT_LOG_EVENT_UNFILTERED` were added to LevelXP in 1.0.10. Version 1.0.14 removed both as version-correlated candidates; 1.0.19 reintroduces only read-only combat-log death capture for XP attribution, not the target-change event. The actual client callsite remains unproven. `/wr taint` remains available if the popup persists.
+- Current candidate archive: `release/MavoAddondon-1.0.19.zip` · SHA-256 `b977e5d9c516ac0b94fc8037986323a55adc28325b33256e94df12b24fad6109`; `release/MavoAddondon-1.0.18.zip` is the prior release. `release/WarRoom-0.6.3.zip` is historical, while `release/Checker-0.2.5.zip` is the optional standalone Checker package.
 
 ### Historical WarRoom acceptance state (0.5.34)
 

@@ -5,6 +5,21 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.71 — 2026-12-03 — "Mavo Addondon 1.0.19: improve XP rows and kill capture"
+
+**Status:** simulations and package checks pass; live kill timing and visual confirmation remain pending · **Addon:** Mavo Addondon 1.0.19
+**Package:** `release/MavoAddondon-1.0.19.zip` · SHA-256 `b977e5d9c516ac0b94fc8037986323a55adc28325b33256e94df12b24fad6109`
+
+### Changed
+- Match read-only `UNIT_DIED` combat-log records to the selected target GUID and queue its level/bonus state before XP updates, with the existing XP-event dead-target check as fallback.
+- Allow `0` in XP Settings to clear an estimate; display unknown mob XP as red **Unknown** in the forecast.
+- Make the neon-yellow Well Fed outline brighter and thicker while keeping its normal-weight layers beneath the bold colored percentage fill. Increase XP-left typography.
+
+### Verification
+- LevelXP 6/6, WarRoom 706/706, Checker 57/57, Forever Companion 52/52 simulations; 16-file ZIP integrity and `git diff --check` pass. No live UI/kill-capture claim.
+
+---
+
 ## v0.7.70 — 2026-12-03 — "Mavo Addondon 1.0.18: keep Well Fed outline from obscuring percent"
 
 **Status:** simulation checks pass; visual appearance still needs client confirmation · **Addon:** Mavo Addondon 1.0.18

@@ -9,6 +9,14 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — Mavo Addondon 1.0.19: red unknown rows and steadier XP capture
+
+- `[xp]` Show missing per-mob estimates as red **Unknown**; entering `0` now clears a saved estimate. Increase XP-left text size.
+- `[capture]` Match `UNIT_DIED` combat-log events to the selected target GUID and snapshot level/rested/food state before the XP update; retain the PLAYER_XP_UPDATE dead-target fallback. The new listener reads combat-log state only; it does not invoke protected actions or claim to fix the separate popup.
+- `[style]` Brighten and thicken the normal-weight neon-yellow Well Fed edge while keeping it below the bold colored percentage fill.
+- `[test]` Cover unknown/zero clearing, red row styling, exact-target death matching, larger XP-left text, and outline draw order. All tests are simulation-only; live attribution and visual confirmation remain needed.
+- `[release]` `release/MavoAddondon-1.0.19.zip` · SHA-256 `b977e5d9c516ac0b94fc8037986323a55adc28325b33256e94df12b24fad6109`.
+
 ## 2026-12-03 — Mavo Addondon 1.0.18: keep Well Fed outline from obscuring percent
 
 - `[level-xp]` Make the percentage fill bold and retain its light-blue/rested or light-purple/unrested color. Draw normal-weight neon-yellow glyph outline layers beneath the fill while Well Fed is active.
