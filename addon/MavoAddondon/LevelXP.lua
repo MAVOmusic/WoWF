@@ -24,7 +24,7 @@ local XP = {
     forecastFrame = nil,
     forecastTitle = nil,
     forecastRows = {},
-    foodOutline = nil,
+    percentOutlineTexts = {},
     restedXPActive = false,
     foodTooltip = nil,
     foodBonusActive = false,
@@ -270,16 +270,33 @@ local LayoutForecastFrame
 local function SetFontSize()
     if not XP.frame or not XP.percentText or not XP.remainingText then return end
     local width, height = XP.frame:GetWidth(), XP.frame:GetHeight()
-    local contentWidth = math.max(1, width - 20)
+    local contentWidth = math.max(1, width - 28)
     local percentSize = math.max(10, math.min(25, math.min(contentWidth / 9, height * 0.14)))
     local remainingSize = math.max(8, math.min(14, math.min(contentWidth / 20, height * 0.075)))
     local font = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
-    XP.percentText:SetFont(font, percentSize, "OUTLINE")
+    local percentWidth = contentWidth * 0.29
+    local remainingWidth = contentWidth * 0.65
+    local percentX, summaryY, rightMargin = 14, -14, -14
+    XP.percentText:ClearAllPoints()
+    XP.percentText:SetPoint("TOPLEFT", XP.frame, "TOPLEFT", percentX, summaryY)
+    XP.percentText:SetFont(font, percentSize, "")
+    XP.percentText:SetWidth(percentWidth)
+    XP.percentText:SetJustifyH("LEFT")
+    XP.remainingText:ClearAllPoints()
+    XP.remainingText:SetPoint("TOPRIGHT", XP.frame, "TOPRIGHT", rightMargin, summaryY)
     XP.remainingText:SetFont(font, remainingSize, "OUTLINE")
-    XP.percentText:SetWidth(contentWidth)
-    XP.remainingText:SetWidth(contentWidth)
-    XP.percentText:SetJustifyH("CENTER")
-    XP.remainingText:SetJustifyH("CENTER")
+    XP.remainingText:SetWidth(remainingWidth)
+    XP.remainingText:SetJustifyH("RIGHT")
+    local offsets = { { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 },
+        { -1, -1 }, { -1, 1 }, { 1, -1 }, { 1, 1 } }
+    for index, outline in ipairs(XP.percentOutlineTexts or {}) do
+        local offset = offsets[index]
+        outline:ClearAllPoints()
+        outline:SetPoint("TOPLEFT", XP.frame, "TOPLEFT", percentX + offset[1], summaryY + offset[2])
+        outline:SetFont(font, percentSize, "")
+        outline:SetWidth(percentWidth)
+        outline:SetJustifyH("LEFT")
+    end
 
     if LayoutForecastFrame then LayoutForecastFrame() end
 end
@@ -565,14 +582,20 @@ function XP:ShowSettings()
 end
 
 local function CaptureTargetLevel()
+    XP.lastTargetLevel = nil
     if type(UnitExists) ~= "function" or type(UnitLevel) ~= "function" then return end
     local okExists, exists = pcall(UnitExists, "target")
     if not okExists or not exists then return end
     local okLevel, level = pcall(UnitLevel, "target")
     level = okLevel and SafeNumber(level) or nil
-    if level and level > 0 then
-        XP.lastTargetLevel = level
-    end
+    if level and level > 0 then XP.lastTargetLevel = level end
+end
+
+local function TargetIsDead()
+    local isDead = UnitIsDeadOrGhost or UnitIsDead
+    if type(isDead) ~= "function" then return false end
+    local ok, dead = pcall(isDead, "target")
+    return ok and dead and true or false
 end
 
 local function LearnXPFromGain(gained, restedUsed)
@@ -587,6 +610,11 @@ local function LearnXPFromGain(gained, restedUsed)
     XP.lastTargetLevel = nil
 end
 
+local function SetPercentDisplay(value)
+    XP.percentText:SetText(value)
+    for _, outline in ipairs(XP.percentOutlineTexts or {}) do outline:SetText(value) end
+end
+
 local function ApplyXPStatusStyle()
     if not XP.percentText then return end
     if XP.restedXPActive then
@@ -594,8 +622,8 @@ local function ApplyXPStatusStyle()
     else
         XP.percentText:SetTextColor(0.78, 0.64, 1.0, 1) -- light purple: no rested pool
     end
-    if XP.foodOutline then
-        if XP.foodBonusActive then XP.foodOutline:Show() else XP.foodOutline:Hide() end
+    for _, outline in ipairs(XP.percentOutlineTexts or {}) do
+        if XP.foodBonusActive then outline:Show() else outline:Hide() end
     end
 end
 
@@ -611,7 +639,7 @@ function XP:Refresh()
         maximum = UnitXPMax("player")
     end)
     if not ok then
-        self.percentText:SetText("XP unavailable")
+        SetPercentDisplay("XP unavailable")
         self.remainingText:SetText("")
         if self.progressFill then self.progressFill:SetWidth(0) end
         return
@@ -619,7 +647,7 @@ function XP:Refresh()
     current = SafeNumber(current)
     maximum = SafeNumber(maximum)
     if not current or not maximum or maximum <= 0 then
-        self.percentText:SetText("MAX LEVEL")
+        SetPercentDisplay("MAX LEVEL")
         self.remainingText:SetText("")
         if self.progressFill then self.progressFill:SetWidth(0) end
         return
@@ -632,7 +660,7 @@ function XP:Refresh()
     self.lastXPState = { current = current, maximum = maximum, rested = rested }
     local remaining = math.max(0, maximum - current)
     local percent = math.floor((current / maximum * 100) + 0.5)
-    self.percentText:SetText(string.format("%d%%", percent))
+    SetPercentDisplay(string.format("%d%%", percent))
     self.remainingText:SetText(FormatInteger(remaining) .. " XP left")
     RefreshForecast(remaining)
     UpdateSettingsLabels()
@@ -672,7 +700,7 @@ local function BuildFrame()
     XP.frame = frame
 
     local db = DB()
-    db.height = math.max(100, math.min(200, SafeNumber(db.height) or DEFAULTS.height))
+    db.height = math.max(160, math.min(320, SafeNumber(db.height) or DEFAULTS.height))
     frame:SetFrameStrata("HIGH")
     frame:SetMovable(true)
     if frame.SetResizable then pcall(frame.SetResizable, frame, true) end
@@ -688,23 +716,24 @@ local function BuildFrame()
 
     XP.titleText = nil
 
-    local percentOutline = CreateFrame("Frame", nil, frame)
-    percentOutline:SetSize(124, 29)
-    percentOutline:SetPoint("TOP", frame, "TOP", 0, -7)
-    XP.foodOutline = percentOutline
-    AddBorder(percentOutline, { 1.0, 0.78, 0.08 }, 3)
-    percentOutline:Hide()
+    XP.percentOutlineTexts = {}
+    local percentOffsets = { { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 },
+        { -1, -1 }, { -1, 1 }, { 1, -1 }, { 1, 1 } }
+    for _, offset in ipairs(percentOffsets) do
+        local outline = MakeText(frame, 20, "TOPLEFT", 13 + offset[1], -14 + offset[2], "LEFT")
+        outline:SetTextColor(1.0, 0.78, 0.08, 1)
+        outline:SetWidth((db.width - 28) * 0.29)
+        outline:Hide()
+        XP.percentOutlineTexts[#XP.percentOutlineTexts + 1] = outline
+    end
 
-    local percentText = MakeText(frame, 20, "TOP", 0, -11, "CENTER")
-    percentText:SetTextColor(0.72, 0.62, 1.0, 1)
-    percentText:SetWidth(db.width - 20)
+    local percentText = MakeText(frame, 20, "TOPLEFT", 14, -14, "LEFT")
+    percentText:SetTextColor(0.78, 0.64, 1.0, 1)
     percentText:SetText("--%")
-    percentText:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 20, "OUTLINE")
     XP.percentText = percentText
 
-    local remainingText = MakeText(frame, 11, "TOP", 0, -39, "CENTER")
-    remainingText:SetTextColor(0.58, 0.84, 1.0, 1)
-    remainingText:SetWidth(db.width - 20)
+    local remainingText = MakeText(frame, 11, "TOPRIGHT", -14, -14, "RIGHT")
+    remainingText:SetTextColor(1.0, 0.82, 0.24, 1)
     remainingText:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 11, "OUTLINE")
     if remainingText.SetWordWrap then remainingText:SetWordWrap(false) end
     XP.remainingText = remainingText
@@ -864,8 +893,6 @@ events:RegisterEvent("PLAYER_ENTERING_WORLD")
 events:RegisterEvent("PLAYER_XP_UPDATE")
 events:RegisterEvent("PLAYER_LEVEL_UP")
 events:RegisterEvent("UPDATE_EXHAUSTION")
-events:RegisterEvent("PLAYER_TARGET_CHANGED")
-events:RegisterEvent("COMBAT_LOG_EVENT_UNFILTERED")
 events:RegisterEvent("UNIT_AURA")
 events:SetScript("OnEvent", function(_, event, arg1, ...)
     if event == "ADDON_LOADED" then
@@ -873,30 +900,21 @@ events:SetScript("OnEvent", function(_, event, arg1, ...)
     elseif event == "PLAYER_LOGIN" or event == "PLAYER_ENTERING_WORLD" then
         BuildFrame()
         XP:Refresh()
-    elseif event == "PLAYER_TARGET_CHANGED" then
-        CaptureTargetLevel()
-    elseif event == "COMBAT_LOG_EVENT_UNFILTERED" then
-        local subevent, destName
-        if type(CombatLogGetCurrentEventInfo) == "function" then
-            local values = { pcall(CombatLogGetCurrentEventInfo) }
-            if values[1] then subevent, destName = values[3], values[10] end
-        else
-            local legacyArgs = { ... }
-            subevent, destName = legacyArgs[1], legacyArgs[8]
-        end
-        if subevent == "UNIT_DIED" and destName and type(UnitName) == "function" then
-            local nameOK, targetName = pcall(UnitName, "target")
-            if nameOK and targetName == destName then
-                CaptureTargetLevel()
-                if XP.lastTargetLevel then XP.pendingCombatXP = { level = XP.lastTargetLevel, at = Now() } end
-            end
-        end
     elseif event == "UNIT_AURA" and arg1 == "player" then
         XP:Refresh()
     elseif event == "PLAYER_LEVEL_UP" then
         UpdateSettingsRows()
         XP:Refresh()
-    elseif event == "PLAYER_XP_UPDATE" or event == "UPDATE_EXHAUSTION" then
+    elseif event == "PLAYER_XP_UPDATE" then
+        -- Capture the current dead target on the ordinary XP event. Avoid both
+        -- target-change and combat-log listeners introduced in 1.0.10; the XP
+        -- update itself is enough to learn when the client exposes the dead unit.
+        if DB().autoLearnMobXP and TargetIsDead() then
+            CaptureTargetLevel()
+            if XP.lastTargetLevel then XP.pendingCombatXP = { level = XP.lastTargetLevel, at = Now() } end
+        end
+        XP:Refresh()
+    elseif event == "UPDATE_EXHAUSTION" then
         XP:Refresh()
     end
 end)

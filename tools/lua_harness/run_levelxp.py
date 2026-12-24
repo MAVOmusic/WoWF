@@ -16,6 +16,8 @@ mockRestedXP = 0
 GetXPExhaustion = function() return mockRestedXP end
 mockPlayerLevel = 39
 mockTargetLevel = 39
+mockTargetDead = false
+UnitIsDeadOrGhost = function(unit) return unit == "target" and mockTargetDead end
 UnitXP = function() return mockXP end
 UnitXPMax = function() return 20000 end
 UnitLevel = function(unit) if unit == "player" then return mockPlayerLevel elseif unit == "target" then return mockTargetLevel end end
@@ -75,7 +77,10 @@ function CreateFrame(kind, name, parent, template)
         width = 0, height = 0, shown = false, scripts = {},
         textureCount = 0, fontStringCount = 0, fontStrings = {},
     }
-    function frame:RegisterEvent(...) end
+    function frame:RegisterEvent(event)
+        self.registeredEvents = self.registeredEvents or {}
+        self.registeredEvents[event] = true
+    end
     function frame:SetScript(name, callback) self.scripts[name] = callback end
     function frame:CreateTexture(...) return newTexture(self) end
     function frame:CreateFontString(...) return newFontString(self) end
@@ -156,6 +161,8 @@ def main() -> None:
         assert actual == expected, f"{current}/{maximum}: {actual!r} != {expected!r}"
 
     events = lua.globals().MockFrameList[1]
+    assert events.registeredEvents["COMBAT_LOG_EVENT_UNFILTERED"] is None, "Level XP must avoid the 1.0.10 combat-log subscription"
+    assert events.registeredEvents["PLAYER_TARGET_CHANGED"] is None, "Level XP must avoid the 1.0.10 target-change subscription"
     events.scripts.OnEvent(events, "ADDON_LOADED", "MavoAddondon")
     events.scripts.OnEvent(events, "PLAYER_LOGIN")
     hud = lua.globals().LevelXP.frame
@@ -182,12 +189,17 @@ def main() -> None:
     assert xp.percentText.fontSize < initial_percent_size, "percentage text should shrink with the frame"
     assert xp.remainingText.fontSize < initial_percent_size, "remaining XP text should shrink with the frame"
     assert xp.remainingText.width <= 260, "summary text must stay inside the combined frame"
-    assert xp.percentText.fontFlags == "OUTLINE", "percentage should use bold outlined text"
-    assert xp.percentText.justifyH == "CENTER" and xp.remainingText.justifyH == "CENTER", "summary lines should be centered"
+    assert xp.percentText.fontFlags == "", "percentage glyphs should have no outline unless Well Fed is active"
+    assert xp.remainingText.fontFlags == "OUTLINE", "remaining XP text should be bold"
+    assert xp.percentText.justifyH == "LEFT" and xp.remainingText.justifyH == "RIGHT", "summary values should share one line with aligned edges"
+    assert xp.percentText.point[1] == "TOPLEFT" and xp.remainingText.point[1] == "TOPRIGHT" and xp.percentText.point[5] == xp.remainingText.point[5], "percentage and XP left must occupy the same row"
+    assert [xp.remainingText.color[i] for i in range(1, 5)] == [1.0, 0.82, 0.24, 1], "XP left should be bold yellow"
+    assert [xp.percentOutlineTexts[1].color[i] for i in range(1, 5)] == [1.0, 0.78, 0.08, 1], "food outline layers should use yellow glyphs"
     assert xp.percentText.color[1] > xp.percentText.color[2], "no-rested percentage should use light purple"
-    assert not xp.foodOutline.shown, "the yellow food indicator outline should be off without Well Fed"
+    assert all(not xp.percentOutlineTexts[i].shown for i in range(1, 9)), "the percentage glyph outline should be off without Well Fed"
+    assert xp.percentText.fontFlags == "", "the percentage should have no text outline when food is inactive"
     assert hud.textureCount >= 7, "HUD frame should own its background, border, and progress textures"
-    assert hud.fontStringCount == 2, "main XP bar should omit the redundant title and XP button labels"
+    assert hud.fontStringCount == 10, "main HUD should contain summary text plus eight food-only glyph-outline layers"
     assert xp.forecastFrame.height < old_forecast_height, "forecast bar should resize with the unified XP panel"
     assert xp.forecastFrame.point[1] == "TOPLEFT", "forecast should be inside the main XP frame"
     assert xp.forecastTitle.value == "Mobs to level"
@@ -238,32 +250,31 @@ def main() -> None:
     assert xp.foodBonusActive is True, "Well Fed should be detected even when its tooltip describes only stat effects"
     assert xp.forecastRows[1].count.value == "59 mobs", "detected food bonus should lower the required mob count"
     assert "detected" in xp.foodBonusLabel.value, "settings should report the detected buff, without a manual toggle"
-    assert [xp.percentText.color[i] for i in range(1, 5)] == [0.78, 0.64, 1.0, 1] and xp.foodOutline.shown, "food-only state should use purple text with a yellow outline"
+    assert [xp.percentText.color[i] for i in range(1, 5)] == [0.78, 0.64, 1.0, 1] and all(xp.percentOutlineTexts[i].shown for i in range(1, 9)), "food-only state should use purple text with a yellow glyph outline"
 
     lua.globals().mockRestedXP = 5000
     events.scripts.OnEvent(events, "UPDATE_EXHAUSTION")
     assert xp.restedXPActive is True and [xp.percentText.color[i] for i in range(1, 5)] == [0.58, 0.84, 1.0, 1], "rested plus food should use blue text"
-    assert xp.foodOutline.shown, "rested plus food should retain the yellow outline"
+    assert all(xp.percentOutlineTexts[i].shown for i in range(1, 9)), "rested plus food should retain the yellow glyph outline"
 
     lua.globals().mockRestedXP = 0
     events.scripts.OnEvent(events, "UPDATE_EXHAUSTION")
-    assert [xp.percentText.color[i] for i in range(1, 5)] == [0.78, 0.64, 1.0, 1] and xp.foodOutline.shown, "food-only state should return to purple with yellow outline"
+    assert [xp.percentText.color[i] for i in range(1, 5)] == [0.78, 0.64, 1.0, 1] and all(xp.percentOutlineTexts[i].shown for i in range(1, 9)), "food-only state should return to purple with yellow glyph outline"
 
     lua.globals().mockXPFoodActive = False
     events.scripts.OnEvent(events, "UNIT_AURA", "player")
-    assert [xp.percentText.color[i] for i in range(1, 5)] == [0.78, 0.64, 1.0, 1] and not xp.foodOutline.shown, "no rested XP and no food should be purple without outline"
+    assert [xp.percentText.color[i] for i in range(1, 5)] == [0.78, 0.64, 1.0, 1] and not any(xp.percentOutlineTexts[i].shown for i in range(1, 9)), "no rested XP and no food should be purple without outline"
 
     lua.globals().mockRestedXP = 5000
     events.scripts.OnEvent(events, "UPDATE_EXHAUSTION")
-    assert [xp.percentText.color[i] for i in range(1, 5)] == [0.58, 0.84, 1.0, 1] and not xp.foodOutline.shown, "rested-only state should be blue without outline"
+    assert [xp.percentText.color[i] for i in range(1, 5)] == [0.58, 0.84, 1.0, 1] and not any(xp.percentOutlineTexts[i].shown for i in range(1, 9)), "rested-only state should be blue without outline"
 
     lua.globals().mockXPFoodActive = True
     events.scripts.OnEvent(events, "UNIT_AURA", "player")
-    events.scripts.OnEvent(events, "PLAYER_TARGET_CHANGED")
-    events.scripts.OnEvent(events, "COMBAT_LOG_EVENT_UNFILTERED")
+    lua.globals().mockTargetDead = True
     lua.globals().mockXP = 12432
     events.scripts.OnEvent(events, "PLAYER_XP_UPDATE")
-    assert xp.GetMobXP(39, 39) == 83, "XP gain should auto-learn base XP after normalizing the detected food bonus"
+    assert xp.GetMobXP(39, 39) == 83, "XP gain on a dead target should auto-learn base XP after normalizing the detected food bonus"
     xp.settingsCloseButton.scripts.OnClick(xp.settingsCloseButton)
     assert not panel.shown, "settings panel close button should hide the panel"
     lua.globals().mockPlayerLevel = 40
