@@ -40,7 +40,7 @@ def main() -> int:
     lua = lupa.LuaRuntime(unpack_returned_tuples=True)
     lua.execute(STUB.read_text(encoding="utf-8"))
     harness = lua.globals().Harness
-    harness.addonVersion = "1.0.12"
+    harness.addonVersion = "1.0.13"
 
     def slot_click(name, button="RightButton"):
         """Click a slot button the way the client does: the mouse event first, then the click.
@@ -71,7 +71,7 @@ def main() -> int:
                       " return chunk(ns, nil) end")
     toc_text = (ADDON / "MavoAddondon.toc").read_text(encoding="utf-8")
     check("addon metadata publishes the Mavo Addondon title", "## Title: Mavo Addondon" in toc_text)
-    check("feature update uses semantic patch version 1.0.12", "## Version: 1.0.12" in toc_text)
+    check("feature update uses semantic patch version 1.0.13", "## Version: 1.0.13" in toc_text)
     check("Checker is bundled in the unified addon load list", "\nChecker.lua\n" in toc_text)
 
     print("Load")
@@ -398,6 +398,13 @@ CheckerDB.items = Harness.checkerItemsBefore
           "bank slots:" in text.lower(), text[-500:])
     check("/wr diag explains the blocked-event watcher is disabled", "blocked-action watcher:" in text.lower(),
           text[-400:])
+    check("/wr diag does not pretend the popup reveals the protected callsite",
+          "blocked callsite:" in text.lower() and "mavoaddondon" in text.lower() and "hides the protected function" in text.lower(), text[-500:])
+    harness.ResetChat(harness)
+    lua.execute('SlashCmdList["WARROOM"]("taint")')
+    taint_help = harness.GetChatText(harness)
+    check("/wr taint gives reproducible client log steps", "/console taintlog 2" in taint_help.lower() and
+          "logs/taint.log" in taint_help.lower() and "blocked function" in taint_help.lower(), taint_help)
     check("/wr diag names the secure edge and both attribute pairs",
           "use item:" in text.lower() and "rightbuttondown+up" in text.lower() and
           "type/type2=macro" in text.lower(), text[-900:])

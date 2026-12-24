@@ -4,17 +4,17 @@
 > It is not a summary of the code — it is the memory of *why* the repo exists.
 > Never delete entries. Append, then correct.
 
-Last updated: **2026-12-03** · Repo version: **v0.7.64 candidate** · Mavo Addondon **1.0.12** is the current renamed, unified package. Checker is bundled inside; the standalone Checker addon is optional. Legacy WarRoom saved variables and `/wr` commands remain compatible.
+Last updated: **2026-12-03** · Repo version: **v0.7.65 candidate** · Mavo Addondon **1.0.13** is the current renamed, unified package. Checker is bundled inside; the standalone Checker addon is optional. Legacy WarRoom saved variables and `/wr` commands remain compatible.
 
-### Current Mavo Addondon acceptance state (1.0.12 candidate)
+### Current Mavo Addondon acceptance state (1.0.13 candidate)
 
 - The `MavoAddondon` folder/package replaces the old `WarRoom` install. Remove or disable the old folder before installing the renamed package to avoid loading both copies; saved settings are retained.
 - Personal Bank layout is compact: bank slots and footer, divider, backpack slots, then the original money-left/backpack-free-right footer; slot buttons resize to fit.
 - Guild Bank opens the shared pane with accessible tabs and secure native-handler right-click deposits/withdrawals. Auctionator completion refreshes Checker immediately with a `Finished processing … items` chat fallback.
-- Verification: WarRoom **703/703**, standalone Checker **57/57**, Level XP **6/6**, Forever Companion **52/52** in headless simulations. Live-client popup removal, UI layout, food-buff detection, and farm ranking still require in-game validation.
-- Level XP has a styled sidecar on the right, a draggable/closable settings panel, an XP Settings entry in the main panel, and tooltip-based +5% food-buff detection. Gold farms are ranked using the live level, limited to the bundled reference bands.
-- The startup block popup came from subscribing to protected `ADDON_ACTION_BLOCKED` / `ADDON_ACTION_FORBIDDEN` events. That subscription is removed; `/wr diag` explains why the watcher is disabled.
-- Current archive: `release/MavoAddondon-1.0.12.zip` · SHA-256 `44a77c0e60ac5c124bcf9e8269fde278a456ecec77a283cc8e062b776d4f6589`; `release/WarRoom-0.6.3.zip` is historical, while `release/Checker-0.2.5.zip` is the optional standalone Checker package.
+- Verification: WarRoom **705/705**, standalone Checker **57/57**, Level XP **6/6**, Forever Companion **52/52** in headless simulations. Combined HUD colors/layout and the blocked-action callsite still need live-client validation.
+- Level XP uses one panel for centered percent/remaining XP and five styled mob estimates; the percentage is blue with rested XP and purple without it. An active Well Fed aura adds a yellow outline; forecasts use silver counts and green-to-yellow level colors.
+- The generic blocked-action popup identifies Mavo Addondon but does not reveal the protected function. The earlier watcher removal did not establish the root cause. `/wr taint` guides capturing `Logs/taint.log`; the exact callsite is pending those client log lines.
+- Current archive: `release/MavoAddondon-1.0.13.zip` · SHA-256 `1f7bf9efe2166cbbc5a6cbcfc2b7460ff0e33ce05ff81e50efd1c083c0f8fd97`; `release/WarRoom-0.6.3.zip` is historical, while `release/Checker-0.2.5.zip` is the optional standalone Checker package.
 
 ### Historical WarRoom acceptance state (0.5.34)
 
