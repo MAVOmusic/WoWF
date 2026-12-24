@@ -35,12 +35,9 @@ local XP = {
     settingsRows = {},
     settingsCloseButton = nil,
     lastXPState = nil,
-    pendingCombatXP = nil,
+    pendingTargetXP = nil,
     lastTargetLevel = nil,
-    targetLevelByGUID = {},
-    currentTrackedTargetGUID = nil,
-    xpUpdateContext = nil,
-    recentXPUpdate = nil,
+    lastXPUpdateState = nil,
 }
 _G.LevelXP = XP
 _G.WarRoomXP = XP
@@ -650,32 +647,24 @@ local function TargetIsDead()
     return ok and dead and true or false
 end
 
-local function TargetGUID()
-    if type(UnitGUID) ~= "function" then return nil end
-    local ok, guid = pcall(UnitGUID, "target")
-    if ok then return guid end
-    return nil
-end
-
 local LearnXPFromGain
 
-local function CaptureTargetXPContext(mobLevel, targetGUID)
+local function CaptureTargetXPContext(mobLevel)
     if not mobLevel then
         CaptureTargetLevel()
         mobLevel = XP.lastTargetLevel
     end
     if not mobLevel then return nil end
-    if targetGUID == nil then targetGUID = TargetGUID() end
     local previous = XP.lastXPState or {}
     XP.foodBonusActive = DetectXPFoodBonus()
-    local restedBefore = SafeNumber(previous.rested)
+    local restedBefore = XP.lastXPUpdateState and SafeNumber(XP.lastXPUpdateState.rested)
+    if restedBefore == nil then restedBefore = SafeNumber(previous.rested) end
     local liveRested = RestedPool()
     if liveRested ~= nil and (restedBefore == nil or liveRested > restedBefore) then
         restedBefore = liveRested
     end
     return {
         level = mobLevel,
-        targetGUID = targetGUID,
         playerLevel = previous.playerLevel or PlayerLevel(),
         restedBefore = restedBefore,
         restedActive = restedBefore ~= nil and restedBefore > 0 or false,
@@ -684,89 +673,17 @@ local function CaptureTargetXPContext(mobLevel, targetGUID)
     }
 end
 
-local function CapturePendingTargetXP(mobLevel, targetGUID)
+local function CapturePendingTargetXP(mobLevel)
     if not DB().autoLearnMobXP then return end
-    local context = CaptureTargetXPContext(mobLevel, targetGUID)
-    if not context then return end
-    local existing = XP.pendingCombatXP
-    if existing and existing.level == context.level and existing.targetGUID == context.targetGUID
-        and (context.at - existing.at) <= 8 then
-        return
-    end
-    XP.pendingCombatXP = context
-end
-
-local function RememberCurrentTargetLevel()
-    local targetGUID = TargetGUID()
-    if not targetGUID then return end
-    local now = Now()
-    local entry
-    local readOK
-    readOK, entry = pcall(function() return XP.targetLevelByGUID[targetGUID] end)
-    if readOK and entry then
-        entry.seenAt = now
-        XP.currentTrackedTargetGUID = targetGUID
-        return
-    end
-    CaptureTargetLevel()
-    if not XP.lastTargetLevel then return end
-    local saved = { level = XP.lastTargetLevel, seenAt = now }
-    local saveOK = pcall(function() XP.targetLevelByGUID[targetGUID] = saved end)
-    if saveOK then XP.currentTrackedTargetGUID = targetGUID end
-    for guid, record in pairs(XP.targetLevelByGUID) do
-        if not record or (now - (record.seenAt or 0)) > 120 then
-            XP.targetLevelByGUID[guid] = nil
-        end
-    end
-end
-
-local function CombatLogDeathMatchesTarget(destGUID)
-    local targetGUID = TargetGUID()
-    local ok, matches = pcall(function()
-        return targetGUID ~= nil and destGUID ~= nil and targetGUID == destGUID
-    end)
-    return ok and matches or false
-end
-
-local function RecentXPMatchesTarget(recent, targetGUID)
-    if not recent or not recent.context or not targetGUID or (Now() - recent.at) > 5 then return false end
-    local ok, matches = pcall(function() return recent.context.targetGUID == targetGUID end)
-    return ok and matches or false
-end
-
-local function CaptureCombatLogDeath()
-    if not DB().autoLearnMobXP or type(CombatLogGetCurrentEventInfo) ~= "function" then return end
-    RememberCurrentTargetLevel()
-    local ok, timestamp, subevent, hideCaster, sourceGUID, sourceName, sourceFlags,
-        sourceRaidFlags, destGUID = pcall(CombatLogGetCurrentEventInfo)
-    local deathCheckOK, isDeath = pcall(function()
-        return subevent == "UNIT_DIED" or subevent == "UNIT_DESTROYED"
-    end)
-    if not ok or not deathCheckOK or not isDeath then return end
-    local recent = XP.recentXPUpdate
-    if RecentXPMatchesTarget(recent, destGUID) then
-        XP.pendingCombatXP = recent.context
-        XP.recentXPUpdate = nil
-        LearnXPFromGain(recent.gained, recent.restedUsed)
-        XP:Refresh()
-        return
-    end
-    local level
-    if CombatLogDeathMatchesTarget(destGUID) then
-        CaptureTargetLevel()
-        level = XP.lastTargetLevel
-    else
-        local readOK, entry = pcall(function() return XP.targetLevelByGUID[destGUID] end)
-        if readOK and entry then level = entry.level end
-    end
-    if level then CapturePendingTargetXP(level, destGUID) end
+    local context = CaptureTargetXPContext(mobLevel)
+    if context then XP.pendingTargetXP = context end
 end
 
 LearnXPFromGain = function(gained, restedUsed)
     local db = DB()
-    local pending = XP.pendingCombatXP
+    local pending = XP.pendingTargetXP
     if not gained or gained <= 0 or not pending then return end
-    XP.pendingCombatXP = nil
+    XP.pendingTargetXP = nil
     if not db.autoLearnMobXP then return end
     if (Now() - pending.at) > 8 then return end
     local playerLevel = pending.playerLevel or PlayerLevel()
@@ -852,27 +769,21 @@ function XP:Refresh()
         return
     end
     current = math.max(0, math.min(current, maximum))
-    if self.lastXPState then
+    local gainBaseline = self.lastXPUpdateState or self.lastXPState
+    if gainBaseline then
         local gained
-        if self.lastXPState.maximum == maximum and current > self.lastXPState.current then
-            gained = current - self.lastXPState.current
-        elseif maximum > self.lastXPState.maximum and current >= 0 then
-            gained = (self.lastXPState.maximum - self.lastXPState.current) + current
+        if gainBaseline.maximum == maximum and current > gainBaseline.current then
+            gained = current - gainBaseline.current
+        elseif maximum > gainBaseline.maximum and current >= 0 then
+            gained = (gainBaseline.maximum - gainBaseline.current) + current
         end
         if gained and gained > 0 then
             local restedUsed
-            if self.lastXPState.rested ~= nil and rested ~= nil then
-                restedUsed = math.max(0, self.lastXPState.rested - rested)
+            if gainBaseline.rested ~= nil and rested ~= nil then
+                restedUsed = math.max(0, gainBaseline.rested - rested)
             end
-            if self.pendingCombatXP then
+            if self.pendingTargetXP then
                 LearnXPFromGain(gained, restedUsed)
-            elseif self.xpUpdateContext and self.xpUpdateContext.targetGUID then
-                self.recentXPUpdate = {
-                    context = self.xpUpdateContext,
-                    gained = gained,
-                    restedUsed = restedUsed,
-                    at = Now(),
-                }
             end
         end
     end
@@ -1107,12 +1018,22 @@ local function HandleCommand(message)
     end
 end
 
+local function StoreXPUpdateBaseline()
+    local state = XP.lastXPState
+    if not state then return end
+    XP.lastXPUpdateState = {
+        current = state.current,
+        maximum = state.maximum,
+        rested = state.rested,
+        playerLevel = state.playerLevel,
+    }
+end
+
 local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
 events:RegisterEvent("PLAYER_XP_UPDATE")
-events:RegisterEvent("COMBAT_LOG_EVENT_UNFILTERED")
 events:RegisterEvent("PLAYER_LEVEL_UP")
 events:RegisterEvent("UPDATE_EXHAUSTION")
 events:RegisterEvent("UNIT_AURA")
@@ -1122,28 +1043,31 @@ events:SetScript("OnEvent", function(_, event, arg1, ...)
     elseif event == "PLAYER_LOGIN" or event == "PLAYER_ENTERING_WORLD" then
         BuildFrame()
         XP:Refresh()
+        StoreXPUpdateBaseline()
     elseif event == "UNIT_AURA" and arg1 == "player" then
         XP:Refresh()
     elseif event == "PLAYER_LEVEL_UP" then
         UpdateSettingsRows()
         XP:Refresh()
-    elseif event == "COMBAT_LOG_EVENT_UNFILTERED" then
-        -- The target-death record arrives before XP updates on many clients;
-        -- snapshot its level and bonus state so later updates can be attributed
-        -- even if the target's dead flag is not ready during PLAYER_XP_UPDATE.
-        CaptureCombatLogDeath()
     elseif event == "PLAYER_XP_UPDATE" then
-        XP.recentXPUpdate = nil
-        local targetContext = CaptureTargetXPContext()
-        -- Keep a fallback for clients without accessible combat-log details.
-        if TargetIsDead() then
-            CapturePendingTargetXP()
-            targetContext = XP.pendingCombatXP or targetContext
-        end
-        XP.xpUpdateContext = targetContext
+        -- Learn only when the current target is already reported dead. This
+        -- avoids combat-log subscriptions and does not guess about off-target kills.
+        if TargetIsDead() then CapturePendingTargetXP() end
         XP:Refresh()
-        XP.xpUpdateContext = nil
+        StoreXPUpdateBaseline()
     elseif event == "UPDATE_EXHAUSTION" then
+        local rested = RestedPool()
+        local currentXP
+        if type(UnitXP) == "function" then
+            local ok, value = pcall(UnitXP, "player")
+            if ok then currentXP = SafeNumber(value) end
+        end
+        -- UPDATE_EXHAUSTION can arrive after XP has already advanced but
+        -- before PLAYER_XP_UPDATE. Preserve the prior-event baseline then.
+        if rested ~= nil and XP.lastXPUpdateState
+            and currentXP == XP.lastXPUpdateState.current then
+            XP.lastXPUpdateState.rested = rested
+        end
         XP:Refresh()
     end
 end)

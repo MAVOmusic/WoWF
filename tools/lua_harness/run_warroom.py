@@ -71,7 +71,7 @@ def main() -> int:
                       " return chunk(ns, nil) end")
     toc_text = (ADDON / "MavoAddondon.toc").read_text(encoding="utf-8")
     check("addon metadata publishes the Mavo Addondon title", "## Title: Mavo Addondon" in toc_text)
-    check("feature update uses semantic patch version 1.0.22", "## Version: 1.0.22" in toc_text)
+    check("feature update uses semantic patch version 1.0.23", "## Version: 1.0.23" in toc_text)
     check("Checker is bundled in the unified addon load list", "\nChecker.lua\n" in toc_text)
 
     print("Load")
@@ -398,11 +398,11 @@ CheckerDB.items = Harness.checkerItemsBefore
           "bank slots:" in text.lower(), text[-500:])
     check("/wr diag explains the blocked-event watcher is disabled", "blocked-action watcher:" in text.lower(),
           text[-400:])
-    check("/wr diag describes read-only target-death XP attribution without claiming popup causation",
-          "xp attribution:" in text.lower() and "read-only combat-log target-death" in text.lower() and
-          "not a confirmed cause or fix" in text.lower() and "/wr taint" in text.lower(), text[-700:])
-    check("/wr diag does not pretend the popup reveals the protected callsite",
-          "blocked callsite:" in text.lower() and "mavoaddondon" in text.lower() and "hides the protected function" in text.lower(), text[-500:])
+    check("/wr diag describes current-target-only XP attribution after removing the taint-logged listener",
+          "xp attribution:" in text.lower() and "combat-log listener removed" in text.lower() and
+          "only runs when already reported dead" in text.lower() and "off-target" in text.lower(), text[-700:])
+    check("/wr diag names the logged registration and asks for a fresh verification log",
+          "blocked callsite:" in text.lower() and "levelxp.lua" in text.lower() and "new client log" in text.lower(), text[-500:])
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("taint")')
     taint_help = harness.GetChatText(harness)

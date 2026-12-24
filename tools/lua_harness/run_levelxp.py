@@ -170,7 +170,7 @@ def main() -> None:
         assert actual == expected, f"{current}/{maximum}: {actual!r} != {expected!r}"
 
     events = lua.globals().MockFrameList[1]
-    assert events.registeredEvents["COMBAT_LOG_EVENT_UNFILTERED"] is True, "Level XP should capture target death before the XP update event"
+    assert events.registeredEvents["COMBAT_LOG_EVENT_UNFILTERED"] is None, "Level XP must not subscribe to the event identified in the blocked-action taint log"
     assert events.registeredEvents["PLAYER_TARGET_CHANGED"] is None, "Level XP must avoid the 1.0.10 target-change subscription"
     events.scripts.OnEvent(events, "ADDON_LOADED", "MavoAddondon")
     assert lua.globals().LevelXP.GetMobXP(40, 39) is None and lua.globals().LevelXP.GetMobXP(41, 39) is None, "upgrade should clear old zero and positive XP presets to unknown for a clean learning pass"
@@ -312,27 +312,20 @@ def main() -> None:
     lua.globals().mockXPFoodActive = True
     events.scripts.OnEvent(events, "UNIT_AURA", "player")
     lua.globals().mockRestedXP = 0
+    events.scripts.OnEvent(events, "UPDATE_EXHAUSTION")
     xp.Refresh(xp)
+    lua.globals().mockTargetLevel = 39
     lua.globals().mockTargetDead = True
-    lua.globals().mockTargetGUID = "not-the-dead-mob"
-    events.scripts.OnEvent(events, "COMBAT_LOG_EVENT_UNFILTERED")
-    assert xp.pendingCombatXP is None, "combat-log deaths for other units must not be attributed to the target"
-    lua.globals().mockTargetGUID = "dst"
-    events.scripts.OnEvent(events, "COMBAT_LOG_EVENT_UNFILTERED")
-    assert xp.pendingCombatXP and xp.pendingCombatXP.level == 39, "a matching combat-log death should queue the target level"
-    lua.globals().mockTargetDead = False  # Combat-log UNIT_DIED can beat UnitIsDeadOrGhost.
-    lua.globals().mockXP = 12432
+    lua.globals().mockXP = 12432  # 83 base XP with the 5% food bonus.
     events.scripts.OnEvent(events, "PLAYER_XP_UPDATE")
-    assert xp.GetMobXP(39, 39) == 83, "XP gain on a dead target should auto-learn base XP after normalizing the detected food bonus"
+    assert xp.GetMobXP(39, 39) == 83, "dead current-target XP updates should auto-learn after normalizing food bonus"
+
     lua.globals().mockTargetLevel = 40
-    lua.globals().mockRestedXP = 0
+    lua.globals().mockTargetDead = False
     xp.Refresh(xp)
-    lua.globals().mockXP = 12519  # 83 base XP with Well Fed
-    lua.globals().mockTargetDead = False  # XP_UPDATE may precede the combat-log death record.
+    lua.globals().mockXP = 12519
     events.scripts.OnEvent(events, "PLAYER_XP_UPDATE")
-    assert xp.GetMobXP(40, 39) == 530, "an XP update without matching death attribution must not overwrite the manual value"
-    events.scripts.OnEvent(events, "COMBAT_LOG_EVENT_UNFILTERED")
-    assert xp.GetMobXP(40, 39) == 83, "a later matching death record should finalize the pending measured XP gain"
+    assert xp.GetMobXP(40, 39) == 530, "XP gains without a confirmed dead current target must not replace the existing manual estimate"
     xp.settingsCloseButton.scripts.OnClick(xp.settingsCloseButton)
     assert not panel.shown, "settings panel close button should hide the panel"
     lua.globals().mockPlayerLevel = 40
@@ -340,23 +333,23 @@ def main() -> None:
     assert xp.forecastRows[1].label.value == "Level 38", "forecast band should recenter after leveling"
     lua.globals().mockXP = 12345
     lua.globals().mockRestedXP = 5000
+    events.scripts.OnEvent(events, "UPDATE_EXHAUSTION")
     xp.Refresh(xp)
+    events.scripts.OnEvent(events, "PLAYER_XP_UPDATE")  # Establish the test's fresh award baseline.
     xp.SetMobXP(40, 4, 40)  # Deliberately incorrect manual test value.
     xp.SetMobXP(41, 5, 40)
     xp.ShowSettings(xp)
     lua.globals().mockTargetLevel = 40
     lua.globals().mockTargetDead = True
-    events.scripts.OnEvent(events, "COMBAT_LOG_EVENT_UNFILTERED")
-    lua.globals().mockXP = 13458  # 530 base XP, doubled by rested XP, plus 5% food
+    lua.globals().mockXP = 13458  # 530 base XP, doubled by rested XP, plus 5% food.
     lua.globals().mockRestedXP = 4470
     events.scripts.OnEvent(events, "UPDATE_EXHAUSTION")  # Pool refresh may precede PLAYER_XP_UPDATE.
     events.scripts.OnEvent(events, "PLAYER_XP_UPDATE")
-    assert xp.GetMobXP(40, 40) == 530, "auto-learn should replace an incorrect manual value and remove rested XP plus the 5% food bonus"
+    assert xp.GetMobXP(40, 40) == 530, f"auto-learn should replace incorrect manual value; got {xp.GetMobXP(40, 40)!r}"
     assert xp.settingsRows[3].input.GetText(xp.settingsRows[3].input) == "530", "the open settings row should show the learned Level 40 XP"
     assert xp.forecastRows[3].count.value == "12 mobs", "the live Level 40 estimate should immediately appear in the forecast"
     lua.globals().mockTargetLevel = 41
-    events.scripts.OnEvent(events, "COMBAT_LOG_EVENT_UNFILTERED")
-    lua.globals().mockXP = 14621  # 554 base XP, doubled by rested XP, plus 5% food
+    lua.globals().mockXP = 14621  # 554 base XP, doubled by rested XP, plus 5% food.
     lua.globals().mockRestedXP = 3307  # Some clients report the full rested award as pool spent.
     events.scripts.OnEvent(events, "UPDATE_EXHAUSTION")
     events.scripts.OnEvent(events, "PLAYER_XP_UPDATE")
@@ -365,42 +358,17 @@ def main() -> None:
     assert xp.forecastRows[4].count.value == "10 mobs", "the live Level 41 estimate should immediately appear in the forecast"
     lua.globals().mockXPFoodActive = True
     events.scripts.OnEvent(events, "UNIT_AURA", "player")
+    lua.globals().mockTargetDead = False
     lua.globals().mockXP = 15000
     lua.globals().mockRestedXP = 5000
     xp.Refresh(xp)
+    events.scripts.OnEvent(events, "PLAYER_XP_UPDATE")  # Reset after test-only XP repositioning.
     lua.globals().mockTargetLevel = 42
-    lua.globals().mockTargetGUID = "no-rested-delta-guid"
     lua.globals().mockTargetDead = True
-    lua.globals().mockCombatLogSubevent = "UNIT_DIED"
-    lua.globals().mockCombatLogDestGUID = "no-rested-delta-guid"
-    events.scripts.OnEvent(events, "COMBAT_LOG_EVENT_UNFILTERED")
     lua.globals().mockXP = 15556  # 530 base XP plus 5% food; pool stays unchanged.
     events.scripts.OnEvent(events, "UPDATE_EXHAUSTION")
     events.scripts.OnEvent(events, "PLAYER_XP_UPDATE")
     assert xp.GetMobXP(42, 40) == 530, f"unchanged rested pool should not halve XP; got {xp.GetMobXP(42, 40)!r}"
-
-    lua.globals().mockXPFoodActive = False
-    events.scripts.OnEvent(events, "UNIT_AURA", "player")
-    lua.globals().mockXP = 15000
-    lua.globals().mockRestedXP = 200
-    xp.Refresh(xp)
-    lua.globals().mockTargetLevel = 43
-    lua.globals().mockTargetGUID = "fleeing-mob-guid"
-    lua.globals().mockTargetDead = False
-    lua.globals().mockCombatLogSubevent = "SWING_DAMAGE"
-    lua.globals().mockCombatLogDestGUID = "other-combatant"
-    events.scripts.OnEvent(events, "COMBAT_LOG_EVENT_UNFILTERED")  # Cache its level while it is targeted.
-    lua.globals().mockTargetGUID = "new-target-guid"
-    lua.globals().mockTargetLevel = 42
-    lua.globals().mockCombatLogSubevent = "UNIT_DIED"
-    lua.globals().mockCombatLogDestGUID = "fleeing-mob-guid"
-    events.scripts.OnEvent(events, "COMBAT_LOG_EVENT_UNFILTERED")  # Death after target changed.
-    assert xp.pendingCombatXP and xp.pendingCombatXP.level == 43, "a cached fleeing mob death should retain its original level after the target changes"
-    lua.globals().mockXP = 15800  # 600 base XP plus 200 rested XP, without food
-    lua.globals().mockRestedXP = 0
-    events.scripts.OnEvent(events, "UPDATE_EXHAUSTION")
-    events.scripts.OnEvent(events, "PLAYER_XP_UPDATE")
-    assert xp.GetMobXP(43, 40) == 600, "auto-learn should attribute an off-target death and subtract a partial rested award"
 
     print(f"LevelXP: {len(cases)}/{len(cases)} formatting checks + estimate math, settings, auto-learn, food bonus, and resizable HUD passed (simulation only)")
 
