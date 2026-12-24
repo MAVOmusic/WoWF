@@ -5,6 +5,20 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.66 — 2026-12-03 — "Mavo Addondon 1.0.14: glyph outline and event bisect"
+
+**Status:** simulation checks pass; removing the 1.0.10-added target-change/combat-log subscriptions is a version-correlated candidate, not live-confirmed · **Addon:** Mavo Addondon 1.0.14
+**Package:** `release/MavoAddondon-1.0.14.zip` · SHA-256 `54be8649084a35db2035b88f21be3a30be5e6cafd4777b89651ba07b3f274829`
+
+### Changed
+- Align percentage and XP left on one line; bold yellow XP left. Replace the rectangle food badge with a true glyph outline around the percentage.
+- Compare 1.0.9/1.0.10 archives and remove LevelXP's newly introduced target-change and combat-log subscriptions; retain limited learning from XP updates when the selected target is dead.
+
+### Verification
+- WarRoom 706/706, Checker 57/57, Forever Companion 52/52, Level XP 6/6 simulated checks pass. Popup-source and layout confirmation still need the client.
+
+---
+
 ## v0.7.65 — 2026-12-03 — "Mavo Addondon 1.0.13: unified XP HUD and taint diagnostics"
 
 **Status:** harness simulations pass; screenshot's blocked action remains unroot-caused until the client's taint log is available · **Addon:** Mavo Addondon 1.0.13

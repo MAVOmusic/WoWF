@@ -40,7 +40,7 @@ def main() -> int:
     lua = lupa.LuaRuntime(unpack_returned_tuples=True)
     lua.execute(STUB.read_text(encoding="utf-8"))
     harness = lua.globals().Harness
-    harness.addonVersion = "1.0.13"
+    harness.addonVersion = "1.0.14"
 
     def slot_click(name, button="RightButton"):
         """Click a slot button the way the client does: the mouse event first, then the click.
@@ -71,7 +71,7 @@ def main() -> int:
                       " return chunk(ns, nil) end")
     toc_text = (ADDON / "MavoAddondon.toc").read_text(encoding="utf-8")
     check("addon metadata publishes the Mavo Addondon title", "## Title: Mavo Addondon" in toc_text)
-    check("feature update uses semantic patch version 1.0.13", "## Version: 1.0.13" in toc_text)
+    check("feature update uses semantic patch version 1.0.14", "## Version: 1.0.14" in toc_text)
     check("Checker is bundled in the unified addon load list", "\nChecker.lua\n" in toc_text)
 
     print("Load")
@@ -398,6 +398,9 @@ CheckerDB.items = Harness.checkerItemsBefore
           "bank slots:" in text.lower(), text[-500:])
     check("/wr diag explains the blocked-event watcher is disabled", "blocked-action watcher:" in text.lower(),
           text[-400:])
+    check("/wr diag names the v1.0.10 target and combat-log subscriptions removed as candidates",
+          "xp block check:" in text.lower() and "target-change" in text.lower() and
+          "combat-log" in text.lower() and "1.0.10" in text, text[-700:])
     check("/wr diag does not pretend the popup reveals the protected callsite",
           "blocked callsite:" in text.lower() and "mavoaddondon" in text.lower() and "hides the protected function" in text.lower(), text[-500:])
     harness.ResetChat(harness)

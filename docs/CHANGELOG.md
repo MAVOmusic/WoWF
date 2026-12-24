@@ -9,6 +9,14 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — Mavo Addondon 1.0.14: glyph outline, compact summary, and event-bisect fix
+
+- `[investigation]` Compare the bundled 1.0.9 and 1.0.10 archives at the user's request: 1.0.10 first adds `PLAYER_TARGET_CHANGED` and `COMBAT_LOG_EVENT_UNFILTERED` subscriptions to LevelXP. Remove both as the strongest version-correlated candidates for the popup; this remains a hypothesis until tested in the live client/taint log.
+- `[level-xp]` Put percent and XP-left on one row; make XP-left bold yellow. Replace the food indicator's rectangle with actual yellow glyph outline layers around the percent text, enabled only while Well Fed is active.
+- `[learning]` Preserve opportunistic XP auto-learn from `PLAYER_XP_UPDATE` only when the current target is dead; neither 1.0.10-added target-change nor combat-log subscription remains in MavoAddondon.
+- `[test]` WarRoom 706/706, Checker 57/57, Forever Companion 52/52, Level XP 6/6 simulation checks pass; live popup and visual confirmation pending.
+- `[release]` `release/MavoAddondon-1.0.14.zip` · SHA-256 `54be8649084a35db2035b88f21be3a30be5e6cafd4777b89651ba07b3f274829`.
+
 ## 2026-12-03 — Mavo Addondon 1.0.13: unified XP HUD and taint diagnostics
 
 - `[correction]` The 1.0.12 removal of the blocked-action event watcher did not eliminate the generic Blizzard popup. The screenshot identifies Mavo Addondon but not the blocked callsite; do not attribute it to the removed event registration without the client taint log.
