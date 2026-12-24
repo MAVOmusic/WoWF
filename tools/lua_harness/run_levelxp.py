@@ -42,12 +42,15 @@ local function newTexture(owner)
 end
 local function newFontString(owner)
     local text = { owner = owner, shown = true }
-    function text:SetPoint(...) end
+    function text:SetPoint(...)
+        self.point = { ... }
+    end
+    function text:ClearAllPoints() self.point = nil end
     function text:SetFont(font, size, flags) self.fontSize = size end
     function text:SetWidth(value) self.width = value end
     function text:SetWordWrap(...) end
     function text:SetTextColor(red, green, blue, alpha) self.color = { red, green, blue, alpha } end
-    function text:SetJustifyH(...) end
+    function text:SetJustifyH(value) self.justifyH = value end
     function text:SetJustifyV(...) end
     function text:SetText(value) self.value = value end
     function text:Show() self.shown = true end
@@ -175,9 +178,11 @@ def main() -> None:
     assert lua.globals().WarRoomXPDB.hidden is False, "the HUD should be visible after the visibility migration"
     assert lua.globals().WarRoomXPDB.hudVersion == 13, "HUD migration should be marked complete"
     assert hud.fontStrings[2].value == "62% -"
-    assert hud.fontStrings[3].value == "(7,655 XP to level up)"
+    assert hud.fontStrings[3].value == "7,655 XP left"
 
     xp = lua.globals().LevelXP
+    assert xp.forecastRows[1].justifyH == "RIGHT", "per-level estimates should align in the right-hand column"
+    assert xp.forecastRows[1].point[1] == "TOPRIGHT", "estimate rows should anchor on the HUD's right edge"
     window = xp.LevelWindow(39)
     assert [window[i] for i in range(1, 6)] == [37, 38, 39, 40, 41]
     window40 = xp.LevelWindow(40)
@@ -187,6 +192,12 @@ def main() -> None:
     assert xp.KillsNeeded(100, 0, False) is None, "unknown XP should not make an estimate"
 
     hud.scripts.OnSizeChanged(hud)
+    old_last_row_y = xp.forecastRows[5].point[5]
+    hud.SetHeight(hud, 150)
+    hud.scripts.OnSizeChanged(hud)
+    assert xp.forecastRows[5].point[5] < old_last_row_y, "taller HUD should expand the right-column estimate spacing"
+    hud.SetHeight(hud, 112)
+    hud.scripts.OnSizeChanged(hud)
     xp.settingsButton.scripts.OnClick(xp.settingsButton)
     panel = xp.settingsFrame
     assert panel.shown, "settings gear should open the editable panel"
@@ -194,9 +205,9 @@ def main() -> None:
     level37.input.SetText(level37.input, "125")
     level37.input.scripts.OnEnterPressed(level37.input)
     assert xp.GetMobXP(37, 39) == 125, "Enter should save XP per mob level"
-    assert xp.forecastRows[1].value == "Level 37: 62 mobs", "forecast should show a rounded-up count"
+    assert xp.forecastRows[1].value == "37: 62 mobs", "forecast should show a rounded-up count in the right column"
     xp.foodBonusButton.scripts.OnClick(xp.foodBonusButton)
-    assert xp.forecastRows[1].value == "Level 37: 59 mobs", "food bonus should lower the required mob count"
+    assert xp.forecastRows[1].value == "37: 59 mobs", "food bonus should lower the required mob count"
 
     events.scripts.OnEvent(events, "PLAYER_TARGET_CHANGED")
     events.scripts.OnEvent(events, "COMBAT_LOG_EVENT_UNFILTERED")
@@ -205,7 +216,7 @@ def main() -> None:
     assert xp.GetMobXP(39, 39) == 83, "XP gain should auto-learn base XP after normalizing the active food bonus"
     lua.globals().mockPlayerLevel = 40
     xp.Refresh(xp)
-    assert str(xp.forecastRows[1].value).startswith("Level 38:"), "forecasts should recenter after leveling"
+    assert str(xp.forecastRows[1].value).startswith("38:"), "forecasts should recenter after leveling"
 
     print(f"LevelXP: {len(cases)}/{len(cases)} formatting checks + estimate math, settings, auto-learn, food bonus, and resizable HUD passed (simulation only)")
 

@@ -9,6 +9,14 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — Mavo Addondon 1.0.11: right-column Level XP layout
+
+- `[level-xp]` Move the five mob-level forecasts into a right-side column and keep remaining XP on the left. Reflow estimate rows and text sizes when the HUD is resized.
+- `[stability]` Remove the once-per-second XP/HUD polling loop; position and refresh the HUD on login, XP, level, target, and exhaustion events instead.
+- `[test]` Verify right-column alignment and resized row spacing. WarRoom 697/697, Checker 57/57, Forever Companion 52/52, and Level XP 6/6 simulation checks pass; package integrity and `git diff --check` pass. Live-client behavior remains unverified.
+- `[note]` No protected action call was found in Level XP's event/UI paths. The blocking popup's exact taint source cannot be identified without the client's taint log; the revised code removes recurring polling and avoids adding any protected actions.
+- `[release]` `release/MavoAddondon-1.0.11.zip` · SHA-256 `2db92972437844e3f4659f2c97d49046944b7ca28bcfcd2b6712af18b9667479`.
+
 ## 2026-12-03 — Mavo Addondon 1.0.10: Level XP mob forecast
 
 - `[level-xp]` Add five rounded-up kill estimates for mob levels two below through two above the player's current level, refreshed on XP changes. Save editable base XP per mob level per character and player level; optionally auto-learn the award from a matching target death, normalizing the active 5% food bonus and subtracting measured rested XP where the client exposes it.

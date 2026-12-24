@@ -5,6 +5,22 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.63 — 2026-12-03 — "Mavo Addondon 1.0.11: right-column Level XP layout"
+
+**Status:** responsive HUD and polling changes pass simulation; live-client verification still pending · **Addon:** Mavo Addondon 1.0.11
+**Package:** `release/MavoAddondon-1.0.11.zip` · SHA-256 `2db92972437844e3f4659f2c97d49046944b7ca28bcfcd2b6712af18b9667479`
+
+### Changed
+- Place the five per-level mob forecasts in a right-side column and retain remaining XP on the left.
+- Adapt estimate row spacing and type size to the HUD's resizable height and width.
+- Stop polling XP and power-bar layout every second; use game events instead.
+
+### Verification
+- WarRoom 697/697, Checker 57/57, Forever Companion 52/52, and Level XP 6/6 simulation checks pass; package integrity and `git diff --check` pass.
+- No protected action call was found in the Level XP paths; the popup's exact source still needs the client taint log if it recurs.
+
+---
+
 ## v0.7.62 — 2026-12-03 — "Mavo Addondon 1.0.10: Level XP mob forecast"
 
 **Status:** implementation and harness checks pass; live-client layout and kill attribution still need in-game confirmation · **Addon:** Mavo Addondon 1.0.10
