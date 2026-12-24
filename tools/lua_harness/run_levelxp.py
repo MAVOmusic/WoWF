@@ -10,7 +10,7 @@ ADDON = ROOT / "addon" / "MavoAddondon" / "LevelXP.lua"
 MOCK_CLIENT = r'''
 MockFrames = {}
 MockFrameList = {}
-WarRoomXPDB = { hidden = false, width = 320, height = 160, point = "BOTTOMLEFT", relativePoint = "BOTTOMLEFT", x = 74, y = 690, scale = 1.0, anchorToPowerBar = false, hudVersion = 14, mobXPByCharacter = { ["Testrealm-Testchar"] = { ["39"] = { ["40"] = 0, ["41"] = 125 } } } }
+WarRoomXPDB = { hidden = false, width = 320, height = 160, point = "BOTTOMLEFT", relativePoint = "BOTTOMLEFT", x = 74, y = 690, scale = 1.0, anchorToPowerBar = false, hudVersion = 14, mobXPDataVersion = 2, mobXPByCharacter = { ["Testrealm-Testchar"] = { ["39"] = { ["40"] = 0, ["41"] = 125 } } } }
 mockXP = 12345
 mockRestedXP = 0
 GetXPExhaustion = function() return mockRestedXP end
@@ -174,7 +174,7 @@ def main() -> None:
     assert events.registeredEvents["PLAYER_TARGET_CHANGED"] is None, "Level XP must avoid the 1.0.10 target-change subscription"
     events.scripts.OnEvent(events, "ADDON_LOADED", "MavoAddondon")
     assert lua.globals().LevelXP.GetMobXP(40, 39) is None and lua.globals().LevelXP.GetMobXP(41, 39) is None, "upgrade should clear old zero and positive XP presets to unknown for a clean learning pass"
-    assert lua.globals().WarRoomXPDB.mobXPDataVersion == 2, "clean-start mob XP migration should run once"
+    assert lua.globals().WarRoomXPDB.mobXPDataVersion == 3, "clean-start mob XP migration should run once"
     events.scripts.OnEvent(events, "PLAYER_LOGIN")
     hud = lua.globals().LevelXP.frame
     assert hud.shown, "HUD should initialize visible by default after login"
@@ -225,9 +225,9 @@ def main() -> None:
     assert xp.forecastTitle.fontFlags == "OUTLINE", "forecast heading should be bold"
     assert [xp.forecastTitle.color[i] for i in range(1, 5)] == [1, 0.48, 0.52, 1], "forecast heading should be light red"
     expected_level_colors = [
-        [0.75, 0.75, 0.78, 1], [0.72, 1.0, 0.5, 1], [0.28, 0.88, 0.38, 1],
-        [0.12, 0.52, 0.25, 1], [0.78, 0.62, 0.2, 1], [1.0, 0.88, 0.32, 1],
-        [1.0, 0.52, 0.16, 1],
+        [1.0, 0.88, 0.32, 1], [1.0, 0.88, 0.32, 1], [1.0, 0.88, 0.32, 1],
+        [1.0, 0.88, 0.32, 1], [1.0, 0.88, 0.32, 1],
+        [1.0, 0.52, 0.16, 1], [1.0, 0.52, 0.16, 1],
     ]
     for index, expected_color in enumerate(expected_level_colors, 1):
         assert [xp.forecastRows[index].label.color[i] for i in range(1, 5)] == expected_color, f"row {index} level color should match its test/gradient color"
@@ -240,7 +240,13 @@ def main() -> None:
     window = xp.LevelWindow(39)
     assert [window[i] for i in range(1, 6)] == [37, 38, 39, 40, 41]
     forecastWindow = xp.ForecastLevelWindow(39)
-    assert [forecastWindow[i] for i in range(1, 8)] == [36, 37, 38, 39, 40, 41, 42], "forecast should show the consecutive Level 36–42 test band"
+    assert [forecastWindow[i] for i in range(1, 8)] == [37, 38, 39, 40, 41, 42, 43], "a level-39 player should see consecutive Levels 37–43"
+    forecastWindow40 = xp.ForecastLevelWindow(40)
+    forecastWindow41 = xp.ForecastLevelWindow(41)
+    forecastWindow42 = xp.ForecastLevelWindow(42)
+    assert [forecastWindow40[i] for i in range(1, 8)] == list(range(38, 45)), "level 40 band should follow the calculator chart"
+    assert [forecastWindow41[i] for i in range(1, 8)] == list(range(39, 46)), "level 41 band should follow the calculator chart"
+    assert [forecastWindow42[i] for i in range(1, 8)] == list(range(40, 47)), "level 42 band should follow the calculator chart"
     window40 = xp.LevelWindow(40)
     assert [window40[i] for i in range(1, 6)] == [38, 39, 40, 41, 42]
     assert xp.KillsNeeded(101, 50, False) == 3, "fractional mob counts must round up"
@@ -267,7 +273,7 @@ def main() -> None:
     level37.input.SetText(level37.input, "125")
     level37.input.scripts.OnEnterPressed(level37.input)
     assert xp.GetMobXP(37, 39) == 125, "Enter should save XP per mob level"
-    assert xp.forecastRows[2].count.value == "62 mobs", "forecast should show a rounded-up count for Level 37"
+    assert xp.forecastRows[1].count.value == "62 mobs", "forecast should show a rounded-up count for Level 37"
     level40 = xp.settingsRows[4]
     level40.input.SetText(level40.input, "530")
     level40.input.scripts.OnEnterPressed(level40.input)
@@ -275,14 +281,14 @@ def main() -> None:
     level40.input.SetText(level40.input, "0")
     level40.input.scripts.OnEnterPressed(level40.input)
     assert xp.GetMobXP(40, 39) is None and level40.input.GetText(level40.input) == "0", f"zero should clear saved XP and remain visibly unknown; value={xp.GetMobXP(40, 39)!r}, text={level40.input.GetText(level40.input)!r}"
-    assert xp.forecastRows[5].count.value == "Unknown" and [xp.forecastRows[5].count.color[i] for i in range(1, 5)] == [1.0, 0.24, 0.24, 1], "unknown mob estimates should be labeled in red"
+    assert xp.forecastRows[4].count.value == "Unknown" and [xp.forecastRows[4].count.color[i] for i in range(1, 5)] == [1.0, 0.24, 0.24, 1], "unknown mob estimates should be labeled in red"
     xp.SetMobXP(40, 530, 39)
     xp.Refresh(xp)
 
     lua.globals().mockXPFoodActive = True
     events.scripts.OnEvent(events, "UNIT_AURA", "player")
     assert xp.foodBonusActive is True, "Well Fed should be detected even when its tooltip describes only stat effects"
-    assert xp.forecastRows[2].count.value == "59 mobs", "detected food bonus should lower the required Level 37 mob count"
+    assert xp.forecastRows[1].count.value == "59 mobs", "detected food bonus should lower the required Level 37 mob count"
     assert "detected" in xp.foodBonusLabel.value, "settings should report the detected buff, without a manual toggle"
     assert [xp.percentText.color[i] for i in range(1, 5)] == [0.78, 0.64, 1.0, 1] and xp.percentBox.shown, "food-only state should use purple text inside its yellow box"
 
@@ -331,7 +337,7 @@ def main() -> None:
     assert not panel.shown, "settings panel close button should hide the panel"
     lua.globals().mockPlayerLevel = 40
     xp.Refresh(xp)
-    assert xp.forecastRows[1].label.value == "Level 37", "forecast band should recenter after leveling"
+    assert xp.forecastRows[1].label.value == "Level 38", "forecast band should recenter after leveling"
     lua.globals().mockXP = 12345
     lua.globals().mockRestedXP = 5000
     xp.Refresh(xp)
@@ -347,7 +353,7 @@ def main() -> None:
     events.scripts.OnEvent(events, "PLAYER_XP_UPDATE")
     assert xp.GetMobXP(40, 40) == 530, "auto-learn should replace an incorrect manual value and remove rested XP plus the 5% food bonus"
     assert xp.settingsRows[3].input.GetText(xp.settingsRows[3].input) == "530", "the open settings row should show the learned Level 40 XP"
-    assert xp.forecastRows[4].count.value == "12 mobs", "the live Level 40 estimate should immediately appear in the forecast"
+    assert xp.forecastRows[3].count.value == "12 mobs", "the live Level 40 estimate should immediately appear in the forecast"
     lua.globals().mockTargetLevel = 41
     events.scripts.OnEvent(events, "COMBAT_LOG_EVENT_UNFILTERED")
     lua.globals().mockXP = 14621  # 554 base XP, doubled by rested XP, plus 5% food
@@ -356,7 +362,7 @@ def main() -> None:
     events.scripts.OnEvent(events, "PLAYER_XP_UPDATE")
     assert xp.GetMobXP(41, 40) == 554, "auto-learn should replace the incorrect Level 41 manual value and learn 554 base XP with both bonuses active"
     assert xp.settingsRows[4].input.GetText(xp.settingsRows[4].input) == "554", "the open settings row should show the learned Level 41 XP"
-    assert xp.forecastRows[5].count.value == "10 mobs", "the live Level 41 estimate should immediately appear in the forecast"
+    assert xp.forecastRows[4].count.value == "10 mobs", "the live Level 41 estimate should immediately appear in the forecast"
     lua.globals().mockXPFoodActive = True
     events.scripts.OnEvent(events, "UNIT_AURA", "player")
     lua.globals().mockXP = 15000
