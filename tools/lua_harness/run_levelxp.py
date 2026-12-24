@@ -288,12 +288,11 @@ def main() -> None:
     events.scripts.OnEvent(events, "PLAYER_XP_UPDATE")
     assert xp.GetMobXP(39, 39) == 83, "XP gain on a dead target should auto-learn base XP after normalizing the detected food bonus"
     lua.globals().mockTargetLevel = 40
-    lua.globals().mockRestedXP = 5000
-    xp.Refresh(xp)
-    lua.globals().mockXP = 12450
     lua.globals().mockRestedXP = 0
+    xp.Refresh(xp)
+    lua.globals().mockXP = 12519  # 83 base XP with Well Fed
     events.scripts.OnEvent(events, "PLAYER_XP_UPDATE")
-    assert xp.GetMobXP(40, 39) == 530, "auto-learn must not replace a manually saved value with zero from rested-pool math"
+    assert xp.GetMobXP(40, 39) == 83, "a measured dead-target award should replace a manually entered mob XP value"
     xp.settingsCloseButton.scripts.OnClick(xp.settingsCloseButton)
     assert not panel.shown, "settings panel close button should hide the panel"
     lua.globals().mockPlayerLevel = 40
@@ -302,16 +301,23 @@ def main() -> None:
     lua.globals().mockXP = 12345
     lua.globals().mockRestedXP = 5000
     xp.Refresh(xp)
+    xp.SetMobXP(40, 4, 40)  # Deliberately incorrect manual test value.
+    xp.SetMobXP(41, 5, 40)
+    xp.ShowSettings(xp)
     lua.globals().mockTargetLevel = 40
     lua.globals().mockXP = 13458  # 530 base XP, doubled by rested XP, plus 5% food
     lua.globals().mockRestedXP = 4470
     events.scripts.OnEvent(events, "PLAYER_XP_UPDATE")
-    assert xp.GetMobXP(40, 40) == 530, "auto-learn should remove rested XP and the 5% food bonus"
+    assert xp.GetMobXP(40, 40) == 530, "auto-learn should replace an incorrect manual value and remove rested XP plus the 5% food bonus"
+    assert xp.settingsRows[3].input.GetText(xp.settingsRows[3].input) == "530", "the open settings row should show the learned Level 40 XP"
+    assert xp.forecastRows[3].count.value == "12 mobs", "the live Level 40 estimate should immediately appear in the forecast"
     lua.globals().mockTargetLevel = 41
     lua.globals().mockXP = 14621  # 554 base XP, doubled by rested XP, plus 5% food
     lua.globals().mockRestedXP = 3307  # Some clients report the full rested award as pool spent.
     events.scripts.OnEvent(events, "PLAYER_XP_UPDATE")
-    assert xp.GetMobXP(41, 40) == 554, "auto-learn should learn Level 41 as 554 base XP with both bonuses active"
+    assert xp.GetMobXP(41, 40) == 554, "auto-learn should replace the incorrect Level 41 manual value and learn 554 base XP with both bonuses active"
+    assert xp.settingsRows[4].input.GetText(xp.settingsRows[4].input) == "554", "the open settings row should show the learned Level 41 XP"
+    assert xp.forecastRows[4].count.value == "10 mobs", "the live Level 41 estimate should immediately appear in the forecast"
     lua.globals().mockXPFoodActive = False
     events.scripts.OnEvent(events, "UNIT_AURA", "player")
     lua.globals().mockXP = 15000

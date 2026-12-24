@@ -1,11 +1,11 @@
 # Mavo Addondon
 
-Mavo Addondon 1.0.16 — character planning, Auction House analysis, shopping, Fishing tools, and a combined Level XP forecast panel. Checker is included in this addon; the standalone Checker addon is not required and should be disabled while using the bundled copy to avoid duplicate Checker panels. The custom bags/bank pane is dormant; use Bagnon or Blizzard's inventory UI.
+Mavo Addondon 1.0.17 — character planning, Auction House analysis, shopping, Fishing tools, and a combined Level XP forecast panel. Checker is included in this addon; the standalone Checker addon is not required and should be disabled while using the bundled copy to avoid duplicate Checker panels. The custom bags/bank pane is dormant; use Bagnon or Blizzard's inventory UI.
 
 ## Install
 
-1. Remove or disable the older `WarRoom` addon folder to avoid loading both copies. Keep the saved variables; Mavo Addondon 1.0.16 reuses them.
-2. Put the `MavoAddondon` folder into `World of Warcraft\_forever_\Interface\AddOns\` (or unzip `release/MavoAddondon-1.0.16.zip` there — it contains that folder).
+1. Remove or disable the older `WarRoom` addon folder to avoid loading both copies. Keep the saved variables; Mavo Addondon 1.0.17 reuses them.
+2. Put the `MavoAddondon` folder into `World of Warcraft\_forever_\Interface\AddOns\` (or unzip `release/MavoAddondon-1.0.17.zip` there — it contains that folder).
 3. **Restart the client** (a renamed addon folder is not picked up by `/reload`).
 4. Type `/wr`; the legacy slash commands and saved data are retained for compatibility.
 
@@ -55,7 +55,7 @@ The Fishing journal recognizes player Fishing cast events (`SENT`, `START`, `CHA
 | `/wr ah` | open the Auction tab with the five Checker analysis views |
 | `/wr import now` · `/wr ah import` | optional secondary Auctionator price import; neither login nor AH open triggers it |
 | `/wr xp show` · `xp hide` · `xp toggle` | show/hide the merged Level XP HUD (shown by default; `/wr xp hide` persists) |
-| `/wr xp settings` · main-panel **XP Settings** | open a draggable, closable panel to enter base XP per mob level and toggle kill auto-learning; a dead target's level is paired with the observed player XP gain and rested-pool change to infer base mob XP, while Well Fed is detected automatically and its fixed +5% kill-XP bonus is removed independently of the buff's stat effect |
+| `/wr xp settings` · main-panel **XP Settings** | open a draggable, closable panel to enter base XP per mob level and toggle kill auto-learning; a dead target's level is paired with the observed player XP gain and rested-pool change to infer base mob XP; a valid measured kill replaces even a manually entered value, while Well Fed is detected automatically and its fixed +5% kill-XP bonus is removed independently of the buff's stat effect |
 | XP forecast | a single panel with centered percent and XP remaining above `Mobs to level`; five level rows use the requested green-to-yellow gradient and bold silver mob counts |
 | XP status colors | percent is light blue while rested XP is available, light purple otherwise; an active Well Fed buff adds a yellow outline, independently of rested state |
 | `/wr bags` | reports that the custom inventory is disabled; use Bagnon or Blizzard's bags/bank |
