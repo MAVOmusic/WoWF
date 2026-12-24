@@ -9,6 +9,13 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — Mavo Addondon 1.0.16: normalize kill XP auto-learning
+
+- `[level-xp]` Pair XP gains with the dead target's level and player level; include same-level progress and level-up rollover gains.
+- `[learning]` Normalize rested XP using the observed pool change when available, fall back to the doubled rested award when pool subtraction collapses, and remove the independently detected fixed +5% Well Fed kill adjustment. Continue protecting positive saved/manual estimates.
+- `[test]` Simulation scenarios learn Level 40 = 530 XP and Level 41 = 554 XP with rested + Well Fed active, plus a partial-rested/no-food case. LevelXP 6/6, WarRoom 706/706, Checker 57/57, Forever Companion 52/52 pass. Live kill attribution and client rested-pool behavior remain unverified.
+- `[release]` `release/MavoAddondon-1.0.16.zip` · SHA-256 `6293e12ac893fdb63f5bfc60d2e0953edb6e646b517be6dce2fff7d41744f9d7`.
+
 ## 2026-12-03 — Mavo Addondon 1.0.15: preserve mob XP and compact the HUD
 
 - `[level-xp]` Reject zero mob-XP entries and clean old zero-valued estimates as unknown. Auto-learn now fills missing values only; it never replaces a positive user-entered mob XP and ignores zero/incomplete awards.

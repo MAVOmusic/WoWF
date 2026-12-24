@@ -4,9 +4,9 @@
 > It is not a summary of the code — it is the memory of *why* the repo exists.
 > Never delete entries. Append, then correct.
 
-Last updated: **2026-12-03** · Repo version: **v0.7.67 candidate** · Mavo Addondon **1.0.15** is the current renamed, unified package. Checker is bundled inside; the standalone Checker addon is optional. Legacy WarRoom saved variables and `/wr` commands remain compatible.
+Last updated: **2026-12-03** · Repo version: **v0.7.68 candidate** · Mavo Addondon **1.0.16** is the current renamed, unified package. Checker is bundled inside; the standalone Checker addon is optional. Legacy WarRoom saved variables and `/wr` commands remain compatible.
 
-### Current Mavo Addondon acceptance state (1.0.15 candidate)
+### Current Mavo Addondon acceptance state (1.0.16 candidate)
 
 - The `MavoAddondon` folder/package replaces the old `WarRoom` install. Remove or disable the old folder before installing the renamed package to avoid loading both copies; saved settings are retained.
 - Personal Bank layout is compact: bank slots and footer, divider, backpack slots, then the original money-left/backpack-free-right footer; slot buttons resize to fit.
@@ -14,8 +14,9 @@ Last updated: **2026-12-03** · Repo version: **v0.7.67 candidate** · Mavo Addo
 - Verification: WarRoom **706/706**, standalone Checker **57/57**, Level XP **6/6**, Forever Companion **52/52** in headless simulations. Compact sizing and estimate persistence need live-client confirmation.
 - Level XP uses one panel; percent and bold-yellow XP left share the top row. The percent glyph gets a real yellow outline only with Well Fed; its text is blue with rested XP and purple without it. Five larger colored level bands and bold silver counts remain below.
 - Version 1.0.15 cleans zero XP entries and prevents auto-learn from overwriting positive manual mob XP, including when rested-pool math yields zero. The resize floor is 220x140 and default HUD height is 155.
+- Version 1.0.16 infers base mob XP from observed player XP progression on dead-target XP updates, carries attribution across level-ups, subtracts rested-pool changes where available, uses a fallback rested multiplier when subtraction collapses, and independently removes the fixed +5% Well Fed kill bonus. Simulation scenarios cover the target values Level 40 = 530 and Level 41 = 554 with both bonuses active; actual client attribution and pool semantics still require in-game confirmation.
 - Comparing bundled 1.0.9 and 1.0.10 archives shows `PLAYER_TARGET_CHANGED` and `COMBAT_LOG_EVENT_UNFILTERED` were added to LevelXP in 1.0.10. Version 1.0.14 removes both as the strongest version-correlated candidates for the block; the actual client callsite remains unproven. `/wr taint` remains available if the popup persists.
-- Current archive: `release/MavoAddondon-1.0.15.zip` · SHA-256 `445619ceeda01a43abad59c478a50c9279bd243a7d382f2b029f937628586c85`; `release/WarRoom-0.6.3.zip` is historical, while `release/Checker-0.2.5.zip` is the optional standalone Checker package.
+- Current candidate archive: `release/MavoAddondon-1.0.16.zip` · SHA-256 `6293e12ac893fdb63f5bfc60d2e0953edb6e646b517be6dce2fff7d41744f9d7`; `release/MavoAddondon-1.0.15.zip` remains the prior published package. `release/WarRoom-0.6.3.zip` is historical, while `release/Checker-0.2.5.zip` is the optional standalone Checker package.
 
 ### Historical WarRoom acceptance state (0.5.34)
 

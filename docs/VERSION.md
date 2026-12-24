@@ -5,6 +5,21 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.68 — 2026-12-03 — "Mavo Addondon 1.0.16: normalize kill XP auto-learning"
+
+**Status:** harness and package checks pass; actual rested-pool semantics and kill attribution require live-client confirmation · **Addon:** Mavo Addondon 1.0.16
+**Package:** `release/MavoAddondon-1.0.16.zip` · SHA-256 `6293e12ac893fdb63f5bfc60d2e0953edb6e646b517be6dce2fff7d41744f9d7`
+
+### Changed
+- Infer mob base XP from player XP progression when the selected target is dead, including across level-ups.
+- Normalize measured rested XP when the rested-pool delta is available, with a rested multiplier fallback for client reports that collapse subtraction to zero; remove the independently detected fixed +5% Well Fed kill bonus.
+- Preserve positive user-entered estimates; simulations learn level 40 = 530 XP and level 41 = 554 XP with rested XP and Well Fed active.
+
+### Verification
+- LevelXP 6/6 formatting groups plus auto-learn scenarios; WarRoom 706/706, Checker 57/57, Forever Companion 52/52 simulation checks pass. ZIP contains 16 files and passes integrity validation; no live-client test is claimed.
+
+---
+
 ## v0.7.67 — 2026-12-03 — "Mavo Addondon 1.0.15: safe XP learning and compact HUD"
 
 **Status:** simulation checks pass; in-game resizing and auto-learn persistence need confirmation · **Addon:** Mavo Addondon 1.0.15

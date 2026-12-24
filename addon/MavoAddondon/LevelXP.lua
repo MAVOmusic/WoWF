@@ -627,14 +627,34 @@ local function LearnXPFromGain(gained, restedUsed)
     XP.pendingCombatXP = nil
     if not db.autoLearnMobXP then return end
     if (Now() - pending.at) > 8 then return end
-    local unrestedAward = math.max(0, gained - (restedUsed or 0))
-    if unrestedAward <= 0 then return end
-    local playerLevel = PlayerLevel()
+    local playerLevel = pending.playerLevel or PlayerLevel()
     local existingXP = XP.GetMobXP(pending.level, playerLevel)
     -- A measured gain can be zero or incomplete when rested XP changes. Never
     -- let auto-learn erase or replace a positive value entered by the player.
     if existingXP and existingXP > 0 then return end
-    local baseXP = unrestedAward / (XP.foodBonusActive and 1.05 or 1)
+    local foodFactor = pending.foodBonusActive and 1.05 or 1
+    local baseXP
+    if restedUsed ~= nil and restedUsed > 0 then
+        -- GetXPExhaustion is the bonus portion consumed. Remove food scaling
+        -- first, then subtract the rested pool delta to recover base mob XP.
+        baseXP = (gained / foodFactor) - restedUsed
+    elseif pending.restedActive then
+        -- Some client builds don't expose pool deltas consistently; a live
+        -- rested pool still means the mob award was doubled.
+        baseXP = gained / (foodFactor * 2)
+    else
+        baseXP = gained / foodFactor
+    end
+    if not baseXP or baseXP <= 0 then
+        -- If the client reports the whole awarded amount as spent rested XP,
+        -- the subtraction collapses to zero. Fall back to the known doubled
+        -- rested multiplier rather than learning a false zero.
+        if pending.restedActive then
+            baseXP = gained / (foodFactor * 2)
+        else
+            return
+        end
+    end
     if XP.SetMobXP(pending.level, baseXP, playerLevel) then XP.lastTargetLevel = nil end
 end
 
@@ -681,11 +701,23 @@ function XP:Refresh()
         return
     end
     current = math.max(0, math.min(current, maximum))
-    if self.lastXPState and self.lastXPState.maximum == maximum and current > self.lastXPState.current then
-        local restedUsed = rested and self.lastXPState.rested and math.max(0, self.lastXPState.rested - rested) or 0
-        LearnXPFromGain(current - self.lastXPState.current, restedUsed)
+    if self.lastXPState then
+        local gained
+        if self.lastXPState.maximum == maximum and current > self.lastXPState.current then
+            gained = current - self.lastXPState.current
+        elseif maximum > self.lastXPState.maximum and current >= 0 then
+            gained = (self.lastXPState.maximum - self.lastXPState.current) + current
+        end
+        if gained and gained > 0 then
+            local restedUsed
+            if self.lastXPState.rested ~= nil and rested ~= nil then
+                restedUsed = math.max(0, self.lastXPState.rested - rested)
+            end
+            LearnXPFromGain(gained, restedUsed)
+        end
     end
-    self.lastXPState = { current = current, maximum = maximum, rested = rested }
+    self.lastXPState = { current = current, maximum = maximum, rested = rested,
+        playerLevel = PlayerLevel() }
     local remaining = math.max(0, maximum - current)
     local percent = math.floor((current / maximum * 100) + 0.5)
     SetPercentDisplay(string.format("%d%%", percent))
@@ -939,7 +971,18 @@ events:SetScript("OnEvent", function(_, event, arg1, ...)
         -- update itself is enough to learn when the client exposes the dead unit.
         if DB().autoLearnMobXP and TargetIsDead() then
             CaptureTargetLevel()
-            if XP.lastTargetLevel then XP.pendingCombatXP = { level = XP.lastTargetLevel, at = Now() } end
+            if XP.lastTargetLevel then
+                local previous = XP.lastXPState or {}
+                XP.foodBonusActive = DetectXPFoodBonus()
+                local restedBefore = SafeNumber(previous.rested)
+                XP.pendingCombatXP = {
+                    level = XP.lastTargetLevel,
+                    playerLevel = previous.playerLevel or PlayerLevel(),
+                    restedActive = restedBefore ~= nil and restedBefore > 0 or false,
+                    foodBonusActive = XP.foodBonusActive,
+                    at = Now(),
+                }
+            end
         end
         XP:Refresh()
     elseif event == "UPDATE_EXHAUSTION" then
