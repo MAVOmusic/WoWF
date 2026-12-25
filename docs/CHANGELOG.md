@@ -9,6 +9,14 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — Mavo Addondon 1.0.25: protect baseline XP from bonus-tainted learning
+
+- `[fix]` The user's in-game screenshot showed Level 39/40 saved settings at 252/265 XP, exactly the 5%-Well-Fed-adjusted values for the source baselines 240/252. Prevent kill auto-learning from rewriting screenshot-backed presets; it may still fill uncovered levels and refresh an explicit saved override.
+- `[migration]` Bump XP data schema to 5. On existing 1.0.24 installs, remove only saved values matching the known food, sleeping-bag, rested, or combined multipliers of a source preset; preserve other per-character overrides. This restores the screenshot baselines without broadly clearing custom values.
+- `[visibility]` Show the current `GetXPExhaustion()` pool in XP Settings alongside food and sleeping-bag status, so a rested estimate is distinguishable from the no-rested case.
+- `[test]` LevelXP 6/6 verifies the 252/265 cleanup, preserves unrelated overrides, prevents a Well Fed kill from modifying a preset, and permits learning for an uncovered mob level. WarRoom 706/706, Checker 57/57, Forever Companion 52/52 also pass. Live-client bonus and rested-pool behavior remain unverified.
+- `[release]` `release/MavoAddondon-1.0.25.zip` · SHA-256 pending.
+
 ## 2026-12-03 — Mavo Addondon 1.0.24: source XP presets from levels 1–59
 
 - `[xp data]` Add all 691 no-bonus mob XP cells from the supplied `data/Levelling Infos/No Rested + No Well Fed` screenshots, keyed by selected player level and enemy level. The screenshots have rested pool at 0 and both Well-Rested (+3%) and Well Fed (+5%) unchecked; the seven-row forecast and settings now default to these source values.

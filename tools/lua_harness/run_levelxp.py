@@ -184,7 +184,13 @@ def main() -> None:
     assert lua.globals().LevelXP.GetMobXP(39, 39) == 240 and lua.globals().LevelXP.GetMobXP(40, 39) == 252, "level 39 base XP presets should match the source image with no bonuses"
     assert lua.globals().LevelXP.GetMobXP(37, 39) == 192 and lua.globals().LevelXP.GetMobXP(43, 39) == 288, "the whole level-39 mob band should be preset"
     assert lua.globals().LevelXP.GetMobXP(59, 59) == 340 and lua.globals().LevelXP.GetMobXP(63, 59) == 408, "the level-59 matrix should include screenshot rows through mob level 63"
-    assert lua.globals().WarRoomXPDB.mobXPDataVersion == 4, "image-backed XP data migration should run once"
+    assert lua.globals().WarRoomXPDB.mobXPDataVersion == 5, "XP preset protection migration should run once"
+    lua.execute("""WarRoomXPDB.mobXPDataVersion = 4
+    WarRoomXPDB.mobXPByCharacter = { ["Testrealm-Testchar"] = { ["39"] = { ["39"] = 252, ["40"] = 265, ["41"] = 999 } } }""")
+    events.scripts.OnEvent(events, "ADDON_LOADED", "MavoAddondon")
+    assert lua.globals().LevelXP.GetMobXP(39, 39) == 240 and lua.globals().LevelXP.GetMobXP(40, 39) == 252, "migration should remove learned Well Fed multipliers from source presets"
+    assert lua.globals().LevelXP.GetMobXP(41, 39) == 999, "migration should retain unrelated manual overrides"
+    lua.execute('WarRoomXPDB.mobXPByCharacter = {}')
     events.scripts.OnEvent(events, "PLAYER_LOGIN")
     xp = lua.globals().LevelXP
     assert xp.ModifiedMobXP(240, 1, False) == 240 and xp.ModifiedMobXP(240, 1.05, False) == 252, "base and Well Fed XP should be calculated from the preset"
@@ -202,6 +208,7 @@ def main() -> None:
         preset_count += len(levels)
     assert preset_count == 691, f"all 691 screenshot XP cells should be loaded; got {preset_count}"
     assert xp.KillsNeededWithBonuses(1000, 240, 1, 480) == 3, "partial rested pools should be included in the forecasted kill count"
+    assert xp.KillsNeededWithBonuses(5767, 192, 1.05, 0) == 29, "with no rested pool, the screenshot's Level 37 baseline and food bonus should yield 29 mobs"
     lua.execute("""GameTooltip = { lines = {} }
     function GameTooltip:SetOwner(...) end
     function GameTooltip:ClearLines() self.lines = {} end
@@ -330,6 +337,7 @@ def main() -> None:
     assert xp.foodBonusActive is True, "Well Fed should be detected even when its tooltip describes only stat effects"
     assert xp.forecastRows[1].count.value == "59 mobs", "detected food bonus should lower the required Level 37 mob count"
     assert "food +5%: on" in xp.foodBonusLabel.value.lower(), "settings should report the detected buff, without a manual toggle"
+    assert "rest: 0 xp" in xp.foodBonusLabel.value.lower(), "settings should distinguish a zero rested pool from a rested estimate"
     assert [xp.percentText.color[i] for i in range(1, 5)] == [0.78, 0.64, 1.0, 1] and xp.percentBox.shown, "food-only state should use purple text inside its yellow box"
 
     lua.globals().mockRestedXP = 5000
@@ -358,7 +366,7 @@ def main() -> None:
     lua.globals().mockTargetDead = True
     lua.globals().mockXP = 12432  # 83 base XP with the 5% food bonus.
     events.scripts.OnEvent(events, "PLAYER_XP_UPDATE")
-    assert xp.GetMobXP(39, 39) == 83, "dead current-target XP updates should auto-learn after normalizing food bonus"
+    assert xp.GetMobXP(39, 39) == 240, "auto-learning must not replace a screenshot preset with the Well Fed award"
 
     lua.globals().mockTargetLevel = 40
     lua.globals().mockTargetDead = False
@@ -406,14 +414,14 @@ def main() -> None:
     lua.globals().mockRestedXP = 5000
     xp.Refresh(xp)
     events.scripts.OnEvent(events, "PLAYER_XP_UPDATE")  # Reset after test-only XP repositioning.
-    lua.globals().mockTargetLevel = 42
+    lua.globals().mockTargetLevel = 45  # Beyond the level-40 screenshot's mob range.
     lua.globals().mockTargetDead = True
     lua.globals().mockXP = 15573  # 530 base XP plus 5% food and 3% sleeping-bag XP; pool stays unchanged.
     events.scripts.OnEvent(events, "UPDATE_EXHAUSTION")
     events.scripts.OnEvent(events, "PLAYER_XP_UPDATE")
-    assert xp.GetMobXP(42, 40) == 530, f"auto-learn should remove food and sleeping-bag bonuses without inventing rested XP; got {xp.GetMobXP(42, 40)!r}"
+    assert xp.GetMobXP(45, 40) == 530, f"auto-learn should fill an uncovered mob level and remove food/sleeping-bag bonuses; got {xp.GetMobXP(45, 40)!r}"
 
-    print(f"LevelXP: {len(cases)}/{len(cases)} formatting checks + 691 screenshot presets, modifiers, rested pool, settings, auto-learn, and resizable HUD passed (simulation only)")
+    print(f"LevelXP: {len(cases)}/{len(cases)} formatting checks + 691 screenshot presets, modifier calculations, preset-protection migration, uncovered-level auto-learn, and resizable HUD passed (simulation only)")
 
 
 if __name__ == "__main__":
