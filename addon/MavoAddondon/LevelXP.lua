@@ -169,6 +169,20 @@ local function MobXPLevelTable(playerLevel, create)
     return byPlayerLevel[levelKey]
 end
 
+local function PresetPlayerLevelTable(playerLevel)
+    local presets = _G.LevelXPPresets
+    if type(presets) ~= "table" then return nil end
+    local level = SafeNumber(playerLevel or PlayerLevel())
+    if not level then return nil end
+    return presets[level] or presets[tostring(level)]
+end
+
+local function PresetMobXP(mobLevel, playerLevel)
+    mobLevel = SafeNumber(mobLevel)
+    local byPlayerLevel = PresetPlayerLevelTable(playerLevel)
+    return mobLevel and byPlayerLevel and SafeNumber(byPlayerLevel[mobLevel] or byPlayerLevel[tostring(mobLevel)]) or nil
+end
+
 function XP.GetMobXP(mobLevel, playerLevel)
     mobLevel = SafeNumber(mobLevel)
     if not mobLevel then return nil end
@@ -177,10 +191,7 @@ function XP.GetMobXP(mobLevel, playerLevel)
     -- Saved positive values are explicit per-character overrides. A saved
     -- false sentinel means the user intentionally marked this preset unknown.
     if values and values[key] ~= nil then return SafeNumber(values[key]) end
-    local presets = _G.LevelXPPresets
-    local byPlayerLevel = type(presets) == "table" and
-        (presets[SafeNumber(playerLevel or PlayerLevel())] or presets[tostring(playerLevel or PlayerLevel())])
-    return byPlayerLevel and SafeNumber(byPlayerLevel[mobLevel] or byPlayerLevel[key]) or nil
+    return PresetMobXP(mobLevel, playerLevel)
 end
 
 function XP.SetMobXP(mobLevel, amount, playerLevel)
@@ -210,6 +221,36 @@ local function RestedPool()
     return ok and SafeNumber(value) or nil
 end
 
+local function PresetDerivedXP(value, base)
+    value, base = SafeNumber(value), SafeNumber(base)
+    if not value or not base then return false end
+    local factors = { 1, 1.03, 1.05, 1.0815, 2, 2.06, 2.08, 2.1, 2.163 }
+    for _, factor in ipairs(factors) do
+        if value == math.floor(base * factor + 0.5) then return true end
+    end
+    return false
+end
+
+local function RemovePresetDerivedOverrides(byCharacter)
+    for characterKey, byPlayerLevel in pairs(byCharacter) do
+        if type(byPlayerLevel) == "table" then
+            for playerLevel, values in pairs(byPlayerLevel) do
+                local source = PresetPlayerLevelTable(playerLevel)
+                if source and type(values) == "table" then
+                    for mobLevel, savedXP in pairs(values) do
+                        local baseXP = source[SafeNumber(mobLevel) or mobLevel]
+                        if baseXP and PresetDerivedXP(savedXP, baseXP) then
+                            values[mobLevel] = nil
+                        end
+                    end
+                    if not next(values) then byPlayerLevel[playerLevel] = nil end
+                end
+            end
+            if not next(byPlayerLevel) then byCharacter[characterKey] = nil end
+        end
+    end
+end
+
 DB = function()
     if type(WarRoomXPDB) ~= "table" then
         WarRoomXPDB = type(LevelXPDB) == "table" and LevelXPDB or {}
@@ -227,12 +268,15 @@ DB = function()
         WarRoomXPDB.hudVersion = 15
     end
     if type(WarRoomXPDB.mobXPByCharacter) ~= "table" then WarRoomXPDB.mobXPByCharacter = {} end
-    if WarRoomXPDB.mobXPDataVersion ~= 4 then
-        -- Replace pre-image guesses/learned values with the supplied clean
-        -- no-bonus baseline matrix; per-character overrides can be re-entered.
+    if WarRoomXPDB.mobXPDataVersion == 4 then
+        -- 1.0.24 could save a food/sleeping-bag multiplier into a screenshot
+        -- preset. Remove only values matching known bonus variants and retain
+        -- unrelated user overrides.
+        RemovePresetDerivedOverrides(WarRoomXPDB.mobXPByCharacter)
+    elseif WarRoomXPDB.mobXPDataVersion ~= 5 then
         WarRoomXPDB.mobXPByCharacter = {}
-        WarRoomXPDB.mobXPDataVersion = 4
     end
+    WarRoomXPDB.mobXPDataVersion = 5
     if WarRoomXPDB.autoLearnMobXP == nil then WarRoomXPDB.autoLearnMobXP = true end
     return WarRoomXPDB
 end
@@ -614,7 +658,9 @@ local function BuildSettingsPanel()
         UpdateSettingsRows()
         XP:Refresh()
     end)
-    local foodLabel = MakeText(panel, 9, "BOTTOMLEFT", 12, 11, "LEFT")
+    local foodLabel = MakeText(panel, 8, "BOTTOMLEFT", 12, 11, "LEFT")
+    foodLabel:SetWidth(226)
+    if foodLabel.SetWordWrap then foodLabel:SetWordWrap(false) end
     XP.foodBonusLabel = foodLabel
     panel:SetScript("OnShow", UpdateSettingsRows)
     if panel.Hide then panel:Hide() end
@@ -713,10 +759,13 @@ XP.DetectWellRestedBonus = DetectWellRestedBonus
 
 local function UpdateSettingsLabels()
     local db = DB()
-    if XP.autoLearnLabel then XP.autoLearnLabel:SetText("Auto-learn from kills: " .. (db.autoLearnMobXP and "ON" or "OFF")) end
+    if XP.autoLearnLabel then XP.autoLearnLabel:SetText("Auto-learn uncovered levels: " .. (db.autoLearnMobXP and "ON" or "OFF")) end
     if XP.foodBonusLabel then
+        local rested = RestedPool()
+        local restedText = rested ~= nil and (FormatInteger(math.max(0, rested)) .. " XP") or "?"
         XP.foodBonusLabel:SetText("Food +5%: " .. (XP.foodBonusActive and "ON" or "off") ..
-            " · Bag +3%: " .. (XP.wellRestedBonusActive and "ON" or "off"))
+            " · Bag +3%: " .. (XP.wellRestedBonusActive and "ON" or "off") ..
+            " · Rest: " .. restedText)
     end
 end
 
@@ -787,6 +836,13 @@ LearnXPFromGain = function(gained, restedUsed)
     if not db.autoLearnMobXP then return end
     if (Now() - pending.at) > 8 then return end
     local playerLevel = pending.playerLevel or PlayerLevel()
+    local saved = MobXPLevelTable(playerLevel, false)
+    local savedValue = saved and saved[tostring(pending.level)]
+    -- Screenshot-backed rows are authoritative and must not be rewritten by
+    -- an event-order/buff-tooltip miss. Auto-learn only fills uncovered rows
+    -- or refreshes an explicit per-character override.
+    if PresetMobXP(pending.level, playerLevel) and savedValue == nil then return end
+    if savedValue == false then return end
     -- Prefer the pool delta measured from the death-time snapshot. An
     -- UPDATE_EXHAUSTION event can refresh lastXPState before PLAYER_XP_UPDATE,
     -- which would otherwise hide the rested amount spent on this kill.

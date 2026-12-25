@@ -5,6 +5,20 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.77 — 2026-12-03 — "Mavo Addondon 1.0.25: protect baseline XP from bonus-tainted learning"
+
+**Status:** LevelXP 6/6, WarRoom 706/706, Checker 57/57, Forever Companion 52/52 simulations; live-client validation remains outstanding · **Addon:** Mavo Addondon 1.0.25
+**Package:** `release/MavoAddondon-1.0.25.zip` · SHA-256 pending
+
+### Changed
+- Keep the clean screenshot XP matrix authoritative when a supported mob/player row is learned; bonus-bearing events cannot rewrite those defaults.
+- Remove recognized bonus-multiplied values left by 1.0.24 while preserving unrelated explicit overrides, and show the rested pool amount in XP Settings.
+
+### Verification
+- All four addon harnesses pass; live-client behavior is not verified.
+
+---
+
 ## v0.7.76 — 2026-12-03 — "Mavo Addondon 1.0.24: source XP presets from levels 1–59"
 
 **Status:** LevelXP 6/6, WarRoom 706/706, Checker 57/57, Forever Companion 52/52 simulations and package integrity pass; live-client modifier validation outstanding · **Addon:** Mavo Addondon 1.0.24
