@@ -9,6 +9,13 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — Mavo Addondon 1.0.26 / Level XP 0.2.1: clarify rested forecasts and default to Beta
+
+- `[forecast]` Keep the XP remaining-to-level summary identical in Stable and Beta; label each count model clearly. Stable uses the current finite rested pool, while Beta's N/R values mean no-rested and fully-rested scenarios. Both Beta estimates include detected food/sleeping-bag bonuses.
+- `[default]` Make Beta the default for new installs and migrate the previous inherited Stable default once; preserve later explicit Stable choices.
+- `[release]` `release/MavoAddondon-1.0.26.zip` · SHA-256 `90161ac630a3c86a69def026f115c42d8ebbf29f19b81486451dc14a6cd5d59b`; `release/LevelXP-0.2.1.zip` · SHA-256 `118f482955beb553ab2e1af0874d0b731238f8d39f95fdd482ab19c7e36f2f9d`.
+- `[test]` LevelXP simulation covers default migration, Stable/Beta consistency with zero and partial rested pool, food-bonus changes, standalone package and settings access; WarRoom 707/707. Live-client calculations and visual presentation remain unverified.
+
 ## 2026-12-03 — Level XP 0.2.0: standalone package and minimap settings shortcut
 
 - `[standalone]` Package LevelXP independently with its XP presets and no Mavo Addondon dependency; use `LevelXPDB` for the standalone saved state.

@@ -2,7 +2,7 @@
 ## Title: Level XP
 ## Notes: Rested- and bonus-aware XP HUD with mob-level kill forecasts and settings access from the minimap.
 ## Author: Mavo Music
-## Version: 0.2.0
+## Version: 0.2.1
 ## SavedVariables: LevelXPDB
 ## X-Category: Interface Enhancements
 

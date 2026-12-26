@@ -13,7 +13,7 @@ local DEFAULTS = {
     anchorToPowerBar = true,
     hidden = false,
     locked = false,
-    hudDisplayVersion = "stable",
+    hudDisplayVersion = "beta",
 }
 
 local XP = {
@@ -279,6 +279,15 @@ DB = function()
     end
     WarRoomXPDB.mobXPDataVersion = 5
     if WarRoomXPDB.autoLearnMobXP == nil then WarRoomXPDB.autoLearnMobXP = true end
+    -- Stable was the original default, so treat an unversioned saved Stable
+    -- value as an inherited default. After this one-time migration, explicit
+    -- Stable selections remain respected.
+    if WarRoomXPDB.hudDisplayVersionSchema ~= 1 then
+        if WarRoomXPDB.hudDisplayVersion ~= "beta" then
+            WarRoomXPDB.hudDisplayVersion = DEFAULTS.hudDisplayVersion
+        end
+        WarRoomXPDB.hudDisplayVersionSchema = 1
+    end
     if WarRoomXPDB.hudDisplayVersion ~= "stable" and WarRoomXPDB.hudDisplayVersion ~= "beta" then
         WarRoomXPDB.hudDisplayVersion = DEFAULTS.hudDisplayVersion
     end
@@ -591,6 +600,11 @@ local function RefreshForecast(remainingXP)
             local scenarioRestedPool = mobXP and mobXP * math.ceil(remainingXP / mobXP)
             local restedEstimate = mobXP and XP.KillsNeededWithBonuses(remainingXP, mobXP, multiplier, scenarioRestedPool)
             local beta = DB().hudDisplayVersion == "beta"
+            if XP.forecastTitle then
+                XP.forecastTitle:SetText(beta and "Mobs to level · N=no-rest / R=full-rest" or
+                    "Mobs to level · current rested pool")
+                XP.forecastTitle:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", beta and 10 or 11, "OUTLINE")
+            end
             if beta then row.count:Hide(); row.normal:Show(); row.rested:Show()
             else row.count:Show(); row.normal:Hide(); row.rested:Hide() end
             row.mobLevel = mobLevel

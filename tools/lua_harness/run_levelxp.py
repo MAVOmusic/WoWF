@@ -10,7 +10,7 @@ ADDON_DIR = ROOT / "addon" / "MavoAddondon"
 PRESETS = ADDON_DIR / "LevelXPPresets.lua"
 ADDON = ADDON_DIR / "LevelXP.lua"
 STANDALONE_DIR = ROOT / "addon" / "LevelXP"
-STANDALONE_ZIP = ROOT / "release" / "LevelXP-0.2.0.zip"
+STANDALONE_ZIP = ROOT / "release" / "LevelXP-0.2.1.zip"
 
 MOCK_CLIENT = r'''
 MockFrames = {}
@@ -165,6 +165,9 @@ function PlayerFrameManaBar:GetWidth() return self.width end
 def main() -> None:
     lua = LuaRuntime(unpack_returned_tuples=True)
     lua.execute(MOCK_CLIENT)
+    # Simulate a pre-selector install that stored Stable only because it was
+    # the previous default; the one-time migration should promote it to Beta.
+    lua.execute('WarRoomXPDB.hudDisplayVersion = "stable"; WarRoomXPDB.hudDisplayVersionSchema = nil')
     lua.execute(PRESETS.read_text(encoding="utf-8"))
     lua.execute(ADDON.read_text(encoding="utf-8"))
     formatter = lua.globals().LevelXP.Format
@@ -185,6 +188,7 @@ def main() -> None:
     assert events.registeredEvents["COMBAT_LOG_EVENT_UNFILTERED"] is None, "Level XP must not subscribe to the event identified in the blocked-action taint log"
     assert events.registeredEvents["PLAYER_TARGET_CHANGED"] is None, "Level XP must avoid the 1.0.10 target-change subscription"
     events.scripts.OnEvent(events, "ADDON_LOADED", "MavoAddondon")
+    assert lua.globals().WarRoomXPDB.hudDisplayVersion == "beta" and lua.globals().WarRoomXPDB.hudDisplayVersionSchema == 1, "migration should promote the old Stable default to Beta once"
     assert lua.globals().LevelXP.GetMobXP(39, 39) == 240 and lua.globals().LevelXP.GetMobXP(40, 39) == 252, "level 39 base XP presets should match the source image with no bonuses"
     assert lua.globals().LevelXP.GetMobXP(37, 39) == 192 and lua.globals().LevelXP.GetMobXP(43, 39) == 288, "the whole level-39 mob band should be preset"
     assert lua.globals().LevelXP.GetMobXP(59, 59) == 340 and lua.globals().LevelXP.GetMobXP(63, 59) == 408, "the level-59 matrix should include screenshot rows through mob level 63"
@@ -272,7 +276,7 @@ def main() -> None:
     last_row_bottom = -last_row.point[5] + last_row.height
     assert last_row_bottom <= xp.forecastFrame.height + 0.01, "the bottom comparison row must fit inside the forecast panel"
     assert xp.forecastFrame.height - last_row_bottom >= 5, "leave a visible gap above the outer HUD border below the orange row"
-    assert xp.forecastTitle.value == "Mobs to level" and xp.forecastTitle.point[5] == -1, "forecast heading should sit near the top of its raised panel"
+    assert xp.forecastTitle.value == "Mobs to level · N=no-rest / R=full-rest" and xp.forecastTitle.point[5] == -1, "Beta heading should explain its no-rested and rested scenarios near the top of the forecast"
     assert xp.forecastTitle.fontFlags == "OUTLINE", "forecast heading should be bold"
     assert [xp.forecastTitle.color[i] for i in range(1, 5)] == [1, 0.48, 0.52, 1], "forecast heading should be light red"
     expected_level_colors = [
@@ -316,14 +320,18 @@ def main() -> None:
     lua.globals().SlashCmdList["LEVELXP"]("settings")
     panel = xp.settingsFrame
     assert panel.shown, "/xp settings should open the editable panel"
-    assert xp.versionLabel.value == "HUD: Stable", "Stable should remain the default experience"
-    xp.versionButton.scripts.OnClick(xp.versionButton)
+    assert xp.versionLabel.value == "HUD: Beta", "Beta should be the default HUD version"
     beta_row = xp.forecastRows[3]
-    assert lua.globals().WarRoomXPDB.hudDisplayVersion == "beta" and xp.versionLabel.value == "HUD: Beta", "XP Settings should persist the Stable/Beta selector"
-    assert not beta_row.count.shown and beta_row.normal.shown and beta_row.rested.shown, "Beta should replace the single count with paired normal and rested forecasts"
+    assert not beta_row.count.shown and beta_row.normal.shown and beta_row.rested.shown, "Beta should replace the single count with paired no-rested and rested forecasts"
     assert beta_row.normal.value == "N 32" and beta_row.rested.value == "R 16", "Beta should show distinct normal and fully-rested kill counts"
     xp.versionButton.scripts.OnClick(xp.versionButton)
-    assert xp.versionLabel.value == "HUD: Stable" and beta_row.count.shown, "switching back should restore the Stable HUD"
+    assert lua.globals().WarRoomXPDB.hudDisplayVersion == "stable" and xp.versionLabel.value == "HUD: Stable", "XP Settings should persist a deliberate Stable selection"
+    assert beta_row.count.shown and xp.forecastTitle.value == "Mobs to level · current rested pool", "Stable should restore its live rested-pool estimate and label it"
+    assert beta_row.count.value == "32 mobs", "with no rested pool, Stable and Beta's no-rested forecast should agree"
+    xp.versionButton.scripts.OnClick(xp.versionButton)
+    assert xp.versionLabel.value == "HUD: Beta" and not beta_row.count.shown, "switching back should restore the paired Beta forecasts"
+    xp.versionButton.scripts.OnClick(xp.versionButton)
+    assert xp.versionLabel.value == "HUD: Stable" and beta_row.count.shown, "the selection remains switchable to Stable"
     assert [xp.settingsRows[index].input.GetText(xp.settingsRows[index].input) for index in range(1, 6)] == ["192", "215", "240", "252", "264"], "level-39 settings should load the clean image-backed baseline"
     panel.scripts.OnDragStart(panel)
     assert panel.moving, "settings panel should be draggable"
@@ -355,9 +363,15 @@ def main() -> None:
     xp.versionButton.scripts.OnClick(xp.versionButton)
     assert [xp.percentText.color[i] for i in range(1, 5)] == [0.78, 0.64, 1.0, 1] and xp.percentBox.shown, "food-only state should use purple text inside its yellow box"
 
-    lua.globals().mockRestedXP = 5000
+    lua.globals().mockRestedXP = 1250  # Some, but not enough, rested pool for the full forecast.
     events.scripts.OnEvent(events, "UPDATE_EXHAUSTION")
     assert xp.restedXPActive is True and [xp.percentText.color[i] for i in range(1, 5)] == [0.58, 0.84, 1.0, 1], "rested plus food should use blue text"
+    stable_rested_count = int(xp.forecastRows[1].count.value.split()[0])
+    xp.versionButton.scripts.OnClick(xp.versionButton)
+    beta_no_rest = int(xp.forecastRows[1].normal.value.split()[1])
+    beta_full_rest = int(xp.forecastRows[1].rested.value.split()[1])
+    assert beta_full_rest <= stable_rested_count <= beta_no_rest, "Stable's live partial-rest estimate should fall between Beta's full-rest and no-rest scenarios"
+    xp.versionButton.scripts.OnClick(xp.versionButton)
     assert xp.percentBox.shown, "rested plus food should retain the yellow percentage box"
 
     lua.globals().mockRestedXP = 0
