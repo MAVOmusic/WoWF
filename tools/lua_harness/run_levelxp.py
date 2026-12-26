@@ -312,6 +312,14 @@ def main() -> None:
     lua.globals().SlashCmdList["LEVELXP"]("settings")
     panel = xp.settingsFrame
     assert panel.shown, "/xp settings should open the editable panel"
+    assert xp.versionLabel.value == "HUD: Stable", "Stable should remain the default experience"
+    xp.versionButton.scripts.OnClick(xp.versionButton)
+    beta_row = xp.forecastRows[3]
+    assert lua.globals().WarRoomXPDB.hudDisplayVersion == "beta" and xp.versionLabel.value == "HUD: Beta", "XP Settings should persist the Stable/Beta selector"
+    assert not beta_row.count.shown and beta_row.normal.shown and beta_row.rested.shown, "Beta should replace the single count with paired normal and rested forecasts"
+    assert beta_row.normal.value == "N 32" and beta_row.rested.value == "R 16", "Beta should show distinct normal and fully-rested kill counts"
+    xp.versionButton.scripts.OnClick(xp.versionButton)
+    assert xp.versionLabel.value == "HUD: Stable" and beta_row.count.shown, "switching back should restore the Stable HUD"
     assert [xp.settingsRows[index].input.GetText(xp.settingsRows[index].input) for index in range(1, 6)] == ["192", "215", "240", "252", "264"], "level-39 settings should load the clean image-backed baseline"
     panel.scripts.OnDragStart(panel)
     assert panel.moving, "settings panel should be draggable"
@@ -338,6 +346,9 @@ def main() -> None:
     assert xp.forecastRows[1].count.value == "59 mobs", "detected food bonus should lower the required Level 37 mob count"
     assert "food +5%: on" in xp.foodBonusLabel.value.lower(), "settings should report the detected buff, without a manual toggle"
     assert "rest: 0 xp" in xp.foodBonusLabel.value.lower(), "settings should distinguish a zero rested pool from a rested estimate"
+    xp.versionButton.scripts.OnClick(xp.versionButton)
+    assert xp.forecastRows[1].normal.value == "N 59", "Beta's normal forecast should react to the detected food bonus"
+    xp.versionButton.scripts.OnClick(xp.versionButton)
     assert [xp.percentText.color[i] for i in range(1, 5)] == [0.78, 0.64, 1.0, 1] and xp.percentBox.shown, "food-only state should use purple text inside its yellow box"
 
     lua.globals().mockRestedXP = 5000
@@ -351,6 +362,9 @@ def main() -> None:
 
     lua.globals().mockXPFoodActive = False
     events.scripts.OnEvent(events, "UNIT_AURA", "player")
+    xp.versionButton.scripts.OnClick(xp.versionButton)
+    assert xp.forecastRows[1].normal.value == "N 62", "Beta should return to the food-free estimate as soon as the buff expires"
+    xp.versionButton.scripts.OnClick(xp.versionButton)
     assert [xp.percentText.color[i] for i in range(1, 5)] == [0.78, 0.64, 1.0, 1] and not xp.percentBox.shown, "no rested XP and no food should be purple without yellow box"
 
     lua.globals().mockRestedXP = 5000

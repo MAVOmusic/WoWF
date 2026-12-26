@@ -442,9 +442,20 @@ end
 local function GoldFarmRows()
 	local wb = _G.WarRoomWorkbookData or {}
 	local level = WR:Level() or 0
-	local targetMobLevel = level > 0 and math.max(1, level - 2) or nil
+	local targetMobLow, targetMobHigh
+	local xp = _G.WarRoomXP or _G.LevelXP
+	if level > 0 and xp and type(xp.ForecastLevelWindow) == "function" then
+		local ok, band = pcall(xp.ForecastLevelWindow, level)
+		if ok and type(band) == "table" then
+			targetMobLow, targetMobHigh = tonumber(band[1]), tonumber(band[#band])
+		end
+	end
+	if level > 0 and (not targetMobLow or not targetMobHigh) then
+		targetMobLow, targetMobHigh = math.max(1, level - 2), level + 4
+	end
 	local list = { InfoRow(GOLD .. "Gold Farms · ranked for character level " .. tostring(level) .. "|r",
-		"Closest documented normal-mob bands are ranked first; compare local Auction House prices. " ..
+		"Ranked against the LevelXP mob-level window (" .. tostring(targetMobLow or "?") .. "–" ..
+		tostring(targetMobHigh or "?") .. "); yellow through +2, orange above +2. Compare local Auction House prices. " ..
 		"The available workbook farm notes are a limited reference, not a complete leveling guide.") }
 	local candidates = {}
 	for _, row in ipairs(wb.level35GoldFarms or {}) do
@@ -454,9 +465,13 @@ local function GoldFarmRows()
 		if not low then low, high = title:match("(%d+)%s*—%s*(%d+)") end
 		low, high = tonumber(low), tonumber(high)
 		local distance = 0
-		if low and high and targetMobLevel then
-			if targetMobLevel < low then distance = low - targetMobLevel
-			elseif targetMobLevel > high then distance = targetMobLevel - high end
+		if low and high and targetMobLow and targetMobHigh then
+			if high < targetMobLow then distance = targetMobLow - high
+			elseif low > targetMobHigh then distance = low - targetMobHigh end
+		elseif low and high and level > 0 then
+			local fallbackLevel = math.max(1, level - 2)
+			if fallbackLevel < low then distance = low - fallbackLevel
+			elseif fallbackLevel > high then distance = fallbackLevel - high end
 		end
 		candidates[#candidates + 1] = { row = row, low = low, high = high, distance = distance }
 	end
@@ -482,8 +497,17 @@ local function GoldFarmRows()
 			else
 				gapText = "around your level"
 			end
-			detail = "Mob level " .. tostring(candidate.low) .. "–" .. tostring(candidate.high) ..
-				" (" .. gapText .. "). " .. detail
+			local bandText
+			local yellowHigh = level + 2
+			if candidate.low > yellowHigh then
+				bandText = "|cffff8529" .. tostring(candidate.low) .. "–" .. tostring(candidate.high) .. "|r"
+			elseif candidate.high <= yellowHigh then
+				bandText = "|cffffe052" .. tostring(candidate.low) .. "–" .. tostring(candidate.high) .. "|r"
+			else
+				bandText = "|cffffe052" .. tostring(candidate.low) .. "–" .. tostring(yellowHigh) ..
+					"|r / |cffff8529" .. tostring(yellowHigh + 1) .. "–" .. tostring(candidate.high) .. "|r"
+			end
+			detail = "Mob level " .. bandText .. " (" .. gapText .. "). " .. detail
 		end
 		table.insert(list, InfoRow(WHITE .. row.title .. "|r", detail))
 		shown = shown + 1
@@ -1706,7 +1730,7 @@ function WR:Build(force)
 
 	local function header()
 		headerText = FontString(frame, "WarRoomHeader", "GameFontNormal", 20)
-		headerText:SetPoint("TOPLEFT", frame, "TOPLEFT", 24, -12)
+		headerText:SetPoint("TOPLEFT", frame, "TOPLEFT", 12, -8)
 		local name = Data and Data.character and Data.character.name or "?"
 		local level = Data and Data.character and Data.character.level or "?"
 		local spec = Data and Data.character and Data.character.spec or "?"
