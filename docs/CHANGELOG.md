@@ -9,6 +9,13 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — Mavo Addondon 1.0.27: copyable level 35–42 Warrior AH gear export
+
+- `[auction]` After a complete native AH browse scan, create a timestamp-named (`YYYY-MM-DD-HH-MM.txt`) tab-separated export of Warrior-usable gear requiring levels 35–42, including required level, item type/subtype, name, item stats, and lowest observed AH price per item with its price-source label. Add `/wr ah export` to reopen it.
+- `[platform limit]` WoW addon sandbox cannot write arbitrary text files. Present the export in a selectable in-game edit box so the player can copy it and save the suggested filename manually; uncached item metadata is reported and skipped.
+- `[release]` `release/MavoAddondon-1.0.27.zip` · SHA-256 `24c996d59a80875f2843fa984a45410d2c7adaaded712802b2415baef1ded8e0`.
+- `[test]` Lua parser and WarRoom harness pass (**712/712**), including level-range/Warrior filters, timestamp, stats, and price columns; live client AH result completeness, item cache availability, popup copy interaction and formatting remain unverified.
+
 ## 2026-12-03 — Mavo Addondon 1.0.26 / Level XP 0.2.1: clarify rested forecasts and default to Beta
 
 - `[forecast]` Keep the XP remaining-to-level summary identical in Stable and Beta; label each count model clearly. Stable uses the current finite rested pool, while Beta's N/R values mean no-rested and fully-rested scenarios. Both Beta estimates include detected food/sleeping-bag bonuses.
