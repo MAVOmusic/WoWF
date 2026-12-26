@@ -13,6 +13,7 @@ local DEFAULTS = {
     anchorToPowerBar = true,
     hidden = false,
     locked = false,
+    hudDisplayVersion = "stable",
 }
 
 local XP = {
@@ -278,6 +279,9 @@ DB = function()
     end
     WarRoomXPDB.mobXPDataVersion = 5
     if WarRoomXPDB.autoLearnMobXP == nil then WarRoomXPDB.autoLearnMobXP = true end
+    if WarRoomXPDB.hudDisplayVersion ~= "stable" and WarRoomXPDB.hudDisplayVersion ~= "beta" then
+        WarRoomXPDB.hudDisplayVersion = DEFAULTS.hudDisplayVersion
+    end
     return WarRoomXPDB
 end
 
@@ -488,7 +492,14 @@ local function BuildForecastFrame()
         local countText = MakeText(row, 10, "RIGHT", -8, 0, "RIGHT")
         countText:SetTextColor(0.82, 0.84, 0.88, 1)
         countText:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 10, "OUTLINE")
-        local rowData = { frame = row, label = levelText, count = countText, color = levelColors[i] }
+        local normalText = MakeText(row, 9, "RIGHT", 0, 0, "RIGHT")
+        normalText:SetTextColor(0.82, 0.84, 0.88, 1)
+        normalText:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 9, "OUTLINE")
+        local restedText = MakeText(row, 9, "RIGHT", 0, 0, "RIGHT")
+        restedText:SetTextColor(0.53, 0.82, 1.0, 1)
+        restedText:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 9, "OUTLINE")
+        local rowData = { frame = row, label = levelText, count = countText,
+            normal = normalText, rested = restedText, color = levelColors[i] }
         XP.forecastRows[i] = rowData
         row:EnableMouse(true)
         row:SetScript("OnEnter", function(self)
@@ -512,7 +523,11 @@ local function BuildForecastFrame()
             GameTooltip:AddLine("Rested + sleeping bag: " .. FormatInteger(XP.ModifiedMobXP(base, 1.03, true)) .. " XP", 0.60, 0.86, 1.0, true)
             GameTooltip:AddLine("All three bonuses: " .. FormatInteger(XP.ModifiedMobXP(base, XP.BonusMultiplier(true, true), true)) .. " XP", 1.0, 0.72, 0.36, true)
             GameTooltip:AddLine("Rested pool: " .. (pool and FormatInteger(pool) .. " XP remaining" or "unavailable"), 0.72, 0.82, 0.92, true)
-            GameTooltip:AddLine("The row estimate uses detected bonuses and the remaining rested pool.", 0.72, 0.82, 0.92, true)
+            if DB().hudDisplayVersion == "beta" then
+                GameTooltip:AddLine("Beta shows normal (no rested pool) and rested (enough pool for this forecast) scenarios; detected food and sleeping-bag bonuses apply to both.", 0.72, 0.82, 0.92, true)
+            else
+                GameTooltip:AddLine("Stable uses detected bonuses and your current remaining rested pool.", 0.72, 0.82, 0.92, true)
+            end
             GameTooltip:Show()
         end)
         row:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
@@ -538,12 +553,20 @@ local function BuildForecastFrame()
             row.frame:SetPoint("TOPLEFT", XP.forecastFrame, "TOPLEFT", 4, -21 - ((i - 1) * rowGap))
             row.label:ClearAllPoints()
             row.label:SetPoint("LEFT", row.frame, "LEFT", 8, 0)
-            row.label:SetWidth((width - 24) * 0.42)
+            row.label:SetWidth((width - 24) * 0.38)
             row.label:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", rowFont, "OUTLINE")
             row.count:ClearAllPoints()
             row.count:SetPoint("RIGHT", row.frame, "RIGHT", -8, 0)
             row.count:SetWidth((width - 24) * 0.54)
             row.count:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", rowFont, "OUTLINE")
+            row.normal:ClearAllPoints()
+            row.normal:SetPoint("RIGHT", row.frame, "RIGHT", -((width - 16) * 0.29), 0)
+            row.normal:SetWidth((width - 24) * 0.28)
+            row.normal:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", math.max(9, rowFont - 1), "OUTLINE")
+            row.rested:ClearAllPoints()
+            row.rested:SetPoint("RIGHT", row.frame, "RIGHT", -8, 0)
+            row.rested:SetWidth((width - 24) * 0.28)
+            row.rested:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", math.max(9, rowFont - 1), "OUTLINE")
         end
     end
     LayoutForecastFrame()
@@ -560,15 +583,31 @@ local function RefreshForecast(remainingXP)
         if row then
             local mobXP = XP.GetMobXP(mobLevel, level)
             local multiplier = XP.BonusMultiplier(XP.foodBonusActive, XP.wellRestedBonusActive)
-            local estimate = mobXP and XP.KillsNeededWithBonuses(remainingXP, mobXP, multiplier, RestedPool())
+            local activeRestedEstimate = mobXP and XP.KillsNeededWithBonuses(remainingXP, mobXP, multiplier, RestedPool())
+            local normalEstimate = mobXP and XP.KillsNeededWithBonuses(remainingXP, mobXP, multiplier, 0)
+            -- Round the scenario pool up to a whole mob award so even a small
+            -- remainder has enough rested pool for its final kill. Stable uses
+            -- the player's actual remaining pool instead.
+            local scenarioRestedPool = mobXP and mobXP * math.ceil(remainingXP / mobXP)
+            local restedEstimate = mobXP and XP.KillsNeededWithBonuses(remainingXP, mobXP, multiplier, scenarioRestedPool)
+            local beta = DB().hudDisplayVersion == "beta"
+            if beta then row.count:Hide(); row.normal:Show(); row.rested:Show()
+            else row.count:Show(); row.normal:Hide(); row.rested:Hide() end
             row.mobLevel = mobLevel
             row.playerLevel = level
             row.baseXP = mobXP
             row.label:SetText("Level " .. tostring(mobLevel))
             row.color = mobLevel <= level + 2 and FORECAST_YELLOW or FORECAST_ORANGE
             row.label:SetTextColor(row.color[1], row.color[2], row.color[3], row.color[4])
-            if estimate ~= nil then
-                row.count:SetText(tostring(estimate) .. " mobs")
+            if beta then
+                row.normal:SetText(normalEstimate ~= nil and ("N " .. tostring(normalEstimate)) or "N —")
+                row.rested:SetText(restedEstimate ~= nil and ("R " .. tostring(restedEstimate)) or "R —")
+                row.normal:SetTextColor(normalEstimate ~= nil and 0.82 or 1.0,
+                    normalEstimate ~= nil and 0.84 or 0.24, normalEstimate ~= nil and 0.88 or 0.24, 1)
+                row.rested:SetTextColor(restedEstimate ~= nil and 0.53 or 1.0,
+                    restedEstimate ~= nil and 0.82 or 0.24, restedEstimate ~= nil and 1.0 or 0.24, 1)
+            elseif activeRestedEstimate ~= nil then
+                row.count:SetText(tostring(activeRestedEstimate) .. " mobs")
                 row.count:SetTextColor(0.82, 0.84, 0.88, 1)
             else
                 row.count:SetText("Unknown")
@@ -579,6 +618,9 @@ local function RefreshForecast(remainingXP)
 end
 
 local function UpdateSettingsRows()
+    if XP.versionLabel then
+        XP.versionLabel:SetText("HUD: " .. (DB().hudDisplayVersion == "beta" and "Beta" or "Stable"))
+    end
     local levels = XP.LevelWindow(PlayerLevel())
     if not levels then return end
     local playerLevel = PlayerLevel()
@@ -619,6 +661,17 @@ local function BuildSettingsPanel()
     closeText:SetText("x")
     close:SetScript("OnClick", function() panel:Hide() end)
     XP.settingsCloseButton = close
+    local versionButton = CreateFrame("Button", nil, panel)
+    versionButton:SetSize(104, 20)
+    versionButton:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -30, -5)
+    local versionLabel = MakeText(versionButton, 9, "CENTER", 0, 0, "CENTER")
+    XP.versionButton = versionButton
+    XP.versionLabel = versionLabel
+    versionButton:SetScript("OnClick", function()
+        DB().hudDisplayVersion = DB().hudDisplayVersion == "beta" and "stable" or "beta"
+        UpdateSettingsRows()
+        XP:Refresh()
+    end)
     for i = 1, 5 do
         local label = MakeText(panel, 10, "TOPLEFT", 14, -38 - (i - 1) * 26, "LEFT")
         local input = CreateFrame("EditBox", nil, panel, "InputBoxTemplate")

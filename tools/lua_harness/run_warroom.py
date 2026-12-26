@@ -277,6 +277,9 @@ CheckerDB.items = Harness.checkerItemsBefore
     check("panel is branded MAVO's Addondon with the requested colors",
           "|cffff4040MAVO|r|cffffffff's |r|cff20ff20Addondon|r" in header_value and "WAR ROOM" not in header_value,
           header_value)
+    check("Mavo Addondon title is anchored at the panel's top-left",
+          lua.globals().WarRoomHeader.point == "TOPLEFT" and lua.globals().WarRoomHeader.x == 12,
+          str(lua.globals().WarRoomHeader.point) + " x=" + str(lua.globals().WarRoomHeader.x))
     check("main panel exposes XP settings in its header",
           lua.globals().WarRoomXPSettings is not None and
           lua.globals().WarRoomXPSettings.scripts.OnClick is not None)
@@ -558,17 +561,23 @@ CheckerDB.items = Harness.checkerItemsBefore
     first_farm = str(lua.globals().WarRoomRow2Title.GetText(lua.globals().WarRoomRow2Title) or "")
     first_farm_detail = str(lua.globals().WarRoomRow2Detail.GetText(lua.globals().WarRoomRow2Detail) or "")
     farm_records = lua.globals().WarRoomWorkbookData.level35GoldFarms
-    target_mob_level = max(1, live_level - 2)
+    forecast_band = lua.globals().LevelXP.ForecastLevelWindow(live_level)
+    target_mob_low = int(forecast_band[1])
+    target_mob_high = int(forecast_band[len(forecast_band)])
     def band_distance(record):
         match = re.search(r"(\d+)[–—-](\d+)", str(record.title or ""))
         if not match:
             return float("inf")
         low, high = map(int, match.groups())
-        return low - target_mob_level if target_mob_level < low else target_mob_level - high if target_mob_level > high else 0
+        return target_mob_low - high if high < target_mob_low else low - target_mob_high if low > target_mob_high else 0
     nearest_record = min((farm_records[i] for i in range(1, len(farm_records) + 1)), key=band_distance)
-    check("closest documented mob band is listed first for the current level",
-          str(nearest_record.title) in first_farm and "mob level" in first_farm_detail.lower(),
-          first_farm + " · " + first_farm_detail[:100])
+    first_match = re.search(r"(\d+)[–—-](\d+)", first_farm)
+    first_low = int(first_match.group(1)) if first_match else 0
+    expected_level_color = "|cffff8529" if first_low > live_level + 2 else "|cffffe052"
+    check("closest documented mob band is ranked and color-coded against the LevelXP forecast window",
+          str(nearest_record.title) in first_farm and "mob level" in first_farm_detail.lower() and
+          expected_level_color in first_farm_detail and target_mob_low <= target_mob_high,
+          first_farm + " · " + first_farm_detail[:140])
     old_live_level = int(lua.eval("Harness.unitLevel"))
     lua.execute(f"Harness.unitLevel = {old_live_level + 1}")
     harness.FireEvent(harness, "PLAYER_LEVEL_UP")
