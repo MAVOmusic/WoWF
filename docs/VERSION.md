@@ -5,6 +5,20 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.81 — 2026-12-03 — "Mavo Addondon 1.0.28: Fury dual-wield AH shortlist and tooltip stats"
+
+**Status:** WarRoom 714/714, Checker 57/57, LevelXP 6/6; live AH tooltip behavior remains unverified · **Addon:** Mavo Addondon 1.0.28
+**Package:** `release/MavoAddondon-1.0.28.zip` · SHA-256 `fcc98d02a3c2814f3702c3ac04a32ea93158a8b20d5681aff4e25010e0f99473`
+
+### Added
+- Filter the level 35–42 export to the user's Fury dual-wield relevant armor, accessories and one-hand melee weapons; exclude cloth/leather, two-handers, shields, staves and ranged weapons.
+- Read tooltip lines as a fallback for clients without `GetItemStats`, covering weapon damage/speed and armor as well as numeric attributes.
+
+### Verification
+- Harness and package checks pending. Live AH tooltip cache behavior needs client testing.
+
+---
+
 ## v0.7.80 — 2026-12-03 — "Mavo Addondon 1.0.27: copyable level 35–42 Warrior AH gear export"
 
 **Status:** WarRoom harness 712/712; live AH/cache/export UI remains unverified · **Addon:** Mavo Addondon 1.0.27

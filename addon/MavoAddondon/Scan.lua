@@ -302,37 +302,42 @@ local function InstantItemClass(itemID)
 	return nil, nil
 end
 
-local function WarriorCanEquip(meta, classID, subclassID)
+local FURY_WEAPON_SLOTS = {
+	INVTYPE_WEAPON = true, INVTYPE_WEAPONMAINHAND = true, INVTYPE_WEAPONOFFHAND = true,
+}
+local FURY_ARMOR_SLOTS = {
+	INVTYPE_HEAD = true, INVTYPE_SHOULDER = true, INVTYPE_CHEST = true, INVTYPE_ROBE = true,
+	INVTYPE_WAIST = true, INVTYPE_LEGS = true, INVTYPE_FEET = true, INVTYPE_WRIST = true,
+	INVTYPE_HAND = true, INVTYPE_CLOAK = true, INVTYPE_NECK = true,
+	INVTYPE_FINGER = true, INVTYPE_TRINKET = true,
+}
+local FURY_ONE_HAND_SUBCLASSES = { [0] = true, [4] = true, [7] = true, [13] = true, [15] = true }
+
+local function FuryDWCanUse(meta, classID, subclassID)
 	local equipLoc = tostring(meta.equipLoc or "")
-	if equipLoc == "" or not string.match(equipLoc, "^INVTYPE_") then return false end
-	if equipLoc == "INVTYPE_BODY" or equipLoc == "INVTYPE_TABARD" or equipLoc == "INVTYPE_BAG" then
-		return false
-	end
-	if classID == 2 then -- Weapon; warriors can use these weapon families, but not wands/relics/poles.
-		if subclassID == nil then
-			local subtype = string.lower(tostring(meta.subclass or ""))
-			return not string.find(subtype, "wand", 1, true)
-				and not string.find(subtype, "relic", 1, true)
-				and not string.find(subtype, "fishing", 1, true)
+	if classID == 2 or string.find(string.lower(tostring(meta.class or "")), "weapon", 1, true) then
+		if not FURY_WEAPON_SLOTS[equipLoc] then return false end
+		if classID == 2 and subclassID ~= nil then
+			return FURY_ONE_HAND_SUBCLASSES[subclassID] == true
 		end
-		return subclassID ~= 9 and subclassID ~= 19 and subclassID ~= 20
-	elseif classID == 4 then -- Armor, including jewelry (subclass 0) and shields.
-		return subclassID == nil or subclassID <= 6
-	elseif classID ~= nil then
-		return false
+		local subtype = string.lower(tostring(meta.subclass or ""))
+		return string.find(subtype, "one-handed axe", 1, true) ~= nil
+			or string.find(subtype, "one-handed mace", 1, true) ~= nil
+			or string.find(subtype, "one-handed sword", 1, true) ~= nil
+			or string.find(subtype, "dagger", 1, true) ~= nil
+			or string.find(subtype, "fist weapon", 1, true) ~= nil
 	end
 
-	local className = string.lower(tostring(meta.class or ""))
-	local subtype = string.lower(tostring(meta.subclass or ""))
-	if string.find(className, "weapon", 1, true) then
-		return not string.find(subtype, "wand", 1, true)
-			and not string.find(subtype, "relic", 1, true)
-		and not string.find(subtype, "fishing", 1, true)
-	elseif string.find(className, "armor", 1, true) then
-		return not string.find(subtype, "libram", 1, true)
-			and not string.find(subtype, "totem", 1, true)
-			and not string.find(subtype, "idol", 1, true)
-			and not string.find(subtype, "relic", 1, true)
+	if classID == 4 or string.find(string.lower(tostring(meta.class or "")), "armor", 1, true) then
+		if not FURY_ARMOR_SLOTS[equipLoc] then return false end
+		if classID == 4 and subclassID ~= nil then
+			-- Armor subclasses: mail=3, plate=4, miscellaneous jewelry/cloaks=0.
+			return subclassID == 0 or subclassID == 3 or subclassID == 4
+		end
+		local subtype = string.lower(tostring(meta.subclass or ""))
+		return string.find(subtype, "mail", 1, true) ~= nil
+			or string.find(subtype, "plate", 1, true) ~= nil
+			or string.find(subtype, "miscellaneous", 1, true) ~= nil
 	end
 	return false
 end
@@ -350,11 +355,60 @@ local STAT_LABELS = {
 	ITEM_MOD_MANA_REGENERATION_SHORT = "Mana per 5", ITEM_MOD_HEALTH_REGENERATION_SHORT = "Health per 5",
 }
 
-local function ItemStats(itemID, meta)
-	if type(_G.GetItemStats) ~= "function" then return "Stats unavailable" end
+local function TooltipItemStats(itemID, meta)
+	local tooltip = _G.WarRoomFuryGearTooltip
+	if not tooltip then
+		if type(CreateFrame) ~= "function" then return nil end
+		local okCreate, created = pcall(CreateFrame, "GameTooltip", "WarRoomFuryGearTooltip",
+			UIParent, "GameTooltipTemplate")
+		if not okCreate or not created then return nil end
+		tooltip = created
+		_G.WarRoomFuryGearTooltip = tooltip
+	end
+	local link = meta.link or ("item:" .. tostring(itemID))
+	local ok = pcall(function()
+		tooltip:SetOwner(UIParent, "ANCHOR_NONE")
+		tooltip:SetHyperlink(link)
+		tooltip:Show()
+	end)
+	if not ok then pcall(tooltip.Hide, tooltip); return nil end
+
+	local count = 0
+	if tooltip.NumLines then
+		local okCount, value = pcall(tooltip.NumLines, tooltip)
+		if okCount then count = Num(value) or 0 end
+	end
+	if count < 2 then count = 30 end
+	local parts = {}
+	for index = 2, count do -- omit the item-name title; retain damage, armor, stats and effects.
+		local left = _G["WarRoomFuryGearTooltipTextLeft" .. index]
+		local right = _G["WarRoomFuryGearTooltipTextRight" .. index]
+		local function Text(region)
+			if not region or not region.GetText then return nil end
+			local okText, value = pcall(region.GetText, region)
+			if not okText or type(value) ~= "string" or value == "" then return nil end
+			value = value:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+			return SafeText(value)
+		end
+		local leftText, rightText = Text(left), Text(right)
+		if not leftText and not rightText then
+			if count == 30 then break end
+		elseif leftText or rightText then
+			local line = leftText or ""
+			if rightText then line = line == "" and rightText or (line .. " " .. rightText) end
+			parts[#parts + 1] = line
+		end
+	end
+	pcall(tooltip.Hide, tooltip)
+	if #parts == 0 then return nil end
+	return table.concat(parts, "; ")
+end
+
+local function NumericItemStats(itemID, meta)
+	if type(_G.GetItemStats) ~= "function" then return nil end
 	local link = meta.link or ("item:" .. tostring(itemID))
 	local ok, values = pcall(_G.GetItemStats, link)
-	if not ok or type(values) ~= "table" then return "Stats unavailable" end
+	if not ok or type(values) ~= "table" then return nil end
 	local keys, numbers = {}, {}
 	for key, value in pairs(values) do
 		local number = Num(value)
@@ -372,8 +426,15 @@ local function ItemStats(itemID, meta)
 		end
 		parts[#parts + 1] = SafeText(label) .. " " .. tostring(numbers[key])
 	end
-	if #parts == 0 then return "No numeric stats returned" end
+	if #parts == 0 then return nil end
 	return table.concat(parts, "; ")
+end
+
+local function ItemStats(itemID, meta)
+	-- GetItemStats is absent on some Forever/classic clients. The tooltip fallback
+	-- also captures weapon damage/speed and armor, which numeric stat tables omit.
+	return TooltipItemStats(itemID, meta) or NumericItemStats(itemID, meta)
+		or "Item details not cached; scan again after item data loads"
 end
 
 local function ExportTimestamp(at)
@@ -396,7 +457,7 @@ local function BuildGearExport(snapshot)
 		else
 			local classID, subclassID = InstantItemClass(entry.itemID)
 			local link = meta.link or ("item:" .. tostring(entry.itemID))
-			if required >= 35 and required <= 42 and WarriorCanEquip(meta, classID, subclassID) then
+			if required >= 35 and required <= 42 and FuryDWCanUse(meta, classID, subclassID) then
 				rows[#rows + 1] = {
 					type = SafeText(meta.class or "Unknown"), subtype = SafeText(meta.subclass or "Unknown"),
 					name = SafeText(meta.name), stats = ItemStats(entry.itemID, meta),
@@ -414,7 +475,8 @@ local function BuildGearExport(snapshot)
 	end)
 	local lines = {
 		"# AH gear export " .. filename,
-		"# Warrior-usable equipment; required character level 35-42 (level 42 entries are planning-ahead items).",
+		"# Fury dual-wield shortlist: Mail/Plate armor, jewelry/cloaks, and one-hand melee weapons; excludes Cloth/Leather, 2H, shields, staves and ranged weapons.",
+		"# Required character level 35-42 (level 42 entries are planning-ahead items).",
 		"# AH price is the lowest observed listing price per item; the source labels distinguish buyout, unit price, and starting bid.",
 		"# Req Level\tItem Type\tItem Subtype\tName\tAll Stats\tAH Price",
 	}
@@ -493,7 +555,7 @@ function WR:ShowGearAHExport()
 	frame.exportEdit:SetFocus()
 	frame.exportEdit:HighlightText()
 	frame:Show()
-	self:Print("gear export ready: " .. filename .. " · " .. rowCount .. " Warrior-usable items; copy the text and save it as that .txt filename")
+	self:Print("gear export ready: " .. filename .. " · " .. rowCount .. " Fury dual-wield candidates; copy the text and save it as that .txt filename")
 	return true
 end
 

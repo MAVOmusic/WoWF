@@ -9,6 +9,13 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — Mavo Addondon 1.0.28: Fury dual-wield AH shortlist and tooltip stat fallback
+
+- `[filter]` Narrow the level 35–42 export to Fury dual-wield candidates: mail/plate armor, eligible jewelry/cloaks, and one-hand melee weapon families. Exclude cloth/leather, two-handers, shields, staves, ranged weapons, and other equipment irrelevant to this build.
+- `[stats]` Fall back to hidden item-tooltip lines when the Forever client does not provide `GetItemStats`, capturing damage, speed, armor, attributes, and effects instead of a generic unavailable message.
+- `[release]` `release/MavoAddondon-1.0.28.zip` · SHA-256 `fcc98d02a3c2814f3702c3ac04a32ea93158a8b20d5681aff4e25010e0f99473`.
+- `[test]` WarRoom 714/714, Checker 57/57, LevelXP 6/6, Lua syntax checks, and deterministic package validation pass. The pasted AH snapshot itself has no item-stat values, so its prices alone cannot prove which listing is an upgrade.
+
 ## 2026-12-03 — Mavo Addondon 1.0.27: copyable level 35–42 Warrior AH gear export
 
 - `[auction]` After a complete native AH browse scan, create a timestamp-named (`YYYY-MM-DD-HH-MM.txt`) tab-separated export of Warrior-usable gear requiring levels 35–42, including required level, item type/subtype, name, item stats, and lowest observed AH price per item with its price-source label. Add `/wr ah export` to reopen it.
