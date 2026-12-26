@@ -5,6 +5,22 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.79 — 2026-12-03 — "Mavo Addondon 1.0.26 / Level XP 0.2.1: accurate scenario labels and Beta default"
+
+**Status:** LevelXP and WarRoom simulations pass; live-client rest-pool/buff values and visual layout remain unverified · **Addons:** Mavo Addondon 1.0.26, Level XP 0.2.1
+**Packages:** `release/MavoAddondon-1.0.26.zip` · SHA-256 `90161ac630a3c86a69def026f115c42d8ebbf29f19b81486451dc14a6cd5d59b`; `release/LevelXP-0.2.1.zip` · SHA-256 `118f482955beb553ab2e1af0874d0b731238f8d39f95fdd482ab19c7e36f2f9d`
+
+### Changed
+- Keep the remaining-XP summary common to Stable and Beta and make the rested-pool assumptions visible in each forecast heading.
+- Default new and prior default-Stable installs to Beta once; retain an explicit Stable choice after migration.
+- Ship updated integrated and standalone packages.
+
+### Verification
+- LevelXP harness covers Stable/Beta scenarios, old-default migration, food changes, standalone loading/minimap interactions, and archive contents.
+- WarRoom harness: **707/707**. These are simulations, not live-client verification.
+
+---
+
 ## v0.7.78 — 2026-12-03 — "Level XP 0.2.0: standalone package and minimap settings shortcut"
 
 **Status:** LevelXP and WarRoom headless harnesses pass; live-client map placement and click behavior remain unverified · **Addon:** Level XP 0.2.0
