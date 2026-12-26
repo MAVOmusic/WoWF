@@ -83,14 +83,22 @@ end
 
 local function UnitPrice(info, quantity)
 	local price = Num(info.minPrice)
+	local kind = price and "unit price" or nil
 	if not price then
-		local buyout = Num(info.buyoutAmount) or Num(info.minBid)
-		if buyout and quantity and quantity > 0 then
-			price = buyout / quantity
+		local buyout = Num(info.buyoutAmount)
+		if buyout then
+			price = quantity and quantity > 0 and buyout / quantity or buyout
+			kind = "buyout per item"
+		else
+			local bid = Num(info.minBid)
+			if bid then
+				price = quantity and quantity > 0 and bid / quantity or bid
+				kind = "starting bid per item"
+			end
 		end
 	end
 	if not price or price <= 0 then return nil end
-	return math.floor(price + 0.5)
+	return math.floor(price + 0.5), kind
 end
 
 -- ------------------------------------------------------------------ scan loop
@@ -106,13 +114,14 @@ function WR:CollectScanResults(results)
 		local quantity = Num(info.totalQuantity) or Num(info.quantity) or 0
 		if quantity > 0 then
 			local itemID = ItemIDFromKey(info.itemKey)
-			local price = itemID and UnitPrice(info, quantity) or nil
+			local price, kind
+			if itemID then price, kind = UnitPrice(info, quantity) end
 			if itemID and price then
 				local entry = scan.prices[itemID]
 				if not entry then
-					scan.prices[itemID] = { min = price, qty = quantity, listings = 1 }
+					scan.prices[itemID] = { min = price, kind = kind, qty = quantity, listings = 1 }
 				else
-					if price < entry.min then entry.min = price end
+					if price < entry.min then entry.min, entry.kind = price, kind end
 					entry.qty = entry.qty + quantity
 					entry.listings = entry.listings + 1
 				end
@@ -179,6 +188,22 @@ function WR:FinishScan(reason)
 		pages = scan.pages or 0,
 		reason = reason or "done",
 	}
+	-- Keep the just-finished AH prices available for the character-specific gear export.
+	-- The game addon API cannot write arbitrary .txt files; the export window below
+	-- presents copyable tab-separated text for the user to save with its suggested name.
+	local priceSnapshot = {}
+	for itemID, entry in pairs(scan.prices or {}) do
+		priceSnapshot[#priceSnapshot + 1] = {
+			itemID = itemID, min = entry.min, kind = entry.kind, qty = entry.qty,
+		}
+	end
+	table.sort(priceSnapshot, function(a, b) return a.itemID < b.itemID end)
+	db.gearAHExport = {
+		startedAt = scan.started or (time and time() or 0),
+		finishedAt = time and time() or 0,
+		prices = priceSnapshot,
+		complete = not reason or reason == "done" or reason == "full",
+	}
 	-- Keep the embedded Checker price/index snapshot synchronized with the same
 	-- completed native scan, so all Auction views refresh from one authoritative source.
 	local checker = _G.WarRoomChecker
@@ -201,6 +226,9 @@ function WR:FinishScan(reason)
 	scan.pages = 0
 	if self.GetTab and self:GetTab() == "ah" and self.Refresh then
 		self:Refresh()
+	end
+	if db.gearAHExport and db.gearAHExport.complete then
+		self:ShowGearAHExport()
 	end
 	return count
 end
@@ -256,6 +284,217 @@ function WR:ScanStatus()
 			last.items or 0, last.listings or 0, math.floor(age / 60))
 	end
 	return "never scanned"
+end
+
+-- ------------------------------------------------------------------ Warrior AH gear export
+
+local function SafeText(value)
+	if value == nil then return "" end
+	return tostring(value):gsub("[\t\r\n]", " ")
+end
+
+local function InstantItemClass(itemID)
+	local fn = _G.GetItemInfoInstant
+	if type(fn) ~= "function" and _G.C_Item then fn = _G.C_Item.GetItemInfoInstant end
+	if type(fn) ~= "function" then return nil, nil end
+	local ok, _, _, _, _, _, classID, subclassID = pcall(fn, itemID)
+	if ok then return Num(classID), Num(subclassID) end
+	return nil, nil
+end
+
+local function WarriorCanEquip(meta, classID, subclassID)
+	local equipLoc = tostring(meta.equipLoc or "")
+	if equipLoc == "" or not string.match(equipLoc, "^INVTYPE_") then return false end
+	if equipLoc == "INVTYPE_BODY" or equipLoc == "INVTYPE_TABARD" or equipLoc == "INVTYPE_BAG" then
+		return false
+	end
+	if classID == 2 then -- Weapon; warriors can use these weapon families, but not wands/relics/poles.
+		if subclassID == nil then
+			local subtype = string.lower(tostring(meta.subclass or ""))
+			return not string.find(subtype, "wand", 1, true)
+				and not string.find(subtype, "relic", 1, true)
+				and not string.find(subtype, "fishing", 1, true)
+		end
+		return subclassID ~= 9 and subclassID ~= 19 and subclassID ~= 20
+	elseif classID == 4 then -- Armor, including jewelry (subclass 0) and shields.
+		return subclassID == nil or subclassID <= 6
+	elseif classID ~= nil then
+		return false
+	end
+
+	local className = string.lower(tostring(meta.class or ""))
+	local subtype = string.lower(tostring(meta.subclass or ""))
+	if string.find(className, "weapon", 1, true) then
+		return not string.find(subtype, "wand", 1, true)
+			and not string.find(subtype, "relic", 1, true)
+		and not string.find(subtype, "fishing", 1, true)
+	elseif string.find(className, "armor", 1, true) then
+		return not string.find(subtype, "libram", 1, true)
+			and not string.find(subtype, "totem", 1, true)
+			and not string.find(subtype, "idol", 1, true)
+			and not string.find(subtype, "relic", 1, true)
+	end
+	return false
+end
+
+local STAT_LABELS = {
+	ITEM_MOD_STRENGTH_SHORT = "Strength", ITEM_MOD_AGILITY_SHORT = "Agility",
+	ITEM_MOD_STAMINA_SHORT = "Stamina", ITEM_MOD_INTELLECT_SHORT = "Intellect",
+	ITEM_MOD_SPIRIT_SHORT = "Spirit", ITEM_MOD_ATTACK_POWER_SHORT = "Attack Power",
+	ITEM_MOD_CRIT_RATING_SHORT = "Crit Rating", ITEM_MOD_HIT_RATING_SHORT = "Hit Rating",
+	ITEM_MOD_DEFENSE_SKILL_RATING_SHORT = "Defense Rating", ITEM_MOD_DODGE_RATING_SHORT = "Dodge Rating",
+	ITEM_MOD_PARRY_RATING_SHORT = "Parry Rating", ITEM_MOD_BLOCK_RATING_SHORT = "Block Rating",
+	ITEM_MOD_BLOCK_VALUE_SHORT = "Block Value", ITEM_MOD_ARMOR_PENETRATION_RATING_SHORT = "Armor Penetration",
+	ITEM_MOD_HASTE_RATING_SHORT = "Haste Rating", ITEM_MOD_EXPERTISE_RATING_SHORT = "Expertise Rating",
+	ITEM_MOD_SPELL_POWER_SHORT = "Spell Power", ITEM_MOD_HEALING_DONE_SHORT = "Healing",
+	ITEM_MOD_MANA_REGENERATION_SHORT = "Mana per 5", ITEM_MOD_HEALTH_REGENERATION_SHORT = "Health per 5",
+}
+
+local function ItemStats(itemID, meta)
+	if type(_G.GetItemStats) ~= "function" then return "Stats unavailable" end
+	local link = meta.link or ("item:" .. tostring(itemID))
+	local ok, values = pcall(_G.GetItemStats, link)
+	if not ok or type(values) ~= "table" then return "Stats unavailable" end
+	local keys, numbers = {}, {}
+	for key, value in pairs(values) do
+		local number = Num(value)
+		if number and number ~= 0 then
+			keys[#keys + 1] = key
+			numbers[key] = number
+		end
+	end
+	table.sort(keys)
+	local parts = {}
+	for _, key in ipairs(keys) do
+		local label = STAT_LABELS[key] or _G[key]
+		if type(label) ~= "string" or label == "" then
+			label = tostring(key):gsub("^ITEM_MOD_", ""):gsub("_SHORT$", ""):gsub("_RATING$", " Rating"):gsub("_", " ")
+		end
+		parts[#parts + 1] = SafeText(label) .. " " .. tostring(numbers[key])
+	end
+	if #parts == 0 then return "No numeric stats returned" end
+	return table.concat(parts, "; ")
+end
+
+local function ExportTimestamp(at)
+	if type(_G.date) == "function" then
+		local ok, value = pcall(_G.date, "%Y-%m-%d-%H-%M", at)
+		if ok and type(value) == "string" then return value end
+	end
+	return "AH-Export"
+end
+
+local function BuildGearExport(snapshot)
+	local stamp = ExportTimestamp(snapshot.startedAt or (time and time() or 0))
+	local filename = stamp .. ".txt"
+	local rows, missingMeta = {}, 0
+	for _, entry in ipairs(snapshot.prices or {}) do
+		local meta = WR:ItemInfo(entry.itemID)
+		local required = meta and Num(meta.reqLevel) or nil
+		if not meta or not meta.name or not required then
+			missingMeta = missingMeta + 1
+		else
+			local classID, subclassID = InstantItemClass(entry.itemID)
+			local link = meta.link or ("item:" .. tostring(entry.itemID))
+			if required >= 35 and required <= 42 and WarriorCanEquip(meta, classID, subclassID) then
+				rows[#rows + 1] = {
+					type = SafeText(meta.class or "Unknown"), subtype = SafeText(meta.subclass or "Unknown"),
+					name = SafeText(meta.name), stats = ItemStats(entry.itemID, meta),
+					price = (entry.kind and (entry.kind .. " ") or "") .. WR:Money(entry.min),
+					req = required, link = link,
+				}
+			end
+		end
+	end
+	table.sort(rows, function(a, b)
+		if a.req ~= b.req then return a.req < b.req end
+		if a.type ~= b.type then return a.type < b.type end
+		if a.subtype ~= b.subtype then return a.subtype < b.subtype end
+		return a.name < b.name
+	end)
+	local lines = {
+		"# AH gear export " .. filename,
+		"# Warrior-usable equipment; required character level 35-42 (level 42 entries are planning-ahead items).",
+		"# AH price is the lowest observed listing price per item; the source labels distinguish buyout, unit price, and starting bid.",
+		"# Req Level\tItem Type\tItem Subtype\tName\tAll Stats\tAH Price",
+	}
+	for _, row in ipairs(rows) do
+		lines[#lines + 1] = table.concat({ row.req, row.type, row.subtype, row.name, row.stats, row.price }, "\t")
+	end
+	return filename, table.concat(lines, "\n"), #rows, missingMeta
+end
+
+function WR:BuildGearAHExport(snapshot)
+	return BuildGearExport(snapshot)
+end
+
+function WR:ShowGearAHExport()
+	local snapshot = self:DB().gearAHExport
+	if type(snapshot) ~= "table" or type(snapshot.prices) ~= "table" then
+		self:Print("no completed AH scan to export; open the AH and run Scan AH first")
+		return false
+	end
+	local filename, text, rowCount, missingMeta = self:BuildGearAHExport(snapshot)
+	local frame = _G.WarRoomGearAHExport
+	if not frame then
+		frame = CreateFrame("Frame", "WarRoomGearAHExport", UIParent)
+		frame:SetSize(700, 490)
+		frame:SetPoint("CENTER")
+		frame:SetFrameStrata("DIALOG")
+		frame:SetToplevel(true)
+		frame:EnableMouse(true)
+		frame:SetMovable(true)
+		frame:RegisterForDrag("LeftButton")
+		frame:SetScript("OnDragStart", function(f) f:StartMoving() end)
+		frame:SetScript("OnDragStop", function(f) f:StopMovingOrSizing() end)
+		local bg = frame:CreateTexture(nil, "BACKGROUND")
+		bg:SetAllPoints(frame)
+		bg:SetColorTexture(0.025, 0.035, 0.05, 0.98)
+		local title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+		title:SetPoint("TOPLEFT", frame, "TOPLEFT", 16, -14)
+		frame.titleText = title
+		local help = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		help:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -7)
+		help:SetWidth(660)
+		help:SetJustifyH("LEFT")
+		frame.helpText = help
+		local close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
+		close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -3, -3)
+		close:SetScript("OnClick", function() frame:Hide() end)
+		local scroll = CreateFrame("ScrollFrame", nil, frame)
+		scroll:EnableMouseWheel(true)
+		scroll:SetPoint("TOPLEFT", frame, "TOPLEFT", 16, -70)
+		scroll:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -28, 18)
+		local edit = CreateFrame("EditBox", nil, scroll)
+		edit:SetMultiLine(true)
+		edit:SetAutoFocus(false)
+		edit:SetFontObject(ChatFontNormal)
+		edit:SetWidth(640)
+		edit:SetHeight(360)
+		edit:SetTextInsets(5, 5, 5, 5)
+		scroll:SetScrollChild(edit)
+		frame.exportScroll = scroll
+		scroll:SetScript("OnMouseWheel", function(f, delta)
+			local current = f:GetVerticalScroll() or 0
+			local maximum = f:GetVerticalScrollRange() or 0
+			f:SetVerticalScroll(math.max(0, math.min(maximum, current - delta * 40)))
+		end)
+		edit:SetScript("OnEscapePressed", function() frame:Hide() end)
+		frame.exportEdit = edit
+	end
+	frame.titleText:SetText("AH export: " .. filename)
+	frame.helpText:SetText("Select the text, Ctrl+C, then paste into a plain-text file named " .. filename .. ". " ..
+		"Rows found: " .. rowCount .. (missingMeta > 0 and (" · item data not cached: " .. missingMeta) or ""))
+	frame.exportEdit:SetText(text)
+	local estimatedLines = math.max(rowCount + 4, math.ceil(#text / 75))
+	frame.exportEdit:SetHeight(math.max(360, estimatedLines * 18))
+	if frame.exportScroll then frame.exportScroll:SetVerticalScroll(0) end
+	frame.exportEdit:SetCursorPosition(0)
+	frame.exportEdit:SetFocus()
+	frame.exportEdit:HighlightText()
+	frame:Show()
+	self:Print("gear export ready: " .. filename .. " · " .. rowCount .. " Warrior-usable items; copy the text and save it as that .txt filename")
+	return true
 end
 
 -- ------------------------------------------------------------------ events

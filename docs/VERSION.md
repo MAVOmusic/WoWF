@@ -5,6 +5,20 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.80 — 2026-12-03 — "Mavo Addondon 1.0.27: copyable level 35–42 Warrior AH gear export"
+
+**Status:** WarRoom harness 712/712; live AH/cache/export UI remains unverified · **Addon:** Mavo Addondon 1.0.27
+**Package:** `release/MavoAddondon-1.0.27.zip` · SHA-256 `24c996d59a80875f2843fa984a45410d2c7adaaded712802b2415baef1ded8e0`
+
+### Added
+- Complete native AH scans now create a timestamped, tab-separated Warrior gear export with level requirement, item type/subtype, name, stats, and lowest observed price plus source label.
+- The in-game copy window suggests `YYYY-MM-DD-HH-MM.txt`; `/wr ah export` reopens the latest snapshot. Since addons cannot create arbitrary files, the player copies and saves the text manually.
+
+### Verification
+- Metadata/cache completeness and copy/save workflow require live-client verification.
+
+---
+
 ## v0.7.79 — 2026-12-03 — "Mavo Addondon 1.0.26 / Level XP 0.2.1: accurate scenario labels and Beta default"
 
 **Status:** LevelXP and WarRoom simulations pass; live-client rest-pool/buff values and visual layout remain unverified · **Addons:** Mavo Addondon 1.0.26, Level XP 0.2.1

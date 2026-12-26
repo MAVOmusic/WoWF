@@ -8,7 +8,7 @@ if type(WR) ~= "table" then
 end
 _G.WarRoom = WR
 
-WR.version = "0.5.42"
+WR.version = "0.5.43"
 WR.displayName = "|cffffd200War|r|cffffffffRoom|r"
 
 local Data = _G.WarRoomData
@@ -685,6 +685,9 @@ function WR:AhCommand(rest)
 	elseif sub == "status" then
 		self:Print("scan: " .. self:ScanStatus())
 		return
+	elseif sub == "export" then
+		if self.ShowGearAHExport then self:ShowGearAHExport() end
+		return
 	elseif sub == "post" then
 		local itemID = tonumber(arg)
 		if not itemID then
@@ -729,7 +732,7 @@ function WR:AhCommand(rest)
 
 	self:Print("unknown auction command '" .. sub .. "'")
 	self:Config("/wr ah — auction tab")
-	self:Config("  ah list · ah import · ah probe")
+	self:Config("  ah list · ah import · ah probe · ah export")
 	self:Config("  ah post <itemID> · ah postall <itemID> · ah postbag · ah plan <itemID>")
 	self:Config("  ah price <itemID> <gold> · ah duration 12|24|48")
 	self:Config("/wr scan — scan the auction house into the price book")

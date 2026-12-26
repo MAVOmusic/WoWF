@@ -71,7 +71,7 @@ def main() -> int:
                       " return chunk(ns, nil) end")
     toc_text = (ADDON / "MavoAddondon.toc").read_text(encoding="utf-8")
     check("addon metadata publishes the Mavo Addondon title", "## Title: Mavo Addondon" in toc_text)
-    check("feature update uses semantic patch version 1.0.26", "## Version: 1.0.26" in toc_text)
+    check("feature update uses semantic patch version 1.0.27", "## Version: 1.0.27" in toc_text)
     check("Checker is bundled in the unified addon load list", "\nChecker.lua\n" in toc_text)
 
     print("Load")
@@ -87,6 +87,47 @@ def main() -> int:
 
     data = lua.globals().WarRoomData
     wr = lua.globals().WarRoom
+    lua.execute("""
+        Harness.originalItemInfo = WarRoom.ItemInfo
+        Harness.originalInstantInfo = GetItemInfoInstant
+        Harness.originalItemStats = GetItemStats
+        Harness.originalDate = date
+        date = function(format, at) return os.date(format, at) end
+        local gear = {
+            [91001] = { name = "Test Level 42 Sword", class = "Weapon", subclass = "Swords", equipLoc = "INVTYPE_WEAPON", reqLevel = 42, link = "item:91001" },
+            [91002] = { name = "Test Wand", class = "Weapon", subclass = "Wands", equipLoc = "INVTYPE_RANGEDRIGHT", reqLevel = 40, link = "item:91002" },
+            [91003] = { name = "Test Plate", class = "Armor", subclass = "Plate", equipLoc = "INVTYPE_CHEST", reqLevel = 38, link = "item:91003" },
+            [91004] = { name = "Too Low", class = "Weapon", subclass = "Swords", equipLoc = "INVTYPE_WEAPON", reqLevel = 34, link = "item:91004" },
+        }
+        WarRoom.ItemInfo = function(self, id) return gear[id] end
+        GetItemInfoInstant = function(id)
+            if id == 91001 then return id, "Weapon", "Swords", "INVTYPE_WEAPON", 1, 2, 7 end
+            if id == 91002 then return id, "Weapon", "Wands", "INVTYPE_RANGEDRIGHT", 1, 2, 19 end
+            if id == 91003 then return id, "Armor", "Plate", "INVTYPE_CHEST", 1, 4, 4 end
+            return id, "Weapon", "Swords", "INVTYPE_WEAPON", 1, 2, 7
+        end
+        GetItemStats = function() return { ITEM_MOD_STRENGTH_SHORT = 7, ITEM_MOD_STAMINA_SHORT = 5 } end
+        Harness.gearExport = { WarRoom:BuildGearAHExport({
+            startedAt = time(),
+            prices = {
+                { itemID = 91001, min = 12500, kind = "buyout per item" },
+                { itemID = 91002, min = 5000, kind = "buyout per item" },
+                { itemID = 91003, min = 8500, kind = "buyout per item" },
+                { itemID = 91004, min = 2000, kind = "buyout per item" },
+            },
+        }) }
+        WarRoom.ItemInfo = Harness.originalItemInfo
+        GetItemInfoInstant = Harness.originalInstantInfo
+        GetItemStats = Harness.originalItemStats
+        date = Harness.originalDate
+    """)
+    gear_export = lua.globals().Harness.gearExport
+    export_filename, export_text, export_rows, export_missing = (gear_export[i] for i in range(1, 5))
+    check("AH export uses a timestamped .txt filename", re.match(r"^\d{4}-\d{2}-\d{2}-\d{2}-\d{2}\.txt$", export_filename) is not None)
+    check("AH export contains the requested columns and level-42 plan-ahead gear", "Item Type" in export_text and "Test Level 42 Sword" in export_text and "42\t" in export_text)
+    check("AH export filters out Warrior-unusable wands and out-of-range items", "Test Wand" not in export_text and "Too Low" not in export_text and int(export_rows) == 2)
+    check("AH export includes stats and auction price", "Strength 7" in export_text and "Stamina 5" in export_text and "1g 25s" in export_text)
+    check("AH export does not have missing metadata in the test fixture", int(export_missing) == 0)
     check("Data.lua exposes milestones", len(data.milestones) > 0,
           f"{len(data.milestones)} milestones")
     check("Data.lua exposes 18 equipment slots", len(data.equipment) == 18)
@@ -385,7 +426,7 @@ CheckerDB.items = Harness.checkerItemsBefore
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("diag")')
     text = harness.GetChatText(harness)
-    check("/wr diag reports the version", "0.5.42" in text, text[:80])
+    check("/wr diag reports the version", "0.5.43" in text, text[:80])
     check("/wr diag reports the panel state", "panel" in text.lower())
     # three questions every "it does not work" report turns into: can the addon use an
     # item at all, is the banker a click or automatic, and has the client refused anything
