@@ -9,6 +9,14 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — Level XP 0.2.0: standalone package and minimap settings shortcut
+
+- `[standalone]` Package LevelXP independently with its XP presets and no Mavo Addondon dependency; use `LevelXPDB` for the standalone saved state.
+- `[minimap]` Add a dedicated minimap book button: left-click opens XP Settings and right-click toggles the HUD. Explain that the bundled and standalone HUDs should not be enabled together.
+- `[compatibility]` Resolve the addon name from WoW's loader arguments so the same XP implementation initializes in the bundled addon and in the standalone folder.
+- `[test]` LevelXP harness covers standalone saved-variable initialization, minimap settings/toggle clicks, and archive contents; WarRoom 707/707 checks pass. Live-client placement/interaction has not been tested.
+- `[release]` `release/LevelXP-0.2.0.zip` · SHA-256 `251d708f90f79bbb0426caf85ed88c1ab47a1a6229e945f0e7f1871e73ea80bf`.
+
 ## 2026-12-03 — Mavo Addondon 1.0.25: protect baseline XP from bonus-tainted learning
 
 - `[fix]` The user's in-game screenshot showed Level 39/40 saved settings at 252/265 XP, exactly the 5%-Well-Fed-adjusted values for the source baselines 240/252. Prevent kill auto-learning from rewriting screenshot-backed presets; it may still fill uncovered levels and refresh an explicit saved override.

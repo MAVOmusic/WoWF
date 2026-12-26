@@ -5,6 +5,22 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.78 — 2026-12-03 — "Level XP 0.2.0: standalone package and minimap settings shortcut"
+
+**Status:** LevelXP and WarRoom headless harnesses pass; live-client map placement and click behavior remain unverified · **Addon:** Level XP 0.2.0
+**Package:** `release/LevelXP-0.2.0.zip` · SHA-256 `251d708f90f79bbb0426caf85ed88c1ab47a1a6229e945f0e7f1871e73ea80bf`
+
+### Changed
+- Ship a standalone Level XP folder with the XP calculator presets and its own `LevelXPDB` saved-variable namespace.
+- Add a minimap book button that opens XP Settings on left-click and toggles the HUD on right-click.
+- Keep the shared XP implementation compatible with both the bundled Mavo Addondon loader name and the standalone `LevelXP` addon name.
+
+### Verification
+- LevelXP harness: preset/math/migration checks plus standalone initialization, minimap interactions, and archive-member validation.
+- WarRoom harness: **707/707**. Both harnesses are simulations; minimap placement still needs in-game verification.
+
+---
+
 ## v0.7.77 — 2026-12-03 — "Mavo Addondon 1.0.25: protect baseline XP from bonus-tainted learning"
 
 **Status:** LevelXP 6/6, WarRoom 706/706, Checker 57/57, Forever Companion 52/52 simulations; live-client validation remains outstanding · **Addon:** Mavo Addondon 1.0.25
