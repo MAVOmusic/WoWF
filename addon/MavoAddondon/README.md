@@ -1,11 +1,11 @@
 # Mavo Addondon
 
-Mavo Addondon 1.0.27 — character planning, Auction House analysis and copyable Warrior gear exports, shopping, Fishing tools, and a combined Level XP forecast panel. Checker is included in this addon; the standalone Checker addon is not required and should be disabled while using the bundled copy to avoid duplicate Checker panels. The custom bags/bank pane is dormant; use Bagnon or Blizzard's inventory UI.
+Mavo Addondon 1.0.28 — character planning, Auction House analysis and copyable Fury dual-wield gear exports, shopping, Fishing tools, and a combined Level XP forecast panel. Checker is included in this addon; the standalone Checker addon is not required and should be disabled while using the bundled copy to avoid duplicate Checker panels. The custom bags/bank pane is dormant; use Bagnon or Blizzard's inventory UI.
 
 ## Install
 
-1. Remove or disable the older `WarRoom` addon folder to avoid loading both copies. Keep the saved variables; Mavo Addondon 1.0.27 reuses them.
-2. Put the `MavoAddondon` folder into `World of Warcraft\_forever_\Interface\AddOns\` (or unzip `release/MavoAddondon-1.0.27.zip` there — it contains that folder).
+1. Remove or disable the older `WarRoom` addon folder to avoid loading both copies. Keep the saved variables; Mavo Addondon 1.0.28 reuses them.
+2. Put the `MavoAddondon` folder into `World of Warcraft\_forever_\Interface\AddOns\` (or unzip `release/MavoAddondon-1.0.28.zip` there — it contains that folder).
 3. **Restart the client** (a renamed addon folder is not picked up by `/reload`).
 4. Type `/wr`; the legacy slash commands and saved data are retained for compatibility.
 
@@ -26,7 +26,7 @@ The XP HUD keeps the existing one-column forecast as **Stable**. Open **XP Setti
 
 On every login/reload, the addon scans the active character's name, class, level, specialization, talent-tree points, equipped items, and profession skill/cap data; **Scan Me** repeats that character scan. New characters show an explicit no-professions-found state rather than inheriting the workbook character's ranks. Opening the Auction House shows War Room on its Auction tab. Use **Scan AH** to page the Auction House with the native browse API; Checker updates when that scan completes. Auctionator is optional and is read only when explicitly requested. Prof Mats keeps skill and learned-recipe state character-specific and uses the latest saved in-addon scan for prices. On Mavo Music’s Blacksmithing route, 235–240 Mithril Spurs are retained as completed history only; from 240 onward the owned-plan route is Thorium Bracers to 255, Thorium Boots to 265, Radiant Boots to 280, then Radiant Leggings to 300. It does not recommend more Mithril Spurs or any Armorsmith-only route. Open the relevant profession window to refresh its learned recipes; Mining smelts are applied to material lines when the character knows the smelt and the scan prices the inputs. Materials are priced only for what remains after backpack and live personal-bank inventory is applied. Bag and bank changes refresh Prof Mats. Learnable names and known prices/sources are stated plainly; Holy Grail combines the saved plan catalog with every Plans listing present in the latest scan and labels unknown requirements/sources instead of guessing. Engineering's source lists route-wide material totals rather than per-step reagents.
 
-After a full **Scan AH**, Mavo Addondon opens a copyable tab-separated export named `YYYY-MM-DD-HH-MM.txt`. It includes Warrior-usable auction gear requiring character level 35–42, the required level, item type/subtype, item name, returned item stats, and the lowest observed AH price per item (buyout/unit-price/starting-bid source is labeled). Level-42 entries are included as planning-ahead options. The game addon sandbox cannot create arbitrary files, so select all text in the export window, copy it, and paste it into a plain-text file with the suggested name. `/wr ah export` reopens the most recent export. Items whose client metadata is not cached are reported in the window and omitted rather than guessed.
+After a full **Scan AH**, Mavo Addondon opens a copyable tab-separated Fury dual-wield shortlist named `YYYY-MM-DD-HH-MM.txt`. It includes required levels 35–42, mail/plate armor, jewelry/cloaks, and one-hand melee weapons (axes, maces, swords, daggers, fist weapons); it filters out cloth/leather, two-handers, shields, staves, ranged weapons, and items outside that build-focused equipment set. It includes the required level, item type/subtype, name, item stats/tooltip lines, and lowest observed AH price per item with the price source labeled. Level-42 entries are planning-ahead options. If `GetItemStats` is absent, the exporter reads item-tooltip lines to capture armor, weapon damage/speed, attributes and effects. The game addon sandbox cannot create arbitrary files, so copy the selected export text into a plain-text file with the suggested name. `/wr ah export` reopens the latest export. Uncached item metadata is reported and omitted rather than guessed.
 
 **Left-click a row** = mark it done. **Right-click** = skip it. The action bar does the same for the
 next open milestone, plus `Next`, `Reset` and `Help`. Progress is saved per character in `WarRoomDB`.
@@ -55,7 +55,7 @@ The Fishing journal recognizes player Fishing cast events (`SENT`, `START`, `CHA
 | `/wr fishing bind CTRL-F` · `fishing bind off` | assign/remove the cast/catch cycling hotkey (default Ctrl+F only when free) |
 | `/wr done <n\|key>` · `skip <n\|key>` | tick something off without the panel |
 | `/wr reset` | clear done/skipped |
-| `/wr scan` | scan the whole auction house; a completed scan opens the copyable level 35–42 Warrior gear export |
+| `/wr scan` | scan the whole auction house; a completed scan opens the copyable level 35–42 Fury dual-wield shortlist |
 | `/wr ah export` | reopen the most recent copyable Warrior gear export |
 | `/wr ah` | open the Auction tab with the five Checker analysis views |
 | `/wr import now` · `/wr ah import` | optional secondary Auctionator price import; neither login nor AH open triggers it |

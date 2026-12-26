@@ -71,7 +71,7 @@ def main() -> int:
                       " return chunk(ns, nil) end")
     toc_text = (ADDON / "MavoAddondon.toc").read_text(encoding="utf-8")
     check("addon metadata publishes the Mavo Addondon title", "## Title: Mavo Addondon" in toc_text)
-    check("feature update uses semantic patch version 1.0.27", "## Version: 1.0.27" in toc_text)
+    check("feature update uses semantic patch version 1.0.28", "## Version: 1.0.28" in toc_text)
     check("Checker is bundled in the unified addon load list", "\nChecker.lua\n" in toc_text)
 
     print("Load")
@@ -92,41 +92,74 @@ def main() -> int:
         Harness.originalInstantInfo = GetItemInfoInstant
         Harness.originalItemStats = GetItemStats
         Harness.originalDate = date
+        Harness.originalTooltip = WarRoomFuryGearTooltip
         date = function(format, at) return os.date(format, at) end
         local gear = {
             [91001] = { name = "Test Level 42 Sword", class = "Weapon", subclass = "Swords", equipLoc = "INVTYPE_WEAPON", reqLevel = 42, link = "item:91001" },
             [91002] = { name = "Test Wand", class = "Weapon", subclass = "Wands", equipLoc = "INVTYPE_RANGEDRIGHT", reqLevel = 40, link = "item:91002" },
             [91003] = { name = "Test Plate", class = "Armor", subclass = "Plate", equipLoc = "INVTYPE_CHEST", reqLevel = 38, link = "item:91003" },
             [91004] = { name = "Too Low", class = "Weapon", subclass = "Swords", equipLoc = "INVTYPE_WEAPON", reqLevel = 34, link = "item:91004" },
+            [91005] = { name = "Test Cloth", class = "Armor", subclass = "Cloth", equipLoc = "INVTYPE_CHEST", reqLevel = 40, link = "item:91005" },
+            [91006] = { name = "Test Leather", class = "Armor", subclass = "Leather", equipLoc = "INVTYPE_HAND", reqLevel = 40, link = "item:91006" },
+            [91007] = { name = "Test Two-Hander", class = "Weapon", subclass = "Two-Handed Swords", equipLoc = "INVTYPE_2HWEAPON", reqLevel = 40, link = "item:91007" },
+            [91008] = { name = "Test Shield", class = "Armor", subclass = "Shields", equipLoc = "INVTYPE_SHIELD", reqLevel = 40, link = "item:91008" },
+            [91009] = { name = "Test Staff", class = "Weapon", subclass = "Staves", equipLoc = "INVTYPE_2HWEAPON", reqLevel = 40, link = "item:91009" },
+            [91010] = { name = "Test Ring", class = "Armor", subclass = "Miscellaneous", equipLoc = "INVTYPE_FINGER", reqLevel = 40, link = "item:91010" },
         }
         WarRoom.ItemInfo = function(self, id) return gear[id] end
         GetItemInfoInstant = function(id)
             if id == 91001 then return id, "Weapon", "Swords", "INVTYPE_WEAPON", 1, 2, 7 end
             if id == 91002 then return id, "Weapon", "Wands", "INVTYPE_RANGEDRIGHT", 1, 2, 19 end
             if id == 91003 then return id, "Armor", "Plate", "INVTYPE_CHEST", 1, 4, 4 end
+            if id == 91005 then return id, "Armor", "Cloth", "INVTYPE_CHEST", 1, 4, 1 end
+            if id == 91006 then return id, "Armor", "Leather", "INVTYPE_HAND", 1, 4, 2 end
+            if id == 91007 then return id, "Weapon", "2H Swords", "INVTYPE_2HWEAPON", 1, 2, 8 end
+            if id == 91008 then return id, "Armor", "Shields", "INVTYPE_SHIELD", 1, 4, 6 end
+            if id == 91009 then return id, "Weapon", "Staves", "INVTYPE_2HWEAPON", 1, 2, 10 end
+            if id == 91010 then return id, "Armor", "Miscellaneous", "INVTYPE_FINGER", 1, 4, 0 end
             return id, "Weapon", "Swords", "INVTYPE_WEAPON", 1, 2, 7
         end
         GetItemStats = function() return { ITEM_MOD_STRENGTH_SHORT = 7, ITEM_MOD_STAMINA_SHORT = 5 } end
-        Harness.gearExport = { WarRoom:BuildGearAHExport({
-            startedAt = time(),
-            prices = {
-                { itemID = 91001, min = 12500, kind = "buyout per item" },
-                { itemID = 91002, min = 5000, kind = "buyout per item" },
-                { itemID = 91003, min = 8500, kind = "buyout per item" },
-                { itemID = 91004, min = 2000, kind = "buyout per item" },
-            },
-        }) }
+        local prices = {}
+        for id = 91001, 91010 do prices[#prices + 1] = { itemID = id, min = 12500, kind = "buyout per item" } end
+        Harness.gearExport = { WarRoom:BuildGearAHExport({ startedAt = time(), prices = prices }) }
+        Harness.originalTooltipLeft2 = WarRoomFuryGearTooltipTextLeft2
+        Harness.originalTooltipRight2 = WarRoomFuryGearTooltipTextRight2
+        Harness.originalTooltipLeft3 = WarRoomFuryGearTooltipTextLeft3
+        Harness.originalTooltipRight3 = WarRoomFuryGearTooltipTextRight3
+        Harness.originalTooltipLeft4 = WarRoomFuryGearTooltipTextLeft4
+        WarRoomFuryGearTooltip = {
+            SetOwner = function() end, SetHyperlink = function() end, Show = function() end,
+            Hide = function() end, NumLines = function() return 4 end,
+        }
+        WarRoomFuryGearTooltipTextLeft2 = { GetText = function() return "Damage" end }
+        WarRoomFuryGearTooltipTextRight2 = { GetText = function() return "20 - 40" end }
+        WarRoomFuryGearTooltipTextLeft3 = { GetText = function() return "Speed" end }
+        WarRoomFuryGearTooltipTextRight3 = { GetText = function() return "2.60" end }
+        WarRoomFuryGearTooltipTextLeft4 = { GetText = function() return "+7 Strength" end }
+        GetItemStats = nil
+        local _, fallbackText = WarRoom:BuildGearAHExport({ startedAt = time(), prices = { prices[1] } })
+        Harness.tooltipStatsText = fallbackText
         WarRoom.ItemInfo = Harness.originalItemInfo
         GetItemInfoInstant = Harness.originalInstantInfo
         GetItemStats = Harness.originalItemStats
         date = Harness.originalDate
+        WarRoomFuryGearTooltip = Harness.originalTooltip
+        WarRoomFuryGearTooltipTextLeft2 = Harness.originalTooltipLeft2
+        WarRoomFuryGearTooltipTextRight2 = Harness.originalTooltipRight2
+        WarRoomFuryGearTooltipTextLeft3 = Harness.originalTooltipLeft3
+        WarRoomFuryGearTooltipTextRight3 = Harness.originalTooltipRight3
+        WarRoomFuryGearTooltipTextLeft4 = Harness.originalTooltipLeft4
     """)
     gear_export = lua.globals().Harness.gearExport
     export_filename, export_text, export_rows, export_missing = (gear_export[i] for i in range(1, 5))
+    tooltip_text = lua.globals().Harness.tooltipStatsText
     check("AH export uses a timestamped .txt filename", re.match(r"^\d{4}-\d{2}-\d{2}-\d{2}-\d{2}\.txt$", export_filename) is not None)
-    check("AH export contains the requested columns and level-42 plan-ahead gear", "Item Type" in export_text and "Test Level 42 Sword" in export_text and "42\t" in export_text)
-    check("AH export filters out Warrior-unusable wands and out-of-range items", "Test Wand" not in export_text and "Too Low" not in export_text and int(export_rows) == 2)
-    check("AH export includes stats and auction price", "Strength 7" in export_text and "Stamina 5" in export_text and "1g 25s" in export_text)
+    check("AH export contains requested columns and level-42 plan-ahead gear", "Item Type" in export_text and "Test Level 42 Sword" in export_text and "42\t" in export_text)
+    check("Fury DW filter excludes cloth, leather, wands, 2H, shields, staves and below-range items", all(name not in export_text for name in ("Test Cloth", "Test Leather", "Test Wand", "Test Two-Hander", "Test Shield", "Test Staff", "Too Low")))
+    check("Fury DW filter keeps one-hand melee weapons, mail/plate and jewelry", "Test Level 42 Sword" in export_text and "Test Plate" in export_text and "Test Ring" in export_text and int(export_rows) == 3)
+    check("AH export includes returned stats and price", "Strength 7" in export_text and "Stamina 5" in export_text and "1g 25s" in export_text)
+    check("tooltip fallback supplies damage, speed and attributes when GetItemStats is absent", "Damage 20 - 40" in tooltip_text and "Speed 2.60" in tooltip_text and "+7 Strength" in tooltip_text)
     check("AH export does not have missing metadata in the test fixture", int(export_missing) == 0)
     check("Data.lua exposes milestones", len(data.milestones) > 0,
           f"{len(data.milestones)} milestones")
@@ -426,7 +459,7 @@ CheckerDB.items = Harness.checkerItemsBefore
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("diag")')
     text = harness.GetChatText(harness)
-    check("/wr diag reports the version", "0.5.43" in text, text[:80])
+    check("/wr diag reports the version", "0.5.44" in text, text[:80])
     check("/wr diag reports the panel state", "panel" in text.lower())
     # three questions every "it does not work" report turns into: can the addon use an
     # item at all, is the banker a click or automatic, and has the client refused anything
