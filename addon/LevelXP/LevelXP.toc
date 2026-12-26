@@ -1,0 +1,11 @@
+## Interface: 16001
+## Title: Level XP
+## Notes: Rested- and bonus-aware XP HUD with mob-level kill forecasts and settings access from the minimap.
+## Author: Mavo Music
+## Version: 0.2.0
+## SavedVariables: LevelXPDB
+## X-Category: Interface Enhancements
+
+LevelXPPresets.lua
+LevelXP.lua
+LevelXP_Minimap.lua

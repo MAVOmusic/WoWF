@@ -1,4 +1,4 @@
-local ADDON_NAME = "MavoAddondon"
+local ADDON_NAME = select(1, ...) or "MavoAddondon"
 local FORECAST_ROW_COUNT = 7
 local FORECAST_YELLOW = { 1.00, 0.88, 0.32, 1 }
 local FORECAST_ORANGE = { 1.00, 0.52, 0.16, 1 }
@@ -1133,7 +1133,9 @@ local function BuildFrame()
         GameTooltip:SetOwner(frame, "ANCHOR_TOP")
         GameTooltip:SetText("Level XP")
         GameTooltip:AddLine("Drag to move · drag the bottom-right corner to resize", 0.8, 0.85, 0.9, true)
-        GameTooltip:AddLine("Use the Addondon XP Settings button or /xp settings to edit values", 0.8, 0.85, 0.9, true)
+        GameTooltip:AddLine(ADDON_NAME == "LevelXP" and
+            "Use the minimap button or /xp settings to edit values" or
+            "Use the Addondon XP Settings button or /xp settings to edit values", 0.8, 0.85, 0.9, true)
         GameTooltip:AddLine("/xp scale 30-200 · /xp reset", 0.8, 0.85, 0.9, true)
         GameTooltip:Show()
     end)

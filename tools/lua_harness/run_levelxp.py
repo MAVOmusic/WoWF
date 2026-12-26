@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Smoke-test LevelXP formatting and HUD construction without a live game client."""
 from pathlib import Path
+import zipfile
 
 from lupa import LuaRuntime
 
@@ -8,6 +9,8 @@ ROOT = Path(__file__).resolve().parents[2]
 ADDON_DIR = ROOT / "addon" / "MavoAddondon"
 PRESETS = ADDON_DIR / "LevelXPPresets.lua"
 ADDON = ADDON_DIR / "LevelXP.lua"
+STANDALONE_DIR = ROOT / "addon" / "LevelXP"
+STANDALONE_ZIP = ROOT / "release" / "LevelXP-0.2.0.zip"
 
 MOCK_CLIENT = r'''
 MockFrames = {}
@@ -136,6 +139,7 @@ function CreateFrame(kind, name, parent, template)
     function frame:SetMinResize(...) end
     function frame:SetMaxResize(...) end
     function frame:EnableMouse(...) end
+    function frame:RegisterForClicks(...) end
     function frame:RegisterForDrag(...) end
     function frame:SetShown(value) self.shown = value end
     function frame:SetNormalTexture(...) end
@@ -435,7 +439,36 @@ def main() -> None:
     events.scripts.OnEvent(events, "PLAYER_XP_UPDATE")
     assert xp.GetMobXP(45, 40) == 530, f"auto-learn should fill an uncovered mob level and remove food/sleeping-bag bonuses; got {xp.GetMobXP(45, 40)!r}"
 
-    print(f"LevelXP: {len(cases)}/{len(cases)} formatting checks + 691 screenshot presets, modifier calculations, preset-protection migration, uncovered-level auto-learn, and resizable HUD passed (simulation only)")
+    # Load the packaged addon with its real folder name, saved-variable namespace,
+    # and minimap helper to catch assumptions hidden by the merged addon runtime.
+    standalone = LuaRuntime(unpack_returned_tuples=True)
+    standalone.execute(MOCK_CLIENT)
+    standalone.execute("WarRoomXPDB = nil; LevelXPDB = {}; Minimap = CreateFrame('Frame', 'Minimap')")
+    standalone.execute((STANDALONE_DIR / "LevelXPPresets.lua").read_text(encoding="utf-8"))
+    standalone_loader = standalone.eval("function(source, addonName) local chunk = assert(load(source, '@standalone')) return chunk(addonName, nil) end")
+    standalone_loader((STANDALONE_DIR / "LevelXP.lua").read_text(encoding="utf-8"), "LevelXP")
+    standalone_events = standalone.globals().MockFrameList[2]
+    standalone_events.scripts.OnEvent(standalone_events, "ADDON_LOADED", "LevelXP")
+    assert standalone.eval("WarRoomXPDB == LevelXPDB") is True and standalone.globals().LevelXPDB.hudVersion == 15, "standalone loading should initialize only the LevelXPDB saved-variable table"
+    standalone_events.scripts.OnEvent(standalone_events, "PLAYER_LOGIN")
+    standalone.execute((STANDALONE_DIR / "LevelXP_Minimap.lua").read_text(encoding="utf-8"))
+    map_events = standalone.globals().MockFrameList[len(standalone.globals().MockFrameList)]
+    map_events.scripts.OnEvent(map_events, "PLAYER_LOGIN")
+    map_button = standalone.globals().MockFrames.LevelXPMinimapButton
+    assert map_button is not None and map_button.scripts.OnClick is not None, "standalone addon should create a minimap shortcut"
+    map_button.scripts.OnClick(map_button, "LeftButton")
+    assert standalone.globals().LevelXP.settingsFrame.shown is True, "left-clicking the map button should open XP Settings"
+    initially_shown = standalone.globals().LevelXP.frame.shown
+    map_button.scripts.OnClick(map_button, "RightButton")
+    assert standalone.globals().LevelXP.frame.shown is not initially_shown, "right-clicking the map button should toggle the XP HUD"
+
+    with zipfile.ZipFile(STANDALONE_ZIP) as archive:
+        members = set(archive.namelist())
+        expected = {"LevelXP/LevelXP.toc", "LevelXP/LevelXP.lua", "LevelXP/LevelXPPresets.lua", "LevelXP/LevelXP_Minimap.lua", "LevelXP/README.md"}
+        assert expected <= members, f"standalone release zip should contain every addon file; missing {expected - members}"
+        assert archive.testzip() is None, "standalone release zip should be intact"
+
+    print(f"LevelXP: {len(cases)}/{len(cases)} formatting checks + 691 presets, modifier/migration/auto-learn checks, standalone saved-variable and minimap tests, package validation, and resizable HUD passed (simulation only)")
 
 
 if __name__ == "__main__":
