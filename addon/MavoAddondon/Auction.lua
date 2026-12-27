@@ -268,6 +268,9 @@ function WR:SetPrice(itemID, copper, source, samples)
 	entry.seen = time and time() or 0
 	entry.samples = (entry.samples or 0) + (samples or 1)
 	db.prices[itemID] = entry
+	-- Prices can change without a new scan timestamp (imports, manual edits, or a
+	-- same-second AH refresh). Drop derived recommendations whenever the book changes.
+	self.shopCache = nil
 	return true
 end
 
@@ -1017,7 +1020,9 @@ function WR:RecommendationClass()
 		local ok, _, token = pcall(UnitClass, "player")
 		if ok and IsKnownClass(token) then return token end
 	end
-	return "WARRIOR"
+	-- Do not silently assume Warrior: an unknown or not-yet-loaded character profile
+	-- must not receive recommendations for gear their actual class cannot equip.
+	return "UNKNOWN"
 end
 
 function WR:RecommendationSpec()

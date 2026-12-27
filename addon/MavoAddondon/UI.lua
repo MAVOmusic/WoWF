@@ -441,84 +441,63 @@ local function RoadmapRows()
 end
 
 local function GoldFarmRows()
-	local wb = _G.WarRoomWorkbookData or {}
-	local level = WR:Level() or 0
-	local targetMobLow, targetMobHigh
+	local farms = _G.WarRoomFarmData or {}
+	local level = tonumber(WR:Level()) or 0
+	local class = type(WR.ClassToken) == "function" and WR:ClassToken() or "UNKNOWN"
+	local spec = type(WR.SpecName) == "function" and tostring(WR:SpecName() or "") or ""
+	local mode = "melee"
+	if class == "HUNTER" then
+		mode = "hunter"
+	elseif class == "MAGE" or class == "WARLOCK" or class == "PRIEST" then
+		mode = "caster"
+	elseif (class == "DRUID" and string.find(spec, "Balance", 1, true)) or
+		(class == "SHAMAN" and string.find(spec, "Elemental", 1, true)) then
+		mode = "caster"
+	elseif class == "DRUID" or class == "SHAMAN" or class == "PALADIN" then
+		mode = "hybrid"
+	end
+	local chosen
+	for _, row in ipairs(farms.rows or {}) do
+		if level >= (tonumber(row.low) or 0) and level <= (tonumber(row.high) or 0) then
+			chosen = row
+			break
+		end
+	end
 	local xp = _G.WarRoomXP or _G.LevelXP
+	local mobLow, mobHigh
 	if level > 0 and xp and type(xp.ForecastLevelWindow) == "function" then
 		local ok, band = pcall(xp.ForecastLevelWindow, level)
 		if ok and type(band) == "table" then
-			targetMobLow, targetMobHigh = tonumber(band[1]), tonumber(band[#band])
+			mobLow, mobHigh = tonumber(band[1]), tonumber(band[#band])
 		end
 	end
-	if level > 0 and (not targetMobLow or not targetMobHigh) then
-		targetMobLow, targetMobHigh = math.max(1, level - 2), level + 4
+	local classLabel = tostring(class):lower():gsub("^%l", string.upper)
+	local list = { InfoRow(GOLD .. "Level-appropriate farms · " .. classLabel .. " / " .. spec .. " · level " .. tostring(level) .. "|r",
+		"Use normal mobs only. Favor targets at or below your level; +1/+2 is optional only when kills stay safe. Skip red/skull targets, elites, casters that interrupt you, and dangerous patrols. " ..
+		"LevelXP sample band: " .. tostring(mobLow or "?") .. "–" .. tostring(mobHigh or "?") .. ".") }
+	if not chosen then
+		table.insert(list, InfoRow(GOLD .. "No matching level band|r", "No farm row covers the current level yet; use the safe-target rules above."))
+		return list
 	end
-	local list = { InfoRow(GOLD .. "Gold Farms · ranked for character level " .. tostring(level) .. "|r",
-		"Ranked against the LevelXP mob-level window (" .. tostring(targetMobLow or "?") .. "–" ..
-		tostring(targetMobHigh or "?") .. "); yellow through +2, orange above +2. Compare local Auction House prices. " ..
-		"The available workbook farm notes are a limited reference, not a complete leveling guide.") }
-	local candidates = {}
-	for _, row in ipairs(wb.level35GoldFarms or {}) do
-		local title = tostring(row.title or "")
-		local low, high = title:match("(%d+)%s*%-%s*(%d+)")
-		if not low then low, high = title:match("(%d+)%s*–%s*(%d+)") end
-		if not low then low, high = title:match("(%d+)%s*—%s*(%d+)") end
-		low, high = tonumber(low), tonumber(high)
-		local distance = 0
-		if low and high and targetMobLow and targetMobHigh then
-			if high < targetMobLow then distance = targetMobLow - high
-			elseif low > targetMobHigh then distance = low - targetMobHigh end
-		elseif low and high and level > 0 then
-			local fallbackLevel = math.max(1, level - 2)
-			if fallbackLevel < low then distance = low - fallbackLevel
-			elseif fallbackLevel > high then distance = fallbackLevel - high end
-		end
-		candidates[#candidates + 1] = { row = row, low = low, high = high, distance = distance }
+	local target = tostring(chosen[mode] or chosen.mobs or "normal mobs near your level")
+	local goldDetail = tostring(chosen.region) .. ": " .. tostring(chosen.gold) ..
+		". Class-fit targets: " .. target .. ". Nearby alternatives: " .. tostring(chosen.mobs) ..
+		". Prefer normal green/yellow mobs; abandon any red/skull or elite pull."
+	local xpDetail
+	if level >= 60 then
+		xpDetail = tostring(chosen.xp or "Level cap")
+	else
+		xpDetail = tostring(chosen.region) .. ": " .. target .. ". Choose the camp's normal mobs within the LevelXP window, prioritizing same-level or lower targets over +1/+2. " ..
+			tostring(chosen.xp or "")
 	end
-	table.sort(candidates, function(a, b)
-		if a.distance ~= b.distance then return a.distance < b.distance end
-		if a.high ~= b.high then return (a.high or 0) > (b.high or 0) end
-		return tostring(a.row.title or "") < tostring(b.row.title or "")
-	end)
-	local shown = 0
-	for _, candidate in ipairs(candidates) do
-		local row = candidate.row
-		local detail = tostring(row.detail or "")
-		if candidate.low and candidate.high and level > 0 then
-			local gapText
-			if level < candidate.low then
-				local lowGap, highGap = candidate.low - level, candidate.high - level
-				gapText = lowGap == highGap and (tostring(lowGap) .. " above you") or
-					tostring(lowGap) .. "–" .. tostring(highGap) .. " above you"
-			elseif level > candidate.high then
-				local lowGap, highGap = level - candidate.high, level - candidate.low
-				gapText = lowGap == highGap and (tostring(lowGap) .. " below you") or
-					tostring(lowGap) .. "–" .. tostring(highGap) .. " below you"
-			else
-				gapText = "around your level"
-			end
-			local bandText
-			local yellowHigh = level + 2
-			if candidate.low > yellowHigh then
-				bandText = "|cffff8529" .. tostring(candidate.low) .. "–" .. tostring(candidate.high) .. "|r"
-			elseif candidate.high <= yellowHigh then
-				bandText = "|cffffe052" .. tostring(candidate.low) .. "–" .. tostring(candidate.high) .. "|r"
-			else
-				bandText = "|cffffe052" .. tostring(candidate.low) .. "–" .. tostring(yellowHigh) ..
-					"|r / |cffff8529" .. tostring(yellowHigh + 1) .. "–" .. tostring(candidate.high) .. "|r"
-			end
-			detail = "Mob level " .. bandText .. " (" .. gapText .. "). " .. detail
-		end
-		table.insert(list, InfoRow(WHITE .. row.title .. "|r", detail))
-		shown = shown + 1
-	end
-	if shown == 0 then
-		table.insert(list, InfoRow(GOLD .. "No farm references are available|r",
-			"No farm-level source data is bundled yet for this character. Use local Auction House prices and a suitable mob band."))
-	end
+	table.insert(list, InfoRow(GREEN .. "XP farm · safest character-fit option|r", xpDetail))
+	table.insert(list, InfoRow(GOLD .. "Gold farm · market-sensitive option|r", goldDetail))
+	local source = tostring(farms.sources and farms.sources[chosen.source] or "No source recorded")
+	table.insert(list, InfoRow(GREY .. "Evidence and caveat|r", tostring(farms.sourceNote or "Validate in game") .. " Source: " .. source))
 	return list
 end
+
+WR.FarmRows = GoldFarmRows
 
 local function ProfessionLegacyRows()
 	local list = {}

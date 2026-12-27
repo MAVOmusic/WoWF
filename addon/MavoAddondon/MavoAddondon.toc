@@ -2,7 +2,7 @@
 ## Title: Mavo Addondon
 ## Notes: Mavo's profession, levelling/gold, Auction House, inventory, Fishing HUD, and character tools.
 ## Author: Mavo Music
-## Version: 1.0.29
+## Version: 1.0.30
 ## SavedVariables: WarRoomDB, WarRoomXPDB, LevelXPDB, CheckerDB
 ## X-Category: Combat
 
@@ -14,6 +14,7 @@ Bags.lua
 Scan.lua
 Fishing.lua
 WorkbookData.lua
+FarmData.lua
 LevelXPPresets.lua
 LevelXP.lua
 ProfessionPlan.lua
