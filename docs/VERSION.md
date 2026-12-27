@@ -5,6 +5,19 @@ One entry per shipped increment. Newest first. Never delete.
 
 ---
 
+## v0.7.82 — 2026-12-03 — "Mavo Addondon 1.0.29: class/spec-aware shopping picks"
+
+**Status:** WarRoom 723/723, Checker 57/57, LevelXP and Forever Companion simulations pass; in-game visual behavior and real AH scan completeness remain unverified · **Addon:** Mavo Addondon 1.0.29
+**Package:** `release/MavoAddondon-1.0.29.zip` · SHA-256 `a499998410f1d289959dc41bd76745d28ab5ad6305700ee23b67522c16411d42`
+
+### Changed
+- Replace the all-candidate Shopping list with two separate per-slot sections: BIS/highest item-level gain and Affordable/lowest-price positive upgrade. Existing rarity and equipment-category filters apply to both.
+- Add per-character class/talent selectors, class-appropriate armor and weapon eligibility, build weapon preferences, and the red/white/green MAD header.
+- Read the native Auction House scan's saved price book in Shopping; manual copy/paste remains only for the separate optional text export.
+
+### Verification
+- WarRoom harness: **723/723**; Checker: **57/57**; LevelXP preset/migration/package checks pass; Forever Companion: **52/52**. All are simulated-client checks, not in-game confirmation.
+
 ## v0.7.81 — 2026-12-03 — "Mavo Addondon 1.0.28: Fury dual-wield AH shortlist and tooltip stats"
 
 **Status:** WarRoom 714/714, Checker 57/57, LevelXP 6/6; live AH tooltip behavior remains unverified · **Addon:** Mavo Addondon 1.0.28

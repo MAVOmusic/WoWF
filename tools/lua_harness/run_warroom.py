@@ -71,7 +71,7 @@ def main() -> int:
                       " return chunk(ns, nil) end")
     toc_text = (ADDON / "MavoAddondon.toc").read_text(encoding="utf-8")
     check("addon metadata publishes the Mavo Addondon title", "## Title: Mavo Addondon" in toc_text)
-    check("feature update uses semantic patch version 1.0.28", "## Version: 1.0.28" in toc_text)
+    check("feature update uses semantic patch version 1.0.29", "## Version: 1.0.29" in toc_text)
     check("Checker is bundled in the unified addon load list", "\nChecker.lua\n" in toc_text)
 
     print("Load")
@@ -348,9 +348,23 @@ CheckerDB.items = Harness.checkerItemsBefore
           lua.globals().WarRoomHeader.GetText(lua.globals().WarRoomHeader) not in (None, ""),
           str(lua.globals().WarRoomHeader.GetText(lua.globals().WarRoomHeader)))
     header_value = str(lua.globals().WarRoomHeader.GetText(lua.globals().WarRoomHeader))
-    check("panel is branded MAVO's Addondon with the requested colors",
-          "|cffff4040MAVO|r|cffffffff's |r|cff20ff20Addondon|r" in header_value and "WAR ROOM" not in header_value,
+    check("the header shows only MAD with red, white and green letters",
+          header_value == "|cffff4040M|r|cffffffffA|r|cff20ff20D|r" and "Addondon" not in header_value,
           header_value)
+    check("character name and level have a separate header label",
+          lua.globals().WarRoomCharacterHeader.GetText(lua.globals().WarRoomCharacterHeader) is not None)
+    check("class and talent selectors are present beside the header",
+          lua.globals().WarRoomClassChoice is not None and lua.globals().WarRoomSpecChoice is not None)
+    harness.FireScript(harness, "WarRoomClassChoice", "OnClick")
+    check("the class control opens its dropdown", lua.globals().WarRoomClassMenu.IsShown(lua.globals().WarRoomClassMenu))
+    harness.FireScript(harness, "WarRoomClassMenuOption2", "OnClick")
+    check("choosing Mage updates the recommendation class",
+          lua.eval("WarRoom:RecommendationClass() == 'MAGE'"))
+    harness.FireScript(harness, "WarRoomSpecChoice", "OnClick")
+    harness.FireScript(harness, "WarRoomSpecMenuOption3", "OnClick")
+    check("the talent dropdown responds to the selected class",
+          lua.eval("WarRoom:RecommendationSpec() == 'Frost'"))
+    lua.execute("WarRoom:SetRecommendationClass('WARRIOR'); WarRoom:SetRecommendationSpec('Arms')")
     check("Mavo Addondon title is anchored at the panel's top-left",
           lua.globals().WarRoomHeader.point == "TOPLEFT" and lua.globals().WarRoomHeader.x == 12,
           str(lua.globals().WarRoomHeader.point) + " x=" + str(lua.globals().WarRoomHeader.x))
@@ -459,7 +473,7 @@ CheckerDB.items = Harness.checkerItemsBefore
     harness.ResetChat(harness)
     lua.execute('SlashCmdList["WARROOM"]("diag")')
     text = harness.GetChatText(harness)
-    check("/wr diag reports the version", "0.5.44" in text, text[:80])
+    check("/wr diag reports the version", "0.5.45" in text, text[:80])
     check("/wr diag reports the panel state", "panel" in text.lower())
     # three questions every "it does not work" report turns into: can the addon use an
     # item at all, is the banker a click or automatic, and has the client refused anything
@@ -1834,18 +1848,36 @@ CheckerDB.items = Harness.checkerItemsBefore
     """)
     shop_rows = wr.ShoppingRows(wr)
     shop = [shop_rows[i + 1] for i in range(len(shop_rows))]
+
+    def shop_items():
+        rows = lua.eval("WarRoom:ShoppingRows()")
+        out = []
+        for i in range(1, len(rows) + 1):
+            row = rows[i]
+            if row["kind"] == "shopping":
+                out.append(row)
+        return out
+
     titles = " | ".join(str(row["title"]) for row in shop)
-    check("the shopping list is built from the scan", "upgrades for level" in titles.lower(), titles[:120])
-    check("an affordable upgrade is listed",
-          any("Bloodspattered" in str(row["title"]) for row in shop), titles[:160])
+    check("the shopping list is built from the scan", "gear picks · level" in titles.lower(), titles[:120])
+    check("BIS and Affordable are shown as separate recommendations",
+          "BIS · best available by slot" in titles and "Affordable · budget-friendly" in titles,
+          titles[:240])
+    check("the affordable list picks a real upgrade",
+          any("Bloodspattered" in str(row["title"]) for row in shop), titles[:240])
     check("leather is not offered to a mail wearer",
           not any("Cheap Leather" in str(row["title"]) for row in shop), titles[:200])
-    check("a two-hander is not offered to a dual wielder",
-          not any("Two-Hander" in str(row["title"]) for row in shop), titles[:200])
+    check("Arms recommends usable two-hand weapons from the scan",
+          any("Two-Hander" in str(row["title"]) for row in shop), titles[:240])
     check("a one-hander is offered",
           any("One-Hander" in str(row["title"]) for row in shop), titles[:200])
-    check("the header names the armour and the weapon style",
-          "Mail" in titles and "dual 1H" in titles, titles[:120])
+    lua.execute("WarRoom:SetRecommendationSpec('Fury')")
+    fury_titles = " | ".join(str(row["title"]) for row in shop_items())
+    check("changing talent to Fury narrows Warriors to dual-wield weapons",
+          "Two-Hander" not in fury_titles and "One-Hander" in fury_titles, fury_titles[:240])
+    lua.execute("WarRoom:SetRecommendationSpec('Arms')")
+    check("the header names the selected class and talent type",
+          "Warrior / Arms" in titles and "Mail" in titles, titles[:160])
     check("items above the level window are left out",
           not any("Out of Reach" in str(row["title"]) for row in shop), titles[:200])
     head_row = next((row for row in shop if "Bloodspattered" in str(row["title"])), None)
@@ -1853,19 +1885,19 @@ CheckerDB.items = Harness.checkerItemsBefore
           head_row is not None and "+10 item level" in str(head_row["detail"]),
           str(head_row and head_row["detail"]))
     check("the upgrade compares against what is worn",
-          head_row is not None and "worn: Old Helm" in str(head_row["detail"]),
+          head_row is not None and "replaces Old Helm" in str(head_row["detail"]),
           str(head_row and head_row["detail"]))
     check("the upgrade carries an item link and an icon",
           head_row is not None and head_row["link"] is not None and head_row["icon"] is not None,
           str(head_row["link"] if head_row is not None else None))
     lua.execute('SlashCmdList["WARROOM"]("tabs all")')
     harness.FireScript(harness, "WarRoomTab5", "OnClick")
-    check("the shopping tab renders", "upgrades for level" in
+    check("the shopping tab renders", "gear picks · level" in
           (lua.globals().WarRoomRow1Title.GetText(lua.globals().WarRoomRow1Title) or "").lower(),
           str(lua.globals().WarRoomRow1Title.GetText(lua.globals().WarRoomRow1Title))[:80])
     # ---- hover an upgrade: the item's own tooltip, and why it is better
     hover_texts, hover_icons = [], []
-    for index in range(1, 7):
+    for index in range(1, 16):
         hovered = harness.FireScript(harness, f"WarRoomRow{index}", "OnEnter")
         if hovered:
             hover_texts.append(tooltip_text())
@@ -1877,7 +1909,7 @@ CheckerDB.items = Harness.checkerItemsBefore
     check("hovering an upgrade opens that item's tooltip",
           "Bloodspattered" in hover_all, hover_all[:160])
     check("and repeats the comparison in plain words",
-          "worn:" in hover_all and "item level" in hover_all, hover_all[-200:])
+          "replaces" in hover_all and "item level" in hover_all, hover_all[-200:])
     harness.FireScript(harness, "WarRoomRow2", "OnLeave")
 
     def shop_items():
@@ -1926,8 +1958,16 @@ CheckerDB.items = Harness.checkerItemsBefore
     clutter = " | ".join(str(row["title"]) for row in shop_items())
     check("white gear is ignored from level 15 on", "Corroded Plate" not in clutter, clutter[:200])
     check("grey gear is ignored too", "Rusty Mail" not in clutter, clutter[:200])
-    check("a fury warrior is not offered a shield", "Cracked Shield" not in clutter, clutter[:200])
+    check("a non-Protection warrior is not offered a shield", "Cracked Shield" not in clutter, clutter[:200])
     check("nor an off-hand frill", "Held Lantern" not in clutter, clutter[:200])
+    lua.execute("WarRoom:SetRecommendationSpec('Protection')")
+    protection_titles = " | ".join(str(row["title"]) for row in shop_items())
+    check("Protection recommendations include a usable shield",
+          "Cracked Shield" in protection_titles, protection_titles[:240])
+    lua.execute("WarRoom:SetRecommendationClass('MAGE'); WarRoom:SetRecommendationSpec('Frost')")
+    check("changing class updates the armor and weapon eligibility profile",
+          lua.eval("WarRoom:GearProfile().armor == 'Cloth' and WarRoom:GearProfile().weapons['Wands'] == true"))
+    lua.execute("WarRoom:SetRecommendationClass('WARRIOR'); WarRoom:SetRecommendationSpec('Arms')")
 
     # a low-level character still sees the starter gear it can use
     lua.execute("Harness.unitLevel = 12 WarRoom.gearProfile = nil WarRoom.shopCache = nil")
@@ -2001,22 +2041,22 @@ CheckerDB.items = Harness.checkerItemsBefore
           overflow == 0 and overlap == 0, f"beyond={overflow} overlap={overlap}")
     check("the chips fit in a couple of rows", 2 <= rows_used <= 4, str(rows_used))
 
-    # Rare (blue) only, cheapest first
+    # Rare (blue) only; both separated lists observe the same filters
     harness.FireScript(harness, "WarRoomFilterQ4", "OnClick", "LeftButton")
     rare = shop_items()
     qualities = [int(row["quality"]) for row in rare]
     prices = [int(row["price"]) for row in rare]
     check("clicking Rare leaves only rare items",
           len(rare) >= 2 and all(q == 3 for q in qualities), str(qualities))
-    check("and they are sorted by price, cheapest first",
-          prices == sorted(prices), str(prices))
+    check("the rare filter applies to both separated lists",
+          len(rare) >= 2 and all(int(row["quality"]) == 3 for row in rare), str(qualities))
     header = lua.eval("WarRoom:ShoppingRows()[1]['detail']")
     check("the header says which filter is on", "Rare" in header, header)
 
     # a category on top of it: nothing blue is a trinket in this fixture except one
     harness.FireScript(harness, "WarRoomFilterC15", "OnClick", "LeftButton")
     check("the trinket chip keeps only trinkets",
-          [str(row["category"]) for row in shop_items()] == ["Trinket"],
+          len(shop_items()) == 2 and all(str(row["category"]) == "Trinket" for row in shop_items()),
           str([str(row["category"]) for row in shop_items()]))
 
     # the chip tooltip counts what it would leave, before you click it
@@ -2036,10 +2076,10 @@ CheckerDB.items = Harness.checkerItemsBefore
           f"quality={lua.eval('tostring(WarRoom:ShopFilters().quality)')} "
           f"category={lua.eval('tostring(WarRoom:ShopFilters().category)')}")
     everything = shop_items()
-    check("with no filter the whole list is back",
+    check("with no filter the wider set of recommendations is back",
           len(everything) > len(rare), f"{len(everything)} vs {len(rare)}")
-    check("the unfiltered list is ranked by item level per copper again",
-          "ranked by item level per copper" in
+    check("the header explains the scanned-price recommendation logic",
+          "highest item-level upgrade per slot" in
           str(lua.eval("WarRoom:ShoppingRows()[1]['detail']")))
 
     lua.execute("WarRoomDB.shopFilters = nil WarRoom.shopCache = nil")
@@ -4624,8 +4664,8 @@ CheckerDB.items = Harness.checkerItemsBefore
     """)
     check("new character scan reads live name and level without inventing a spec",
           lua.eval("WarRoomDB.character.name == 'Fresh Character' and WarRoomDB.character.level == 1 and WarRoomDB.character.spec == nil"))
-    check("no-talent character header shows only live name and level",
-          lua.eval("WarRoomHeader:GetText():find('Fresh Character') ~= nil and WarRoomHeader:GetText():find(' · 1|r') ~= nil and WarRoomHeader:GetText():find('WARRIOR') == nil"))
+    check("no-talent character header shows live name and level without inventing a spec",
+          lua.eval("WarRoomCharacterHeader:GetText():find('Fresh Character') ~= nil and WarRoomCharacterHeader:GetText():find(' · L1|r') ~= nil and WarRoom:RecommendationClass() == 'WARRIOR'"))
     lua.execute("Harness.talentPoints = { 5, 4, 0 }; WarRoom:ScanCharacter()")
     check("talent tree leader by one point names the specialization path",
           lua.eval("WarRoomDB.character.spec == 'Arms'"))
@@ -4662,8 +4702,10 @@ CheckerDB.items = Harness.checkerItemsBefore
     check("the scan records what is worn", lua.globals().WarRoomDB.equipment is not None and
           lua.globals().WarRoomDB.equipment[1] is not None)
     profile = lua.globals().WarRoom.gearProfile
-    check("the gear profile follows the scan", profile is not None and
-          profile["armor"] == "Mail" and profile["dual"] is True, str(profile and dict(profile)))
+    check("the gear profile follows the selected class and talent", profile is not None and
+          profile["armor"] == "Mail" and profile["class"] == "WARRIOR" and
+          profile["spec"] == "Arms" and profile["dual"] is False,
+          str(profile and dict(profile)))
     chat_before = len(harness.GetChatText(harness).splitlines())
     lua.execute("SLASH_WARROOM1 = SLASH_WARROOM1 SlashCmdList['WARROOM']('scanchar')")
     check("/wr scanchar does the same thing",
