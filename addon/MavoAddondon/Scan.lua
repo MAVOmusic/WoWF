@@ -224,7 +224,9 @@ function WR:FinishScan(reason)
 	scan.prices = {}
 	scan.results = 0
 	scan.pages = 0
-	if self.GetTab and self:GetTab() == "ah" and self.Refresh then
+	if self.GetTab and (self:GetTab() == "ah" or self:GetTab() == "hunt") and self.Refresh then
+		-- Hunt History reads AH and vendor prices at render time, so completed scans
+		-- refresh that view even when the player never visits the Auction tab.
 		self:Refresh()
 	end
 	if db.gearAHExport and db.gearAHExport.complete then
