@@ -29,7 +29,7 @@ local WHITE = "|cffffffff"
 local GREY = "|cffb8b8b8"
 local GREEN = "|cff20ff20"
 local RED = "|cffff4040"
-local BRAND = "|cffff4040MAVO|r|cffffffff's |r|cff20ff20Addondon|r"
+local BRAND = "|cffff4040M|r|cffffffffA|r|cff20ff20D|r"
 
 -- Defaults mirror Core.lua: the trading and planning tabs are visible on fresh profiles.
 local DEFAULT_TABS = { ah = true, shopping = true, fishing = true, profs = true, money = true }
@@ -45,7 +45,8 @@ local TABS = {
 	{ key = "money", label = "Levelling/Gold", icon = "Interface\\Icons\\INV_Misc_Coin_01" },
 }
 
-local frame, rows, tabs, statusText, headerText, hintText, tabLabel, selected, scanTimeText
+local frame, rows, tabs, statusText, headerText, characterText, classChoice, specChoice
+local classMenu, specMenu, hintText, tabLabel, selected, scanTimeText
 local CHECKER_TABS = {
 	{ key = "bsprofit", label = "BS Profit" },
 	{ key = "ahvendor", label = "AH → Vendor" },
@@ -787,11 +788,9 @@ function WR:Refresh()
 	end
 	local ok, err = pcall(function()
 		local tabKey = self:ActiveTab()
-		local character = Data and Data.character or {}
-		if headerText then
-			headerText:SetText(BRAND .. "  " .. GREY .. tostring(character.name or "?") .. " · " ..
-				tostring(character.level or "?") .. (character.spec and (" " .. tostring(character.spec)) or "") .. "|r")
-		end
+		local character = self:DB().character or (Data and Data.character) or {}
+		if headerText then headerText:SetText(BRAND) end
+		if self.SyncRecommendationControls then self:SyncRecommendationControls() end
 		local list = RowsForTab(tabKey)
 		if type(list) ~= "table" then list = {} end
 
@@ -1468,15 +1467,25 @@ function WR:Layout()
 	width = okW and tonumber(width) or DEFAULT_WIDTH
 	height = okH and tonumber(height) or DEFAULT_HEIGHT
 
-	local scanButton = _G.WarRoomScanMe
-	local headerWidth = math.max(100, width - (scanButton and 150 or 48))
 	if headerText then
 		pcall(function()
-			headerText:SetWidth(headerWidth)
+			headerText:SetWidth(42)
 			if headerText.SetWordWrap then headerText:SetWordWrap(false) end
-			if headerText.SetFont then
-				headerText:SetFont(_G.STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF",
-					math.max(11, math.min(20, headerWidth * 0.034)), "OUTLINE")
+			if headerText.SetFont then headerText:SetFont(_G.STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 20, "OUTLINE") end
+		end)
+	end
+	if characterText then
+		pcall(function()
+			local compactHeader = width < 700
+			characterText:SetWidth(compactHeader and math.max(120, width - 370) or 108)
+			if characterText.SetWordWrap then characterText:SetWordWrap(false) end
+			if characterText.SetFont then characterText:SetFont(_G.STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 14, "OUTLINE") end
+			if classChoice and specChoice then
+				classChoice:ClearAllPoints()
+				if compactHeader then classChoice:SetPoint("TOPLEFT", frame, "TOPLEFT", 12, -30)
+				else classChoice:SetPoint("LEFT", characterText, "RIGHT", 6, 0) end
+				specChoice:ClearAllPoints()
+				specChoice:SetPoint("LEFT", classChoice, "RIGHT", 5, 0)
 			end
 		end)
 	end
@@ -1728,15 +1737,101 @@ function WR:Build(force)
 		frame:Hide()
 	end
 
+	local function ClassLabel(token)
+		for _, option in ipairs(WR.CLASS_OPTIONS or {}) do
+			if option.token == token then return option.label end
+		end
+		return tostring(token or "Class")
+	end
+
+	function WR:SyncRecommendationControls()
+		if not characterText or not classChoice or not specChoice then return end
+		local character = self:DB().character or (Data and Data.character) or {}
+		characterText:SetText(GREY .. tostring(character.name or "?") .. " · L" ..
+			tostring(character.level or self:Level() or "?") .. "|r")
+		classChoice:SetText(ClassLabel(self:RecommendationClass()) .. "  ▼")
+		specChoice:SetText(tostring(self:RecommendationSpec() or "Talent") .. "  ▼")
+	end
+
+	local function CreateChoiceMenu(name, selector, getChoices, choose)
+		local backdrop = BackdropTemplateMixin and "BackdropTemplate" or nil
+		local menu = CreateFrame("Frame", name, frame, backdrop)
+		menu.buttons = {}
+		pcall(function() menu:SetFrameStrata("DIALOG") end)
+		pcall(function() menu:SetFrameLevel((frame:GetFrameLevel() or 1) + 30) end)
+		pcall(function()
+			menu:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+				edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", tile = true,
+				tileSize = 16, edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+			menu:SetBackdropColor(0.02, 0.02, 0.02, 0.98)
+		end)
+		menu:Hide()
+		menu.selector = selector
+		menu.Populate = function()
+			local choices = getChoices() or {}
+			local width = selector:GetWidth()
+			menu:SetSize(width, #choices * 21 + 6)
+			menu:ClearAllPoints()
+			menu:SetPoint("TOPLEFT", selector, "BOTTOMLEFT", 0, -2)
+			for index, choice in ipairs(choices) do
+				local entry = type(choice) == "table" and choice or { value = choice, label = choice }
+				local button = menu.buttons[index]
+				if not button then
+					button = MakeButton(name .. "Option" .. index, menu, width - 8, 19, "", 11)
+					menu.buttons[index] = button
+				end
+				button:SetSize(width - 8, 19)
+				button:ClearAllPoints()
+				button:SetPoint("TOPLEFT", menu, "TOPLEFT", 4, -(3 + (index - 1) * 21))
+				button:SetText(tostring(entry.label or entry.value))
+				button.value = entry.value
+				button:Show()
+				button:SetScript("OnClick", function(self)
+					choose(self.value)
+					menu:Hide()
+					if classMenu then classMenu:Hide() end
+					if specMenu then specMenu:Hide() end
+					WR:SyncRecommendationControls()
+				end)
+			end
+			for index = #choices + 1, #menu.buttons do menu.buttons[index]:Hide() end
+		end
+		selector:SetScript("OnClick", function()
+			if menu:IsShown() then menu:Hide() else
+				if classMenu and classMenu ~= menu then classMenu:Hide() end
+				if specMenu and specMenu ~= menu then specMenu:Hide() end
+				menu.Populate()
+				menu:Show()
+			end
+		end)
+		return menu
+	end
+
 	local function header()
 		headerText = FontString(frame, "WarRoomHeader", "GameFontNormal", 20)
 		headerText:SetPoint("TOPLEFT", frame, "TOPLEFT", 12, -8)
-		local name = Data and Data.character and Data.character.name or "?"
-		local level = Data and Data.character and Data.character.level or "?"
-		local spec = Data and Data.character and Data.character.spec or "?"
-		headerText:SetText(BRAND .. "  " .. GREY .. tostring(name) .. " · " ..
-			tostring(level) .. " " .. tostring(spec) .. "|r")
+		headerText:SetText(BRAND)
 		if headerText.SetTextHeight then headerText:SetTextHeight(20) end
+		characterText = FontString(frame, "WarRoomCharacterHeader", "GameFontNormal", 15)
+		characterText:SetPoint("LEFT", headerText, "RIGHT", 9, 0)
+
+		classChoice = MakeButton("WarRoomClassChoice", frame, 110, 21, "Warrior  ▼", 11)
+		classChoice:SetPoint("LEFT", characterText, "RIGHT", 6, 0)
+		specChoice = MakeButton("WarRoomSpecChoice", frame, 130, 21, "Fury  ▼", 11)
+		specChoice:SetPoint("LEFT", classChoice, "RIGHT", 5, 0)
+		classMenu = CreateChoiceMenu("WarRoomClassMenu", classChoice,
+			function()
+				local choices = {}
+				for _, option in ipairs(WR.CLASS_OPTIONS or {}) do
+					choices[#choices + 1] = { value = option.token, label = option.label }
+				end
+				return choices
+			end,
+			function(token) WR:SetRecommendationClass(token) end)
+		specMenu = CreateChoiceMenu("WarRoomSpecMenu", specChoice,
+			function() return WR.TALENT_OPTIONS[WR:RecommendationClass()] or {} end,
+			function(spec) WR:SetRecommendationSpec(spec) end)
+		WR:SyncRecommendationControls()
 
 		-- the black box the tab names live in, always outside the panel border
 		local template = BackdropTemplateMixin and "BackdropTemplate" or nil
@@ -2165,7 +2260,8 @@ function WR:DiscardFrame()
 	pcall(function() frame:SetParent(nil) end)
 	if _G.WarRoomFrame == frame then _G.WarRoomFrame = nil end
 	frame = nil
-	rows, tabs, statusText, headerText, hintText, tabLabel, scanTimeText = nil, nil, nil, nil, nil, nil, nil
+	rows, tabs, statusText, headerText, characterText, classChoice, specChoice = nil, nil, nil, nil, nil, nil, nil
+	classMenu, specMenu, hintText, tabLabel, scanTimeText = nil, nil, nil, nil, nil
 	scrollFrame, scrollBar, resizeGrip = nil, nil, nil
 	filterChips = nil
 	planningSubtabs, planningSubtabBackdrop, profMatsSubtabs = nil, nil, nil
@@ -2209,7 +2305,9 @@ function WR:Rebuild()
 			_G["WarRoomTab" .. index .. "Border"] = nil
 		end
 		for _, name in ipairs({
-			"WarRoomHeader", "WarRoomClose", "WarRoomCloseLabel", "WarRoomTabLabel",
+			"WarRoomHeader", "WarRoomCharacterHeader", "WarRoomClassChoice", "WarRoomClassChoiceLabel",
+			"WarRoomSpecChoice", "WarRoomSpecChoiceLabel", "WarRoomClassMenu", "WarRoomSpecMenu",
+			"WarRoomClose", "WarRoomCloseLabel", "WarRoomTabLabel",
 			"WarRoomTabLabelText", "WarRoomScroll", "WarRoomContent", "WarRoomScrollBar",
 			"WarRoomHint", "WarRoomStatus", "WarRoomResize", "WarRoomReload", "WarRoomRebuild",
 			"WarRoomReloadLabel", "WarRoomRebuildLabel", "WarRoomBagsBtn", "WarRoomBagsBtnLabel",
@@ -2217,6 +2315,14 @@ function WR:Rebuild()
 			"WarRoomScanAH", "WarRoomScanAHLabel",
 		}) do
 			_G[name] = nil
+		end
+		for index = 1, 9 do
+			_G["WarRoomClassMenuOption" .. index] = nil
+			_G["WarRoomClassMenuOption" .. index .. "Label"] = nil
+			if index <= 3 then
+				_G["WarRoomSpecMenuOption" .. index] = nil
+				_G["WarRoomSpecMenuOption" .. index .. "Label"] = nil
+			end
 		end
 		for index = 1, 5 do
 			_G["WarRoomBar" .. index] = nil
@@ -2227,7 +2333,8 @@ function WR:Rebuild()
 			_G[name], _G[name .. "Label"] = nil, nil
 		end
 		profMatsSubtabs, WR.profMatsSubtabHeight = nil, 0
-		rows, tabs, statusText, headerText, hintText, tabLabel, scanTimeText = nil, nil, nil, nil, nil, nil, nil
+		rows, tabs, statusText, headerText, characterText, classChoice, specChoice = nil, nil, nil, nil, nil, nil, nil
+		classMenu, specMenu, hintText, tabLabel, scanTimeText = nil, nil, nil, nil, nil
 		scrollFrame, scrollBar, resizeGrip = nil, nil, nil
 		WR.content, WR.rowCount = nil, 0
 	end)

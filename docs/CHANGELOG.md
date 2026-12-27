@@ -9,6 +9,15 @@ Tags: `[data]` armory refresh · `[model]` schema/DB · `[xlsx]` workbook · `[d
 
 ---
 
+## 2026-12-03 — Mavo Addondon 1.0.29: class/spec-aware BIS and Affordable shopping
+
+- `[shopping]` Replace the long list of every priced candidate with two separated per-slot picks: **BIS** selects the highest item-level upgrade from the scanned price book, while **Affordable** selects the cheapest positive upgrade. Both reuse the quality/category chips and stay within the existing level ±2 requirement window.
+- `[profile]` Add per-character class and talent-tree dropdowns beside the character header. The scanned class/spec is the default; saved overrides drive armor eligibility, class weapon eligibility, Warrior Fury dual-wield handling, Protection shields, and weapon-style ranking for supported trees.
+- `[header]` Replace the full “Mavo Addondon” panel heading with **MAD** (M red, A white, D green), followed by character name/level and the two recommendation selectors.
+- `[auction]` Shopping consumes the native AH scan/price book directly; no item-info copy/paste is needed. The separate Warrior text export remains optional.
+- `[release]` `release/MavoAddondon-1.0.29.zip` · SHA-256 `a499998410f1d289959dc41bd76745d28ab5ad6305700ee23b67522c16411d42`.
+- `[test]` WarRoom **723/723**, Checker **57/57**, LevelXP **6/6** plus preset/migration checks, and Forever Companion **52/52** pass in the simulated clients; real-client layout and AH listing completeness remain unverified.
+
 ## 2026-12-03 — Mavo Addondon 1.0.28: Fury dual-wield AH shortlist and tooltip stat fallback
 
 - `[filter]` Narrow the level 35–42 export to Fury dual-wield candidates: mail/plate armor, eligible jewelry/cloaks, and one-hand melee weapon families. Exclude cloth/leather, two-handers, shields, staves, ranged weapons, and other equipment irrelevant to this build.

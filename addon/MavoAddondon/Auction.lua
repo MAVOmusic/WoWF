@@ -869,8 +869,8 @@ local SLOT_NAME_BY_EQUIP = {
 	INVTYPE_TRINKET = "Trinket", INVTYPE_CLOAK = "Back", INVTYPE_SHIELD = "Off-hand",
 	INVTYPE_HOLDABLE = "Off-hand", INVTYPE_WEAPONMAINHAND = "Weapon",
 	INVTYPE_WEAPONOFFHAND = "Weapon", INVTYPE_WEAPON = "Weapon",
-	INVTYPE_2HWEAPON = "Weapon", INVTYPE_STAFF = "Weapon", INVTYPE_RANGED = "Weapon",
-	INVTYPE_RANGEDRIGHT = "Weapon", INVTYPE_THROWN = "Weapon", INVTYPE_RELIC = "Weapon",
+	INVTYPE_2HWEAPON = "Weapon", INVTYPE_STAFF = "Weapon", INVTYPE_RANGED = "Ranged",
+	INVTYPE_RANGEDRIGHT = "Ranged", INVTYPE_THROWN = "Ranged", INVTYPE_RELIC = "Ranged",
 }
 
 -- The quality ladder in the client's own numbering (0 is grey Poor, 1 is white Common,
@@ -944,6 +944,7 @@ local SLOT_BY_EQUIP = {
 	INVTYPE_TRINKET = 13, INVTYPE_CLOAK = 15, INVTYPE_WEAPONMAINHAND = 16,
 	INVTYPE_WEAPON = 16, INVTYPE_2HWEAPON = 16, INVTYPE_SHIELD = 17,
 	INVTYPE_WEAPONOFFHAND = 17, INVTYPE_HOLDABLE = 17,
+	INVTYPE_RANGED = 18, INVTYPE_RANGEDRIGHT = 18, INVTYPE_THROWN = 18,
 }
 
 -- What a character can actually wear, worked out from class + level instead of being
@@ -964,62 +965,203 @@ local ONE_HANDED = {
 	["One-Handed Axes"] = true, ["One-Handed Maces"] = true, ["One-Handed Swords"] = true,
 	["Daggers"] = true, ["Fist Weapons"] = true,
 }
-local TWO_HANDED = {
-	["Two-Handed Axes"] = true, ["Two-Handed Maces"] = true, ["Two-Handed Swords"] = true,
-	["Polearms"] = true, ["Staves"] = true,
+local CLASS_OPTIONS = {
+	{ token = "WARRIOR", label = "Warrior" }, { token = "MAGE", label = "Mage" },
+	{ token = "PALADIN", label = "Paladin" }, { token = "HUNTER", label = "Hunter" },
+	{ token = "ROGUE", label = "Rogue" }, { token = "PRIEST", label = "Priest" },
+	{ token = "SHAMAN", label = "Shaman" }, { token = "WARLOCK", label = "Warlock" },
+	{ token = "DRUID", label = "Druid" },
 }
+local TALENT_OPTIONS = {
+	WARRIOR = { "Arms", "Fury", "Protection" },
+	MAGE = { "Arcane", "Fire", "Frost" },
+	PALADIN = { "Holy", "Protection", "Retribution" },
+	HUNTER = { "Beast Mastery", "Marksmanship", "Survival" },
+	ROGUE = { "Assassination", "Combat", "Subtlety" },
+	PRIEST = { "Discipline", "Holy", "Shadow" },
+	SHAMAN = { "Elemental", "Enhancement", "Restoration" },
+	WARLOCK = { "Affliction", "Demonology", "Destruction" },
+	DRUID = { "Balance", "Feral", "Restoration" },
+}
+WR.CLASS_OPTIONS = CLASS_OPTIONS
+WR.TALENT_OPTIONS = TALENT_OPTIONS
 
-function WR:ClassToken()
+local function IsKnownClass(token)
+	for _, option in ipairs(CLASS_OPTIONS) do
+		if option.token == token then return true end
+	end
+	return false
+end
+
+local function CurrentShopProfile(db)
+	db.shopProfiles = type(db.shopProfiles) == "table" and db.shopProfiles or {}
+	local character = db.character or {}
+	local realm
+	if _G.GetRealmName then
+		local ok, value = pcall(_G.GetRealmName)
+		if ok and type(value) == "string" then realm = value end
+	end
+	local key = tostring(character.name or "current") .. "@" .. tostring(realm or "realm")
+	db.shopProfiles[key] = type(db.shopProfiles[key]) == "table" and db.shopProfiles[key] or {}
+	return db.shopProfiles[key]
+end
+
+function WR:RecommendationClass()
+	local db = self:DB()
+	local profile = CurrentShopProfile(db)
+	local selected = profile.class
+	if IsKnownClass(selected) then return selected end
+	local character = db and db.character or {}
+	if IsKnownClass(character.class) then return character.class end
 	if _G.UnitClass then
 		local ok, _, token = pcall(UnitClass, "player")
-		if ok and type(token) == "string" and token ~= "" then return token end
+		if ok and IsKnownClass(token) then return token end
 	end
+	return "WARRIOR"
+end
+
+function WR:RecommendationSpec()
+	local token = self:RecommendationClass()
 	local db = self:DB()
-	return db and db.character and db.character.class or "WARRIOR"
+	local profile = CurrentShopProfile(db)
+	local selected = profile.spec
+	local options = TALENT_OPTIONS[token] or {}
+	for _, name in ipairs(options) do if name == selected then return name end end
+	local character = db and db.character or {}
+	if token == character.class and type(character.spec) == "string" then
+		for _, name in ipairs(options) do if name == character.spec then return name end end
+	end
+	return options[1]
+end
+
+function WR:SetRecommendationClass(token)
+	if not IsKnownClass(token) then return false end
+	local previousClass, previousSpec = self:RecommendationClass(), self:RecommendationSpec()
+	local profile = CurrentShopProfile(self:DB())
+	profile.class = token
+	if token == previousClass then
+		profile.spec = previousSpec
+	else
+		profile.spec = (TALENT_OPTIONS[token] or {})[1]
+	end
+	self.gearProfile, self.shopCache = nil, nil
+	if self.Refresh and _G.WarRoomFrame and _G.WarRoomFrame:IsShown() then self:Refresh() end
+	return true
+end
+
+function WR:SetRecommendationSpec(spec)
+	local token = self:RecommendationClass()
+	for _, name in ipairs(TALENT_OPTIONS[token] or {}) do
+		if name == spec then
+			local profile = CurrentShopProfile(self:DB())
+			profile.class, profile.spec = token, spec
+			self.gearProfile, self.shopCache = nil, nil
+			if self.Refresh and _G.WarRoomFrame and _G.WarRoomFrame:IsShown() then self:Refresh() end
+			return true
+		end
+	end
+	return false
+end
+
+function WR:ClassToken()
+	return self:RecommendationClass()
 end
 
 function WR:SpecName()
-	local db = self:DB()
-	local spec = db and db.character and db.character.spec
-	if type(spec) == "string" and spec ~= "" then return spec end
-	local data = _G.WarRoomData
-	return data and data.character and data.character.spec or nil
+	return self:RecommendationSpec()
 end
 
--- Fury warriors use two one-handers here; every other warrior build may use two-handers
--- and shields. Anything we cannot identify is treated as fury (the safer, narrower list).
+-- Class weapon proficiencies keep the automatic recommendations equippable; spec-specific
+-- styles narrow dual wielding where that choice changes the practical weapon set.
+local WEAPONS_BY_CLASS = {
+	WARRIOR = { ["One-Handed Axes"] = true, ["One-Handed Maces"] = true,
+		["One-Handed Swords"] = true, ["Two-Handed Axes"] = true, ["Two-Handed Maces"] = true,
+		["Two-Handed Swords"] = true, ["Polearms"] = true, ["Staves"] = true,
+		["Daggers"] = true, ["Fist Weapons"] = true, ["Bows"] = true, ["Guns"] = true,
+		["Crossbows"] = true, ["Thrown"] = true },
+	PALADIN = { ["One-Handed Axes"] = true, ["One-Handed Maces"] = true,
+		["One-Handed Swords"] = true, ["Two-Handed Axes"] = true, ["Two-Handed Maces"] = true,
+		["Two-Handed Swords"] = true, ["Polearms"] = true },
+	HUNTER = { ["One-Handed Axes"] = true, ["One-Handed Swords"] = true,
+		["Two-Handed Axes"] = true, ["Two-Handed Swords"] = true, ["Polearms"] = true,
+		["Staves"] = true, ["Daggers"] = true, ["Fist Weapons"] = true,
+		["Bows"] = true, ["Guns"] = true, ["Crossbows"] = true, ["Thrown"] = true },
+	ROGUE = { ["One-Handed Maces"] = true,
+		["One-Handed Swords"] = true, ["Daggers"] = true, ["Fist Weapons"] = true,
+		["Bows"] = true, ["Guns"] = true, ["Crossbows"] = true, ["Thrown"] = true },
+	PRIEST = { ["One-Handed Maces"] = true, ["Staves"] = true, ["Daggers"] = true, ["Wands"] = true },
+	SHAMAN = { ["One-Handed Axes"] = true, ["One-Handed Maces"] = true,
+		["Two-Handed Axes"] = true, ["Two-Handed Maces"] = true, ["Staves"] = true,
+		["Daggers"] = true, ["Fist Weapons"] = true },
+	MAGE = { ["One-Handed Swords"] = true, ["Staves"] = true, ["Daggers"] = true, ["Wands"] = true },
+	WARLOCK = { ["One-Handed Swords"] = true, ["Staves"] = true, ["Daggers"] = true, ["Wands"] = true },
+	DRUID = { ["One-Handed Maces"] = true, ["Two-Handed Maces"] = true,
+		["Staves"] = true, ["Daggers"] = true, ["Fist Weapons"] = true, ["Polearms"] = true },
+}
+local SHIELD_CLASSES = { WARRIOR = true, PALADIN = true, SHAMAN = true }
+local SPEC_WEAPON_PREFERENCE = {
+	WARRIOR = {
+		Arms = { ["Two-Handed Axes"] = 2, ["Two-Handed Maces"] = 2, ["Two-Handed Swords"] = 2, ["Polearms"] = 2 },
+		Fury = { ["One-Handed Axes"] = 2, ["One-Handed Maces"] = 2, ["One-Handed Swords"] = 2, ["Daggers"] = 2, ["Fist Weapons"] = 2 },
+		Protection = { ["One-Handed Axes"] = 2, ["One-Handed Maces"] = 2, ["One-Handed Swords"] = 2 },
+	},
+	PALADIN = { Retribution = { ["Two-Handed Axes"] = 2, ["Two-Handed Maces"] = 2,
+		["Two-Handed Swords"] = 2, ["Polearms"] = 2 }, Protection = { ["One-Handed Axes"] = 2,
+		["One-Handed Maces"] = 2, ["One-Handed Swords"] = 2 } },
+	ROGUE = {
+		Assassination = { ["Daggers"] = 2 }, Subtlety = { ["Daggers"] = 2 },
+		Combat = { ["One-Handed Maces"] = 2, ["One-Handed Swords"] = 2, ["Fist Weapons"] = 2 },
+	},
+	HUNTER = {
+		["Beast Mastery"] = { Bows = 2, Guns = 2, Crossbows = 2 },
+		Marksmanship = { Bows = 2, Guns = 2, Crossbows = 2 },
+		Survival = { Bows = 2, Guns = 2, Crossbows = 2 },
+	},
+	SHAMAN = {
+		Enhancement = { ["One-Handed Axes"] = 2, ["One-Handed Maces"] = 2,
+			["Two-Handed Axes"] = 2, ["Two-Handed Maces"] = 2 },
+		Elemental = { Staves = 2, ["One-Handed Maces"] = 2 },
+		Restoration = { Staves = 2, ["One-Handed Maces"] = 2 },
+	},
+	DRUID = {
+		Feral = { Staves = 2, ["Two-Handed Maces"] = 2, Polearms = 2 },
+		Balance = { Staves = 2 }, Restoration = { Staves = 2 },
+	},
+}
+
 function WR:DualWield()
-	local token = self:ClassToken()
+	local token, spec = self:ClassToken(), tostring(self:SpecName() or ""):lower()
 	if token == "ROGUE" then return true end
-	if token ~= "WARRIOR" then return false end
-	local spec = tostring(self:SpecName() or ""):lower()
-	if spec == "" then return true end
-	return spec:find("fury") ~= nil or spec:find("dual") ~= nil
+	return token == "WARRIOR" and (spec:find("fury") ~= nil or spec:find("dual") ~= nil)
 end
 
-local function GearProfileFor(token, level, dual)
+local function GearProfileFor(token, level, spec, dual)
 	level = tonumber(level) or 0
 	local best = ARMOR_BEST[token] or 0
-	-- the only armour tier this game gates by level is plate, and it arrives at 40
 	if best == 4 and level < PLATE_LEVEL then best = 3 end
 	local armor = ARMOR_TIERS[best] or "Cloth"
+	local weapons = {}
+	for weapon, allowed in pairs(WEAPONS_BY_CLASS[token] or {}) do
+		if allowed and (not dual or ONE_HANDED[weapon]) then weapons[weapon] = true end
+	end
+	local weaponPreference = ((SPEC_WEAPON_PREFERENCE[token] or {})[spec or ""]) or {}
 	return {
-		class = token, level = level, dual = dual and true or false,
-		armor = armor,
-		-- the tier itself plus everything below it is *wearable*, but the shop only
-		-- offers the best tier: a mail wearer does not want to buy leather
-		armorOk = { [armor] = true },
-		weapons = dual and ONE_HANDED or nil,
-		twoHanded = not dual,
-		shield = not dual,
+		class = token, spec = spec, level = level, dual = dual and true or false,
+		armor = armor, armorOk = { [armor] = true }, weapons = weapons,
+		weaponPreference = weaponPreference,
+		protection = tostring(spec or ""):lower() == "protection",
+		-- Keep the auction shortlist build-focused: only a Protection profile gets
+		-- shield/off-hand armour recommendations, even when the class can equip one.
+		shield = SHIELD_CLASSES[token] and tostring(spec or ""):lower() == "protection" or false,
 	}
 end
 
 function WR:GearProfile()
-	local token, level, dual = self:ClassToken(), self:Level() or 0, self:DualWield()
-	local key = tostring(token) .. ":" .. tostring(level) .. ":" .. tostring(dual)
+	local token, spec = self:ClassToken(), self:SpecName()
+	local level, dual = self:Level() or 0, self:DualWield()
+	local key = table.concat({ tostring(token), tostring(spec), tostring(level), tostring(dual) }, ":")
 	if self.gearProfile and self.gearProfile.key == key then return self.gearProfile end
-	local profile = GearProfileFor(token, level, dual)
+	local profile = GearProfileFor(token, level, spec, dual)
 	profile.key = key
 	self.gearProfile = profile
 	return profile
@@ -1081,18 +1223,7 @@ local function ShopCandidates(self)
 				local subclass = meta.subclass or ""
 				local usable = false
 				if meta.class == "Weapon" then
-					if profile.weapons then
-						-- fury/dual wield: one-handers only, and only in a hand slot
-						usable = ONE_HANDED[subclass] and true or false
-						if equipLoc == "INVTYPE_2HWEAPON" or equipLoc == "INVTYPE_STAFF" or
-							equipLoc == "INVTYPE_RANGED" or equipLoc == "INVTYPE_RANGEDRIGHT" or
-							equipLoc == "INVTYPE_THROWN" or equipLoc == "INVTYPE_RELIC" then
-							usable = false
-						end
-					else
-						usable = (subclass ~= "Wands" and subclass ~= "Staves") and
-							not (equipLoc == "INVTYPE_RANGED" or equipLoc == "INVTYPE_THROWN")
-					end
+					usable = profile.weapons and profile.weapons[subclass] and true or false
 				elseif meta.class == "Armor" or meta.class == "Shields" then
 					-- only the body pieces have an armour tier: a ring, a neck, a trinket or
 					-- a cloak is class "Armor" too, and any class may wear it. Shields and
@@ -1116,7 +1247,7 @@ local function ShopCandidates(self)
 					-- a dual wielder compares a WEAPON against the weaker hand: that is the
 					-- hand an upgrade would actually replace. Armour compares to its slot.
 					local worn, current
-					if meta.class == "Weapon" and profile.weapons then
+					if meta.class == "Weapon" and profile.dual and (slot == 16 or slot == 17) then
 						local main = EquippedLevel(16) or 0
 						local off = EquippedLevel(17) or 0
 						if main <= off then
@@ -1135,6 +1266,7 @@ local function ShopCandidates(self)
 							gain = gain, slot = slot, current = current or 0,
 							worn = worn, link = meta.link,
 							slotName = slotName, bucket = meta.class,
+							buildFit = profile.weaponPreference[subclass] or 0,
 						}
 					end
 				end
@@ -1185,111 +1317,111 @@ function WR:ShoppingRows()
 	local db = self:DB()
 	local book = db.prices
 	local filters = self:ShopFilters()
-	local filtered = self:ShopFilterActive()
+	local classLabel = profile.class:gsub("^%l", string.upper):lower()
+	classLabel = classLabel:gsub("^%l", string.upper)
+	local specLabel = profile.spec or ""
+	local activeFilter = (filters.quality ~= nil or filters.category ~= nil) and
+		(" · filter " .. self:ShopFilterSummary()) or ""
 
-	local weaponText = profile.dual and "dual 1H" or "1H + 2H + shield"
 	rows[#rows + 1] = {
-		title = GOLD .. "Upgrades for level " .. tostring(level) .. "|r " .. GREY ..
-			"(" .. tostring(profile.armor) .. " · " .. weaponText .. ")|r",
-		detail = filtered and
-			(GREY .. "filter: " .. WHITE .. self:ShopFilterSummary() .. GREY ..
-				" · cheapest first|r") or
-			(GREY .. "gear from your scan, ranked by item level per copper|r"),
+		title = GOLD .. "Gear picks · level " .. tostring(level) .. " · " ..
+			classLabel .. (specLabel ~= "" and (" / " .. specLabel) or "") .. "|r",
+		detail = GREY .. "BIS = highest item-level upgrade per slot from your AH scan (not a stat sim); Affordable = cheapest positive upgrade. Filters apply to both" .. activeFilter .. ".|r",
 		kind = "info",
 	}
-
 	if type(book) ~= "table" or not next(book) then
-		rows[#rows + 1] = { title = RED .. "No prices yet|r",
-			detail = GREY .. "bar: Scan — the shopping list is built from the scan|r", kind = "info" }
+		rows[#rows + 1] = { title = RED .. "No auction prices scanned yet|r",
+			detail = GREY .. "Open the Auction House and use Scan AH. Shopping reads the saved scan automatically; no item-info copying needed.|r",
+			kind = "info" }
 		return rows
 	end
 
-	local candidates = ShopCandidates(self)
-	local matched = {}
+	local candidates, matched = ShopCandidates(self), {}
 	for _, candidate in ipairs(candidates) do
 		if MatchesFilters(candidate, filters) then matched[#matched + 1] = candidate end
 	end
 
-	if filtered then
-		-- a filter is a shopping list: cheapest thing that fits, first
-		table.sort(matched, function(a, b)
-			if a.price ~= b.price then return a.price < b.price end
-			if a.gain ~= b.gain then return a.gain > b.gain end
-			return tostring(a.meta.name) < tostring(b.meta.name)
-		end)
-	else
-		table.sort(matched, function(a, b)
-			local av = a.gain / math.max(a.price or 1, 1)
-			local bv = b.gain / math.max(b.price or 1, 1)
-			if math.abs(av - bv) > 0.000001 then return av > bv end
-			if a.price ~= b.price then return a.price < b.price end
-			return tostring(a.meta.name) < tostring(b.meta.name)
-		end)
-	end
-
-	if #matched == 0 then
-		local reason
-		if #candidates == 0 then
-			reason = string.format("looked at %d priced items for level %d±2|r",
-				self:PriceCount(), level)
-		else
-			reason = "of " .. tostring(#candidates) .. " upgrades, none are " ..
-				self:ShopFilterSummary() .. "|r"
+	local function buildPicks(affordable)
+		local bestBySlot = {}
+		for _, candidate in ipairs(matched) do
+			local key = tostring(candidate.slotName or candidate.slot)
+			local current = bestBySlot[key]
+			local wins
+			if not current then
+				wins = true
+			elseif affordable then
+				wins = candidate.price < current.price or
+					(candidate.price == current.price and candidate.buildFit > current.buildFit) or
+					(candidate.price == current.price and candidate.buildFit == current.buildFit and
+						candidate.gain > current.gain) or
+					(candidate.price == current.price and candidate.buildFit == current.buildFit and
+						candidate.gain == current.gain and tostring(candidate.meta.name) < tostring(current.meta.name))
+			else
+				wins = candidate.buildFit > current.buildFit or
+					(candidate.buildFit == current.buildFit and candidate.gain > current.gain) or
+					(candidate.buildFit == current.buildFit and candidate.gain == current.gain and
+						candidate.price < current.price) or
+					(candidate.buildFit == current.buildFit and candidate.gain == current.gain and
+						candidate.price == current.price and tostring(candidate.meta.name) < tostring(current.meta.name))
+			end
+			if wins then bestBySlot[key] = candidate end
 		end
-		rows[#rows + 1] = {
-			title = GREY .. (filtered and ("No " .. self:ShopFilterSummary() .. " upgrade") or
-				"No upgrade in the price book yet") .. "|r",
-			detail = GREY .. reason .. GREY .. " · click All to widen the list|r",
-			kind = "info",
-		}
-		return rows
+		local picks = {}
+		for _, candidate in pairs(bestBySlot) do picks[#picks + 1] = candidate end
+		table.sort(picks, function(a, b)
+			if a.slot ~= b.slot then return a.slot < b.slot end
+			return tostring(a.meta.name) < tostring(b.meta.name)
+		end)
+		return picks
 	end
 
-	rows[#rows + 1] = {
-		title = GREEN .. tostring(#matched) .. " " .. (filtered and "matching" or "possible") ..
-			" upgrade" .. (#matched == 1 and "" or "s") .. "|r" ..
-			(filtered and (" " .. GOLD .. self:ShopFilterSummary() .. "|r") or ""),
-		detail = GREY .. (filtered and "cheapest first · hover for the item, click to repeat it in chat|r"
-			or "hover a row for its full tooltip · click to repeat it in chat|r"),
-		kind = "info",
-	}
-
-	local shown = 0
-	for _, candidate in ipairs(matched) do
-		if shown < 14 then
-			shown = shown + 1
+	local function appendSection(title, detail, picks, affordable)
+		rows[#rows + 1] = { title = GOLD .. title .. "|r",
+			detail = GREY .. detail .. "|r", kind = "info" }
+		if #picks == 0 then
+			local reason = (filters.category ~= nil or filters.quality ~= nil) and
+				(self:ShopFilterSummary() .. " filter") or "No priced positive upgrade in this level window"
+			rows[#rows + 1] = { title = GREY .. "No matching upgrades|r",
+				detail = GREY .. reason .. "|r", kind = "info" }
+			return
+		end
+		for _, candidate in ipairs(picks) do
 			local meta = candidate.meta
 			local color = QUALITY[meta.quality or 1] or WHITE
 			local worn = candidate.worn
 			local wornText
 			if worn and worn.name then
-				wornText = "worn: " .. tostring(worn.name) ..
+				wornText = "replaces " .. tostring(worn.name) ..
 					(worn.iLevel and (" · iLvl " .. tostring(worn.iLevel)) or "")
-			elseif candidate.slot == 16 or candidate.slot == 17 then
-				wornText = "worn: empty hand"
+			elseif candidate.slot == 16 or candidate.slot == 17 or candidate.slot == 18 then
+				wornText = "empty weapon slot"
 			else
-				wornText = "worn: empty slot"
+				wornText = "empty slot"
 			end
-			local detail = string.format("%s · %s · +%d item level · %s · req %s",
-				self:PriceText(candidate.price),
-				QUALITY_NAME[meta.quality or 0] or "Common", candidate.gain, wornText,
+			local detail = string.format("%s · +%d item level · %s · req %s",
+				self:PriceText(candidate.price), candidate.gain, wornText,
 				tostring(meta.reqLevel or 0))
 			rows[#rows + 1] = {
 				title = color .. tostring(meta.name or ("item:" .. tostring(candidate.itemID))) .. "|r " ..
 					GREY .. tostring(candidate.slotName or "") .. " · L" ..
 					tostring(meta.reqLevel or 0) .. "|r",
 				detail = GREY .. detail .. "|r",
-				kind = "shopping",
-				itemID = candidate.itemID,
-				icon = meta.texture,
-				link = meta.link,
-				gain = candidate.gain,
-				price = candidate.price,
-				quality = meta.quality or 0,
-				category = candidate.slotName,
+				kind = "shopping", itemID = candidate.itemID,
+				icon = meta.texture, link = meta.link, gain = candidate.gain,
+				price = candidate.price, quality = meta.quality or 0,
+				category = candidate.slotName, recommendation = affordable and "affordable" or "bis",
 			}
 		end
 	end
+
+	local bis = buildPicks(false)
+	local affordable = buildPicks(true)
+	local summary = (filters.quality ~= nil or filters.category ~= nil) and
+		(" · filter " .. self:ShopFilterSummary()) or ""
+	appendSection("BIS · best available by slot" .. (summary or ""),
+		"Highest item-level gain among priced upgrades in your current level ±2 window.", bis, false)
+	appendSection("Affordable · budget-friendly" .. (summary or ""),
+		"Cheapest priced item that improves the slot; one pick per slot.", affordable, true)
 	return rows
 end
 
