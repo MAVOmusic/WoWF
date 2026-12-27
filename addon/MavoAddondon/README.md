@@ -1,11 +1,11 @@
 # Mavo Addondon
 
-Mavo Addondon 1.0.30 — character planning, Auction House analysis and per-character, class/spec-aware shopping recommendations, optional Warrior gear exports, Fishing tools, and a combined Level XP forecast panel. Checker is included in this addon; the standalone Checker addon is not required and should be disabled while using the bundled copy to avoid duplicate Checker panels. The custom bags/bank pane is dormant; use Bagnon or Blizzard's inventory UI.
+Mavo Addondon 1.0.31 — character planning, Auction House analysis and per-character, class/spec-aware shopping recommendations, optional Warrior gear exports, Fishing tools, and a combined Level XP forecast panel. Checker is included in this addon; the standalone Checker addon is not required and should be disabled while using the bundled copy to avoid duplicate Checker panels. The custom bags/bank pane is dormant; use Bagnon or Blizzard's inventory UI.
 
 ## Install
 
-1. Remove or disable the older `WarRoom` addon folder to avoid loading both copies. Keep the saved variables; Mavo Addondon 1.0.30 reuses them.
-2. Put the `MavoAddondon` folder into `World of Warcraft\_forever_\Interface\AddOns\` (or unzip `release/MavoAddondon-1.0.30.zip` there — it contains that folder).
+1. Remove or disable the older `WarRoom` addon folder to avoid loading both copies. Keep the saved variables; Mavo Addondon 1.0.31 reuses them.
+2. Put the `MavoAddondon` folder into `World of Warcraft\_forever_\Interface\AddOns\` (or unzip `release/MavoAddondon-1.0.31.zip` there — it contains that folder).
 3. **Restart the client** (a renamed addon folder is not picked up by `/reload`).
 4. Type `/wr`; the legacy slash commands and saved data are retained for compatibility.
 
@@ -20,6 +20,7 @@ Mavo Addondon 1.0.30 — character planning, Auction House analysis and per-char
 | **Shopping** | Two separate, scan-priced lists: **BIS** (highest item-level upgrade per slot) and **Affordable** (cheapest positive upgrade per slot), both filtered by the selected class/talent, current level ±2, rarity, and exact equipment slot. Filter toggles are repeatable, and updated AH prices invalidate cached recommendations. Unknown classes no longer default to Warrior gear. Uses the in-addon AH scan directly; no item-info copy/paste. The BIS label is an item-level shortlist, not a stat-weight simulator. |
 | **Fishing** | Live cast/catch session counters; Catch Journal; session history and goals; live Fishing/Cooking skill; secure cast control with lure/effect timers; recognized pole/lure scan with click-to-equip/use; guide subtabs |
 | **Professions** | Live character level/class/spec, legacy talent-tree point totals, and profession ranks/caps; workbook **Roadmap** and **Legacy Points** subtabs are explicitly references. |
+| **Hunt History** | Tracks targeted creature kills and self-loot by zone and subzone. Zone tabs lead to place/cave tabs; each mob shows exact observed levels and kills, followed by loot sorted by observed drop-event rate with saved item links/icons, live AH scan price, and client vendor price. It uses target health/XP and loot chat events rather than the blocked combat-log subscription, so only deaths recognized while the creature is targeted and self-loot messages can be attributed. |
 | **Levelling/Gold** | Compact **Gold Farms**, **Trunk Routes**, **Milestones**, and **Perks** subtabs. Gold Farms now gives separate XP and market-sensitive gold options for levels 1–60, adapts target style to class/spec (including hunters, casters, melee, and hybrids), and prioritizes normal same-level or lower mobs; +1/+2 is optional, and red/skull mobs, elites, dangerous casters, and patrols are called out to skip. Early-zone ranges and the 30–60 creature lists rely partly on Classic-era baselines, not a complete verified Forever mob database; the panel labels that limitation and guarantees neither XP/hour nor gold/hour. Verify target levels and current local AH prices. Trunk-route suggestions require a live Fishing rank and matching level band. Workbook routes remain estimates. |
 
 The XP HUD keeps the existing one-column forecast as **Stable**. Open **XP Settings** and use the HUD selector to switch to **Beta**, which shows separate normal-XP and rested-XP mob counts for each mob level. Beta applies detected Well Fed (+5%) and sleeping-bag (+3%) bonuses to both scenarios; when those auras end, the forecasts refresh without the bonus. Its rested count assumes enough rested pool to cover that forecast, while Stable uses the currently available rested pool. The selector is saved between sessions. The main panel’s top-left shows **MAD** with red M, white A, green D; it is followed by the scanned character name/level and class/talent dropdowns. The chosen recommendations are saved per character.
@@ -46,6 +47,7 @@ The Fishing journal recognizes player Fishing cast events (`SENT`, `START`, `CHA
 | `/wr` | open / close the panel |
 | `/wr next` | print the single next move |
 | `/wr level` · `gear` · `profs` · `money` | the same content in chat |
+| `/wr hunt` · `/wr history` | open Hunt History |
 | `/wr fishing [hud\|gear\|chef\|journal\|stats\|guide\|audio\|masteries\|more]` | open the Fishing HUD page |
 | `/wr fishing goal casts\|catches\|unique <n>` | set a saved per-character Fishing goal |
 | `/wr fishing lure auto\|<itemID>` | choose the best known lure automatically or pin one item |

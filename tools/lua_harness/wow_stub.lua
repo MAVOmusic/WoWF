@@ -761,7 +761,8 @@ end
 
 function time(t) return os.time(t) end
 function issecretvalue(value) return value == Harness.secretToken end
-function UnitLevel()
+function UnitLevel(unit)
+	if unit == "target" then return Harness.targetLevel end
 	if Harness.returnSecret then
 		return Harness.secretToken
 	end
@@ -771,7 +772,25 @@ function GetAddOnMetadata(_, field)
 	if field == "Version" then return Harness.addonVersion or "0.1.1" end
 	return nil
 end
-function UnitName() return "Mavo Music" end
+Harness.targetName, Harness.targetGUID, Harness.targetLevel, Harness.targetHealth, Harness.targetDead = nil, nil, nil, 100, false
+function UnitName(unit)
+	if unit == "target" then return Harness.targetName end
+	return "Mavo Music"
+end
+function UnitGUID(unit)
+	if unit == "target" then return Harness.targetGUID end
+	return unit == "player" and "Player-0001" or nil
+end
+function UnitHealth(unit)
+	if unit == "target" then return Harness.targetHealth end
+	return 100
+end
+function UnitIsDeadOrGhost(unit)
+	return unit == "target" and Harness.targetDead or false
+end
+Harness.zoneName, Harness.subzoneName = "Westfall", "Jangolode Mine"
+function GetZoneText() return Harness.zoneName end
+function GetSubZoneText() return Harness.subzoneName end
 Harness.unitClass = "Warrior"
 Harness.unitClassToken = "WARRIOR"
 function UnitClass() return Harness.unitClass, Harness.unitClassToken end

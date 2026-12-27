@@ -369,9 +369,9 @@ end
 -- ------------------------------------------------------------------ tabs
 
 -- Which tabs exist, in strip order (UI.lua fills the same list in tab order).
-WR.TabKeys = { "level", "next", "gear", "ah", "shopping", "fishing", "profs", "money" }
+WR.TabKeys = { "level", "next", "gear", "ah", "shopping", "fishing", "profs", "money", "hunt" }
 -- Main workflow tabs are available on fresh profiles.
-WR.DEFAULT_TABS = { ah = true, shopping = true, fishing = true, profs = true, money = true }
+WR.DEFAULT_TABS = { ah = true, shopping = true, fishing = true, profs = true, money = true, hunt = true }
 
 function WR:TabEnabled(key)
 	local db = self:DB()
@@ -403,7 +403,7 @@ end
 
 local TAB_ALIAS = { auction = "ah", ah = "ah", shop = "shopping", shopping = "shopping",
 	money = "money", gold = "money", levelling = "money", leveling = "money",
-	fishing = "fishing", fishhud = "fishing", profs = "profs",
+	hunt = "hunt", history = "hunt", hunting = "hunt", fishing = "fishing", fishhud = "fishing", profs = "profs",
 	prof = "profs", profession = "profs", professions = "profs", gear = "gear",
 	level = "level", next = "next" }
 
@@ -455,7 +455,7 @@ function WR:TabsCommand(rest)
 	if rest == "reset" or rest == "default" then
 		self:DB().tabs = {}
 		self:Refresh()
-		self:Config("tabs back to the defaults (auction, shopping, fishing)")
+		self:Config("tabs back to the defaults (auction, shopping, fishing, hunt)")
 		return
 	end
 	local name, state = rest:match("^(%S+)%s*(%S*)$")
@@ -832,6 +832,7 @@ function WR:Help()
 	self:Config("/wr — open or close the panel")
 	self:Config("/wr next — the single next move")
 	self:Config("/wr level · gear · profs · money — chat views")
+	self:Config("/wr hunt or /wr history — open Hunt History")
 	self:Config("/wr done <n|key> · skip <n|key> · reset")
 	self:Config("/wr ah — Auction tab · /wr scan — native AH scan · /wr ah import — optional Auctionator import · ah post <itemID>")
 	self:Config("/wr ah postall <itemID> · ah postbag · ah duration 12|24|48")
@@ -914,6 +915,8 @@ local COMMANDS = {
 	profs = function(self) self:ChatProfs() end,
 	prof = function(self) self:ChatProfs() end,
 	money = function(self) self:ChatMoney() end,
+	hunt = function(self) self:ShowTab("hunt") end,
+	history = function(self) self:ShowTab("hunt") end,
 	fish = function(self) self:ChatMoney() end,
 	fishing = function(self, rest)
 		if self.HandleFishingCommand then self:HandleFishingCommand(rest)

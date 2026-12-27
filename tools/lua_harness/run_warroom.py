@@ -19,7 +19,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 ADDON = ROOT / "addon" / "MavoAddondon"
 STUB = HERE / "wow_stub.lua"
-FILES = ["Data.lua", "Core.lua", "Auction.lua", "Tooltip.lua", "Bags.lua", "Scan.lua",
+FILES = ["Data.lua", "Core.lua", "Auction.lua", "HuntHistory.lua", "Tooltip.lua", "Bags.lua", "Scan.lua",
          "Fishing.lua", "WorkbookData.lua", "FarmData.lua", "LevelXP.lua", "ProfessionPlan.lua", "Checker.lua", "UI.lua", "Minimap.lua"]
 
 failures: list[str] = []
@@ -71,7 +71,7 @@ def main() -> int:
                       " return chunk(ns, nil) end")
     toc_text = (ADDON / "MavoAddondon.toc").read_text(encoding="utf-8")
     check("addon metadata publishes the Mavo Addondon title", "## Title: Mavo Addondon" in toc_text)
-    check("feature update uses semantic patch version 1.0.30", "## Version: 1.0.30" in toc_text)
+    check("feature update uses semantic patch version 1.0.31", "## Version: 1.0.31" in toc_text)
     check("Checker is bundled in the unified addon load list", "\nChecker.lua\n" in toc_text)
 
     print("Load")
@@ -538,9 +538,9 @@ CheckerDB.items = Harness.checkerItemsBefore
     print("\nTabs")
     # Default state: Auction, Shopping, Fishing and the two new workbook tabs are visible.
     lua.execute('SlashCmdList["WARROOM"]("tabs reset")')
-    shown = [index for index in range(1, 9)
+    shown = [index for index in range(1, 10)
              if lua.globals()[f"WarRoomTab{index}"].IsShown(lua.globals()[f"WarRoomTab{index}"])]
-    check("trading and workbook tabs are on by default", shown == [4, 5, 6, 7, 8], str(shown))
+    check("trading and workbook tabs are on by default", shown == [4, 5, 6, 7, 8, 9], str(shown))
     auction_tab = lua.globals().WarRoomTab4
     check("Auction starts the visible tab stack below the header",
           auction_tab.y == -48 and auction_tab.point == "TOPLEFT",
@@ -561,7 +561,7 @@ CheckerDB.items = Harness.checkerItemsBefore
     lua.execute('SlashCmdList["WARROOM"]("tabs all")')
     check("all tabs can be switched on at once",
           all(lua.globals()[f"WarRoomTab{i}"].IsShown(lua.globals()[f"WarRoomTab{i}"])
-              for i in range(1, 9)))
+              for i in range(1, 10)))
 
     fired = harness.FireScript(harness, "WarRoomTab3", "OnClick")
     check("tab click script fires", fired is True, str(fired))
@@ -569,14 +569,14 @@ CheckerDB.items = Harness.checkerItemsBefore
     gear_title = lua.globals().WarRoomRow1Title
     # Side tabs: icon buttons with the tab name floating next to the active one.
     icons, points = [], set()
-    for index in range(1, 9):
+    for index in range(1, 10):
         tab = lua.globals()[f"WarRoomTab{index}"]
         icon = lua.globals()[f"WarRoomTab{index}Icon"]
         icons.append(bool(icon and icon.texture))
         points.add(tab.point)
     check("every tab is an icon", all(icons), str(icons))
     check("tabs hang off the left border, outside the panel",
-          points == {"TOPLEFT"} and all(lua.globals()[f"WarRoomTab{i}"].x == -22 for i in range(1, 9)),
+          points == {"TOPLEFT"} and all(lua.globals()[f"WarRoomTab{i}"].x == -22 for i in range(1, 10)),
           str(points))
 
     def tab_label():
@@ -597,7 +597,7 @@ CheckerDB.items = Harness.checkerItemsBefore
           f"{label_frame.GetFrameLevel(label_frame)} vs {lua.globals().WarRoomTab1.GetFrameLevel(lua.globals().WarRoomTab1)}")
     check("the strip spaces the icons out when the panel is tall",
           abs((lua.globals().WarRoom.tabStep or 0) - 64) < 0.01, str(lua.globals().WarRoom.tabStep))
-    ys = sorted(b.y for b in (lua.globals()[f"WarRoomTab{i}"] for i in range(1, 9))
+    ys = sorted(b.y for b in (lua.globals()[f"WarRoomTab{i}"] for i in range(1, 10))
                 if b and b.IsShown(b) is True)
     step = lua.globals().WarRoom.tabStep
     gaps = [round(ys[i + 1] - ys[i], 2) for i in range(len(ys) - 1)]
@@ -687,6 +687,97 @@ CheckerDB.items = Harness.checkerItemsBefore
     lua.execute('WarRoom:SetPlanningSubtab("money", "routes")')
     check("Trunk Routes workbook section renders", "trunk routes" in
           (money_title.GetText(money_title) or "").lower(), str(money_title.GetText(money_title))[:60])
+    # Hunt History uses actual target deaths and self-loot messages; the event path
+    # deliberately avoids COMBAT_LOG_EVENT_UNFILTERED, blocked on the Forever client.
+    lua.execute("""
+        WarRoomDB.huntHistory = { zones = {} }
+        Harness.items[63001] = { name = "Thick Wolfhide", quality = 2, iLevel = 1,
+            reqLevel = 1, class = "Trade Goods", subclass = "Leather", texture = "icon-wolfhide",
+            sellPrice = 100 }
+        Harness.items[63002] = { name = "Cracked Fang", quality = 1, iLevel = 1,
+            reqLevel = 1, class = "Trade Goods", subclass = "Junk", texture = "icon-fang",
+            sellPrice = 25 }
+        WarRoom:SetPrice(63001, 2500, "scan")
+        WarRoom:SetTab("hunt")
+        Harness.zoneName, Harness.subzoneName = "Westfall", "Jangolode Mine"
+        Harness.targetName, Harness.targetGUID, Harness.targetLevel = "Defias Trapper", "Creature-1", 12
+        Harness.targetHealth, Harness.targetDead = 0, true
+    """)
+    harness.FireEvent(harness, "UNIT_HEALTH", "target")
+    harness.FireEvent(harness, "UNIT_HEALTH", "target")
+    check("a target death only counts once even when health and XP/death notifications repeat",
+          int(lua.eval("WarRoomDB.huntHistory.zones.Westfall.areas['Jangolode Mine'].mobs['Defias Trapper'].kills")) == 1)
+    lua.execute("""
+        local drop = "|cffffffff|Hitem:63001:0:0:0|h[Thick Wolfhide]|h|r"
+        Harness.huntLootMessage = "You receive loot: " .. drop .. " x2."
+    """)
+    harness.FireEvent(harness, "CHAT_MSG_LOOT", lua.globals().Harness.huntLootMessage, "Mavo Music")
+    lua.execute("Harness.targetGUID = 'Creature-2' Harness.targetLevel = 14 Harness.targetHealth = 0")
+    harness.FireEvent(harness, "UNIT_HEALTH", "target")
+    lua.execute("""
+        local first = "|cffffffff|Hitem:63001:0:0:0|h[Thick Wolfhide]|h|r"
+        local second = "|cffffffff|Hitem:63002:0:0:0|h[Cracked Fang]|h|r"
+        Harness.huntLootMessage = "You receive loot: " .. first .. "."
+    """)
+    harness.FireEvent(harness, "CHAT_MSG_LOOT", lua.globals().Harness.huntLootMessage, "Mavo Music")
+    lua.execute("Harness.huntLootMessage = 'You receive loot: |cffffffff|Hitem:63002:0:0:0|h[Cracked Fang]|h|r.'")
+    harness.FireEvent(harness, "CHAT_MSG_LOOT", lua.globals().Harness.huntLootMessage, "Mavo Music")
+    hunt_rows = lua.eval("WarRoom:HuntHistoryRows()")
+    hunt_titles = [str(hunt_rows[i].title or "") for i in range(1, len(hunt_rows) + 1)]
+    hunt_details = [str(hunt_rows[i].detail or "") for i in range(1, len(hunt_rows) + 1)]
+    check("Hunt History records creature kills by zone and subzone",
+          "Westfall / Jangolode Mine" in hunt_titles[0] and "Defias Trapper" in hunt_titles[1],
+          " | ".join(hunt_titles[:2]))
+    check("mob history preserves exact observed levels instead of inventing a continuous range",
+          "levels 12, 14" in hunt_titles[1] and "2 kills" in hunt_details[1],
+          hunt_titles[1] + " · " + hunt_details[1])
+    check("loot lines aggregate quantity and sort by observed drop rate",
+          "Thick Wolfhide x3 (100%)" in hunt_titles[2] and "Cracked Fang x1 (50%)" in hunt_titles[3],
+          " | ".join(hunt_titles[2:4]))
+    check("Hunt History shows current AH and vendor prices next to drop rates",
+          "AH 25s" in hunt_details[2] and "vendor 1s" in hunt_details[2], hunt_details[2])
+    check("loot rows retain the original item hyperlink and icon snapshot",
+          hunt_rows[3].link is not None and hunt_rows[3].itemID == 63001 and hunt_rows[3].icon == 134939,
+          str(hunt_rows[3].link))
+    check("the main tab is named Hunt History and is enabled by default",
+          "Hunt History" in str(lua.globals().WarRoomTabLabelText.GetText(lua.globals().WarRoomTabLabelText)) and
+          lua.globals().WarRoomTab9.IsShown(lua.globals().WarRoomTab9) is True)
+    check("hunt tracking uses ordinary target/loot events and avoids the blocked combat-log subscription",
+          lua.eval("WarRoomHuntHistoryEvents.events.UNIT_HEALTH and WarRoomHuntHistoryEvents.events.CHAT_MSG_LOOT and not WarRoomHuntHistoryEvents.events.COMBAT_LOG_EVENT_UNFILTERED"))
+    hunt_zone_tab = lua.globals().WarRoomHuntZoneTab1
+    hunt_area_tab = lua.globals().WarRoomHuntAreaTab1
+    check("place tabs list the recorded zone and subzone", hunt_zone_tab.IsShown(hunt_zone_tab) and
+          "Westfall" in str(hunt_zone_tab.label.GetText(hunt_zone_tab.label)) and
+          hunt_area_tab.IsShown(hunt_area_tab) and
+          "Jangolode Mine" in str(hunt_area_tab.label.GetText(hunt_area_tab.label)))
+    harness.FireScript(harness, "WarRoomRow3", "OnEnter")
+    hunt_tip = str(lua.eval("table.concat((function() local out = {} for _, line in ipairs(Harness.tooltipLines or {}) do out[#out + 1] = tostring(line.text) end return out end)(), ' ')") or "")
+    check("hovering a hunt drop opens the saved item tooltip",
+          "Thick Wolfhide" in hunt_tip, hunt_tip[:120])
+    harness.FireScript(harness, "WarRoomRow3", "OnLeave")
+    lua.execute("WarRoom:SetPrice(63001, 5000, 'scan')")
+    refreshed_hunt = lua.eval("WarRoom:HuntHistoryRows()")
+    check("AH scan price refreshes the Hunt History view without bag scans",
+          "AH 50s" in str(refreshed_hunt[3].detail), str(refreshed_hunt[3].detail))
+    lua.execute("""
+        Harness.zoneName, Harness.subzoneName = "Hillsbrad Foothills", "Tarren Mill"
+        Harness.targetName, Harness.targetGUID, Harness.targetLevel = "Hillsbrad Farmer", "Creature-3", 22
+        Harness.targetHealth, Harness.targetDead = 0, true
+    """)
+    harness.FireEvent(harness, "UNIT_HEALTH", "target")
+    check("recorded zones become place tabs and selected zones expose their subzone tabs",
+          lua.globals().WarRoomHuntZoneTab1.IsShown(lua.globals().WarRoomHuntZoneTab1) and
+          "Hillsbrad Foothills" in str(lua.globals().WarRoomHuntZoneTab1.label.GetText(lua.globals().WarRoomHuntZoneTab1.label)) and
+          "Westfall" in str(lua.globals().WarRoomHuntZoneTab2.label.GetText(lua.globals().WarRoomHuntZoneTab2.label)),
+          str(lua.globals().WarRoomHuntZoneTab1.label.GetText(lua.globals().WarRoomHuntZoneTab1.label)) + " / " +
+          str(lua.globals().WarRoomHuntZoneTab2.label.GetText(lua.globals().WarRoomHuntZoneTab2.label)))
+    harness.FireScript(harness, "WarRoomHuntZoneTab2", "OnClick")
+    harness.FireScript(harness, "WarRoomHuntAreaTab1", "OnClick")
+    check("clicking a zone then a specific place changes the selected hunt view",
+          lua.eval("WarRoomDB.huntHistory.selectedZone == 'Westfall' and WarRoomDB.huntHistory.selectedArea == 'Jangolode Mine'"))
+    lua.execute("Harness.targetName = nil Harness.targetGUID = nil Harness.targetDead = false "
+                "Harness.zoneName = 'Westfall' Harness.subzoneName = 'Jangolode Mine'")
+
     lua.execute('WarRoom:SetTab("profs")')
     check("Professions tab exposes workbook section subtabs",
           lua.globals().WarRoomPlanningSubtabprofslegacy.IsShown(lua.globals().WarRoomPlanningSubtabprofslegacy) is True and

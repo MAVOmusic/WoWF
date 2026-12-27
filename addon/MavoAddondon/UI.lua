@@ -32,7 +32,7 @@ local RED = "|cffff4040"
 local BRAND = "|cffff4040M|r|cffffffffA|r|cff20ff20D|r"
 
 -- Defaults mirror Core.lua: the trading and planning tabs are visible on fresh profiles.
-local DEFAULT_TABS = { ah = true, shopping = true, fishing = true, profs = true, money = true }
+local DEFAULT_TABS = { ah = true, shopping = true, fishing = true, profs = true, money = true, hunt = true }
 
 local TABS = {
 	{ key = "level", label = "Level", icon = "Interface\\Icons\\INV_Misc_Map_01" },
@@ -43,6 +43,7 @@ local TABS = {
 	{ key = "fishing", label = "Fishing", icon = "Interface\\Icons\\INV_Misc_Fish_02" },
 	{ key = "profs", label = "Professions", icon = "Interface\\Icons\\Trade_BlackSmithing" },
 	{ key = "money", label = "Levelling/Gold", icon = "Interface\\Icons\\INV_Misc_Coin_01" },
+	{ key = "hunt", label = "Hunt History", icon = "Interface\\Icons\\INV_Misc_Bone_06" },
 }
 
 local frame, rows, tabs, statusText, headerText, characterText, classChoice, specChoice
@@ -57,6 +58,7 @@ local CHECKER_TABS = {
 local scrollFrame, scrollBar, resizeGrip
 local filterChips, fishingSubtabs, fishingSubtabBackdrop
 local planningSubtabs, planningSubtabBackdrop, profMatsSubtabs
+local huntZoneTabs, huntAreaTabs, huntSubtabBackdrop
 local PLANNING_SUBTABS = {
 	profs = {
 		{ id = "skills", label = "Skill Plan" },
@@ -559,6 +561,15 @@ local function ShoppingRows()
 	return { InfoRow(RED .. "Shopping module missing|r", "Auction.lua did not load") }
 end
 
+local function HuntHistoryRows()
+	if WR.HuntHistoryRows then
+		local ok, list = pcall(WR.HuntHistoryRows, WR)
+		if ok and type(list) == "table" then return list end
+		return { InfoRow(RED .. "Hunt History failed to build|r", tostring(list)) }
+	end
+	return { InfoRow(RED .. "Hunt History module missing|r", "HuntHistory.lua did not load") }
+end
+
 local function FishingRows()
 	if WR.FishingRows then
 		local ok, list = pcall(WR.FishingRows, WR)
@@ -572,7 +583,7 @@ local BUILDERS = {
 	level = LevelRows, next = NextRows, gear = GearRows,
 	profs = function() return PlanningRows("profs") end,
 	money = function() return PlanningRows("money") end,
-	ah = AuctionRows, shopping = ShoppingRows, fishing = FishingRows,
+	ah = AuctionRows, shopping = ShoppingRows, fishing = FishingRows, hunt = HuntHistoryRows,
 }
 
 local function RowsForTab(key)
@@ -777,6 +788,7 @@ function WR:Refresh()
 		if self.SyncFilters then self:SyncFilters() end
 		if self.SyncFishingSubtabs then self:SyncFishingSubtabs() end
 		if self.SyncPlanningSubtabs then self:SyncPlanningSubtabs() end
+		if self.SyncHuntTabs then self:SyncHuntTabs() end
 
 		self.rowCount = #list
 		self.renderList = list
@@ -786,8 +798,10 @@ function WR:Refresh()
 		-- the bar is context aware: milestones on the plan tabs, auction on the ah tab
 		local ah = tabKey == "ah"
 		local fishing = tabKey == "fishing"
+		local hunt = tabKey == "hunt"
 		local labels = ah and { "BS Profit", "AH → Vendor", "Prof Mats", "Writs", "Crates" }
 			or fishing and { "Refresh", "Alerts", "New Session", "Goal +", "Help" }
+			or hunt and { "Refresh", "", "", "", "Help" }
 			or { "Done", "Skip", "Next", "Reset", "Help" }
 		for index, label in ipairs(labels) do
 			local button = _G["WarRoomBar" .. index]
@@ -795,13 +809,22 @@ function WR:Refresh()
 				local checkerSelected = WR:DB().checkerTab or "bsprofit"
 				local checkerColor = checkerSelected == CHECKER_TABS[index].key and GOLD or WHITE
 				button:SetText((ah and checkerColor or "") .. label .. "|r")
-				if ah then
-					local tabKey = CHECKER_TABS[index].key
+				if hunt and label == "" then
+					button:Hide()
+				elseif hunt then
+					button:Show()
 					button:SetScript("OnClick", function()
-						WR:DB().checkerTab = tabKey
+						if index == 1 then WR:Refresh() else WR:Help() end
+					end)
+				elseif ah then
+					button:Show()
+					local checkerTab = CHECKER_TABS[index].key
+					button:SetScript("OnClick", function()
+						WR:DB().checkerTab = checkerTab
 						WR:Refresh()
 					end)
 				else
+					button:Show()
 					button:SetScript("OnClick", function() WR:BarAction(index) end)
 				end
 			end
@@ -837,6 +860,10 @@ function WR:Refresh()
 					statusText:SetText(GREY .. "No Checker scan yet|r")
 					if scanTimeText then scanTimeText:SetText("Open the AH and click Scan AH; it can take a while") end
 				end
+			elseif hunt and self.HuntZones then
+				if scanTimeText then scanTimeText:SetText("") end
+				local zones = self:HuntZones()
+				statusText:SetText(GOLD .. tostring(#zones) .. ( #zones == 1 and " zone recorded|r" or " zones recorded|r"))
 			elseif fishing and self.EnsureFishingSession then
 				if scanTimeText then scanTimeText:SetText("") end
 				local f, session = self:EnsureFishingSession()
@@ -853,6 +880,8 @@ function WR:Refresh()
 				-- imported-count footer is set above
 			elseif fishing then
 				hintText:SetText(GREY .. "left-click a lure to select · right-click to use · session history is saved|r")
+			elseif hunt then
+				hintText:SetText(GREY .. "choose zone, then place · hover a loot row for its full item tooltip|r")
 			else
 				hintText:SetText(GREY .. "click = done · right-click = skip|r")
 			end
@@ -1187,6 +1216,93 @@ function WR:FishingSubtabBarHeight()
 	return self.fishingSubtabHeight or 0
 end
 
+function WR:HuntTabBarHeight()
+	if self:ActiveTab() ~= "hunt" or not huntSubtabBackdrop then return 0 end
+	return self.huntTabHeight or 0
+end
+
+function WR:HuntTabLayout()
+	if not huntZoneTabs or not huntAreaTabs then return end
+	local listWidth = self.listWidth or 620
+	local gap, buttonHeight = 4, 18
+	local function place(group, y, indent)
+		local visible = 0
+		for _, button in ipairs(group) do if button:IsShown() then visible = visible + 1 end end
+		local usable = math.max(160, listWidth - indent - 8)
+		local perRow = math.max(1, math.floor((usable + gap) / (90 + gap)))
+		local width = math.floor((usable - (perRow - 1) * gap) / perRow)
+		for index, button in ipairs(group) do
+			if button:IsShown() then
+				local visibleIndex = 0
+				for prior = 1, index do if group[prior]:IsShown() then visibleIndex = visibleIndex + 1 end end
+				local row = math.floor((visibleIndex - 1) / perRow)
+				local column = (visibleIndex - 1) % perRow
+				button:SetSize(width, buttonHeight)
+				button:ClearAllPoints()
+				button:SetPoint("TOPLEFT", frame, "TOPLEFT", 20 + indent + column * (width + gap), -(y + row * 21))
+			end
+		end
+		return visible > 0 and math.ceil(visible / perRow) or 0
+	end
+	local zones = place(huntZoneTabs, 44, 74)
+	local areaY = 44 + zones * 21 + 18
+	local areas = place(huntAreaTabs, areaY, 74)
+	if self.huntZoneCaption then
+		self.huntZoneCaption:ClearAllPoints()
+		self.huntZoneCaption:SetPoint("TOPLEFT", frame, "TOPLEFT", 21, -46)
+		if zones > 0 and self:ActiveTab() == "hunt" then self.huntZoneCaption:Show() else self.huntZoneCaption:Hide() end
+	end
+	if self.huntAreaCaption then
+		self.huntAreaCaption:ClearAllPoints()
+		self.huntAreaCaption:SetPoint("TOPLEFT", frame, "TOPLEFT", 21, -areaY - 2)
+		if areas > 0 and self:ActiveTab() == "hunt" then self.huntAreaCaption:Show() else self.huntAreaCaption:Hide() end
+	end
+	self.huntTabHeight = (zones + areas) > 0 and (12 + (zones + areas) * 21 + 18) or 0
+	if huntSubtabBackdrop then
+		if self:ActiveTab() == "hunt" and self.huntTabHeight > 0 then
+			huntSubtabBackdrop:ClearAllPoints()
+			huntSubtabBackdrop:SetPoint("TOPLEFT", frame, "TOPLEFT", 16, -40)
+			huntSubtabBackdrop:SetSize(listWidth + 8, self.huntTabHeight - 4)
+			huntSubtabBackdrop:Show()
+		else
+			huntSubtabBackdrop:Hide()
+		end
+	end
+end
+
+function WR:SyncHuntTabs()
+	if not huntZoneTabs or not huntAreaTabs or not self.HuntZones then return end
+	local zones = self:HuntZones()
+	local db = self:HuntHistoryDB()
+	local areas = self:HuntAreas(db.selectedZone)
+	if self.EnsureHuntButtonCapacity then
+		self:EnsureHuntButtonCapacity(huntZoneTabs, "WarRoomHuntZoneTab", "zone", #zones)
+		self:EnsureHuntButtonCapacity(huntAreaTabs, "WarRoomHuntAreaTab", "area", #areas)
+	end
+	local function sync(group, values, setter)
+		for index, button in ipairs(group) do
+			local entry = values[index]
+			if entry then
+				button.value = entry.name
+				button:SetText(entry.name .. " · " .. tostring(entry.kills))
+				button:Show()
+				local active = entry.name == (setter == "zone" and db.selectedZone or db.selectedArea)
+				if button.label and button.label.SetTextColor then
+					if active then button.label:SetTextColor(1, 0.82, 0)
+					else button.label:SetTextColor(0.85, 0.85, 0.85) end
+				end
+			else
+				button.value = nil
+				button:Hide()
+			end
+		end
+	end
+	sync(huntZoneTabs, zones, "zone")
+	sync(huntAreaTabs, areas, "area")
+	self:HuntTabLayout()
+	if self.Layout then self:Layout() end
+end
+
 function WR:PlanningSubtabBarHeight()
 	local key = self:ActiveTab()
 	local auctionMats = key == "ah" and (self:DB().checkerTab or "bsprofit") == "profmet"
@@ -1477,10 +1593,12 @@ function WR:Layout()
 	if filterChips and self.ShopFilterLayout then pcall(function() self:ShopFilterLayout() end) end
 	if self.FishingSubtabLayout then pcall(function() self:FishingSubtabLayout() end) end
 	if self.PlanningSubtabLayout then pcall(function() self:PlanningSubtabLayout() end) end
+	if self.HuntTabLayout then pcall(function() self:HuntTabLayout() end) end
 	local barHeight = self:ShopFilterBarHeight()
 	local fishingHeight = self.FishingSubtabBarHeight and self:FishingSubtabBarHeight() or 0
 	local planningHeight = self.PlanningSubtabBarHeight and self:PlanningSubtabBarHeight() or 0
-	local subtabHeight = math.max(fishingHeight, planningHeight)
+	local huntHeight = self.HuntTabBarHeight and self:HuntTabBarHeight() or 0
+	local subtabHeight = math.max(fishingHeight, planningHeight, huntHeight)
 	local viewHeight = math.max(120, height - 156 - barHeight - subtabHeight)
 	WR.viewHeight = viewHeight
 
@@ -2157,6 +2275,39 @@ function WR:Build(force)
 		WR:SyncPlanningSubtabs()
 	end
 
+	local function huntStrip()
+		huntZoneTabs, huntAreaTabs = {}, {}
+		huntSubtabBackdrop = frame:CreateTexture("WarRoomHuntSubtabBackdrop", "BACKGROUND")
+		huntSubtabBackdrop:SetTexture("Interface\\Tooltips\\UI-Tooltip-Background")
+		if huntSubtabBackdrop.SetVertexColor then huntSubtabBackdrop:SetVertexColor(0, 0, 0, 0.52) end
+		local function caption(name, text, y)
+			local label = FontString(frame, name, "GameFontNormalSmall", 10)
+			label:SetText(GREY .. text .. "|r")
+			label:SetPoint("TOPLEFT", frame, "TOPLEFT", 21, -y)
+			label:SetWidth(70)
+			label:SetJustifyH("LEFT")
+			label:Hide()
+			return label
+		end
+		self = WR
+		self.huntZoneCaption = caption("WarRoomHuntZoneCaption", "ZONE", 46)
+		self.huntAreaCaption = caption("WarRoomHuntAreaCaption", "PLACE", 46)
+		WR.EnsureHuntButtonCapacity = function(_, group, prefix, kind, capacity)
+			for index = #group + 1, capacity do
+				local button = MakeButton(prefix .. index, frame, 100, 18, "", 11)
+				button.huntKind = kind
+				button:SetScript("OnClick", function(selfButton)
+					if not selfButton.value then return end
+					if selfButton.huntKind == "zone" then WR:SetHuntZone(selfButton.value)
+					else WR:SetHuntArea(selfButton.value) end
+				end)
+				button:Hide()
+				group[index] = button
+			end
+		end
+		WR:SyncHuntTabs()
+	end
+
 	local function actionBar()
 		local LABELS = { "Done", "Skip", "Next", "Reset", "Help" }
 		for index = 1, 5 do
@@ -2210,7 +2361,7 @@ function WR:Build(force)
 		{ "shell", shell }, { "header", header }, { "tabs", tabStrip },
 		{ "rows", scrollRegion }, { "filters", filterStrip },
 		{ "fishing tabs", fishingStrip }, { "planning tabs", planningStrip },
-		{ "actionbar", actionBar },
+		{ "hunt tabs", huntStrip }, { "actionbar", actionBar },
 		{ "finish", finish },
 	}
 	for _, entry in ipairs(stages) do
@@ -2244,6 +2395,9 @@ function WR:DiscardFrame()
 	scrollFrame, scrollBar, resizeGrip = nil, nil, nil
 	filterChips = nil
 	planningSubtabs, planningSubtabBackdrop, profMatsSubtabs = nil, nil, nil
+	huntZoneTabs, huntAreaTabs, huntSubtabBackdrop = nil, nil, nil
+	WR.huntZoneCaption, WR.huntAreaCaption, WR.huntTabHeight = nil, nil, 0
+	WR.EnsureHuntButtonCapacity = nil
 	WR.profMatsSubtabHeight = 0
 	WR.content, WR.rowCount = nil, 0
 	WR.discardedAt = time and time() or 0
