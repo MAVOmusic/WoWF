@@ -20,7 +20,7 @@ ROOT = HERE.parent.parent
 ADDON = ROOT / "addon" / "MavoAddondon"
 STUB = HERE / "wow_stub.lua"
 FILES = ["Data.lua", "Core.lua", "Auction.lua", "Tooltip.lua", "Bags.lua", "Scan.lua",
-         "Fishing.lua", "WorkbookData.lua", "LevelXP.lua", "ProfessionPlan.lua", "Checker.lua", "UI.lua", "Minimap.lua"]
+         "Fishing.lua", "WorkbookData.lua", "FarmData.lua", "LevelXP.lua", "ProfessionPlan.lua", "Checker.lua", "UI.lua", "Minimap.lua"]
 
 failures: list[str] = []
 count = 0
@@ -71,7 +71,7 @@ def main() -> int:
                       " return chunk(ns, nil) end")
     toc_text = (ADDON / "MavoAddondon.toc").read_text(encoding="utf-8")
     check("addon metadata publishes the Mavo Addondon title", "## Title: Mavo Addondon" in toc_text)
-    check("feature update uses semantic patch version 1.0.29", "## Version: 1.0.29" in toc_text)
+    check("feature update uses semantic patch version 1.0.30", "## Version: 1.0.30" in toc_text)
     check("Checker is bundled in the unified addon load list", "\nChecker.lua\n" in toc_text)
 
     print("Load")
@@ -644,34 +644,40 @@ CheckerDB.items = Harness.checkerItemsBefore
     money_title = lua.globals().WarRoomRow1Title
     live_level = int(lua.eval("WarRoom:Level()") or 0)
     farm_title_text = str(money_title.GetText(money_title) or "")
-    check("Levelling/Gold farms are ranked against the live character level",
-          "ranked for character level " + str(live_level) in farm_title_text.lower(), farm_title_text[:80])
-    first_farm = str(lua.globals().WarRoomRow2Title.GetText(lua.globals().WarRoomRow2Title) or "")
-    first_farm_detail = str(lua.globals().WarRoomRow2Detail.GetText(lua.globals().WarRoomRow2Detail) or "")
-    farm_records = lua.globals().WarRoomWorkbookData.level35GoldFarms
-    forecast_band = lua.globals().LevelXP.ForecastLevelWindow(live_level)
-    target_mob_low = int(forecast_band[1])
-    target_mob_high = int(forecast_band[len(forecast_band)])
-    def band_distance(record):
-        match = re.search(r"(\d+)[–—-](\d+)", str(record.title or ""))
-        if not match:
-            return float("inf")
-        low, high = map(int, match.groups())
-        return target_mob_low - high if high < target_mob_low else low - target_mob_high if low > target_mob_high else 0
-    nearest_record = min((farm_records[i] for i in range(1, len(farm_records) + 1)), key=band_distance)
-    first_match = re.search(r"(\d+)[–—-](\d+)", first_farm)
-    first_low = int(first_match.group(1)) if first_match else 0
-    expected_level_color = "|cffff8529" if first_low > live_level + 2 else "|cffffe052"
-    check("closest documented mob band is ranked and color-coded against the LevelXP forecast window",
-          str(nearest_record.title) in first_farm and "mob level" in first_farm_detail.lower() and
-          expected_level_color in first_farm_detail and target_mob_low <= target_mob_high,
-          first_farm + " · " + first_farm_detail[:140])
+    check("Levelling/Gold farms identify the live character level and talent type",
+          "level " + str(live_level) in farm_title_text.lower() and "warrior" in farm_title_text.lower(), farm_title_text[:100])
+    farm_rows = lua.eval("WarRoom:FarmRows()")
+    farm_text = " | ".join(str(farm_rows[i].title or "") + " " + str(farm_rows[i].detail or "")
+                            for i in range(1, len(farm_rows) + 1))
+    check("XP and gold farms are separately recommended", "XP farm" in farm_text and "Gold farm" in farm_text, farm_text[:240])
+    check("farm guidance excludes dangerous red/skull targets", "red/skull" in farm_text and "elite" in farm_text, farm_text[:240])
+    check("farm references clearly distinguish Classic baselines from confirmed Forever facts",
+          "Classic-era baselines" in farm_text and "is guaranteed" in farm_text, farm_text[-300:])
+    farm_data = lua.globals().WarRoomFarmData.rows
+    covered = []
+    for player_level in range(1, 61):
+        matching = [farm_data[i] for i in range(1, len(farm_data) + 1)
+                    if int(farm_data[i].low) <= player_level <= int(farm_data[i].high)]
+        if matching:
+            covered.append(player_level)
+    check("farm coverage includes every level from 1 through the level-60 cap",
+          covered == list(range(1, 61)), f"covered={len(covered)} missing={[x for x in range(1,61) if x not in covered]}")
+    for edge_level in (1, 60):
+        lua.execute(f"Harness.unitLevel = {edge_level}")
+        edge_rows = lua.eval("WarRoom:FarmRows()")
+        edge_text = " | ".join(str(edge_rows[i].title or "") + " " + str(edge_rows[i].detail or "")
+                                for i in range(1, len(edge_rows) + 1))
+        check(f"level {edge_level} always has distinct XP and gold guidance",
+              "XP farm" in edge_text and "Gold farm" in edge_text, edge_text[:180])
+        if edge_level == 60:
+            check("level 60 correctly reports no leveling XP farm", "Level cap" in edge_text, edge_text[:180])
+    lua.execute(f"Harness.unitLevel = {live_level}")
     old_live_level = int(lua.eval("Harness.unitLevel"))
     lua.execute(f"Harness.unitLevel = {old_live_level + 1}")
     harness.FireEvent(harness, "PLAYER_LEVEL_UP")
     updated_farm_title = str(lua.globals().WarRoomRow1Title.GetText(lua.globals().WarRoomRow1Title) or "")
-    check("level-up refreshes the Gold Farms character-level heading",
-          "character level " + str(old_live_level + 1) in updated_farm_title.lower(), updated_farm_title)
+    check("level-up refreshes the farms character-level heading",
+          "level " + str(old_live_level + 1) in updated_farm_title.lower(), updated_farm_title)
     lua.execute(f"Harness.unitLevel = {old_live_level}")
     harness.FireEvent(harness, "PLAYER_LEVEL_UP")
     check("Levelling/Gold tab exposes its compact subtabs",
@@ -2081,6 +2087,44 @@ CheckerDB.items = Harness.checkerItemsBefore
     check("the header explains the scanned-price recommendation logic",
           "highest item-level upgrade per slot" in
           str(lua.eval("WarRoom:ShoppingRows()[1]['detail']")))
+
+    # Reselecting a filter is deterministic, and an exact slot filter must not leak jewelry.
+    harness.FireScript(harness, "WarRoomFilterQ4", "OnClick", "LeftButton")
+    rare_again = [int(row["itemID"]) for row in shop_items()]
+    harness.FireScript(harness, "WarRoomFilterQ4", "OnClick", "LeftButton")
+    harness.FireScript(harness, "WarRoomFilterQ4", "OnClick", "LeftButton")
+    rare_reselected = [int(row["itemID"]) for row in shop_items()]
+    check("filter off/on cycles reproduce the same item set", rare_again == rare_reselected,
+          f"first={rare_again} second={rare_reselected}")
+    harness.FireScript(harness, "WarRoomFilterQ1", "OnClick", "LeftButton")
+    lua.execute("""
+        Harness.items[61025] = { name = "Test Ring", quality = 3, iLevel = 200,
+            reqLevel = 27, class = "Armor", subclass = "Miscellaneous", equipLoc = "INVTYPE_FINGER",
+            sellPrice = 1000 }
+        WarRoom:SetPrice(61025, 1200, "scan")
+    """)
+    harness.FireScript(harness, "WarRoomFilterC6", "OnClick", "LeftButton")
+    chest_rows = shop_items()
+    check("Chest filtering never includes a ring or another equipment slot",
+          all(str(row["category"]) == "Chest" for row in chest_rows) and
+          all(int(row["itemID"]) != 61025 for row in chest_rows),
+          str([(str(row["category"]), int(row["itemID"])) for row in chest_rows]))
+    harness.FireScript(harness, "WarRoomFilterC14", "OnClick", "LeftButton")
+    ring_rows = shop_items()
+    check("Ring filtering returns the available ring in the Ring category",
+          any(int(row["itemID"]) == 61025 and str(row["category"]) == "Ring" for row in ring_rows),
+          str([(str(row["category"]), int(row["itemID"])) for row in ring_rows]))
+    harness.FireScript(harness, "WarRoomFilterC14", "OnClick", "LeftButton")
+    lua.execute("WarRoomDB.shopFilters = nil")
+    lua.execute('WarRoom:SetTab("ah")')
+    lua.execute('WarRoom:SetTab("shopping")')
+    revisited = [int(row["itemID"]) for row in shop_items()]
+    check("scan-priced candidates remain available after navigating away and back",
+          61025 in revisited, str(revisited))
+    lua.execute("WarRoom:SetPrice(61025, 800, 'scan')")
+    updated_prices = {int(row["itemID"]): int(row["price"]) for row in shop_items()}
+    check("a refreshed scan price invalidates cached recommendations",
+          updated_prices.get(61025) == 800, str(updated_prices.get(61025)))
 
     lua.execute("WarRoomDB.shopFilters = nil WarRoom.shopCache = nil")
     lua.execute('WarRoom:SetTab("ah") WarRoom.shopCache = nil')
