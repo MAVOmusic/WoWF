@@ -922,7 +922,8 @@ function WR:SetShopFilter(kind, value)
 	else
 		filters[kind] = value
 	end
-	self.shopCache = nil
+	-- Filters are presentation-only. Keep the scan-derived candidate snapshot intact so
+	-- toggling chips cannot rebuild picks in a different order or transiently lose items.
 	if self.Refresh and _G.WarRoomFrame and _G.WarRoomFrame:IsShown() then self:Refresh() end
 	return true
 end
@@ -1076,8 +1077,8 @@ function WR:SpecName()
 	return self:RecommendationSpec()
 end
 
--- Class weapon proficiencies keep the automatic recommendations equippable; spec-specific
--- styles narrow dual wielding where that choice changes the practical weapon set.
+-- Class weapon proficiencies keep recommendations equippable; Fury and Rogue profiles
+-- narrow weapons to one-handed choices because those builds dual-wield.
 local WEAPONS_BY_CLASS = {
 	WARRIOR = { ["One-Handed Axes"] = true, ["One-Handed Maces"] = true,
 		["One-Handed Swords"] = true, ["Two-Handed Axes"] = true, ["Two-Handed Maces"] = true,
@@ -1104,36 +1105,11 @@ local WEAPONS_BY_CLASS = {
 		["Staves"] = true, ["Daggers"] = true, ["Fist Weapons"] = true, ["Polearms"] = true },
 }
 local SHIELD_CLASSES = { WARRIOR = true, PALADIN = true, SHAMAN = true }
-local SPEC_WEAPON_PREFERENCE = {
-	WARRIOR = {
-		Arms = { ["Two-Handed Axes"] = 2, ["Two-Handed Maces"] = 2, ["Two-Handed Swords"] = 2, ["Polearms"] = 2 },
-		Fury = { ["One-Handed Axes"] = 2, ["One-Handed Maces"] = 2, ["One-Handed Swords"] = 2, ["Daggers"] = 2, ["Fist Weapons"] = 2 },
-		Protection = { ["One-Handed Axes"] = 2, ["One-Handed Maces"] = 2, ["One-Handed Swords"] = 2 },
-	},
-	PALADIN = { Retribution = { ["Two-Handed Axes"] = 2, ["Two-Handed Maces"] = 2,
-		["Two-Handed Swords"] = 2, ["Polearms"] = 2 }, Protection = { ["One-Handed Axes"] = 2,
-		["One-Handed Maces"] = 2, ["One-Handed Swords"] = 2 } },
-	ROGUE = {
-		Assassination = { ["Daggers"] = 2 }, Subtlety = { ["Daggers"] = 2 },
-		Combat = { ["One-Handed Maces"] = 2, ["One-Handed Swords"] = 2, ["Fist Weapons"] = 2 },
-	},
-	HUNTER = {
-		["Beast Mastery"] = { Bows = 2, Guns = 2, Crossbows = 2 },
-		Marksmanship = { Bows = 2, Guns = 2, Crossbows = 2 },
-		Survival = { Bows = 2, Guns = 2, Crossbows = 2 },
-	},
-	SHAMAN = {
-		Enhancement = { ["One-Handed Axes"] = 2, ["One-Handed Maces"] = 2,
-			["Two-Handed Axes"] = 2, ["Two-Handed Maces"] = 2 },
-		Elemental = { Staves = 2, ["One-Handed Maces"] = 2 },
-		Restoration = { Staves = 2, ["One-Handed Maces"] = 2 },
-	},
-	DRUID = {
-		Feral = { Staves = 2, ["Two-Handed Maces"] = 2, Polearms = 2 },
-		Balance = { Staves = 2 }, Restoration = { Staves = 2 },
-	},
+-- Arms weapon proficiency is class-wide, but a staff is not an Arms recommendation;
+-- exclude it explicitly so an unusually high item level cannot win the generic slot.
+local SPEC_WEAPON_EXCLUDED = {
+	WARRIOR = { Arms = { ["Staves"] = true } },
 }
-
 function WR:DualWield()
 	local token, spec = self:ClassToken(), tostring(self:SpecName() or ""):lower()
 	if token == "ROGUE" then return true end
@@ -1149,11 +1125,13 @@ local function GearProfileFor(token, level, spec, dual)
 	for weapon, allowed in pairs(WEAPONS_BY_CLASS[token] or {}) do
 		if allowed and (not dual or ONE_HANDED[weapon]) then weapons[weapon] = true end
 	end
-	local weaponPreference = ((SPEC_WEAPON_PREFERENCE[token] or {})[spec or ""]) or {}
+	local specExcluded = ((SPEC_WEAPON_EXCLUDED[token] or {})[spec or ""])
+	if specExcluded then
+		for weapon in pairs(specExcluded) do weapons[weapon] = nil end
+	end
 	return {
 		class = token, spec = spec, level = level, dual = dual and true or false,
 		armor = armor, armorOk = { [armor] = true }, weapons = weapons,
-		weaponPreference = weaponPreference,
 		protection = tostring(spec or ""):lower() == "protection",
 		-- Keep the auction shortlist build-focused: only a Protection profile gets
 		-- shield/off-hand armour recommendations, even when the class can equip one.
@@ -1271,7 +1249,6 @@ local function ShopCandidates(self)
 							gain = gain, slot = slot, current = current or 0,
 							worn = worn, link = meta.link,
 							slotName = slotName, bucket = meta.class,
-							buildFit = profile.weaponPreference[subclass] or 0,
 						}
 					end
 				end
@@ -1351,23 +1328,23 @@ function WR:ShoppingRows()
 		for _, candidate in ipairs(matched) do
 			local key = tostring(candidate.slotName or candidate.slot)
 			local current = bestBySlot[key]
-			local wins
-			if not current then
-				wins = true
-			elseif affordable then
+			local wins = not current
+			if current and affordable then
 				wins = candidate.price < current.price or
-					(candidate.price == current.price and candidate.buildFit > current.buildFit) or
-					(candidate.price == current.price and candidate.buildFit == current.buildFit and
-						candidate.gain > current.gain) or
-					(candidate.price == current.price and candidate.buildFit == current.buildFit and
-						candidate.gain == current.gain and tostring(candidate.meta.name) < tostring(current.meta.name))
-			else
-				wins = candidate.buildFit > current.buildFit or
-					(candidate.buildFit == current.buildFit and candidate.gain > current.gain) or
-					(candidate.buildFit == current.buildFit and candidate.gain == current.gain and
-						candidate.price < current.price) or
-					(candidate.buildFit == current.buildFit and candidate.gain == current.gain and
-						candidate.price == current.price and tostring(candidate.meta.name) < tostring(current.meta.name))
+					(candidate.price == current.price and (candidate.meta.iLevel or 0) > (current.meta.iLevel or 0)) or
+					(candidate.price == current.price and (candidate.meta.iLevel or 0) == (current.meta.iLevel or 0) and
+						tostring(candidate.meta.name) < tostring(current.meta.name)) or
+					(candidate.price == current.price and (candidate.meta.iLevel or 0) == (current.meta.iLevel or 0) and
+						tostring(candidate.meta.name) == tostring(current.meta.name) and
+						tostring(candidate.itemID) < tostring(current.itemID))
+			elseif current then
+				wins = (candidate.meta.iLevel or 0) > (current.meta.iLevel or 0) or
+					((candidate.meta.iLevel or 0) == (current.meta.iLevel or 0) and candidate.price < current.price) or
+					((candidate.meta.iLevel or 0) == (current.meta.iLevel or 0) and candidate.price == current.price and
+						tostring(candidate.meta.name) < tostring(current.meta.name)) or
+					((candidate.meta.iLevel or 0) == (current.meta.iLevel or 0) and candidate.price == current.price and
+						tostring(candidate.meta.name) == tostring(current.meta.name) and
+						tostring(candidate.itemID) < tostring(current.itemID))
 			end
 			if wins then bestBySlot[key] = candidate end
 		end
@@ -1375,7 +1352,10 @@ function WR:ShoppingRows()
 		for _, candidate in pairs(bestBySlot) do picks[#picks + 1] = candidate end
 		table.sort(picks, function(a, b)
 			if a.slot ~= b.slot then return a.slot < b.slot end
-			return tostring(a.meta.name) < tostring(b.meta.name)
+			if tostring(a.meta.name) ~= tostring(b.meta.name) then
+				return tostring(a.meta.name) < tostring(b.meta.name)
+			end
+			return tostring(a.itemID) < tostring(b.itemID)
 		end)
 		return picks
 	end

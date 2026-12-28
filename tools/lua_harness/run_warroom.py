@@ -71,7 +71,7 @@ def main() -> int:
                       " return chunk(ns, nil) end")
     toc_text = (ADDON / "MavoAddondon.toc").read_text(encoding="utf-8")
     check("addon metadata publishes the Mavo Addondon title", "## Title: Mavo Addondon" in toc_text)
-    check("feature update uses semantic patch version 1.0.31", "## Version: 1.0.31" in toc_text)
+    check("bug-fix update uses semantic patch version 1.0.32", "## Version: 1.0.32" in toc_text)
     check("Checker is bundled in the unified addon load list", "\nChecker.lua\n" in toc_text)
 
     print("Load")
@@ -584,6 +584,31 @@ CheckerDB.items = Harness.checkerItemsBefore
         return text.GetText(text) or ""
 
     label_frame = lua.globals().WarRoomTabLabel
+    # The MAD mark and recommendation controls share the header without clipping or
+    # leaving the dropdown menus underneath Blizzard's Auction House window.
+    check("the full MAD brand mark has enough header width",
+          int(lua.globals().WarRoomHeader.GetWidth(lua.globals().WarRoomHeader)) >= 58)
+    check("character name and selectors are centered as a group",
+          lua.eval("WarRoomCharacterHeader.point == 'TOPLEFT' and WarRoomCharacterHeader.x >= 76 "
+                   "and WarRoomClassChoice.relTo == WarRoomCharacterHeader "
+                   "and WarRoomSpecChoice.relTo == WarRoomClassChoice") is True,
+          f"name x={lua.globals().WarRoomCharacterHeader.x}")
+    class_menu = lua.globals().WarRoomClassMenu
+    check("recommendation dropdown uses top tooltip strata above the AH and is interactive",
+          lua.eval("WarRoomClassMenu.parent == UIParent and "
+                   "WarRoomClassMenu:GetFrameStrata() == 'TOOLTIP' and "
+                   "WarRoomClassMenu:GetFrameLevel() >= 10000 and "
+                   "WarRoomClassMenu:IsMouseEnabled()") is True,
+          f"{class_menu.GetFrameStrata(class_menu)}/{class_menu.GetFrameLevel(class_menu)}")
+    original_class = lua.eval("WarRoom:RecommendationClass()")
+    harness.FireScript(harness, "WarRoomClassChoice", "OnClick")
+    check("opening the class menu displays its selectable entries",
+          class_menu.IsShown(class_menu) is True and
+          class_menu.buttons[2].IsShown(class_menu.buttons[2]) is True)
+    harness.FireScript(harness, "WarRoomClassMenuOption2", "OnClick")
+    check("a visible class-menu option can be selected",
+          lua.eval("WarRoom:RecommendationClass()") == "MAGE")
+    lua.execute(f"WarRoom:SetRecommendationClass('{original_class}')")
     check("the name lives in a black box beside the tab",
           label_frame is not None and label_frame.IsShown(label_frame) is True and
           label_frame.backdrop is not None, str(label_frame and label_frame.backdrop))
@@ -1916,6 +1941,9 @@ CheckerDB.items = Harness.checkerItemsBefore
         Harness.items[61005] = { name = "Sharp One-Hander", quality = 2, iLevel = 32,
             reqLevel = 27, class = "Weapon", subclass = "One-Handed Swords",
             equipLoc = "INVTYPE_WEAPON", sellPrice = 3000 }
+        Harness.items[61006] = { name = "Wrong Staff", quality = 3, iLevel = 60,
+            reqLevel = 27, class = "Weapon", subclass = "Staves",
+            equipLoc = "INVTYPE_STAFF", sellPrice = 1000 }
         Harness.items[5000] = { name = "Old Helm", quality = 1, iLevel = 20, reqLevel = 20,
             class = "Armor", subclass = "Mail", equipLoc = "INVTYPE_HEAD", sellPrice = 100 }
         Harness.links[1] = Harness.MakeLink(5000, "Old Helm")
@@ -1924,6 +1952,7 @@ CheckerDB.items = Harness.checkerItemsBefore
         WarRoom:SetPrice(61003, 500, "scan")
         WarRoom:SetPrice(61004, 4000, "scan")
         WarRoom:SetPrice(61005, 3000, "scan")
+        WarRoom:SetPrice(61006, 1000, "scan")
         Harness.items[61010] = { name = "Corroded Mail Helm", quality = 1, iLevel = 31,
             reqLevel = 26, class = "Armor", subclass = "Mail", equipLoc = "INVTYPE_HEAD",
             sellPrice = 50000 }
@@ -1962,10 +1991,21 @@ CheckerDB.items = Harness.checkerItemsBefore
           titles[:240])
     check("the affordable list picks a real upgrade",
           any("Bloodspattered" in str(row["title"]) for row in shop), titles[:240])
+    helmet_bis = next((row for row in shop if row["category"] == "Helm" and row["recommendation"] == "bis"), None)
+    helmet_affordable = next((row for row in shop if row["category"] == "Helm" and row["recommendation"] == "affordable"), None)
+    check("BIS chooses the highest item-level helmet, independent of quality-fit preference",
+          helmet_bis is not None and int(helmet_bis["itemID"]) == 61012,
+          str(helmet_bis and helmet_bis["itemID"]))
+    check("Affordable chooses the cheapest positive helmet upgrade, distinct when picks differ",
+          helmet_affordable is not None and int(helmet_affordable["itemID"]) == 61001 and
+          int(helmet_affordable["itemID"]) != int(helmet_bis["itemID"]),
+          str(helmet_affordable and helmet_affordable["itemID"]))
     check("leather is not offered to a mail wearer",
           not any("Cheap Leather" in str(row["title"]) for row in shop), titles[:200])
     check("Arms recommends usable two-hand weapons from the scan",
           any("Two-Hander" in str(row["title"]) for row in shop), titles[:240])
+    check("Arms excludes a staff even when it has the highest item level",
+          not any("Wrong Staff" in str(row["title"]) for row in shop), titles[:240])
     check("a one-hander is offered",
           any("One-Hander" in str(row["title"]) for row in shop), titles[:200])
     lua.execute("WarRoom:SetRecommendationSpec('Fury')")
@@ -2179,7 +2219,9 @@ CheckerDB.items = Harness.checkerItemsBefore
           "highest item-level upgrade per slot" in
           str(lua.eval("WarRoom:ShoppingRows()[1]['detail']")))
 
-    # Reselecting a filter is deterministic, and an exact slot filter must not leak jewelry.
+    # Reselecting a filter is deterministic, and presentation-only toggles retain the
+    # same scan-derived candidate snapshot instead of rebuilding it.
+    lua.execute("Harness.filterCandidateSnapshot = WarRoom.shopCache.candidates")
     harness.FireScript(harness, "WarRoomFilterQ4", "OnClick", "LeftButton")
     rare_again = [int(row["itemID"]) for row in shop_items()]
     harness.FireScript(harness, "WarRoomFilterQ4", "OnClick", "LeftButton")
@@ -2187,6 +2229,8 @@ CheckerDB.items = Harness.checkerItemsBefore
     rare_reselected = [int(row["itemID"]) for row in shop_items()]
     check("filter off/on cycles reproduce the same item set", rare_again == rare_reselected,
           f"first={rare_again} second={rare_reselected}")
+    check("quality toggles reuse one stable scan candidate snapshot",
+          lua.eval("Harness.filterCandidateSnapshot == WarRoom.shopCache.candidates") is True)
     harness.FireScript(harness, "WarRoomFilterQ1", "OnClick", "LeftButton")
     lua.execute("""
         Harness.items[61025] = { name = "Test Ring", quality = 3, iLevel = 200,

@@ -1564,21 +1564,25 @@ function WR:Layout()
 
 	if headerText then
 		pcall(function()
-			headerText:SetWidth(42)
+			headerText:SetWidth(58)
 			if headerText.SetWordWrap then headerText:SetWordWrap(false) end
 			if headerText.SetFont then headerText:SetFont(_G.STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 20, "OUTLINE") end
 		end)
 	end
 	if characterText then
 		pcall(function()
-			local compactHeader = width < 700
-			characterText:SetWidth(compactHeader and math.max(120, width - 370) or 108)
+			-- Keep the complete name + both controls as a centered header group, clear of
+			-- the MAD mark. Fixed control widths also prevent long labels from drifting.
+			local characterWidth, groupWidth = 155, 406
+			local groupLeft = math.max(76, math.floor((width - groupWidth) / 2))
+			characterText:SetWidth(characterWidth)
+			characterText:ClearAllPoints()
+			characterText:SetPoint("TOPLEFT", frame, "TOPLEFT", groupLeft, -10)
 			if characterText.SetWordWrap then characterText:SetWordWrap(false) end
 			if characterText.SetFont then characterText:SetFont(_G.STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 14, "OUTLINE") end
 			if classChoice and specChoice then
 				classChoice:ClearAllPoints()
-				if compactHeader then classChoice:SetPoint("TOPLEFT", frame, "TOPLEFT", 12, -30)
-				else classChoice:SetPoint("LEFT", characterText, "RIGHT", 6, 0) end
+				classChoice:SetPoint("LEFT", characterText, "RIGHT", 6, 0)
 				specChoice:ClearAllPoints()
 				specChoice:SetPoint("LEFT", classChoice, "RIGHT", 5, 0)
 			end
@@ -1852,10 +1856,13 @@ function WR:Build(force)
 
 	local function CreateChoiceMenu(name, selector, getChoices, choose)
 		local backdrop = BackdropTemplateMixin and "BackdropTemplate" or nil
-		local menu = CreateFrame("Frame", name, frame, backdrop)
+		-- Use UIParent rather than the addon panel as parent: the panel is
+		-- FULLSCREEN_DIALOG, and a DIALOG child can still sit underneath the Auction House.
+		local menu = CreateFrame("Frame", name, UIParent, backdrop)
 		menu.buttons = {}
-		pcall(function() menu:SetFrameStrata("DIALOG") end)
-		pcall(function() menu:SetFrameLevel((frame:GetFrameLevel() or 1) + 30) end)
+		pcall(function() menu:SetFrameStrata("TOOLTIP") end)
+		pcall(function() menu:SetFrameLevel(10000) end)
+		pcall(function() menu:EnableMouse(true) end)
 		pcall(function()
 			menu:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
 				edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", tile = true,
